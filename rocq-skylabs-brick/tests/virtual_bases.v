@@ -17,6 +17,7 @@
       ([G_complete_ok], [G_destroy_ok]): only there is the virtual base
       constructed and destroyed;
     - what is not supported is stuck (the end of the file). *)
+Require Import skylabs.prelude.lens.
 Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.iris.extra.bi.errors.
 Require Import skylabs.lang.cpp.logic.
@@ -386,7 +387,7 @@ Example diamond_layout_ok : layout_ok source "G" = true := eq_refl.
 Example layout_long_sizes :
   let sizes info :=
     let tu := makeTranslationUnit [] ∅ (<["E"%cpp_name := Genum Tlong [] None]> ∅)
-                ∅ [] [] info ∅ ∅ ∅ ∅ [] in
+                ∅ [] [] info ∅ ∅ ∅ ∅ [] eq_refl in
     [tu_size_of tu Tlong; tu_size_of tu (Tenum "E")] in
   [sizes abi.arm32_linux; sizes abi.x64_linux] =
     [[Some 4%N; Some 4%N]; [Some 8%N; Some 8%N]].
@@ -531,10 +532,7 @@ Definition misaligned_D (c v : Z) (size : N) : VStruct := {|
   vs_mixed_access_vbases := [] |}.
 
 Definition with_D (vs : VStruct) : translation_unit :=
-  makeTranslationUnit misaligned.(symbol_links) misaligned.(symbols) (<["D"%cpp_name := Gvstruct vs]> misaligned.(types))
-    misaligned.(namespace_aliases) misaligned.(initializer) misaligned.(asserts) misaligned.(abi)
-    misaligned.(msymbols) misaligned.(mtypes) misaligned.(maliases) misaligned.(minstances)
-    misaligned.(dropped_symbols).
+  ((_types .= <["D"%cpp_name := Gvstruct vs]> misaligned.(types)) misaligned)%lens.
 
 (** clang's layout ([C] at 8, [V] at 16) is rejected; with [C] at 16
     ([V] at 32), the same hierarchy is accepted. *)
@@ -579,10 +577,7 @@ Definition extent_D (size : N) : VStruct := {|
   vs_mixed_access_vbases := [] |}.
 
 Definition extent_with_D (vs : VStruct) : translation_unit :=
-  makeTranslationUnit extent.(symbol_links) extent.(symbols) (<["D"%cpp_name := Gvstruct vs]> extent.(types))
-    extent.(namespace_aliases) extent.(initializer) extent.(asserts) extent.(abi)
-    extent.(msymbols) extent.(mtypes) extent.(maliases) extent.(minstances)
-    extent.(dropped_symbols).
+  ((_types .= <["D"%cpp_name := Gvstruct vs]> extent.(types)) extent)%lens.
 
 Example extent_base_no :
   let check size := vstruct_layout_ok (extent_with_D (extent_D size)) "D" (extent_D size) in

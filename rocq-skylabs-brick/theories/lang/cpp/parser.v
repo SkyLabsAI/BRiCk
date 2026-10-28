@@ -256,16 +256,19 @@ Module Import translation_unit.
               | None => (<[n:=key]> r, cs)
               end
             else (r, cs)) acc (∅ : NM.Raw.t PrimString.string, [])).2 in
-        pair {|
+        let types :=
+          List.fold_left (fun t n => <[n:=type_conflict n]> t) type_clashes $
+          List.fold_left (fun t '(n, d) =>
+            if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t) in
+        (* Records whose members do not have distinct names become
+           [Gunsupported]: see [with_checked_types]. *)
+        pair (with_checked_types types $ fun types Htypes => {|
             (* Discard the accumulated AVL insertion proofs before VM
                reification; canonicalization preserves the underlying tree. *)
             symbols := NM.map_canon $
               List.fold_left (fun t n => delete n t) clashes $
               List.fold_left (fun t '(n, _) => <[n:=conflict n]> t) dups (NM.from_raw s);
-            types :=
-              List.fold_left (fun t n => <[n:=type_conflict n]> t) type_clashes $
-              List.fold_left (fun t '(n, d) =>
-                if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
+            types := types;
             namespace_aliases := (Listset (sort.sort ga), NM.from_raw $ NM.Raw.map (fun x => Listset $ sort.sort x) a);
             initializer := nil;	(** TODO *)
             asserts := sort_static_assert.sort asserts;
@@ -275,8 +278,9 @@ Module Import translation_unit.
             maliases := ∅;
             minstances := ∅;
             dropped_symbols := sort.sort (clashes ++ dropped);
-            symbol_links := links
-          |} dups.
+            symbol_links := links;
+            types_fields_nodup := Htypes
+          |}) dups.
 
   Definition list_decls (ls : list translation_unit.t) :=
     decls $ PArray.of_list _skip ls.
@@ -286,6 +290,23 @@ Module Import translation_unit.
 
     Ltac2 Type exn ::= [DuplicateSymbols (constr)].
 
+    (* [vm_compute] normalizes the proof [types_fields_nodup] to
+       [@eq_refl bool (fields_nodup types)], whose implicit argument holds a
+       copy of the type table. Use [@eq_refl bool true] instead, in a VM cast
+       so that the kernel checks it with [vm_compute] rather than lazy
+       conversion. *)
+    Ltac2 vm_cast_fields_nodup (tu : constr) : constr :=
+      match Constr.Unsafe.kind tu with
+      | Constr.Unsafe.App h args =>
+          let types := Array.get args 2 in
+          let pf := '(@eq_refl bool true) in
+          let ty := '(fields_nodup $types = true) in
+          let args := Array.copy args in
+          Array.set args 12 (Constr.Unsafe.make (Constr.Unsafe.Cast pf Constr.Cast.vm ty));
+          Constr.Unsafe.make (Constr.Unsafe.App h args)
+      | _ => tu
+      end.
+
     (* [check_translation_unit tu]
      *)
     Ltac2 check_translation_unit (tu : preterm) (en : preterm) :=
@@ -294,7 +315,7 @@ Module Import translation_unit.
       let term := Constr.Unsafe.make (Constr.Unsafe.App ('decls) (Array.of_list [tu; info])) in
       let rtu := Std.eval_vm None term in
       lazy_match! rtu with
-      | pair ?tu nil => Std.exact_no_check tu
+      | pair ?tu nil => Std.exact_no_check (vm_cast_fields_nodup tu)
       | pair _ ?dups =>
           let _ := Message.print (Message.concat (Message.of_string "Duplicate symbols found in translation unit: ") (Message.of_constr dups)) in
           Control.throw (DuplicateSymbols dups)
@@ -334,23 +355,15 @@ Definition Dunsupported (n : globname) (msg : PrimString.string) : K :=
 Definition Dopaque (n : globname) (o : Opaque) : K :=
   _types n $ Gopaque o.
 
-(** BRiCk identifies a field by its name (see [offset_of]), so a record whose
-    members do not have distinct names is unsupported. [sort.sort] drops
-    duplicates. *)
-Definition record_or_dup_fields (n : globname) (fs : list Member) (r : GlobDecl) : GlobDecl :=
-  let names := List.map (fun m => Nglobal m.(mem_name)) fs in
-  if Nat.eqb (List.length (sort.sort names)) (List.length names) then r
-  else Gunsupported ("Duplicate field names in " ++ pretty.print_name n)%pstring.
-
 Definition Dstruct (n : globname) (f : option Struct) : K :=
-  _types n $ if f is Some f then record_or_dup_fields n f.(s_fields) (Gstruct f) else Gtype.
+  _types n $ if f is Some f then Gstruct f else Gtype.
 
 (** A struct with virtual base classes; see [VStruct]. *)
 Definition Dvstruct (n : globname) (vs : VStruct) : K :=
-  _types n $ record_or_dup_fields n vs.(vs_struct).(s_fields) (Gvstruct vs).
+  _types n $ Gvstruct vs.
 
 Definition Dunion (n : globname) (f : option Union) : K :=
-  _types n $ if f is Some f then record_or_dup_fields n f.(u_fields) (Gunion f) else Gtype.
+  _types n $ if f is Some f then Gunion f else Gtype.
 
 (** [bits] is [None] if the underlying type is fixed, otherwise the
     arguments of [enum_range_of_bits]. *)

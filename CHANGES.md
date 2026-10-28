@@ -35,6 +35,17 @@ this block is not in the program, and it ended the scope of `x` too early. The
 rule `wp_switch` and the support report rejected such a `switch`, and now accept
 it.
 
+2026.12.30: `translation_unit` has a new last field
+`types_fields_nodup : fields_nodup types = true`, a proof that the members of
+each `Gstruct`, `Gvstruct` and `Gunion` have distinct names. Code that calls
+`makeTranslationUnit` positionally needs an extra argument: `eq_refl` for a
+concrete table. The lens `_types` replaces a record with duplicate member names
+by `Gunsupported`; use the lemma `sanitize_types_lookup` for lookups after it.
+To prove that two translation units are equal, use `translation_unit_eq`.
+`type_ptr_o_field_type_ptr` now has the premise `fld ∈ s_fields st`, not a
+`list_find` for the first member with that name;
+`glob_def_struct_elem_of` proves that the two are equivalent.
+
 2026.12.30: The size of a pointer to a member depends on the type of the member,
 as in Clang for the Itanium C++ ABI: `size_of σ (Tmember_pointer cls ty)` is the
 size of `ptrdiff_t` for a data member (8 bytes on x86_64 Linux), and two times
