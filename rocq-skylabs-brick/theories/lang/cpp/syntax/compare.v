@@ -1233,6 +1233,16 @@ Module type.
       compare_lex (option.compare bitsize.compare b1.(box_Tarch_0) b2.(box_Tarch_0)) $ fun _ =>
       PrimString.compare b1.(box_Tarch_1) b2.(box_Tarch_1).
 
+    Record box_Tvector : Set := Box_Tvector {
+      box_Tvector_0 : type;
+      box_Tvector_1 : N;
+      box_Tvector_2 : N;
+    }.
+    Definition box_Tvector_compare (b1 b2 : box_Tvector) : comparison :=
+      compare_lex (compareT b1.(box_Tvector_0) b2.(box_Tvector_0)) $ fun _ =>
+      compare_lex (N.compare b1.(box_Tvector_1) b2.(box_Tvector_1)) $ fun _ =>
+      N.compare b1.(box_Tvector_2) b2.(box_Tvector_2).
+
     Import PrimInt63.
 
     Definition prim_tagFT (ft : float_type.t) : PrimInt63.int :=
@@ -1280,6 +1290,7 @@ Module type.
       | 23 => box_Tresult_member
       | 25 => box_Trealigned
       | 26 => box_Tattributed
+      | 27 => box_Tvector
       | _ => PrimString.string
       end.
 
@@ -1358,6 +1369,7 @@ Module type.
       | Tunsupported msg => kp 24 msg
       | Trealigned n t => kp 25 $ Box_Trealigned n t
       | Tattributed a t => kp 26 $ Box_Tattributed a t
+      | Tvector t n al => kp 27 $ Box_Tvector t n al
       end.
 
     Definition compare_data (p : positive) : car p -> car p -> comparison :=
@@ -1382,6 +1394,7 @@ Module type.
       | 23 => box_Tresult_member_compare
       | 25 => box_Trealigned_compare
       | 26 => box_Tattributed_compare
+      | 27 => box_Tvector_compare
       | _ => PrimString.compare
       end.
 

@@ -98,7 +98,32 @@ public:
 
     IGNORE(BlockPointerType)
     IGNORE(PackExpansionType)
-    IGNORE(VectorType)
+    static void printVectorTypeWithAlign(const VectorType *type,
+                                         uint64_t align_bytes,
+                                         CoqPrinter &print,
+                                         ClangPrinter &cprint, loc::loc loc) {
+        if (type->isDependentType() || align_bytes == 0 ||
+            type->getNumElements() == 0) {
+            unsupported_type(print, cprint, type, /*well_known*/ true);
+            return;
+        }
+        print.ctor("Tvector", false);
+        cprint.printQualType(print, type->getElementType(), loc);
+        print.output() << fmt::nbsp << type->getNumElements() << fmt::nbsp
+                       << align_bytes;
+        print.end_ctor();
+    }
+
+    void VisitVectorType(const VectorType *type, CoqPrinter &print,
+                         ClangPrinter &cprint) {
+        if (type->isDependentType()) {
+            unsupported_type(print, cprint, type, /*well_known*/ true);
+            return;
+        }
+        auto align =
+            cprint.getContext().getTypeAlignInChars(type).getQuantity();
+        printVectorTypeWithAlign(type, align, print, cprint, loc::of(type));
+    }
 
     /// Type attributes are preserved as `Tattributed`, as are the
     /// attributes of a typedef at each use of the typedef (cpp2v prints the
@@ -406,6 +431,27 @@ public:
         }
         if (align)
             return printAlignedTypedef(type, under, *align, print, cprint);
+        if (!type->isDependentType() &&
+            cprint.getContext()
+                .getCanonicalType(under)
+                .getQualifiers().empty()) {
+            if (const auto *vt = type->getAs<VectorType>()) {
+                auto align = cprint.getContext()
+                                 .getTypeAlignInChars(QualType(type, 0))
+                                 .getQuantity();
+                if (PRINT_ALIAS) {
+                    print.ctor("@Talias", false);
+                    cprint.printName(print, type->getDecl(), loc::of(type));
+                    printVectorTypeWithAlign(vt, align, print, cprint,
+                                             loc::of(type));
+                    print.end_ctor();
+                } else {
+                    printVectorTypeWithAlign(vt, align, print, cprint,
+                                             loc::of(type));
+                }
+                return;
+            }
+        }
         if (PRINT_ALIAS) {
             print.ctor("@Talias", false);
             cprint.printName(print, type->getDecl(), loc::of(type));
@@ -742,6 +788,9 @@ std::optional<uint64_t> typedefAlign(const ASTContext &ctxt,
     for (const auto *attr : decl->specific_attrs<AlignedAttr>())
         if (attr->isAlignmentDependent())
             return std::nullopt;
+    // Vector typedefs carry alignment in Tvector itself.
+    if (under->isVectorType())
+        return std::nullopt;
     // The attribute, not [getTypeAlign]: a typedef can specify an alignment
     // before its underlying type is complete.
     if (auto align = decl->getMaxAlignment())
