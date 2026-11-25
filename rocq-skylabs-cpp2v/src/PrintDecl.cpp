@@ -292,8 +292,6 @@ static fmt::Formatter &printTypedef(CoqPrinter &print,
         if (typedefAlign(ctxt, td))
             return cprint.printQualType(print, type, loc::of(decl));
     if (!decl.getUnderlyingType()->isDependentType() &&
-        ctxt.getCanonicalType(decl.getUnderlyingType())
-            .getQualifiers().empty() &&
         decl.getUnderlyingType()->getAs<VectorType>() != nullptr) {
         return cprint.printQualType(print, ctxt.getTypeDeclType(&decl),
                                     loc::of(decl));

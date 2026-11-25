@@ -383,6 +383,25 @@ Module decltype.
       Succeed Example _0 : bool_decide (tq_le QM QC) := I.
       (* END upstream *)
 
+      (* Vector typedef alignment overrides do not change C++ type identity. *)
+      Fixpoint erase_vector_align (t : type) : type :=
+        match t with
+        | Tptr t => Tptr (erase_vector_align t)
+        | Tref t => Tref (erase_vector_align t)
+        | Trv_ref t => Trv_ref (erase_vector_align t)
+        | Tarray t n => Tarray (erase_vector_align t) n
+        | Tincomplete_array t => Tincomplete_array (erase_vector_align t)
+        | Tvariable_array t e => Tvariable_array (erase_vector_align t) e
+        | Tfunction ft =>
+            Tfunction $ FunctionType (ft_cc:=ft.(ft_cc)) (ft_arity:=ft.(ft_arity))
+              (erase_vector_align ft.(ft_return))
+              (List.map erase_vector_align ft.(ft_params))
+        | Tmember_pointer gn t => Tmember_pointer gn (erase_vector_align t)
+        | Tqualified q t => Tqualified q (erase_vector_align t)
+        | Tvector elem n _ => Tvector (erase_vector_align elem) n 0
+        | _ => t
+        end.
+
       (** [Trealigned] at the head of a type only states the alignment of
           an object, not its values ([has_type_realigned]): a value of type
           [t] initializes an object of type [Trealigned n t], and a
@@ -391,7 +410,7 @@ Module decltype.
           cpp2v prints as [Cnoop] (with no Clang node for it), since the
           pointer types have different values ([has_type]). *)
       Definition same_but_alignment (dt t : type) : Prop :=
-        unrealign_head dt = unrealign_head t.
+        erase_vector_align (unrealign_head dt) = erase_vector_align (unrealign_head t).
       #[local] Instance same_but_alignment_dec dt t :
         Decision (same_but_alignment dt t).
       Proof. rewrite /same_but_alignment. apply _. Defined.
@@ -400,14 +419,14 @@ Module decltype.
         let ref_conv dt t :=
           qual_norm (fun dq dt => qual_norm (fun q t =>
                                     let* _ := guard (tq_le q dq) in
-                                    let* _ := guard (dt = t) in
+                                    let* _ := guard (erase_vector_align dt = erase_vector_align t) in
                                     mret ()
             ) t) dt
         in
         let ptr_conv dt t :=
               qual_norm (fun dq dt => qual_norm (fun q t =>
                                                 let* _ := guard (tq_le q dq) in
-                                                let* _ := guard (dt = t \/ dt = Tvoid) in
+                                                let* _ := guard (erase_vector_align dt = erase_vector_align t \/ dt = Tvoid) in
                                                 mret ()
                                      ) t) dt
         in
