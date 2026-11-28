@@ -123,7 +123,7 @@ Section comparable.
   (** Skeleton for [Beq] and [Bneq] axioms on pointers.
 
    This specification follows the C++ standard
-   (https://eel.is/c++draft/expr.eq#3), and is inspired by Cerberus's pointer
+   (https://eel.is/c++draft/expr.eq#4), and is inspired by Cerberus's pointer
    provenance semantics for C, and Krebbers's thesis. We forbid cases where
    comparisons have undefined or unspecified behavior.
    As a deviation, we assume compilers do not perform lifetime-end pointer
@@ -151,7 +151,7 @@ Section comparable.
      support this case. We use [non_beginning_ptr] to ensure a pointer is not
      to the beginning of a complete object.
 
-   [1] From https://eel.is/c++draft/expr.eq#3.1:
+   [1] From https://eel.is/c++draft/expr.eq#4.1:
    > If one pointer represents the address of a complete object, and another
      pointer represents the address one past the last element of a different
      complete object, the result of the comparison is unspecified.
