@@ -231,6 +231,27 @@ Proof.
   - by destruct osz; constructor.
 Qed.
 
+(** [class_free_type ty] holds when [ty] contains no class type. It looks
+    through arrays and qualifiers. An object of such a type is never a base
+    subobject. The ABI does not reuse its tail. So the object owns
+    [size_of σ ty] bytes at each position.
+
+    A class object can own fewer bytes. This occurs when it is a
+    potentially-overlapping subobject: a base, or a <<[[no_unique_address]]>>
+    member (<https://eel.is/c++draft/expr.sizeof#1>,
+    <https://eel.is/c++draft/intro.object#7>). Thus laws that give an object
+    [size_of] bytes from its type alone apply only to these types. See
+    <<noimport/doc/cpp/sizeof.md>>.
+
+    cpp2v prints [Trealigned] only around scalar types. Thus this function does
+    not look through [Trealigned]. *)
+Fixpoint class_free_type (ty : type) : bool :=
+  match ty with
+  | Tnamed _ => false
+  | Tarray t _ | Tqualified _ t => class_free_type t
+  | _ => true
+  end.
+
 (** [RealignOk σ ty] says that [ty]'s size, if any, is a multiple of the
     alignment [ty] states through [Trealigned]. It excludes over-aligned types
     such as [Trealigned 32 Tint]. Pointer arithmetic on [ty] requires it:
