@@ -44,9 +44,8 @@ Module tactics.
   Definition anchor := tt.
   Ltac solve_typeclasses_eauto := first [
     solve [ once (typeclasses eauto) ] |
-    lazymatch goal with
-    | |- ?G => fail 2 "coq.typeclasses_eauto: cannot solve" G
-    end
+    (* The caller reports the goal (see [ltac.solve]). *)
+    fail 2 "coq.typeclasses_eauto: no instance found"
   ].
   Ltac solve_cbn T := let Tred := eval cbn in T in exact Tred.
 End tactics.
