@@ -26,6 +26,11 @@
  (package elpi-extra))
 
 (install
+ (files (glob_files_rec (*.elpi with_prefix rocq.d/)))
+ (section lib)
+ (package elpi-extra))
+
+(install
  (section bin)
  (files elpidep)
  (package elpi-extra))

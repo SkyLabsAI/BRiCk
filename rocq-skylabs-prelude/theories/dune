@@ -33,3 +33,9 @@
   (glob_files_rec (elpi/*.elpi with_prefix coq/user-contrib/skylabs/prelude/elpi/)))
  (section lib_root)
  (package rocq-skylabs-prelude))
+
+(install
+ (files
+  (glob_files_rec (elpi/*.elpi with_prefix rocq.d/elpi/)))
+ (section lib)
+ (package rocq-skylabs-prelude))
