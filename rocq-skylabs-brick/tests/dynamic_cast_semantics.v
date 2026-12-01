@@ -106,7 +106,8 @@ Section rules.
     iIntros (v free) "(-> & D & HQ)". iExists p. iSplit; first done.
     rewrite bool_decide_false //. iExists ["D"; "B"]%cpp_name. iSplit.
     - iExists q. iFrame "D". by iSplit.
-    - by iApply "HQ".
+    - rewrite (path_shape_of_ok source MOD "D"%cpp_name ["B"]%cpp_name NvPath); last by vm_compute.
+      by iApply "HQ".
   Qed.
 
   (** A null operand gives null. *)

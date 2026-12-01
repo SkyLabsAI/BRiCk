@@ -415,7 +415,7 @@ destructors of every class that has it as a virtual base, not only of the
 most-derived class ([class.cdtor]/4, the construction vtables of the Itanium
 ABI). Settled by a constructor or destructor of [phase], its path is
 [[phase; vb]]: a virtual step from [phase], then the non-virtual bases of
-[vb]. A path with a virtual step gives no virtual dispatch (see [dispatch]).
+[vb]. Virtual dispatch through such a path is [dispatch.vdispatch].
 *)
 
 (** [class_vbases tu cls] are all the virtual bases of [cls], direct or

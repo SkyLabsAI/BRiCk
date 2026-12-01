@@ -117,6 +117,45 @@ Section with_cpp.
     Proof. intros; erewrite tu_get_impl_ok; eauto. Qed.
   End tu.
 
+  (** [vimpl_call this r Q] continues [Q] with the function and the [this]
+      pointer of [r], the result of dispatch through a virtual base
+      ([dispatch.vdispatch]). The overrider of [VAbove] is in a subobject of
+      the [phase] object: the client gives the location of the [phase]
+      object, and of its virtual base [M] if the overrider is in [M], with
+      [vbase_ptr] (doc/cpp/vbases-with-vtables.md, section 3, option (i)). *)
+  Definition vimpl_call {σ : genv} (this : ptr) (r : option dispatch.vimpl)
+      (Q : forall (faddr : ptr) (cls_type : globname) (this_addr : ptr), mpred) : mpred :=
+    match r with
+    | Some (dispatch.VHere c cpath fn) => Q (_global fn) c (this ,, base_to_derived c cpath)
+    | Some (dispatch.VAbove phase vb rest top tpath c fn) =>
+        Exists pd, vbase_ptr phase vb pd (this ,, base_to_derived vb rest) **
+        (* several [phase] objects can share the virtual base [vb]; the one
+           whose constructor or destructor is active, or the complete object,
+           has the identity path [[phase]] *)
+        ((Exists q, pd |-> derivationR phase [phase] q ** True) //\\
+        match top with
+        | None => Q (_global fn) c (pd ,, derived_to_base phase tpath)
+        | Some m => Exists pm, vbase_ptr phase m pd pm ** Q (_global fn) c (pm ,, derived_to_base m tpath)
+        end)
+    | None => (* the function was not found, or the final overrider is not unique *)
+        False
+    end.
+
+  Lemma vimpl_call_frame {σ : genv} this r (Q Q' : ptr -> globname -> ptr -> mpred) :
+    Forall a b c, Q a b c -* Q' a b c |-- vimpl_call this r Q -* vimpl_call this r Q'.
+  Proof.
+    iIntros "X Y". rewrite /vimpl_call.
+    case: r => [[c cpath fn|phase vb rest [m|] tpath c fn]|] //.
+    - by iApply "X".
+    - iDestruct "Y" as (pd) "[#V Y]". iExists pd. iFrame "V". iSplit.
+      + by iDestruct "Y" as "[$ _]".
+      + iDestruct "Y" as "[_ Y]". iDestruct "Y" as (pm) "[#M Y]".
+        iExists pm. iFrame "M". by iApply "X".
+    - iDestruct "Y" as (pd) "[#V Y]". iExists pd. iFrame "V". iSplit.
+      + by iDestruct "Y" as "[$ _]".
+      + iDestruct "Y" as "[_ Y]". by iApply "X".
+  Qed.
+
   (** [resolve_virtual σ this cls f Q] returns [Q fa this'] if resolving [f] on
       [this] results in a function that is equivalent to calling the pointer [fa]
       passing [this'] as the "this" argument.
@@ -131,8 +170,7 @@ Section with_cpp.
       ((Exists q, this |-> derivationR cls path q ** [| path <> nil |] ** True) //\\
       match get_impl cls path f with
       | Some (fa, cls, off) => Q fa cls (_offset_ptr this off)
-      | None => (* the function was not found or the implementation was pure virtual *)
-        False
+      | None => vimpl_call this (dispatch.vdispatch σ cls path f) Q
       end).
 
   (** [with_mdc this cls Q] reads, without consuming it, the path [mdc] that
@@ -168,8 +206,21 @@ Section with_cpp.
     iExists path; iFrame.
     iSplit.
     { iDestruct "Y" as "[$ _]". }
-    { iDestruct "Y" as "[_ Y]". case_match => //.
-      destruct p as [[??]?]. by iApply "X". }
+    { iDestruct "Y" as "[_ Y]". case_match.
+      - destruct p as [[??]?]. by iApply "X".
+      - by iApply (vimpl_call_frame with "X"). }
+  Qed.
+
+  (** Dispatch through a virtual base, computed in [tu]. *)
+  Lemma resolve_virtual_vbase {σ : genv} tu (MOD : tu ⊧ σ) (this : ptr) cls f path r (Q : ptr -> globname -> ptr -> mpred) :
+    dispatch.tu_vdispatch tu cls path f = Some r ->
+    (Exists q, this |-> derivationR cls path q ** [| path <> nil |] ** True) //\\
+      vimpl_call this (Some r) Q
+    |-- resolve_virtual this cls f Q.
+  Proof.
+    move=> /(dispatch.tu_vdispatch_ok tu MOD) Hv.
+    rewrite /resolve_virtual. iIntros "H". iExists path.
+    by rewrite /get_impl (dispatch.vdispatch_dispatch_None _ _ _ _ Hv) Hv.
   Qed.
 
 End with_cpp.
