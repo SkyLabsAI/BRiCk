@@ -131,8 +131,19 @@ it right before its destructor (`wpd_vbases`).
   location `pm` with `vbase_ptr phase M pd pm`. `resolve_virtual_vbase` packages this for clients;
   `tests/vbase_dispatch.v` has examples (overrider off the path, in the phase class, in a virtual
   base, during construction, and the destructor).
+- **Which `phase` object.** Several `phase` objects can share the virtual base `vb` (two `P`
+  subobjects of `D : L, R` with `L : P`, `R : P`, `P : virtual V`), so `vbase_ptr` alone does not
+  name the right one. `vimpl_call` also asks for `pd |-> derivationR phase [phase] q`: only the
+  object whose constructor or destructor is active, or the complete object, has that path.
+- **Not selected** (the result is `None`, so the call is stuck):
+  - a destructor of a class with virtual bases (`is_vdtor`), in `dispatch` and `vdispatch`. Its
+    function is the destructor of a base subobject, which leaves the virtual bases alive, while
+    `x->~X()` destroys the complete object;
+  - a pure virtual final overrider through a virtual base (`is_pure`, [class.abstract]/6);
+  - a final overrider that is not unique. An overrider hides only the candidates in subobjects
+    that it contains (`contains`), not every candidate with the same function name.
 - **`dynamic_cast<void*>`** follows the same path shapes. For `VbPath vb rest` the result is the
-  `phase` object, again given with `vbase_ptr`. Before stage 3 the rule returned
+  `phase` object, again given with `vbase_ptr`. It also asks for the `[phase]` path at that object. Before stage 3 the rule returned
   `p ,, base_to_derived phase path`, which through a virtual step is a pointer that is never
   strictly valid: a client could prove it different from the complete object, which C++ returns.
 - **Not covered.** `dynamic_cast` to a class pointer or reference through a class with virtual
