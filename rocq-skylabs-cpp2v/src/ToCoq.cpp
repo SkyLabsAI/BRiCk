@@ -143,10 +143,24 @@ static const char *toCoqIntRank(clang::TargetInfo::IntType ty) {
     case clang::TargetInfo::UnsignedLongLong:
         return "int_rank.Ilonglong";
     case clang::TargetInfo::NoInt:
-        logging::fatal() << "TargetInfo has no integer type for uintptr_t\n";
+        logging::fatal() << "TargetInfo has no integer type for uintptr_t, "
+                            "size_t or ptrdiff_t\n";
         logging::die();
     }
     logging::fatal() << "Unknown TargetInfo integer type\n";
+    logging::die();
+}
+
+// The size of `long`, as [abi.long_bits].
+static const char *toCoqLongBits(const clang::ASTContext &ctxt) {
+    switch (ctxt.getTypeSize(ctxt.LongTy)) {
+    case 32:
+        return "abi.Long32";
+    case 64:
+        return "abi.Long64";
+    }
+    logging::fatal() << "cpp2v does not support this target: long has "
+                     << ctxt.getTypeSize(ctxt.LongTy) << " bits\n";
     logging::die();
 }
 
@@ -218,7 +232,10 @@ static fmt::Formatter &printAbi(fmt::Formatter &out,
                                 const clang::ASTContext &ctxt) {
     checkTargetLayout(ctxt);
     const auto &target = ctxt.getTargetInfo();
-    return out << "(abi.mkT " << toCoqIntRank(target.getUIntPtrType())
+    return out << "(abi.mkT " << toCoqLongBits(ctxt) << fmt::nbsp
+               << toCoqIntRank(target.getUIntPtrType()) << fmt::nbsp
+               << toCoqIntRank(target.getSizeType()) << fmt::nbsp
+               << toCoqIntRank(target.getPtrDiffType(clang::LangAS::Default))
                << fmt::nbsp << toCoqSigned(ctxt.getLangOpts().CharIsSigned)
                << fmt::nbsp
                << toCoqSigned(
