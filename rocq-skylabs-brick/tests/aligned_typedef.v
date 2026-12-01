@@ -9,6 +9,7 @@ Require Import skylabs.lang.cpp.parser.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
 Require Import skylabs.lang.cpp.semantics.types.
 Require Import skylabs.lang.cpp.semantics.sub_module.
+Require Import skylabs.lang.cpp.semantics.types.
 
 (** * Alignment attributes on typedefs
 
@@ -119,6 +120,14 @@ Example aggregate_typedefs_preserve_alignment :
      Tarray (Trealigned 1 (Tnamed "Record")) 2; Trealigned 8 (Tnamed "Forward");
      Trealigned 16 (Tincomplete_array Tint); Tref (Tnamed "Record")].
 Proof. vm_compute. reflexivity. Qed.
+
+(** A [Trealigned] class type is not class-free: a class object can own
+    fewer than [size_of] bytes. *)
+Example realigned_class_not_class_free :
+  map class_free_type
+    [Trealigned 1 (Tnamed "Record"); Trealigned 16 (Tarray (Tnamed "Record") 2);
+     Trealigned 1 Tushort] = [false; false; true].
+Proof. reflexivity. Qed.
 
 Example resolve_aligned_typedef_in_name :
   trace.runO (resolveValue source "decl_only(u16a*)") =
