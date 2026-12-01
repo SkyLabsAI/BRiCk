@@ -219,6 +219,40 @@ Section with_cpp.
       - by iApply (vimpl_call_frame with "X"). }
   Qed.
 
+  (** [with_complete_obj this cls K] continues as [K md pd] with the class
+      [md] and the location [pd] of the most-derived object of the [cls]
+      object at [this], read from its identity token as for
+      <<dynamic_cast<void*>>> ([wp_operand_cast_dynamic_void]). During a
+      constructor or destructor, [md] is its class ([class.cdtor]); the
+      callers that destroy the complete object ask for [completeR md] at [pd],
+      which a base subobject does not have. *)
+  Definition with_complete_obj {σ : genv} (this : ptr) (cls : globname)
+      (K : globname -> ptr -> mpred) : mpred :=
+    with_mdc this cls (fun mdc =>
+      match mdc with
+      | md :: path =>
+          match dispatch.path_shape_of σ.(genv_tu) md path with
+          | Some dispatch.NvPath => K md (this ,, base_to_derived md path)
+          | Some (dispatch.VbPath vb rest) =>
+              Exists pd, vbase_ptr md vb pd (this ,, base_to_derived vb rest) **
+              ((Exists q, pd |-> derivationR md [md] q ** True) //\\ K md pd)
+          | None => False
+          end
+      | [] => False
+      end%I).
+
+  Lemma with_complete_obj_frame {σ : genv} this cls (K K' : globname -> ptr -> mpred) :
+    Forall md pd, K md pd -* K' md pd |-- with_complete_obj this cls K -* with_complete_obj this cls K'.
+  Proof.
+    iIntros "X". rewrite /with_complete_obj. iApply with_mdc_frame.
+    iIntros ([|md path]) "Y"; first done.
+    case: (dispatch.path_shape_of _ _ _) => [[|vb rest]|] //.
+    - by iApply "X".
+    - iDestruct "Y" as (pd) "[#V Y]". iExists pd. iFrame "V". iSplit.
+      + by iDestruct "Y" as "[$ _]".
+      + iDestruct "Y" as "[_ Y]". by iApply "X".
+  Qed.
+
   (** Dispatch through a virtual base, computed in [tu]. *)
   Lemma resolve_virtual_vbase {σ : genv} tu (MOD : tu ⊧ σ) (this : ptr) cls f path r (Q : ptr -> globname -> ptr -> mpred) :
     dispatch.tu_vdispatch tu cls path f = Some r ->

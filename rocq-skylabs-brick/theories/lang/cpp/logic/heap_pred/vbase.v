@@ -73,6 +73,16 @@ Implicit Types (σ : genv) (p : ptr) (o : offset).
     axioms below. *)
 Parameter nv_tblockR : forall `{Σ : cpp_logic} {σ : genv} (cls : globname) (q : cQp.t), Rep.
 
+(** [completeR cls q]: the [cls] object it is applied to is a complete
+    object (a most-derived object), not a base-class subobject. The rule that
+    constructs a complete object of a class with virtual bases gives it
+    ([wp_init_complete_vstruct]), and the rule that destroys one takes it
+    ([wp_destroy_vstruct]). A constructor of a base subobject has the same
+    identity token as a complete object of its class, so a virtual
+    destructor call and <<delete>> ask for [completeR] before they destroy the
+    complete object, virtual bases included. *)
+Parameter completeR : forall `{Σ : cpp_logic} {σ : genv} (cls : globname) (q : cQp.t), Rep.
+
 (** [vbaseR cls vbase R] owns [R] at the virtual base [vbase] of the
     object of class [cls] that it is applied to. *)
 mlock Definition vbaseR `{Σ : cpp_logic} {σ : genv} (cls vbase : globname) (R : Rep) : Rep :=
@@ -80,6 +90,12 @@ mlock Definition vbaseR `{Σ : cpp_logic} {σ : genv} (cls vbase : globname) (R 
 
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
+
+  Axiom completeR_timeless : forall cls q, Timeless (completeR cls q).
+  Axiom completeR_cfractional : forall cls, CFractional (completeR cls).
+  #[global] Existing Instances completeR_timeless completeR_cfractional.
+  #[global] Instance completeR_as_cfractional cls : AsCFractional0 (completeR cls).
+  Proof. solve_as_cfrac. Qed.
 
   Axiom nv_tblockR_timeless : forall cls q, Timeless (nv_tblockR cls q).
   Axiom nv_tblockR_cfractional : forall cls, CFractional (nv_tblockR cls).
