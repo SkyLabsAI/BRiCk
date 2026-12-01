@@ -1206,7 +1206,18 @@ Module Type Expr.
             if bool_decide (p = nullptr) then Q (Vptr nullptr) free
             else with_mdc p src (fun mdc =>
               match mdc with
-              | most_derived :: path => Q (Vptr (p ,, base_to_derived most_derived path)) free
+              | most_derived :: path =>
+                  match path_shape_of resolve.(genv_tu) most_derived path with
+                  | Some NvPath => Q (Vptr (p ,, base_to_derived most_derived path)) free
+                  | Some (VbPath vb rest) =>
+                      (* the offset to the [most_derived] object is not static:
+                         the client gives the location of its virtual base [vb] *)
+                      Exists pd, vbase_ptr most_derived vb pd (p ,, base_to_derived vb rest) **
+                        (* as in [vimpl_call]: [pd] is the object with the path [[most_derived]] *)
+                        ((Exists q, pd |-> derivationR most_derived [most_derived] q ** True) //\\
+                         Q (Vptr pd) free)
+                  | None => UNSUPPORTED ("dynamic_cast<void*>: unknown class on the path", mdc)
+                  end
               | [] => UNREACHABLE "dynamic_cast: empty most-derived path"
               end))
       | _, _ => ERROR "dynamic_cast: not a cast from a pointer to a class to a pointer to void"
