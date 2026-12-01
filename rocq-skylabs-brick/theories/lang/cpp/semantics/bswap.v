@@ -21,10 +21,15 @@ Section has_type_prop.
         has_type_prop (Vint (bswap32 v)) Tuint.
     Proof. intros *; apply has_int_type; red; generalize (bswap32_bounded v); simpl; lia. Qed.
 
-    Lemma has_type_prop_bswap64_long :
+    (** The size of [long] comes from the ABI. *)
+    Lemma has_type_prop_bswap_long {info} {HA : GenvAbi σ info} :
       forall v,
-        has_type_prop (Vint (bswap64 v)) Tulong.
-    Proof. intros *; apply has_int_type; red; generalize (bswap64_bounded v); simpl; lia. Qed.
+        has_type_prop (Vint (bswap (int_rank.bitsize info int_rank.Ilong) v)) Tulong.
+    Proof.
+       intros *; apply/has_int_type; red; rewrite /int_rank.bitsize.
+      case: (abi.long_size info) => /=;
+        [generalize (bswap32_bounded v) | generalize (bswap64_bounded v)]; simpl; lia.
+    Qed.
 
     Lemma has_type_prop_bswap64:
       forall v,
@@ -36,16 +41,16 @@ Section has_type_prop.
         has_type_prop (Vint (bswap128 v)) Tuint128_t.
     Proof. intros *; apply has_int_type; red; generalize (bswap128_bounded v); simpl; lia. Qed.
 
-    Lemma has_type_prop_bswap:
-      forall sz v,
-        has_type_prop (Vint (bswap (int_rank.bitsize sz) v)) (Tnum sz Unsigned).
+    Lemma has_type_prop_bswap sz {info} {HA : GenvAbiFor σ sz info} :
+      forall v,
+        has_type_prop (Vint (bswap (int_rank.bitsize info sz) v)) (Tnum sz Unsigned).
     Proof.
       intros *; destruct sz;
         eauto using
           has_type_prop_bswap8,
         has_type_prop_bswap16,
         has_type_prop_bswap32,
-        has_type_prop_bswap64_long,
+        has_type_prop_bswap_long,
         has_type_prop_bswap64,
         has_type_prop_bswap128.
     Qed.

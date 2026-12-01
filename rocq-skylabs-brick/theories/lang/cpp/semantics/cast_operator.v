@@ -121,7 +121,7 @@ Definition convert_type_op (tu : translation_unit) (b : BinOp) (ty1 ty2 : type)
         | Badd | Bsub | Bmul | Bdiv | Bmod
         | Band | Bor | Bxor =>
           (* homogeneous operators *)
-          match promote_arith ity1 ity2 with
+          match promote_arith tu.(abi) ity1 ity2 with
           | Some to => Some (to, to, to)
           | _ => None
           end
@@ -141,7 +141,7 @@ Definition convert_type_op (tu : translation_unit) (b : BinOp) (ty1 ty2 : type)
             Some (drop_qualifiers ty1, drop_qualifiers ty2, Tbool)
           else
             (* homogeneous operators *)
-            match promote_arith ity1 ity2 with
+            match promote_arith tu.(abi) ity1 ity2 with
             | Some to => Some (to, to, to)
             | _ => None
             end
