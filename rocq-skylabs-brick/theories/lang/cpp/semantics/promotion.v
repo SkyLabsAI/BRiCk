@@ -238,23 +238,32 @@ Succeed Example promote_schar : forall {σ : genv} tu,
   This computes a "join" on the types of the two arguments to an arithmetic
   operator.
 
-  https://eel.is/c++draft/expr.arith.conv#1.3
+  https://eel.is/c++draft/expr.arith.conv#1.5
 
-  (1.3.1) If both operands have the same type, no further conversion is needed.
-  (1.3.2) Otherwise, if both operands have signed integer types or both have
-          unsigned integer types, the operand with the type of lesser integer
-          conversion rank is converted to the type of the operand with greater
-          rank.
-  (1.3.3) Otherwise, if the operand that has unsigned integer type has rank
-          greater than or equal to the rank of the type of the other operand,
-          the operand with signed integer type is converted to the type of the
-          operand with unsigned integer type.
-  (1.3.4) Otherwise, if the type of the operand with signed integer type can
-          represent all of the values of the type of the operand with unsigned
-          integer type, the operand with unsigned integer type is converted to
-          the type of the operand with signed integer type.
-  (1.3.5) Otherwise, both operands are converted to the unsigned integer type
-          corresponding to the type of the operand with signed integer type.
+  (1.5) Otherwise, each operand is converted to a common type C. The integral
+        promotion rules ([conv.prom]) are used to determine a type T1 and type
+        T2 for each operand. Then the following rules are applied to determine
+        C:
+  (1.5.1) If T1 and T2 are the same type, C is that type.
+  (1.5.2) Otherwise, if T1 and T2 are both signed integer types or are both
+          unsigned integer types, C is the type with greater rank.
+  (1.5.3) Otherwise, let U be the unsigned integer type and S be the signed
+          integer type.
+  (1.5.3.1) If U has rank greater than or equal to the rank of S, C is U.
+  (1.5.3.2) Otherwise, if S can represent all of the values of U, C is S.
+  (1.5.3.3) Otherwise, C is the unsigned integer type corresponding to S.
+
+  The two tests of (1.5.3) are different by design:
+  - (1.5.3.1) compares ranks, with "greater than or equal": [t_le ssz usz].
+  - (1.5.3.2) is about values, not ranks. S has one sign bit. Thus S can
+    represent all of the values of U if and only if U has strictly fewer
+    bits than S: [bitsN usz < bitsN ssz].
+
+  A smaller rank does not imply fewer bits. For example, [unsigned long] has
+  a smaller rank than [long long], and both have 64 bits. Thus [long long]
+  cannot represent all of the values of [unsigned long], and the result is
+  [unsigned long long] (1.5.3.3). A comparison of ranks in (1.5.3.2) is
+  always true after (1.5.3.1) fails; then (1.5.3.3) is dead.
   *)
 Definition promote_arith (ty1 ty2 : type) : option type :=
   match ty1 , ty2 with
@@ -268,10 +277,13 @@ Definition promote_arith (ty1 ty2 : type) : option type :=
                           end
         in
         if bool_decide (int_rank.t_le ssz usz) then
+          (* (1.5.3.1) *)
           Some $ Tnum usz Unsigned
-        else if bool_decide (int_rank.t_le usz ssz) then
+        else if bool_decide (int_rank.bitsN usz < int_rank.bitsN ssz)%N then
+          (* (1.5.3.2) *)
           Some $ Tnum ssz Signed
         else
+          (* (1.5.3.3) *)
           Some $ Tnum ssz Unsigned
   | _ , _ => None
   end.
@@ -280,3 +292,8 @@ Definition promote_arith (ty1 ty2 : type) : option type :=
 Succeed Example promote_int_long : promote_arith Tint Tlong = Some Tlong := eq_refl.
 Succeed Example promote_int_ulong : promote_arith Tint Tulong = Some Tulong := eq_refl.
 Succeed Example promote_uint_long : promote_arith Tuint Tlong = Some Tlong := eq_refl.
+Succeed Example promote_long_uint : promote_arith Tlong Tuint = Some Tlong := eq_refl.
+Succeed Example promote_uint_longlong : promote_arith Tuint Tlonglong = Some Tlonglong := eq_refl.
+Succeed Example promote_longlong_ulong : promote_arith Tlonglong Tulong = Some Tulonglong := eq_refl.
+Succeed Example promote_ulong_longlong : promote_arith Tulong Tlonglong = Some Tulonglong := eq_refl.
+Succeed Example promote_ulonglong_long : promote_arith Tulonglong Tlong = Some Tulonglong := eq_refl.
