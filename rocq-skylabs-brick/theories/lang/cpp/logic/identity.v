@@ -418,14 +418,6 @@ ABI). Settled by a constructor or destructor of [phase], its path is
 [vb]. Virtual dispatch through such a path is [dispatch.vdispatch].
 *)
 
-(** [class_vbases tu cls] are all the virtual bases of [cls], direct or
-    indirect. *)
-Definition class_vbases (tu : translation_unit) (cls : globname) : list globname :=
-  match tu.(types) !! cls with
-  | Some (Gvstruct vs) => fst <$> vs.(vs_vbases)
-  | _ => []
-  end.
-
 (** The identity of the virtual base [vb], settled by [phase], and unsettled. *)
 Definition vbase_settledR `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     (phase vb : globname) : Rep :=

@@ -470,6 +470,12 @@ Module Type CPP_LOGIC
     #[global] Declare Instance vbase_ptr_functional cls vbase p pvb1 pvb2 :
       Observe2 [| pvb1 = pvb2 |] (vbase_ptr cls vbase p pvb1) (vbase_ptr cls vbase p pvb2).
 
+    (** A base subobject [base] of [p] that has [vb] as a virtual base shares it with [p]:
+        the location of a virtual base is fixed by the most-derived object. *)
+    Axiom vbase_ptr_o_base : forall cls base vb p pvb,
+      directly_derives σ cls base -> vb ∈ class_vbases σ.(genv_tu) base ->
+      vbase_ptr cls vb p pvb |-- vbase_ptr base vb (p ,, o_base σ cls base) pvb.
+
   End with_cpp_logic.
 
     (** the pointer points to the code
