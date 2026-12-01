@@ -281,11 +281,13 @@ Section with_cpp.
     rewrite /wp_args /= /nd_seqs /= /wp.Mret.
     iIntros "!> BVB". iApply "SVB". iFrame "BVB".
     iIntros (p) "Hp VB".
-    rewrite /= !interp_unfold /=. iModIntro. iFrame "Hp". iModIntro.
-    (* [VB] is unsettled until [G]'s constructor settles it *)
-    rewrite /wp_unsettle_identity_all /wp_unsettle_identity ids_VB unsettled_VB.
+    (* [VB] is unsettled until [G]'s constructor settles it, before the
+       temporaries of its initializer are destroyed *)
+    rewrite /= /wp_unsettle_identity_all /wp_unsettle_identity ids_VB unsettled_VB.
     rewrite (_ : class_vbases source "VB" = []); last by vm_compute.
-    cbn [vbases_identity]. iSplitR; first done. iIntros "_".
+    cbn [vbases_identity].
+    rewrite !interp_unfold /=. iModIntro. iFrame "Hp".
+    iSplitR; first done. iIntros "_". iModIntro.
     (* 2. the constructor, on the non-virtual part *)
     iIntros "BG". iApply "SG". iFrame "BG".
     iSplitL "VB". { iApply (vbaseR_intro with "V VB"). }
@@ -606,11 +608,13 @@ Section overlap.
     rewrite /wp_args /= /nd_seqs /= /wp.Mret.
     iIntros "!> BE". iApply "SE". iFrame "BE".
     iIntros (p) "Hp E".
-    rewrite /= !interp_unfold /=. iModIntro. iFrame "Hp". iModIntro.
-    (* [E] is unsettled until [Empty]'s constructor settles it *)
-    rewrite /wp_unsettle_identity_all /wp_unsettle_identity ids_E unsettled_E.
+    (* [E] is unsettled until [Empty]'s constructor settles it, before the
+       temporaries of its initializer are destroyed *)
+    rewrite /= /wp_unsettle_identity_all /wp_unsettle_identity ids_E unsettled_E.
     rewrite (_ : class_vbases overlap "E" = []); last by vm_compute.
-    cbn [vbases_identity]. iSplitR; first done. iIntros "_".
+    cbn [vbases_identity].
+    rewrite !interp_unfold /=. iModIntro. iFrame "Hp".
+    iSplitR; first done. iIntros "_". iModIntro.
     (* 2. the constructor, on the non-virtual part, which overlaps [E] *)
     iIntros "BEm". iApply "SEm". iFrame "BEm".
     iSplitL "E". { iApply (vbaseR_intro with "V E"). }
