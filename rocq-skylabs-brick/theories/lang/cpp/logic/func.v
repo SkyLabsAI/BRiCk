@@ -991,10 +991,11 @@ Definition wp_init_complete_vstruct `{Σ : cpp_logic, σ : genv} (tu : translati
         letI* := interp tu ifree in
         (* in the semantics, constructors return [void] *)
         resultp |-> primR Tvoid 1$m Vvoid **
-        let Q := Q free in
-        if q_const cv
-        then wp_make_const tu this (Tnamed cls) Q
-        else Q)%I
+        (this |-> completeR cls 1$m -*
+         let Q := Q free in
+         if q_const cv
+         then wp_make_const tu this (Tnamed cls) Q
+         else Q))%I
     | _ =>
       UNSUPPORTED ("complete object with virtual bases: its constructor has no body here", cnd)
     end

@@ -657,10 +657,27 @@ Module Type Expr__newdelete.
         if has_virtual_dtor s then
           (* NOTE [has_virtual_dtor] could be derived from the vtable... *)
           (* In this case, use virtual dispatch to invoke the destructor. *)
-          letI* fimpl, impl_class, obj_ptr := resolve_virtual obj_ptr' cls s.(s_dtor) in
-          let r_ty := Tnamed impl_class in
-          Q obj_ptr r_ty
+          (letI* fimpl, impl_class, obj_ptr := resolve_virtual obj_ptr' cls s.(s_dtor) in
+           let r_ty := Tnamed impl_class in
+           Q obj_ptr r_ty) \\//
+          (* The most-derived class has virtual bases: dispatch does not
+             select its destructor ([dispatch.is_vdtor]); [delete] destroys
+             the complete object, and [wp_destroy_vstruct] asks for
+             [completeR]. *)
+          with_complete_obj obj_ptr' cls (fun md pd =>
+            [| is_Some (dispatch.class_decl (genv_tu σ) md ≫= fun g =>
+                 match g with Gvstruct _ => Some () | _ => None end) |] **
+            Q pd (Tnamed md))
         else
+          Q obj_ptr' (erase_qualifiers ty)
+      | Some (Gvstruct vs) =>
+        if has_virtual_dtor vs.(vs_struct) then
+          (* The most-derived class also has virtual bases; see above. *)
+          with_complete_obj obj_ptr' cls (fun md pd => Q pd (Tnamed md))
+        else
+          (* [expr.delete]/3: the static type is the dynamic type, or the
+             behavior is undefined. [wp_destroy_vstruct] asks for
+             [completeR] at [obj_ptr']. *)
           Q obj_ptr' (erase_qualifiers ty)
       | Some (Gunion u)  =>
         (* Unions cannot have [virtual] destructors: we directly invoke the destructor. *)
@@ -690,7 +707,11 @@ Module Type Expr__newdelete.
     Proof.
       rewrite resolve_complete_obj.unlock; intros.
       iIntros "X"; repeat case_match; eauto; try solve [ iApply wp_fptr_frame; iIntros (?); eauto ].
-      iApply resolve_virtual_frame. iIntros (???); iApply "X".
+      - iIntros "[R|R]".
+        + iLeft. iApply (resolve_virtual_frame with "[X] R"). iIntros (???); iApply "X".
+        + iRight. iApply (with_complete_obj_frame with "[X] R").
+          iIntros (md pd) "[$ Q]". by iApply "X".
+      - iApply with_complete_obj_frame. iIntros (md pd). iApply "X".
     Qed.
 
     (** [delete_compat dealloc alloc] holds when the allocation type <<alloc>>

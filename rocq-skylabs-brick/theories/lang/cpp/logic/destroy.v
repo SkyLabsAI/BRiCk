@@ -390,7 +390,9 @@ Definition wp_destroy_vstruct `{Σ : cpp_logic, σ : genv} (tu : translation_uni
   (* Like construction, destruction hands out storage for each piece
      while the pieces constructed before it are alive. *)
   if vstruct_layout_ok tu cls vs then
-    (letI* := wp_base_destructor cls (_global vs.(vs_struct).(s_dtor)) this in
+    (* [completeR] first: only a complete object is destroyed this way *)
+    (|={top}=> this |-> completeR cls 1$m **
+    letI* := wp_base_destructor cls (_global vs.(vs_struct).(s_dtor)) this in
     wpd_vbases tu cls this (rev (fst <$> vs.(vs_vbases))) Q)%I
   else |={top}=> UNSUPPORTED ("destroying a complete object with virtual bases: unsupported layout", cls).
 
@@ -463,10 +465,10 @@ Section vstruct.
     intros Hsub. rewrite /wp_destroy_vstruct.
     destruct (vstruct_layout_ok tu cls vs) eqn:Hok.
     - rewrite (vstruct_layout_ok_sub Hsub _ _ Hok).
-      iIntros "HQ". iApply wp_base_destructor_frame. by iApply wpd_vbases_frame.
+      iIntros "HQ >[C wp] !>". iFrame "C".
+      iApply (wp_base_destructor_frame with "[HQ] wp"). by iApply wpd_vbases_frame.
     - iIntros "_ wp". destruct (vstruct_layout_ok tu' cls vs); last by iExact "wp".
-      iApply wp_base_destructor_shift. iMod "wp".
-      by iDestruct (UNSUPPORTED_elim with "wp") as "[]".
+      iMod "wp". by iDestruct (UNSUPPORTED_elim with "wp") as "[]".
   Qed.
 
   Lemma wp_destroy_vstruct_shift tu cls vs this Q :
@@ -474,8 +476,8 @@ Section vstruct.
     |-- wp_destroy_vstruct tu cls vs this Q.
   Proof.
     rewrite /wp_destroy_vstruct. destruct (vstruct_layout_ok tu cls vs); last by iIntros ">$".
-    iIntros "wp". iApply wp_base_destructor_shift. iMod "wp". iModIntro.
-    iApply (wp_base_destructor_frame with "[] wp"). iApply wpd_vbases_fupd.
+    iIntros ">>[C wp] !>". iFrame "C".
+    iApply (wp_base_destructor_frame_fupd with "[] wp"). iApply wpd_vbases_fupd.
   Qed.
 
   Lemma fupd_wp_destroy_vstruct tu cls vs this Q :

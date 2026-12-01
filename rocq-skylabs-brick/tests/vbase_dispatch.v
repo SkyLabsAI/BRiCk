@@ -268,3 +268,66 @@ Section pure.
     = Some "PB"%cpp_name.
   Proof. by vm_compute. Qed.
 End pure.
+
+(** * Destructor calls on classes with virtual bases
+
+    An explicit destructor call destroys the complete object, virtual bases
+    included; [wp_operand_member_call_dtor_complete] covers it and asks for
+    [completeR]. Its conclusion matches the calls that cpp2v prints. *)
+cpp.prog dtors prog cpp:{{
+  struct DV { virtual ~DV() {} };
+  struct DD : virtual DV { };
+  void direct(DD& d) { d.~DD(); }
+  void qualified(DD& d) { d.DD::~DD(); }
+  void virt(DV* v) { v->~DV(); }
+  void del(DV* v) { delete v; }
+}}.
+
+#[local] Definition dtor_call_of (fn : obj_name) : option (dispatch_type * bool) :=
+  match dtors.(symbols) !! fn with
+  | Some (Ofunction f) =>
+      match f.(f_body) with
+      | Some (Impl (Sseq [Sexpr (Emember_call _ (inl (Nscoped _ Ndtor, ct, _)) obj [])])) =>
+          Some (ct, match receiver_shape_of ct obj with RPlain => true | _ => false end)
+      | _ => None
+      end
+  | _ => None
+  end.
+
+Example dtor_virtual : dtor_call_of "virt(DV*)"%cpp_name = Some (Virtual, true).
+Proof. by vm_compute. Qed.
+(** The direct call is not [explicit_dtor_ok]: only the new rule applies. *)
+Example dtor_direct_not_general :
+  explicit_dtor_ok dtors Direct "DD::~DD()"%cpp_name = false.
+Proof. by vm_compute. Qed.
+(** Through a reference, <<d.~DD()>> dispatches virtually; a qualified call
+    is direct. *)
+Example dtor_reference : dtor_call_of "direct(DD&)"%cpp_name = Some (Virtual, true).
+Proof. by vm_compute. Qed.
+Example dtor_qualified : dtor_call_of "qualified(DD&)"%cpp_name = Some (Direct, true).
+Proof. by vm_compute. Qed.
+
+Section dtor_rules.
+  Context `{Σ : cpp_logic} {σ : genv} (MOD : dtors ⊧ σ).
+
+  (** <<v->~DV()>> on the [DV] subobject of a complete [DD] destroys the
+      complete [DD] ([wp_destroy_vstruct], which asks for [completeR]). *)
+  Lemma virtual_dtor_destroys_complete (v pd : ptr) q q' vs (K : ptr -> epred) :
+    dtors.(types) !! "DD"%cpp_name = Some (Gvstruct vs) ->
+    v |-> derivationR "DV"%cpp_name ["DD"; "DV"]%cpp_name q **
+    vbase_ptr "DD"%cpp_name "DV"%cpp_name pd v **
+    pd |-> derivationR "DD"%cpp_name ["DD"]%cpp_name q' **
+    wp_destroy_vstruct dtors "DD" vs pd (Forall r : ptr, r |-> primR Tvoid 1$m Vvoid -* K r)
+    |-- dtor_complete_invoke dtors Virtual "DV" v [] K.
+  Proof using MOD.
+    move=> Hvs. rewrite /dtor_complete_invoke /with_complete_obj /with_mdc.
+    iIntros "(D & #V & T & W)". iExists ["DD"; "DV"]%cpp_name. iSplit.
+    - iExists q. iFrame "D". by iSplit.
+    - rewrite (path_shape_of_ok dtors MOD "DD"%cpp_name ["DV"]%cpp_name (VbPath "DV" []));
+        last by vm_compute.
+      cbv beta iota zeta. rewrite [base_to_derived _ []]/= offset_ptr_id.
+      iExists pd. iFrame "V". iSplit.
+      + iExists q'. by iFrame "T".
+      + by rewrite Hvs.
+  Qed.
+End dtor_rules.

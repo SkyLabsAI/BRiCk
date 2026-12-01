@@ -261,7 +261,7 @@ Section with_cpp.
   Lemma G_complete_ok ρ (g : ptr) (Q : FreeTemps -> epred) :
     VB_ctor_spec **
     ctor_spec "G" "G::G()" (vbaseR "G" "VB" (VBR 1$m)) (GR ["G"%cpp_name] 1$m) **
-    (g |-> GR ["G"%cpp_name] 1$m -* Q FreeTemps.id)
+    (g |-> GR ["G"%cpp_name] 1$m ** g |-> completeR "G" 1$m -* Q FreeTemps.id)
     |-- wp_init source ρ (Tnamed "G") g (Econstructor "G::G()" [] (Tnamed "G")) Q.
   Proof using Hσ.
     iIntros "(#SVB & #SG & HQ)".
@@ -289,7 +289,8 @@ Section with_cpp.
     (* 2. the constructor, on the non-virtual part *)
     iIntros "BG". iApply "SG". iFrame "BG".
     iSplitL "VB". { iApply (vbaseR_intro with "V VB"). }
-    iIntros (p') "Hp' G". iModIntro. iFrame "Hp'". by iApply "HQ".
+    iIntros (p') "Hp' G". iModIntro. iFrame "Hp'". iIntros "C".
+    iApply "HQ". iFrame.
   Qed.
 
   Definition VB_dtor_spec : mpred :=
@@ -299,16 +300,18 @@ Section with_cpp.
          this |-> tblockR (Tnamed "VB") 1$m -* Q p)
       -* wp_fptr (dtor_type "VB") (_global "VB::~VB()") [this] Q.
 
-  (** Destroying a complete [G] also destroys its virtual base. *)
+  (** Destroying a complete [G] also destroys its virtual base. It needs
+      [completeR], which the construction of a complete [G] gives. *)
   Lemma G_destroy_ok (g : ptr) (Q : epred) :
     VB_dtor_spec **
     dtor_spec "G" "G::~G()" (GR ["G"%cpp_name] 1$m) (vbaseR "G" "VB" (VBR 1$m)) **
-    g |-> GR ["G"%cpp_name] 1$m ** Q
+    g |-> GR ["G"%cpp_name] 1$m ** g |-> completeR "G" 1$m ** Q
     |-- wp_destroy_named source "G" g Q.
   Proof using Hσ.
-    iIntros "(#SVB & #SG & G & Q)".
+    iIntros "(#SVB & #SG & G & C & Q)".
     iApply wp_destroy_named_intro. cbn.
     rewrite /wp_destroy_vstruct /wp_base_destructor /wp_mfptr /=.
+    iModIntro. iFrame "C".
     iApply "SG". iFrame "G".
     iIntros (p) "Hp BG VB". iExists Vvoid. iFrame "Hp BG".
     iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
@@ -576,7 +579,7 @@ Section overlap.
   Lemma Empty_complete_ok ρ (e : ptr) (Q : FreeTemps -> epred) :
     E_ctor_spec **
     ctor_spec "Empty" "Empty::Empty()" (vbaseR "Empty" "E" (ER 1$m)) (EmptyR ["Empty"%cpp_name] 1$m) **
-    (e |-> EmptyR ["Empty"%cpp_name] 1$m -* Q FreeTemps.id)
+    (e |-> EmptyR ["Empty"%cpp_name] 1$m ** e |-> completeR "Empty" 1$m -* Q FreeTemps.id)
     |-- wp_init overlap ρ (Tnamed "Empty") e (Econstructor "Empty::Empty()" [] (Tnamed "Empty")) Q.
   Proof using Hσ.
     iIntros "(#SE & #SEm & HQ)".
@@ -604,7 +607,8 @@ Section overlap.
     (* 2. the constructor, on the non-virtual part, which overlaps [E] *)
     iIntros "BEm". iApply "SEm". iFrame "BEm".
     iSplitL "E". { iApply (vbaseR_intro with "V E"). }
-    iIntros (p') "Hp' Em". iModIntro. iFrame "Hp'". by iApply "HQ".
+    iIntros (p') "Hp' Em". iModIntro. iFrame "Hp'". iIntros "C".
+    iApply "HQ". iFrame.
   Qed.
 
   Definition E_dtor_spec : mpred :=
@@ -617,12 +621,13 @@ Section overlap.
   Lemma Empty_destroy_ok (e : ptr) (Q : epred) :
     E_dtor_spec **
     dtor_spec "Empty" "Empty::~Empty()" (EmptyR ["Empty"%cpp_name] 1$m) (vbaseR "Empty" "E" (ER 1$m)) **
-    e |-> EmptyR ["Empty"%cpp_name] 1$m ** Q
+    e |-> EmptyR ["Empty"%cpp_name] 1$m ** e |-> completeR "Empty" 1$m ** Q
     |-- wp_destroy_named overlap "Empty" e Q.
   Proof using Hσ.
-    iIntros "(#SE & #SEm & Em & Q)".
+    iIntros "(#SE & #SEm & Em & C & Q)".
     iApply wp_destroy_named_intro. cbn.
     rewrite /wp_destroy_vstruct /wp_base_destructor /wp_mfptr /=.
+    iModIntro. iFrame "C".
     iApply "SEm". iFrame "Em".
     iIntros (p) "Hp BEm E". iExists Vvoid. iFrame "Hp BEm".
     iDestruct (_at_vbaseR with "E") as (pvb) "[#V E]".

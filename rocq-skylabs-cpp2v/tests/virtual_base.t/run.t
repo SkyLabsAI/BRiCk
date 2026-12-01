@@ -37,8 +37,8 @@ virtual base is indirect.
   9
 
 An explicit destructor call destroys a complete object, virtual bases
-included. BRiCk's destructor for such a class only destroys the non-virtual
-part, so the call is unsupported.
+included. cpp2v prints it as a member call; BRiCk's
+[wp_operand_member_call_dtor_complete] destroys the complete object.
 
   $ cat > dtor.cpp <<EOF
   > struct VB { int v; };
@@ -47,4 +47,7 @@ part, so the call is unsupported.
   > EOF
   $ cpp2v --no-elaborate -o dtor.v dtor.cpp -- -std=c++17 2>&1 | sed 's|<.*/|<|'
   $ grep -c 'Eunsupported "CXXMemberCallExpr"' dtor.v
+  0
+  [1]
+  $ grep -c 'Emember_call' dtor.v
   1
