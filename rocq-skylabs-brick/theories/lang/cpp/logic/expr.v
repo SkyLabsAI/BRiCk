@@ -1487,8 +1487,26 @@ Module Type Expr.
       iApply "f". iIntros (?); iApply interp_frame; iApply "Q".
     Qed.
 
+    (** [explicit_dtor_ok tu ct f]: the member call of [f] is not an explicit
+        destructor call (<<g.~G()>>, a [Direct] call of [Nscoped c Ndtor]) on a
+        class [c] with virtual bases, or on a class that [tu] does not know.
+        Such a call destroys the complete object, virtual bases included
+        ([class.dtor]/13), but the function of [c]'s destructor is the
+        destructor of a base subobject ([wp_dtor]), which leaves the virtual
+        bases alive. The call is not supported. *)
+    Definition explicit_dtor_ok (ct : dispatch_type) (f : obj_name) : bool :=
+      match ct, f with
+      | Direct, Nscoped c Ndtor =>
+          match tu.(types) !! c with
+          | Some (Gstruct _) | Some (Gunion _) | Some (Gopaque _) => true
+          | _ => false
+          end
+      | _, _ => true
+      end.
+
     Axiom wp_lval_member_call : forall arrow ct fty f obj es vc cv nm Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok ct f = true ->
         (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
          let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1497,6 +1515,7 @@ Module Type Expr.
 
     Axiom wp_xval_member_call : forall arrow ct fty f obj es vc cv nm Q,
        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+       explicit_dtor_ok ct f = true ->
        (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
         let* res, free :=
           wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1505,6 +1524,7 @@ Module Type Expr.
 
     Axiom wp_operand_member_call : forall arrow ct fty f obj es vc cv nm Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok ct f = true ->
         (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
          let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1513,6 +1533,7 @@ Module Type Expr.
 
     Axiom wp_init_member_call : forall arrow ct f fty es (addr : ptr) vc cv nm obj ty Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok ct f = true ->
         (let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
          init_receive addr res $ Q free)
