@@ -245,3 +245,26 @@ Section receiver.
     by case: Hne.
   Qed.
 End receiver.
+
+(** * Pure final overriders (classes without virtual bases)
+
+    During the constructor of [PA], a virtual call of [PA::f] is undefined
+    ([class.abstract]/6), even if [PA::f] has a definition: [get_impl] gives
+    nothing. In a complete [PB], [PB::f] overrides it. *)
+cpp.prog pure prog cpp:{{
+  struct PA { virtual int f() = 0; };
+  int PA::f() { return 0; }
+  struct PB : PA { int f() override { return 1; } };
+}}.
+
+Section pure.
+  Context {σ : genv}.
+
+  Example pure_none : tu_get_impl pure "PA"%cpp_name ["PA"]%cpp_name "PA::f()"%cpp_name = None.
+  Proof. by vm_compute. Qed.
+  Example pure_overridden :
+    (fun '(_, cls, _) => cls) <$>
+      tu_get_impl pure "PA"%cpp_name ["PB"; "PA"]%cpp_name "PA::f()"%cpp_name
+    = Some "PB"%cpp_name.
+  Proof. by vm_compute. Qed.
+End pure.

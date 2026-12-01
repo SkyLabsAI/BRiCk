@@ -79,12 +79,16 @@ Section with_cpp.
   Proof. simpl. reflexivity. Succeed Qed. Abort.
 
   (** If successful, returns a pair of the function pointer to the
-   *  implementation and the downcast for [this] pointer. *)
+      implementation and the downcast for [this] pointer. A pure virtual
+      final overrider gives [None]: the call is undefined
+      ([class.abstract]/6), even if the function has a definition. *)
   Definition get_impl {σ} (base : globname) (path : list globname) (f : obj_name)
     : option (ptr * globname * offset) :=
     match dispatch.dispatch σ base path f with
     | None => None
-    | Some (cls, path, fptr) => Some (_global fptr, cls, base_to_derived cls path)
+    | Some (cls, path, fptr) =>
+        if dispatch.is_pure (dispatch.class_decl σ.(genv_tu) cls) fptr then None
+        else Some (_global fptr, cls, base_to_derived cls path)
     end.
 
   Section tu.
@@ -94,7 +98,9 @@ Section with_cpp.
     Definition tu_get_impl (base : globname) (path : list globname) (f : obj_name)
       : option (ptr * globname * offset) :=
       match dispatch.tu_dispatch tu base path f with
-      | Some (cls, path, fptr) => Some (_global fptr, cls, base_to_derived cls path)
+      | Some (cls, path, fptr) =>
+          if dispatch.is_pure (dispatch.class_decl tu cls) fptr then None
+          else Some (_global fptr, cls, base_to_derived cls path)
       | None => None
       end.
 
@@ -102,9 +108,11 @@ Section with_cpp.
         tu_get_impl base path fn = Some (a, b, c) ->
         get_impl base path fn = Some (a, b, c).
     Proof.
-      rewrite /tu_get_impl/get_impl; intros.
-      do 3 (case_match; try congruence).
-      erewrite tu_dispatch_ok; eauto.
+      rewrite /tu_get_impl/get_impl => base path fn a b c.
+      case E: (dispatch.tu_dispatch tu base path fn) => [[[cls p] fp]|//].
+      rewrite (dispatch.tu_dispatch_ok σ tu MOD _ _ _ _ _ _ E).
+      case Ed: (dispatch.class_decl tu cls) => [g|//].
+      by rewrite (dispatch.class_decl_ok tu MOD _ _ Ed).
     Qed.
 
     Lemma resolve_match_get_impl (MOD : tu ⊧ σ) {PROP : bi} base path fn a b c (P : _ -> PROP) :
