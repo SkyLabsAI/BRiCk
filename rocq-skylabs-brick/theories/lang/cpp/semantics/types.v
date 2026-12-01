@@ -854,9 +854,34 @@ Definition base_layout_compatible (σ : genv) (derived base : name) : Prop :=
     (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N dsz)%Z /\
     (z + Z.of_N bsz <= Z.of_N dsz)%Z.
 
+(** [struct_dims g] is the size and alignment of a class [g], with or
+    without virtual bases: [sizeof] and [alignof] of complete objects. *)
+Definition struct_dims (g : GlobDecl) : option Struct :=
+  match g with
+  | Gstruct st => Some st
+  | Gvstruct vs => Some vs.(vs_struct)
+  | _ => None
+  end.
+
+Lemma struct_dims_genv_compat {σ tu} {Hσ : tu ⊧ σ} gn st :
+  tu.(types) !! gn ≫= struct_dims = Some st ->
+  size_of σ (Tnamed gn) = Some st.(s_size) /\
+  (valid_alignment st.(s_size) st.(s_alignment) ->
+   @align_of σ (Tnamed gn) = Some st.(s_alignment)).
+Proof.
+  destruct (tu.(types) !! gn) as [[]|] eqn:E => //= [= <-]; split.
+  - by rewrite /= (glob_def_genv_compat_struct _ E).
+  - intros Hv. apply align_of_named.
+    by rewrite (glob_def_genv_compat_struct _ E) /GlobDecl_valid_align_of /= bool_decide_true.
+  - by rewrite /= (glob_def_genv_compat_vstruct _ E).
+  - intros Hv. apply align_of_named.
+    by rewrite (glob_def_genv_compat_vstruct _ E) /GlobDecl_valid_align_of /= bool_decide_true.
+Qed.
+
 Definition tu_base_layout_compatible (tu : translation_unit) (derived base : name) : bool :=
-  match tu.(types) !! derived, tu.(types) !! base, parent_offset_tu tu derived base with
-  | Some (Gstruct ds), Some (Gstruct bs), Some z =>
+  match tu.(types) !! derived ≫= struct_dims, tu.(types) !! base ≫= struct_dims,
+        parent_offset_tu tu derived base with
+  | Some ds, Some bs, Some z =>
       bool_decide (
         valid_alignment ds.(s_size) ds.(s_alignment) /\
         valid_alignment bs.(s_size) bs.(s_alignment) /\
@@ -872,18 +897,16 @@ Lemma tu_base_layout_compatible_sound {σ tu} {Hσ : tu ⊧ σ} derived base :
   base_layout_compatible σ derived base.
 Proof.
   rewrite /tu_base_layout_compatible.
-  destruct (tu.(types) !! derived) as [gd|] eqn:Hd; last discriminate.
-  destruct gd as [| |ds| | | | | |]; try discriminate.
-  destruct (tu.(types) !! base) as [gb|] eqn:Hb; last discriminate.
-  destruct gb as [| |bs| | | | | |]; try discriminate.
+  destruct (tu.(types) !! derived ≫= struct_dims) as [ds|] eqn:Hd; last discriminate.
+  destruct (tu.(types) !! base ≫= struct_dims) as [bs|] eqn:Hb; last discriminate.
   destruct (parent_offset_tu tu derived base) as [z|] eqn:Hz; last discriminate.
   intros Hcheck. apply bool_decide_eq_true in Hcheck.
   destruct Hcheck as (Hda & Hba & Hdiv & Hdz & Hnonneg & Hstrict & Hbound).
+  destruct (struct_dims_genv_compat (Hσ:=Hσ) _ _ Hd) as [Hds Hdal].
+  destruct (struct_dims_genv_compat (Hσ:=Hσ) _ _ Hb) as [Hbs Hbal].
   exists ds.(s_size), bs.(s_size), ds.(s_alignment), bs.(s_alignment), z.
   repeat split; try assumption.
-  - exact (size_of_genv_compat tu σ derived ds Hσ Hd).
-  - exact (size_of_genv_compat tu σ base bs Hσ Hb).
-  - exact (align_of_genv_compat tu derived ds Hσ Hd Hda).
-  - exact (align_of_genv_compat tu base bs Hσ Hb Hba).
+  - by apply Hdal.
+  - by apply Hbal.
   - exact (parent_offset_genv_compat Hz).
 Qed.
