@@ -11,6 +11,7 @@ Require Import skylabs.lang.cpp.syntax.typing.
 Require Import skylabs.lang.cpp.syntax.stmt.
 Require Import skylabs.lang.cpp.syntax.namemap.
 Require Import skylabs.lang.cpp.syntax.translation_unit.
+Require Import skylabs.lang.cpp.syntax.abi.
 Require Import skylabs.lang.cpp.syntax.name_notation.
 Import UPoly.
 
@@ -132,7 +133,8 @@ Module decltype.
   Section with_lang.
     Record ext_tu : Set :=
     { ext_symbols : name -> option decltype
-    ; ext_types : name -> option GlobDecl }.
+    ; ext_types : name -> option GlobDecl
+    ; ext_abi : abi.t }.
 
     #[local] Definition M : Set -> Type :=
       readerT.M (ext_tu * decltype * option exprtype * list (localname * decltype)) (trace.M Error.t).
@@ -190,6 +192,9 @@ Module decltype.
 
     Definition ask_return : M decltype :=
       readerT.asks (fun '(_, a,_,_) => a).
+    (** The type [size_t] of the ABI of the translation unit. *)
+    Definition ask_size_t : M decltype :=
+      readerT.asks (fun '(tu, _, _, _) => abi.size_t_type tu.(ext_abi)).
     Definition ask_this : M exprtype :=
       let* rt := readerT.asks (fun '(_,this,_) => this) in
       match rt with
@@ -667,7 +672,9 @@ Module decltype.
         match e return M decltype with
         | Eparam X => mret $ Tresult_param X
         | Eunresolved_global on => mret $ Tresult_global on
-        | Eunresolved_sizeof_pack _ t => const Tsize_t <$> guard (t = Tsize_t)
+        | Eunresolved_sizeof_pack _ t =>
+            let* size_t := ask_size_t in
+            const size_t <$> guard (t = size_t)
         | Eunresolved_unop o e => Tresult_unop o <$> of_expr e
         | Eunresolved_binop o l r => Tresult_binop o <$> of_expr l <*> of_expr r
         | Eunresolved_call on es => Tresult_call on <$> traverse (T:=eta list) of_expr es
@@ -893,7 +900,8 @@ Module decltype.
                               (* TODO NAMES TYPING: the expression can refer to a field. *)
               end
             in
-            const Tsize_t <$> guard (t = Tsize_t)
+            let* size_t := ask_size_t in
+            const size_t <$> guard (t = size_t)
         | Etypeid te t =>
             let* _ :=
               match te with
@@ -1007,9 +1015,12 @@ Module decltype.
             let* afty := require_functype alloc_ty in
             let* _ :=
               let* _ := guard (afty.(ft_return) = Tptr Tvoid) in
+              let* size_t := ask_size_t in
               let* params :=
                 match afty.(ft_params) return M (list decltype) with
-                | Tsize_t :: params => mret params
+                | t :: params =>
+                    if bool_decide (t = size_t) then mret params
+                    else trace (Bad_allocation_function_args afty.(ft_params)) $ mfail
                 | args => trace (Bad_allocation_function_args args) $ mfail
                 end
               in
@@ -1063,8 +1074,9 @@ Module decltype.
             mret Tvoid
         | Earrayloop_init n e level _ e2 t =>
             let* _ := of_expr e in
+            let* size_t := ask_size_t in
             let* _ :=
-              with_var (localname.arrayloop_index level) Tsize_t $
+              with_var (localname.arrayloop_index level) size_t $
                        with_var (localname.opaque n) t $
                 of_expr e2 in
             mret t
@@ -1307,7 +1319,8 @@ Module decltype.
 
   Definition tu_to_ext (tu : translation_unit) : internal.ext_tu :=
     {| internal.ext_symbols nm := fmap (M:=fun t => option t) type_of_value $ tu.(symbols) !! nm
-    ; internal.ext_types nm := types tu !! nm |}.
+    ; internal.ext_types nm := types tu !! nm
+    ; internal.ext_abi := tu.(abi) |}.
 
   Definition of_expr (tu : translation_unit) (e : Expr) : trace.M Error.t decltype :=
      readerT.run (internal.of_expr e) (tu_to_ext tu, Tvoid, None, []).
