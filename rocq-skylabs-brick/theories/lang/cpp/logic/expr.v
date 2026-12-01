@@ -183,7 +183,7 @@ Module Type Expr.
       | Tchar_ _ => Some $ fun n => Vchar n
       | Tnum int_rank.Ichar Unsigned => Some $ fun n => Vint $ Z.of_N n
       | Tnum int_rank.Ichar Signed =>
-          let bits := bitsize.bitsN $ int_rank.bitsize int_rank.Ichar in
+          let bits := bitsize.bitsN $ int_rank.bitsize (genv_abi resolve) int_rank.Ichar in
           Some $ fun n => Vint $ of_char bits Unsigned bits Signed n
       | _ => None
       end.
@@ -1058,8 +1058,8 @@ Module Type Expr.
         | Tptr _ , Tnum sz sgn =>
           wp_operand e (fun v free => Exists p, [| v = Vptr p |] **
             (Forall va, pinned_ptr va p -* Q (Vint (match sgn with
-                                                    | Signed => to_signed (int_rank.bitsize sz)
-                                                    | Unsigned => trim (int_rank.bitsN sz)
+                                                    | Signed => to_signed (int_rank.bitsize (genv_abi resolve) sz)
+                                                    | Unsigned => trim (int_rank.bitsN (genv_abi resolve) sz)
                                                     end (Z.of_N va))) free))
         | _ , _ => False
         end
@@ -1817,7 +1817,7 @@ Module Type Expr.
       destruct (drop_qualifiers ty) eqn:Heq; simpl; try inversion 1; subst.
       - apply has_nullptr_type.
       - apply has_int_type. rewrite /bitsize.bound.
-        destruct sz, sgn; compute; intuition congruence.
+        destruct sz, sgn; simpl; try destruct (abi.long_size (genv_abi resolve)); compute; intuition congruence.
       - apply has_type_prop_char_0.
       - eapply has_type_prop_enum.
         clear H1. revert H.
@@ -1827,7 +1827,8 @@ Module Type Expr.
         intros. do 4 eexists; split; eauto; split; eauto.
         case_match; try congruence; inversion H; subst; simpl; split; try tauto.
         + apply has_nullptr_type.
-        + apply has_int_type. rewrite /bitsize.bound; destruct sz,sgn; compute; intuition congruence.
+        + apply has_int_type. rewrite /bitsize.bound; destruct sz,sgn; simpl;
+          try destruct (abi.long_size (genv_abi resolve)); compute; intuition congruence.
         + apply has_type_prop_char_0.
         + apply has_type_prop_bool; eauto.
         + apply has_float_type.

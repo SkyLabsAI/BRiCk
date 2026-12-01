@@ -876,9 +876,9 @@ Module SimpleCPP.
         | Tnum sz sgn =>
           match v with
           | Vint v =>
-            in_Z_to_bytes_bounds (int_rank.bitsize sz) sgn v /\
-            vs = Z_to_bytes (int_rank.bitsize sz) sgn v
-          | Vundef => pure_encodes_undef (int_rank.bitsize sz) vs
+            in_Z_to_bytes_bounds (int_rank.bitsize (genv_abi σ) sz) sgn v /\
+            vs = Z_to_bytes (int_rank.bitsize (genv_abi σ) sz) sgn v
+          | Vundef => pure_encodes_undef (int_rank.bitsize (genv_abi σ) sz) vs
           | _ => False
           end
         | Tvoid => v = Vvoid /\ vs = [Rundef]
@@ -970,7 +970,7 @@ Module SimpleCPP.
         pure_encodes t v vs ->
           length vs = match encoding_type t with
                       | Tvoid | Tbool => 1
-                      | Tnum sz _ => int_rank.bytesNat sz
+                      | Tnum sz _ => int_rank.bytesNat (genv_abi σ) sz
                       | Tchar_ ct => N.to_nat (char_type.bytesN ct)
                       | Tfloat_ ft => bitsize.bytesNat (float_type.bitsize ft)
 
@@ -991,6 +991,8 @@ Module SimpleCPP.
         all: try by destruct f.
         all: try (erewrite length_pure_encodes_undef; eauto; by destruct sz).
         all: try (erewrite length_pure_encodes_undef; eauto; by destruct f).
+        - rewrite length_Z_to_bytes. by rewrite int_rank.bytesNat_ok.
+        - erewrite length_pure_encodes_undef; last eassumption. by rewrite int_rank.bytesNat_ok.
         - rewrite length_Z_to_bytes. by destruct t0.
         - erewrite length_pure_encodes_undef; last eassumption. by destruct t0.
       Qed.
@@ -1002,9 +1004,9 @@ Module SimpleCPP.
         move=> /length_encodes ->. have ?: 1 > 0 by exact: le_n.
         case: (encoding_type t) => *; simpl; try solve [ lia | exact: bytesNat_pos ].
         all: lazymatch goal with
-             | |- context [int_rank.bytesNat ?x] => destruct x
+             | |- context [int_rank.bytesNat _ ?x] => destruct x
              | |- context [char_type.bytesN ?x] => destruct x
-             end; compute; lia.
+             end; simpl; try destruct (abi.long_size (genv_abi σ)); compute; lia.
       Qed.
 
       #[global] Instance Inj_aptr: Inj eq eq aptr.

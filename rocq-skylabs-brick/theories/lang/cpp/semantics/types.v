@@ -9,7 +9,7 @@ Require Export skylabs.prelude.option.
 Require Import skylabs.lang.cpp.syntax.
 Require Import skylabs.lang.cpp.semantics.genv.
 
-Definition GlobDecl_size_of (g : GlobDecl) : option N :=
+Definition GlobDecl_size_of (info : abi.t) (g : GlobDecl) : option N :=
   match g with
   | Gstruct s => Some s.(s_size)
   | Gunion u => Some u.(u_size)
@@ -17,13 +17,13 @@ Definition GlobDecl_size_of (g : GlobDecl) : option N :=
   | Genum t _ _ =>
     match drop_qualifiers t with
     | Tchar_ sz => Some $ char_type.bytesN sz
-    | Tnum sz _ => Some $ int_rank.bytesN sz
+    | Tnum sz _ => Some $ int_rank.bytesN info sz
     | Tbool => Some 1%N
     | _ => None
     end
   | _ => None
   end.
-Definition GlobDecl_align_of (g : GlobDecl) : option N :=
+Definition GlobDecl_align_of (info : abi.t) (g : GlobDecl) : option N :=
   match g with
   | Gstruct s => Some s.(s_alignment)
   | Gunion u => Some u.(u_alignment)
@@ -31,7 +31,7 @@ Definition GlobDecl_align_of (g : GlobDecl) : option N :=
   | Genum t _ _ =>
     match drop_qualifiers t with
     | Tchar_ sz => Some $ char_type.bytesN sz
-    | Tnum sz _ => Some $ int_rank.bytesN sz
+    | Tnum sz _ => Some $ int_rank.bytesN info sz
     | Tbool => Some 1%N
     | _ => None
     end
@@ -63,26 +63,26 @@ Qed.
 (** Only validated metadata may determine semantic alignment. Invalid or
     absent metadata leaves [align_of] abstract, just as an incomplete type
     does; [None] here does not assert that the type has no alignment. *)
-Definition GlobDecl_valid_align_of (g : GlobDecl) : option N :=
-  match GlobDecl_size_of g, GlobDecl_align_of g with
+Definition GlobDecl_valid_align_of (info : abi.t) (g : GlobDecl) : option N :=
+  match GlobDecl_size_of info g, GlobDecl_align_of info g with
   | Some sz, Some al =>
       if bool_decide (valid_alignment sz al) then Some al else None
   | _, _ => None
   end.
 
-Lemma GlobDecl_valid_align_of_spec (g : GlobDecl) (al : N) :
-  GlobDecl_valid_align_of g = Some al ->
-  exists sz, GlobDecl_size_of g = Some sz /\
-    GlobDecl_align_of g = Some al /\ valid_alignment sz al.
+Lemma GlobDecl_valid_align_of_spec info (g : GlobDecl) (al : N) :
+  GlobDecl_valid_align_of info g = Some al ->
+  exists sz, GlobDecl_size_of info g = Some sz /\
+    GlobDecl_align_of info g = Some al /\ valid_alignment sz al.
 Proof.
   rewrite /GlobDecl_valid_align_of.
-  destruct (GlobDecl_size_of g) as [sz|] eqn:Hsz; cbn; last done.
-  destruct (GlobDecl_align_of g) as [a|] eqn:Hal; cbn; last done.
+  destruct (GlobDecl_size_of info g) as [sz|] eqn:Hsz; cbn; last done.
+  destruct (GlobDecl_align_of info g) as [a|] eqn:Hal; cbn; last done.
   case_bool_decide; naive_solver.
 Qed.
 
 
-#[global] Instance proper_GlobDecl_size_of: Proper (GlobDecl_ler ==> Roption_leq eq) GlobDecl_size_of.
+#[global] Instance proper_GlobDecl_size_of info : Proper (GlobDecl_ler ==> Roption_leq eq) (GlobDecl_size_of info).
 Proof.
   rewrite /GlobDecl_size_of/GlobDecl_ler/GlobDecl_le => x y Heq.
   do 2 case_match; subst; try contradiction; try constructor.
@@ -90,7 +90,7 @@ Proof.
   case_bool_decide; subst; eauto. contradiction.
   case_bool_decide; subst; eauto. case_match; constructor; eauto. contradiction.  case_bool_decide; subst; eauto. contradiction.
 Qed.
-#[global] Instance proper_GlobDecl_align_of: Proper (GlobDecl_ler ==> Roption_leq eq) GlobDecl_align_of.
+#[global] Instance proper_GlobDecl_align_of info : Proper (GlobDecl_ler ==> Roption_leq eq) (GlobDecl_align_of info).
 Proof.
   rewrite /GlobDecl_size_of/GlobDecl_ler/GlobDecl_le => x y Heq.
   do 2 case_match; subst; try contradiction; try constructor.
@@ -147,7 +147,7 @@ Definition realign_ok (t : type) (sz : N) : bool :=
 Fixpoint size_of (resolve : genv) (t : type) : option N :=
   match t with
   | Tptr _ | Tref _ | Trv_ref _ => Some (pointer_size resolve)
-  | Tnum sz _ => Some (int_rank.bytesN sz)
+  | Tnum sz _ => Some (int_rank.bytesN (genv_abi resolve) sz)
   | Tchar_ ct => Some (char_type.bytesN ct)
   | Tvoid => Some 1
   | Tarray t n =>
@@ -160,8 +160,8 @@ Fixpoint size_of (resolve : genv) (t : type) : option N :=
     end
   | Tincomplete_array _ => None
   | Tvariable_array _ _ => None
-  | Tnamed nm => glob_def resolve nm ≫= GlobDecl_size_of
-  | Tenum nm => glob_def resolve nm ≫= GlobDecl_size_of
+  | Tnamed nm => glob_def resolve nm ≫= GlobDecl_size_of (genv_abi resolve)
+  | Tenum nm => glob_def resolve nm ≫= GlobDecl_size_of (genv_abi resolve)
   | Tfunction _ => None
   | Tbool => Some 1
   | Tmember_pointer _ _ => Some (member_pointer_size resolve)
@@ -196,7 +196,9 @@ Proof. by []. Abort.
 #[global] Instance Proper_size_of
   : Proper (genv_leq ==> eq ==> Roption_leq eq) (@size_of).
 Proof.
-  intros ?? Hle ? t ->; induction t; simpl; (try constructor) => //.
+  intros ?? Hle ? t ->.
+  have Habi := genv_abi_proper _ _ Hle.
+  induction t; simpl; rewrite ?Habi; (try constructor) => //.
   all: try exact: pointer_size_proper.
   all: try exact: member_pointer_size_proper.
   - move: IHt. rewrite /=.
@@ -278,7 +280,7 @@ Lemma RealignOk_of_ok σ ty sz :
 Proof. intros H1 H2 sz' H3. rewrite H1 in H3. by injection H3 as <-. Qed.
 
 Theorem size_of_int : forall {c : genv} s w,
-    @size_of c (Tnum w s) = Some (int_rank.bytesN w).
+    @size_of c (Tnum w s) = Some (int_rank.bytesN (genv_abi c) w).
 Proof. reflexivity. Qed.
 Theorem size_of_char : forall {c : genv} s,
     @size_of c (Tchar_ s) = Some (char_type.bytesN s).
@@ -361,7 +363,7 @@ might need to inline the proof. *)
 Lemma size_of_genv_compat tu σ gn st
       (Hσ : tu ⊧ σ)
       (Hl : tu.(types) !! gn = Some (Gstruct st)) :
-  size_of σ (Tnamed gn) = GlobDecl_size_of (Gstruct st).
+  size_of σ (Tnamed gn) = GlobDecl_size_of (genv_abi σ) (Gstruct st).
 Proof. by rewrite /= (glob_def_genv_compat_struct st Hl). Qed.
 
 Lemma realigned_head_erase_qualifiers ty :
@@ -482,7 +484,7 @@ Proof. done. Qed.
 
 (* TODO?: consider using [SizeOf (Tnum sz sgn) (bytesN sz)]. *)
 #[global] Instance int_size_of {σ : genv} sz sgn n :
-  TCEq (int_rank.bytesN sz) n -> SizeOf (Tnum sz sgn) n.
+  TCEq (int_rank.bytesN (genv_abi σ) sz) n -> SizeOf (Tnum sz sgn) n.
 Proof. by rewrite /SizeOf TCEq_eq=><-. Qed.
 
 (* TODO?: consider using [SizeOf (Tnum sz sgn) (char_type.bytesN ct)]. *)
@@ -707,7 +709,7 @@ Section with_genv.
      that the type has no alignment: pointers to these types are still valid.
      Invalid metadata likewise leaves [align_of] abstract. *)
   Axiom align_of_named : forall nm al,
-    glob_def σ nm ≫= GlobDecl_valid_align_of = Some al ->
+    glob_def σ nm ≫= GlobDecl_valid_align_of (genv_abi σ) = Some al ->
     align_of (Tnamed nm) = Some al.
 
   Axiom align_of_array : forall (ty : type) n,
@@ -790,7 +792,7 @@ Section with_genv.
         (Hσ : tu ⊧ σ)
         (Hl : tu.(types) !! gn = Some (Gstruct st)) :
     valid_alignment st.(s_size) st.(s_alignment) ->
-    align_of (Tnamed gn) = GlobDecl_align_of (Gstruct st).
+    align_of (Tnamed gn) = GlobDecl_align_of (genv_abi σ) (Gstruct st).
   Proof.
     intros Hvalid. apply align_of_named.
     rewrite (glob_def_genv_compat_struct st Hl) /GlobDecl_valid_align_of /=.
@@ -803,7 +805,7 @@ Section with_genv.
         (Hσ : tu ⊧ σ)
         (Hl : tu.(types) !! gn = Some (Gopaque o)) :
     valid_alignment o.(o_size) o.(o_alignment) ->
-    align_of (Tnamed gn) = GlobDecl_align_of (Gopaque o).
+    align_of (Tnamed gn) = GlobDecl_align_of (genv_abi σ) (Gopaque o).
   Proof.
     intros Hvalid. apply align_of_named.
     rewrite (glob_def_genv_compat_opaque o Hl) /GlobDecl_valid_align_of /=.
