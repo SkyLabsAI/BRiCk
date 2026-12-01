@@ -356,6 +356,15 @@ bool is_builtin(const Decl *d) {
     return false;
 }
 
+// ModuleBuilder emits the definition, or the first declaration when there is
+// no definition. Redeclarations can differ in typedef alignment, so use that
+// same prototype wherever cpp2v names the symbol or converts call arguments.
+static QualType emittedFunctionType(const FunctionDecl &fd) {
+    if (const auto *def = fd.getDefinition())
+        return def->getType();
+    return fd.getFirstDecl()->getType();
+}
+
 fmt::Formatter &ClangPrinter::printValueDeclExpr(CoqPrinter &print,
                                                  const ValueDecl *decl,
                                                  OpaqueNames &on) {
@@ -393,6 +402,8 @@ fmt::Formatter &ClangPrinter::printValueDeclExpr(CoqPrinter &print,
         auto hv = bd->getHoldingVar();
         printQualType(print, hv ? hv->getType() : decl->getType(),
                       loc::of(decl));
+    } else if (auto fd = dyn_cast<FunctionDecl>(decl)) {
+        printQualType(print, emittedFunctionType(*fd), loc::of(decl));
     } else {
         printQualType(print, decl->getType(), loc::of(decl));
     }
@@ -625,6 +636,23 @@ public:
         return !vla.empty();
     }
 
+    // A call computes a result at the emitted function's return type.
+    // Its enclosing expression sees the return type from the declaration
+    // selected by Clang, including the alignment of a referent or pointee.
+    bool callResultNeedsCast(const Expr *expr) const {
+        auto call = dyn_cast<CallExpr>(expr);
+        if (!call || is_dependent(call))
+            return false;
+        auto fd = call->getDirectCallee();
+        if (!fd)
+            return false;
+        auto actual = emittedFunctionType(*fd)->castAs<FunctionType>()
+                          ->getReturnType().getNonReferenceType();
+        auto expected = call->getType();
+        return actual != expected && ctxt.hasSameUnqualifiedType(actual, expected) &&
+               realignedDiffer(ctxt, actual, expected, call->isPRValue());
+    }
+
     void Visit(const Expr *expr) {
         if (expr == nullptr) [[unlikely]] {
             guard::ctor _{print, "Eunsupported"};
@@ -653,7 +681,16 @@ public:
             // an object of the erased type, naturally aligned.
             unsupported_expr(expr, "under-aligned prvalue");
         } else {
+            const bool convert = callResultNeedsCast(expr);
+            if (convert) {
+                print.ctor("Ecast");
+                print.ctor("Cnoop", false);
+                cprint.printDeclType(print, expr);
+                print.end_ctor() << fmt::nbsp;
+            }
             ConstStmtVisitor<PrintExpr, void>::Visit(expr);
+            if (convert)
+                print.end_ctor();
         }
     }
 
@@ -1342,7 +1379,10 @@ public:
                     guard::ctor _(print, "Eglobal_member");
                     cprint.printName(print, decl, loc::of(expr));
                     print.output() << fmt::nbsp;
-                    cprint.printQualType(print, decl->getType(), loc::of(expr));
+                    auto fd = dyn_cast<FunctionDecl>(decl);
+                    cprint.printQualType(print, fd ? emittedFunctionType(*fd)
+                                                   : decl->getType(),
+                                         loc::of(expr));
                     return;
                 }
             }
@@ -1591,7 +1631,7 @@ public:
             cprint.printExpr(print, expr->getCallee(), names);
             print.output() << fmt::line;
             printArgs(expr->arguments(),
-                      protoOf(fd ? fd->getType() : callee->getType()));
+                      protoOf(fd ? emittedFunctionType(*fd) : callee->getType()));
             done(expr, Done::NONE);
         }
     }
@@ -1621,9 +1661,10 @@ public:
                                : method->isVirtual() ? "Virtual"
                                                      : "Direct")
                            << fmt::nbsp;
-            cprint.printQualType(print, method->getType(), loc::of(method));
+            auto type = emittedFunctionType(*method);
+            cprint.printQualType(print, type, loc::of(method));
             print.output() << fmt::nbsp;
-            printArgs(expr->arguments(), protoOf(method->getType()),
+            printArgs(expr->arguments(), protoOf(type),
                       method->isStatic() ? 0 : -1);
         } else if (auto function = dyn_cast<FunctionDecl>(callee)) {
             guard::ctor _{print, "Eoperator_call"};
@@ -1633,9 +1674,10 @@ public:
 
             cprint.printName(print, *function);
             print.output() << fmt::nbsp;
-            cprint.printQualType(print, function->getType(), loc::of(function));
+            auto type = emittedFunctionType(*function);
+            cprint.printQualType(print, type, loc::of(function));
             print.output() << fmt::nbsp;
-            printArgs(expr->arguments(), protoOf(function->getType()));
+            printArgs(expr->arguments(), protoOf(type));
         } else {
             print.ctor("Eunsupported");
             print.str("unsupported operator call");
@@ -2189,7 +2231,7 @@ public:
         } else if (auto md = dyn_cast<CXXMethodDecl>(member)) {
             guard::ctor _{print, "Static", false};
             cprint.printName(print, *md) << fmt::nbsp;
-            cprint.printQualType(print, member->getType(), loc::of(member));
+            cprint.printQualType(print, emittedFunctionType(*md), loc::of(md));
         } else {
             logging::fatal() << "Unknown member in MemberExpr\n";
             logging::die();
@@ -2266,9 +2308,10 @@ public:
 
     void VisitCXXConstructExpr(const CXXConstructExpr *expr) {
         print.ctor("Econstructor");
-        cprint.printName(print, expr->getConstructor(), loc::of(expr));
+        auto ctor = expr->getConstructor();
+        cprint.printName(print, ctor, loc::of(expr));
         print.output() << fmt::nbsp;
-        printArgs(expr->arguments(), protoOf(expr->getConstructor()->getType()));
+        printArgs(expr->arguments(), protoOf(emittedFunctionType(*ctor)));
         done(expr);
     }
 
@@ -2296,11 +2339,14 @@ public:
     void VisitCXXMemberCallExpr(const CXXMemberCallExpr *expr) {
         print.ctor("Emember_call");
         auto callee = expr->getCallee()->IgnoreParens();
-        auto method = expr->getMethodDecl();
+        const FunctionProtoType *proto;
         if (auto me = dyn_cast<MemberExpr>(callee)) {
             print.output() << fmt::BOOL(me->isArrow()) << fmt::nbsp;
 
             print.ctor("inl") << fmt::lparen;
+            auto method = cast<CXXMethodDecl>(me->getMemberDecl());
+            auto type = emittedFunctionType(*method);
+            proto = protoOf(type);
             cprint.printName(print, method, loc::of(expr));
             print.output() << "," << fmt::nbsp;
             if (method->isVirtual() &&
@@ -2311,13 +2357,7 @@ public:
             }
             print.output() << "," << fmt::nbsp;
 
-            if (const CXXMethodDecl *const md =
-                    dyn_cast<CXXMethodDecl>(me->getMemberDecl())) {
-                cprint.printQualType(print, md->getType(), loc::of(md));
-            } else {
-                always_assert(false &&
-                              "MemberDecl in MemberCall must be a MethodDecl");
-            }
+            cprint.printQualType(print, type, loc::of(method));
             print.output() << fmt::rparen;
             print.end_ctor();
 
@@ -2330,6 +2370,7 @@ public:
                                         BinaryOperatorKind::BO_PtrMemI)
                            << fmt::nbsp;
 
+            proto = protoOf(bo->getRHS()->getType());
             print.ctor("inr");
             cprint.printExpr(print, bo->getRHS(), names);
             print.end_ctor() << fmt::nbsp;
@@ -2339,9 +2380,6 @@ public:
             always_assert(false && "no method and not a binary operator");
         }
         print.output() << fmt::nbsp;
-        auto proto = method ? protoOf(method->getType()) : nullptr;
-        if (auto bo = dyn_cast<BinaryOperator>(callee); !proto && bo)
-            proto = protoOf(bo->getRHS()->getType());
         printArgs(expr->arguments(), proto);
 #if 0
         print.output() << fmt::nbsp << fmt::lparen;
@@ -2593,10 +2631,10 @@ public:
 
     // Clang's value of [alignof(T)] or [alignof(e)] when it differs from the
     // alignment BRiCk's [align_of] gives [T] without its alignment
-    // attributes: those on enums, non-scalar typedefs (and declarations, for
-    // GNU [alignof(e)]) do not survive the type translation. Such an
-    // [alignof] is printed as Clang's constant instead, as is one of a
-    // scalar typedef, whose [Trealigned] type would give the same value.
+    // attributes: those on enums (and declarations, for GNU [alignof(e)]) do
+    // not survive the type translation. Such an [alignof] is printed as
+    // Clang's constant instead, as is one of an aligned typedef, whose
+    // [Trealigned] type would give the same value.
     std::optional<llvm::APSInt>
     attributedAlignOf(const UnaryExprOrTypeTraitExpr &expr) {
         if (expr.getKind() != UnaryExprOrTypeTrait::UETT_AlignOf ||
@@ -2721,10 +2759,10 @@ public:
     }
 
     // An aligned allocation or deallocation function receives Clang's
-    // alignment of the allocated type, while BRiCk passes [align_of] of the
-    // type cpp2v prints, which only has the alignment attributes of scalar
-    // typedefs (see [modelTypeAlign]). Such a call is unsupported rather than
-    // modelled with the wrong argument.
+    // alignment of the allocated type, while BRiCk can only allocate at the
+    // alignment of [modelTypeAlign], which has the alignment attributes of
+    // scalar typedefs only. Such a call is unsupported rather than modelled
+    // with the wrong argument.
     bool attributedAlignedAllocation(QualType ty, bool aligned) {
         if (!aligned || ty.isNull() || ty->isDependentType() ||
             ty->isIncompleteType())
@@ -2764,12 +2802,13 @@ public:
         print.begin_tuple();
         cprint.printName(print, *new_fn);
         print.next_tuple();
-        cprint.printQualType(print, new_fn->getType(), loc::of(new_fn));
+        auto new_type = emittedFunctionType(*new_fn);
+        cprint.printQualType(print, new_type, loc::of(new_fn));
         print.end_tuple() << fmt::nbsp;
 
         // The placement arguments follow the size and, if passed, the
         // alignment.
-        printArgs(expr->placement_arguments(), protoOf(new_fn->getType()),
+        printArgs(expr->placement_arguments(), protoOf(new_type),
                   expr->passAlignment() ? 2 : 1);
         print.output() << fmt::nbsp;
 
