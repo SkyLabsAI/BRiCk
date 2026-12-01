@@ -130,15 +130,16 @@ Trealigned type has that alignment.
   $ tr -s ' \n' ' ' < test_17_cpp.v | grep -o -E 'Eunsupported "CXX(New|Delete)Expr"|Enew \(' | sort | uniq -c
         2 Enew (
 
-BRiCk fixes integer sizes and equates the alignment of integers and pointers
-with their size, so cpp2v rejects targets that disagree, such as i386, where
-long is 32 bits and long long is 4-byte aligned.
+BRiCk fixes integer sizes (except that of long) and the sizes of wchar_t,
+char16_t and char32_t. It equates the alignment of integers and pointers with
+their size. So cpp2v rejects targets that disagree: i386, where long long is
+4-byte aligned, and 64-bit Windows, where wchar_t has 16 bits.
 
   $ cpp2v -o target.v target.cpp -- -std=c++17 --target=i386-linux-gnu 2>&1 | grep -o 'cpp2v does not support.*'
-  cpp2v does not support this target: BRiCk assumes that long has size and alignment 64 bits
+  cpp2v does not support this target: BRiCk assumes that long long has size and alignment 64 bits
   [1]
   $ cpp2v -o target.v target.cpp -- -std=c++17 --target=x86_64-windows-msvc 2>&1 | grep -o 'cpp2v does not support.*'
-  cpp2v does not support this target: BRiCk assumes that long has size and alignment 64 bits
+  cpp2v does not support this target: BRiCk assumes that wchar_t has size 32 bits
   [1]
 
 Clang loads and stores through a pointer or reference to an over-aligned type
