@@ -1960,7 +1960,10 @@ Module Type EXPR_RULES
         Upcasts never reach these rules: cpp2v prints them as [Cderived2base].
         The operand's class [src] must carry [derivationR], which records the
         dynamic type; [with_mdc] reads it without consuming it. [dyncast]
-        computes the result ([expr.dynamic.cast]/9).
+        computes the result ([expr.dynamic.cast]/9). [dyncast_at] locates
+        it: when the operand or the result is in a virtual base, the client
+        gives the most-derived object and the virtual bases with
+        [vbase_ptr].
         <https://eel.is/c++draft/expr.dynamic.cast> *)
 
     (** To a pointer to a class: a null operand gives null
@@ -1973,7 +1976,7 @@ Module Type EXPR_RULES
             if bool_decide (p = nullptr) then Q (Vptr nullptr) free
             else with_mdc p src (fun mdc =>
               match dyncast mdc target with
-              | Some (Some off) => Q (Vptr (p ,, off)) free
+              | Some (Some r) => dyncast_at p r (fun r => Q (Vptr r) free)
               | Some None => Q (Vptr nullptr) free
               | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
               end))
@@ -2017,7 +2020,7 @@ Module Type EXPR_RULES
           wp_glval e (fun p free =>
             with_mdc p src (fun mdc =>
               match dyncast mdc target with
-              | Some (Some off) => Q (p ,, off) free
+              | Some (Some r) => dyncast_at p r (fun r => Q r free)
               | Some None => UNSUPPORTED ("dynamic_cast: failing cast to a reference throws std::bad_cast", mdc, target)
               | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
               end))
@@ -2031,7 +2034,7 @@ Module Type EXPR_RULES
           wp_glval e (fun p free =>
             with_mdc p src (fun mdc =>
               match dyncast mdc target with
-              | Some (Some off) => Q (p ,, off) free
+              | Some (Some r) => dyncast_at p r (fun r => Q r free)
               | Some None => UNSUPPORTED ("dynamic_cast: failing cast to a reference throws std::bad_cast", mdc, target)
               | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
               end))
