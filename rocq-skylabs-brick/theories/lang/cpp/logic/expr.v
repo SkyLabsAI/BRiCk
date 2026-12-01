@@ -1927,11 +1927,17 @@ Module Type EXPR_RULES
         The location of a virtual base depends on the most-derived
         object, and the program reads it at run time through the
         object's vtable pointer (in the Itanium ABI). So the rules ask
-        for a fraction of [vptrR derived], which a constructor gets only
-        once that pointer is installed and a destructor gives back, and
-        for [vbase_ptr derived vbase addr pvb], the location itself
-        (persistent, and part of the object's [Rep]; see [vbaseR]). They
-        return [pvb] and the fraction.
+        for a fraction of the object's identity token [derivationR
+        derived path] (in any state: the token exists only while the
+        vtable pointer is installed), and for [vbase_ptr derived vbase
+        addr pvb], the location itself (persistent, and part of the
+        object's [Rep]; see [vbaseR]). They return [pvb] and the same
+        token.
+
+        The conversion is defined while the object is built and not
+        destroyed ([class.cdtor]/3). A virtual call through an implicit
+        conversion of its object expression has a stronger condition
+        ([class.cdtor]/4): see [wp_operand_member_call].
 
         A null pointer converts to a null pointer, without reading
         anything (https://eel.is/c++draft/conv.ptr). *)
@@ -1939,9 +1945,9 @@ Module Type EXPR_RULES
       match drop_qualifiers (type_of e), drop_qualifiers ty with
       | Tnamed derived , Tnamed vbase =>
           wp_glval e (fun addr free =>
-            Exists pvb q, vbase_ptr derived vbase addr pvb **
-            addr |-> vptrR derived q **
-            (addr |-> vptrR derived q -* reference_to ty pvb ** Q pvb free))
+            Exists pvb path q, vbase_ptr derived vbase addr pvb **
+            addr |-> derivationR derived path q **
+            (addr |-> derivationR derived path q -* reference_to ty pvb ** Q pvb free))
       | _, _ => ERROR ("Cderived2vbase: not between classes", type_of e, ty)
       end
       |-- wp_lval (Ecast (Cderived2vbase (Tref ty)) e) Q.
@@ -1950,9 +1956,9 @@ Module Type EXPR_RULES
       match drop_qualifiers (type_of e), drop_qualifiers ty with
       | Tnamed derived , Tnamed vbase =>
           wp_glval e (fun addr free =>
-            Exists pvb q, vbase_ptr derived vbase addr pvb **
-            addr |-> vptrR derived q **
-            (addr |-> vptrR derived q -* reference_to ty pvb ** Q pvb free))
+            Exists pvb path q, vbase_ptr derived vbase addr pvb **
+            addr |-> derivationR derived path q **
+            (addr |-> derivationR derived path q -* reference_to ty pvb ** Q pvb free))
       | _, _ => ERROR ("Cderived2vbase: not between classes", type_of e, ty)
       end
       |-- wp_xval (Ecast (Cderived2vbase (Trv_ref ty)) e) Q.
@@ -1965,9 +1971,9 @@ Module Type EXPR_RULES
             | Vptr addr =>
               if bool_decide (addr = nullptr) then Q (Vptr nullptr) free
               else
-                Exists pvb q, vbase_ptr derived vbase addr pvb **
-                addr |-> vptrR derived q **
-                (addr |-> vptrR derived q -*
+                Exists pvb path q, vbase_ptr derived vbase addr pvb **
+                addr |-> derivationR derived path q **
+                (addr |-> derivationR derived path q -*
                  has_type (Vptr pvb) (Tptr ty) ** Q (Vptr pvb) free)
             | _ => ERROR ("Cderived2vbase: not a pointer", v)
             end)
