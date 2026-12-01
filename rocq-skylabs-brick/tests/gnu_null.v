@@ -23,7 +23,8 @@ Section with_cpp.
     Q (Vint 0) FreeTemps.id |-- wp_operand tu ρ (Egnu_null "long") Q.
   Proof.
     iIntros "Q". iApply wp_operand_int. iSplit; last done.
-    iPureIntro. apply has_int_type. red; simpl; lia.
+    iPureIntro. apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)). red; simpl.
+    case: (abi.long_size (genv_abi σ)) => /=; lia.
   Qed.
 
   (** <<int* p = NULL;>>, <<return NULL;>>, <<p == NULL>>, <<p = NULL>>,

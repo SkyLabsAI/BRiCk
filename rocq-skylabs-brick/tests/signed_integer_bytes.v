@@ -16,8 +16,8 @@ Section tests.
 
   Example signed_zero sz :
     raw_bytes_of_val σ (Tnum sz Signed) (Vint 0)
-      (replicate (N.to_nat (int_rank.bytesN sz)) (raw_int_byte 0)).
-  Proof. apply raw_bytes_of_val_int_zeros. Qed.
+      (replicate (N.to_nat (int_rank.bytesN info sz)) (raw_int_byte 0)).
+  Proof. exact: (raw_bytes_of_val_int_zeros sz). Qed.
 
   Example short_minus_one :
     raw_bytes_of_val σ "short"%cpp_type (Vint (-1)) (replicate 2 (raw_int_byte 255)).
