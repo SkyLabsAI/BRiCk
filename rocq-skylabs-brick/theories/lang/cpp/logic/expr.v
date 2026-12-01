@@ -650,6 +650,31 @@ Module Type EXPR_DEFS
         | _, _ => ERROR ("member call: receiver classes", type_of e0, vty)
         end.
 
+    (** [dtor_complete_invoke ct cls] is the [invoke] of an explicit destructor
+        call (<<g.~G()>>, [Direct], or <<p->~V()>>, [Virtual]) that destroys
+        the complete object of a class with virtual bases, virtual bases
+        included ([class.dtor]/13). The general rules do not cover this call
+        ([explicit_dtor_ok], [dispatch.is_vdtor]): the function of the
+        destructor is the destructor of a base subobject. Here
+        [wp_destroy_vstruct] destroys the complete object; it asks for
+        [completeR], so a base subobject, or an object whose constructor still
+        runs, is not destroyed this way. *)
+    Definition dtor_complete_invoke (ct : dispatch_type) (cls : globname)
+        : ptr -> list ptr -> (ptr -> epred) -> mpred :=
+      fun this args K =>
+        let destroy md pd :=
+          match tu.(types) !! md with
+          | Some (Gvstruct vs) =>
+              wp_destroy_vstruct tu md vs pd
+                (Forall r : ptr, r |-> primR Tvoid 1$m Vvoid -* K r)
+          | _ => UNSUPPORTED ("destructor call: not a class with virtual bases", md)
+          end in
+        match args, ct with
+        | [], Direct => destroy cls this
+        | [], Virtual => with_complete_obj this cls destroy
+        | _, _ => ERROR ("destructor call: arguments or dispatch", ct)
+        end%I.
+
     (** * Operator Calls
         These are calls (or member calls) that are written as operators
         and therefore have (potentially) different order-of-evaluation
@@ -1097,6 +1122,7 @@ Module Type EXPR_RULES
     #[local] Notation wp_call := (wp_call tu ρ).
     #[local] Notation wp_mcall := (wp_mcall tu ρ).
     #[local] Notation explicit_dtor_ok := (explicit_dtor_ok tu).
+    #[local] Notation dtor_complete_invoke := (dtor_complete_invoke tu).
     #[local] Notation wp_operator_call := (wp_operator_call tu ρ).
     #[local] Notation wp_array_init_fill := (wp_array_init_fill tu ρ).
     #[local] Notation wp_struct_initlist := (wp_struct_initlist tu ρ).
@@ -2201,6 +2227,16 @@ Module Type EXPR_RULES
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
          init_receive addr res $ Q free)
      |-- wp_init ty addr (Emember_call arrow (inl (f, ct, fty)) obj es) Q.
+
+    (** An explicit destructor call on a class with virtual bases. *)
+    Axiom wp_operand_member_call_dtor_complete : forall arrow ct fty cls obj es vc cv nm Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        receiver_shape_of ct obj = RPlain ->
+        (let ty := type_of $ Emember_call arrow (inl (Nscoped cls Ndtor, ct, fty)) obj es in
+         let* res, free :=
+           wp_mcall arrow (dtor_complete_invoke ct nm) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
+         operand_receive ty res $ fun v => Q v free)
+      |-- wp_operand (Emember_call arrow (inl (Nscoped cls Ndtor, ct, fty)) obj es) Q.
 
     (** Virtual calls whose object expression is an implicit conversion to a
         virtual base ([RVbase]; see [vbase_invoke]). *)
