@@ -100,8 +100,8 @@ bool is_dependent(const clang::Expr *);
 // An array has the alignment of its element type, an enumeration that of its
 // underlying type, a reference is a pointer-sized cell, and integers,
 // characters and pointers are aligned to their size. An aligned typedef of a
-// scalar type has the alignment of the typedef. BRiCk has no access rules
-// for a [Trealigned] object of another type, so an aligned typedef of
+// scalar or vector type has the alignment of the typedef. BRiCk has no access
+// rules for a [Trealigned] object of another type, so an aligned typedef of
 // another type has the alignment of its underlying type here: the checks
 // that compare Clang's alignment with this one then report the uses of such
 // an object that are not safe.
@@ -148,14 +148,12 @@ private:
     const clang::Decl *decl_{nullptr};
     const bool comment_{false};
     const bool typedefs_;
-    bool canonical_vector_align_{false};
     clang::CurrentSourceLocExprScope sourceLocExprScope_;
 
     ClangPrinter(const ClangPrinter &from, const clang::Decl *decl)
         : compiler_(from.compiler_), context_(from.context_),
           mangleContext_(from.mangleContext_), trace_(from.trace_), decl_{decl},
           comment_{from.comment_}, typedefs_{from.typedefs_},
-          canonical_vector_align_{from.canonical_vector_align_},
           eraseAlignment{from.eraseAlignment} {}
 
 public:
@@ -234,20 +232,6 @@ public:
     clang::MangleContext &getMangleContext() { return *mangleContext_; }
 
     bool printTypedefs() const { return typedefs_; }
-
-    bool canonicalVectorAlign() const { return canonical_vector_align_; }
-
-    struct CanonicalVectorAlignScope {
-        ClangPrinter &printer;
-        bool saved;
-        explicit CanonicalVectorAlignScope(ClangPrinter &p)
-            : printer(p), saved(p.canonical_vector_align_) {
-            printer.canonical_vector_align_ = true;
-        }
-        ~CanonicalVectorAlignScope() {
-            printer.canonical_vector_align_ = saved;
-        }
-    };
 
     clang::CurrentSourceLocExprScope &sourceLocExprScope() {
         return sourceLocExprScope_;

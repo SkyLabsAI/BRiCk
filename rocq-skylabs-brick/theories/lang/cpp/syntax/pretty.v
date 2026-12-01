@@ -237,7 +237,7 @@ Section with_lang.
         (parens $ printT ft.(ft_return) ++ "*") ++
         (parens $ concat $ join_sep ", " $ printT <$> ft.(ft_params))
     | Trealigned n t => printT t ++ " __attribute__((aligned(" ++ showN n ++ ")))"
-    | Tvector t _ _ => "__vector(" ++ printT t ++ ")"
+    | Tvector t _ => "__vector(" ++ printT t ++ ")"
     | Tarch _ note => "?" ++ note
     | Tattributed _ t => "[[?]] " ++ printT t
     | Tunsupported note => "?" ++ note

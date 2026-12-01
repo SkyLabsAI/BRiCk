@@ -859,8 +859,8 @@ Module SimpleCPP.
         exact: _Z_to_bytes_inj_2.
       Qed.
 
-      Definition pure_encodes_vector (elem : type) (n al : N) (v : val) (vs : list runtime_val) : Prop :=
-        match size_of σ (Tvector elem n al) with
+      Definition pure_encodes_vector (elem : type) (n : N) (v : val) (vs : list runtime_val) : Prop :=
+        match size_of σ (Tvector elem n) with
         | Some sz =>
           (0 < sz)%N /\
           match v with
@@ -875,39 +875,39 @@ Module SimpleCPP.
         end.
       #[local] Arguments pure_encodes_vector : simpl never.
 
-      Definition pure_encodes_vector_len (elem : type) (n al : N) : nat :=
-        match size_of σ (Tvector elem n al) with
+      Definition pure_encodes_vector_len (elem : type) (n : N) : nat :=
+        match size_of σ (Tvector elem n) with
         | Some sz => if decide (0 < sz)%N then N.to_nat sz else 1
         | None => 1
         end.
       #[local] Arguments pure_encodes_vector_len : simpl never.
 
-      Lemma length_pure_encodes_vector elem n al v vs :
-        pure_encodes_vector elem n al v vs ->
-        length vs = pure_encodes_vector_len elem n al.
+      Lemma length_pure_encodes_vector elem n v vs :
+        pure_encodes_vector elem n v vs ->
+        length vs = pure_encodes_vector_len elem n.
       Proof.
         rewrite /pure_encodes_vector /pure_encodes_vector_len.
-        destruct (size_of σ (Tvector elem n al)) as [sz|] => //.
+        destruct (size_of σ (Tvector elem n)) as [sz|] => //.
         intros [Hpos Hv]. case_decide => //.
         destruct v => //; destruct_and?; subst.
         - by rewrite length_fmap Nat2N.id.
         - by rewrite repeat_length.
       Qed.
 
-      Lemma pure_encodes_vector_len_pos elem n al :
-        pure_encodes_vector_len elem n al > 0.
+      Lemma pure_encodes_vector_len_pos elem n :
+        pure_encodes_vector_len elem n > 0.
       Proof.
         rewrite /pure_encodes_vector_len.
-        destruct (size_of σ (Tvector elem n al)); [case_decide; lia | lia].
+        destruct (size_of σ (Tvector elem n)); [case_decide; lia | lia].
       Qed.
 
-      Lemma pure_encodes_vector_agree elem n al v1 v2 vs :
-        pure_encodes_vector elem n al v1 vs ->
-        pure_encodes_vector elem n al v2 vs ->
+      Lemma pure_encodes_vector_agree elem n v1 v2 vs :
+        pure_encodes_vector elem n v1 vs ->
+        pure_encodes_vector elem n v2 vs ->
         v1 = v2.
       Proof.
         rewrite /pure_encodes_vector.
-        destruct (size_of σ (Tvector elem n al)) as [sz|] => //.
+        destruct (size_of σ (Tvector elem n)) as [sz|] => //.
         intros [Hpos Hv1] [_ Hv2].
         destruct v1, v2 => //; destruct_and?; subst.
         - f_equal. apply (inj (fmap Rval)). congruence.
@@ -978,7 +978,7 @@ Module SimpleCPP.
           | Vundef => pure_encodes_undef (float_type.bitsize ft) vs
           | _ => False
           end
-        | Tvector elem n al => pure_encodes_vector elem n al v vs
+        | Tvector elem n => pure_encodes_vector elem n v vs
         | Tarch _ _ => False
         | Tptr _ =>
           match v with
@@ -1030,7 +1030,7 @@ Module SimpleCPP.
                       | Tnum sz _ => int_rank.bytesNat sz
                       | Tchar_ ct => N.to_nat (char_type.bytesN ct)
                       | Tfloat_ ft => bitsize.bytesNat (float_type.bitsize ft)
-                      | Tvector elem n al => pure_encodes_vector_len elem n al
+                      | Tvector elem n => pure_encodes_vector_len elem n
 
                       | Tmember_pointer _ _ => bitsize.bytesNat (member_pointer_bitsize σ)
                       | Tnullptr | Tptr _

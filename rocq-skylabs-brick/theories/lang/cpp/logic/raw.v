@@ -66,10 +66,10 @@ Lemma decode_uint_anyR : ∀ `{Σ : cpp_logic, σ : genv} q sz,
   anyR (Tarray Tuchar (int_rank.bytesN sz)) q ** type_ptrR (Tnum sz Unsigned).
 Proof. intros. apply decode_int_anyR. Qed.
 
-Axiom decode_vector_anyR : ∀ `{Σ : cpp_logic, σ : genv} q elem n al sz,
-  size_of σ (Tvector elem n al) = Some sz ->
-  anyR (Tvector elem n al) q -|-
-  anyR (Tarray Tuchar sz) q ** type_ptrR (Tvector elem n al).
+Axiom decode_vector_anyR : ∀ `{Σ : cpp_logic, σ : genv} q elem n sz,
+  size_of σ (Tvector elem n) = Some sz ->
+  anyR (Tvector elem n) q -|-
+  anyR (Tarray Tuchar sz) q ** type_ptrR (Tvector elem n).
 
 (* JH: TODO: Determine what new axioms we should add here. *)
 Axiom raw_byte_of_uint_eq : ∀ {σ : genv} sz x rs,
@@ -123,11 +123,11 @@ Proof.
 Qed.
 
 (** Vector values are stored directly as their raw byte sequence [bs] in memory. *)
-Axiom raw_bytes_of_val_vector : ∀ {σ : genv} elem n al (bs : list N) rs,
+Axiom raw_bytes_of_val_vector : ∀ {σ : genv} elem n (bs : list N) rs,
   (0 < length bs)%nat ->
-  size_of σ (Tvector elem n al) = Some (N.of_nat (length bs)) ->
+  size_of σ (Tvector elem n) = Some (N.of_nat (length bs)) ->
   List.Forall (fun b => (b < 256)%N) bs ->
-  raw_bytes_of_val σ (Tvector elem n al) (Vvec bs) rs <->
+  raw_bytes_of_val σ (Tvector elem n) (Vvec bs) rs <->
   rs = raw_int_byte <$> bs.
 
 Lemma raw_bytes_of_val_byte {σ : genv} (n : N) rs :
@@ -366,12 +366,12 @@ Section with_Σ.
       arrayR Tbyte (fun c => primR Tbyte q (Vint c)) (Z.of_N <$> l).
   Proof. apply decode_int_primR. Qed.
 
-  Lemma decode_vector_primR q elem n al (bs : list N) :
+  Lemma decode_vector_primR q elem n (bs : list N) :
     (0 < length bs)%nat ->
-    size_of σ (Tvector elem n al) = Some (N.of_nat (length bs)) ->
+    size_of σ (Tvector elem n) = Some (N.of_nat (length bs)) ->
     List.Forall (fun b => (b < 256)%N) bs ->
-    primR (Tvector elem n al) q (Vvec bs) -|-
-    type_ptrR (Tvector elem n al) **
+    primR (Tvector elem n) q (Vvec bs) -|-
+    type_ptrR (Tvector elem n) **
     arrayR Tbyte (fun b => primR Tbyte q (Vn b)) bs.
   Proof.
     intros Hpos Hsz Hbounds.
@@ -380,12 +380,12 @@ Section with_Σ.
     rewrite primR_to_rawsR.
     split'.
     - iIntros "(%rs & %Hraw & #T & R)".
-      apply (raw_bytes_of_val_vector elem n al bs rs Hpos Hsz Hbounds) in Hraw.
+      apply (raw_bytes_of_val_vector elem n bs rs Hpos Hsz Hbounds) in Hraw.
       subst rs. iFrame "T". by rewrite rawsR_int_bytes.
     - iIntros "(#T & R)".
       iExists (raw_int_byte <$> bs). iFrame "T".
       rewrite rawsR_int_bytes//. iFrame "R".
-      iPureIntro. by apply (raw_bytes_of_val_vector elem n al bs _ Hpos Hsz Hbounds).
+      iPureIntro. by apply (raw_bytes_of_val_vector elem n bs _ Hpos Hsz Hbounds).
   Qed.
 
 End with_Σ.

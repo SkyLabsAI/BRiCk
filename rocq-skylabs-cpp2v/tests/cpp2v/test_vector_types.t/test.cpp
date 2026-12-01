@@ -57,3 +57,8 @@ void call_after_redecl(v4di_u *p) { same_vec_fn_decl_only(p); }
 // GNU vector and Clang ext_vector_type overloads must not collide (finding 5).
 int overload_vec(f4_gnu x) { return 1; }
 int overload_vec(f4_ext x) { return 2; }
+
+// Scalar typedef alignment changes an object's layout, not the vector lanes.
+typedef int unaligned_int __attribute__((aligned(1)));
+using vector_of_alias = unaligned_int __attribute__((vector_size(16)));
+static_assert(__is_same(vector_of_alias, v4si));

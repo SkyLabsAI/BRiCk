@@ -291,11 +291,6 @@ static fmt::Formatter &printTypedef(CoqPrinter &print,
     if (const auto *td = dyn_cast<TypedefType>(type.getTypePtr()))
         if (typedefAlign(ctxt, td))
             return cprint.printQualType(print, type, loc::of(decl));
-    if (!decl.getUnderlyingType()->isDependentType() &&
-        decl.getUnderlyingType()->getAs<VectorType>() != nullptr) {
-        return cprint.printQualType(print, ctxt.getTypeDeclType(&decl),
-                                    loc::of(decl));
-    }
     return cprint.printQualType(print, decl.getUnderlyingType(), loc::of(decl));
 }
 } // namespace

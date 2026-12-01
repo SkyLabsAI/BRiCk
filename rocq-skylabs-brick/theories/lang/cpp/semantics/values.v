@@ -615,12 +615,12 @@ Module Type HAS_TYPE (Import P : PTRS) (Import R : RAW_BYTES) (Import V : VAL_MI
     Axiom has_type_prop_float : forall f v,
         has_type_prop v (Tfloat_ f) <-> exists z : float_type.car f, v = Vfloat f z.
 
-    Axiom has_type_prop_vector : forall elem n al v,
-        has_type_prop v (Tvector elem n al) <->
+    Axiom has_type_prop_vector : forall elem n v,
+        has_type_prop v (Tvector elem n) <->
         exists bs : list N,
           v = Vvec bs /\
           (0 < length bs)%nat /\
-          size_of σ (Tvector elem n al) = Some (N.of_nat (length bs)) /\
+          size_of σ (Tvector elem n) = Some (N.of_nat (length bs)) /\
           Forall (fun b => (b < 256)%N) bs.
 
     (* NOTE: even if an enumeration's underlying type is <<unsigned char>> (which contains
@@ -692,11 +692,11 @@ Module Type HAS_TYPE_MIXIN (Import P : PTRS) (Import R : RAW_BYTES) (Import V : 
       has_type_prop (Vfloat f z) (Tfloat_ f).
     Proof. rewrite has_type_prop_float; eauto. Qed.
 
-    Lemma has_vector_type elem n al bs :
+    Lemma has_vector_type elem n bs :
       (0 < length bs)%nat ->
-      size_of σ (Tvector elem n al) = Some (N.of_nat (length bs)) ->
+      size_of σ (Tvector elem n) = Some (N.of_nat (length bs)) ->
       Forall (fun b => (b < 256)%N) bs ->
-      has_type_prop (Vvec bs) (Tvector elem n al).
+      has_type_prop (Vvec bs) (Tvector elem n).
     Proof. intros. rewrite has_type_prop_vector. exists bs. repeat split; assumption. Qed.
 
     Lemma has_type_prop_drop_qualifiers :

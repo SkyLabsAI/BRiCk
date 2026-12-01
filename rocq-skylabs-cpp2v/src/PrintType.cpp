@@ -75,117 +75,12 @@ private:
 public:
     static PrintType printer;
 
-    static bool containsNonCanonicalVectorAlign(const Type *type,
-                                                const ASTContext &ctxt) {
-        if (!type || type->isDependentType()) {
-            return false;
-        }
-        if (const auto *td = dyn_cast<TypedefType>(type)) {
-            QualType canon = ctxt.getCanonicalType(QualType(td, 0));
-            if (const auto *vt = dyn_cast<VectorType>(canon.getTypePtr())) {
-                return ctxt.getTypeAlignInChars(QualType(td, 0)) !=
-                       ctxt.getTypeAlignInChars(vt);
-            }
-            return containsNonCanonicalVectorAlign(
-                td->desugar().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *pt = dyn_cast<PointerType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                pt->getPointeeType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *rt = dyn_cast<ReferenceType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                rt->getPointeeType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *at = dyn_cast<ArrayType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                at->getElementType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *ft = dyn_cast<FunctionType>(type)) {
-            if (containsNonCanonicalVectorAlign(
-                    ft->getReturnType().getTypePtrOrNull(), ctxt)) {
-                return true;
-            }
-            if (const auto *fpt = dyn_cast<FunctionProtoType>(ft)) {
-                for (QualType pt : fpt->getParamTypes()) {
-                    if (containsNonCanonicalVectorAlign(pt.getTypePtrOrNull(),
-                                                        ctxt)) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-        if (const auto *mp = dyn_cast<MemberPointerType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                mp->getPointeeType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *paren = dyn_cast<ParenType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                paren->getInnerType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *attr = dyn_cast<AttributedType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                attr->getModifiedType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *adj = dyn_cast<AdjustedType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                adj->getAdjustedType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *sub = dyn_cast<SubstTemplateTypeParmType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                sub->getReplacementType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *ut = dyn_cast<UsingType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                ut->desugar().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *tst = dyn_cast<TemplateSpecializationType>(type)) {
-            if (tst->isTypeAlias()) {
-                return containsNonCanonicalVectorAlign(
-                    tst->getAliasedType().getTypePtrOrNull(), ctxt);
-            }
-            if (tst->isSugared()) {
-                return containsNonCanonicalVectorAlign(
-                    tst->desugar().getTypePtrOrNull(), ctxt);
-            }
-            return false;
-        }
-        if (const auto *dt = dyn_cast<DeducedType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                dt->getDeducedType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *dlt = dyn_cast<DecltypeType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                dlt->getUnderlyingType().getTypePtrOrNull(), ctxt);
-        }
-        if (const auto *tot = dyn_cast<TypeOfType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                tot->getUnmodifiedType().getTypePtrOrNull(), ctxt);
-        }
-#if CLANG_VERSION_MAJOR < 22
-        if (const auto *et = dyn_cast<ElaboratedType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                et->getNamedType().getTypePtrOrNull(), ctxt);
-        }
-#else
-        if (const auto *ps = dyn_cast<PredefinedSugarType>(type)) {
-            return containsNonCanonicalVectorAlign(
-                ps->desugar().getTypePtrOrNull(), ctxt);
-        }
-#endif
-        return false;
-    }
-
     void Visit(const Type *type, CoqPrinter &print, ClangPrinter &cprint) {
-        bool bypass_cache =
-            cprint.canonicalVectorAlign() &&
-            containsNonCanonicalVectorAlign(type, cprint.getContext());
         // The shared definition of a type that prints with [Trealigned] keeps
         // it, while a name erases it.
         if ((cprint.eraseAlignment &&
              mentionsRealigned(cprint.getContext(), QualType(type, 0))) ||
-            bypass_cache || not print.reference(type))
+            not print.reference(type))
             TypeVisitor<PrintType, void, CoqPrinter &, ClangPrinter &>::Visit(
                 type, print, cprint);
     }
@@ -203,67 +98,30 @@ public:
 
     IGNORE(BlockPointerType)
     IGNORE(PackExpansionType)
-    static bool isSupportedVectorLayout(const VectorType *type,
-                                        uint64_t align_bytes,
-                                        const ASTContext &ctxt) {
-        if (type->isDependentType() || align_bytes == 0 ||
-            type->getNumElements() == 0) {
-            return false;
-        }
-        // Only plain GNU vector_size vectors (not ExtVectorType or
-        // target-specific vector kinds) have the canonical Tvector identity.
+    void VisitVectorType(const VectorType *type, CoqPrinter &print,
+                         ClangPrinter &cprint) {
+        const auto &ctxt = cprint.getContext();
+        // A vector lane has the canonical element type. An alignment
+        // attribute on a scalar typedef does not realign individual lanes.
+        const QualType elem = type->getElementType().getCanonicalType();
+        // Tvector describes an unpadded GNU vector aligned to its size.
+        // Clang extended vectors have a different overload identity.
         if (type->getTypeClass() != Type::Vector ||
-            type->getVectorKind() != VectorKind::Generic) {
-            return false;
+            type->getVectorKind() != VectorKind::Generic ||
+            type->isDependentType() || elem->isIncompleteType()) {
+            unsupported_type(print, cprint, type, /*well_known*/ true);
+            return;
         }
-        QualType elem = type->getElementType();
-        if (elem->isDependentType() || elem->isIncompleteType()) {
-            return false;
-        }
-        uint64_t elem_bytes = ctxt.getTypeSizeInChars(elem).getQuantity();
-        uint64_t size_bytes = ctxt.getTypeSizeInChars(type).getQuantity();
-        // Reject padded vectors where sizeof(vec) != num_elems * sizeof(elem).
-        if (elem_bytes == 0 ||
-            size_bytes != type->getNumElements() * elem_bytes) {
-            return false;
-        }
-        // Canonical vector alignment must equal sizeof(vec) (matching
-        // dealias canonicalization) and effective alignment must be a power of
-        // two dividing sizeof(vec) to satisfy align_of_size_of' and
-        // align_of_vector.
-        uint64_t canon_align = ctxt.getTypeAlignInChars(type).getQuantity();
-        if (canon_align != size_bytes ||
-            (align_bytes & (align_bytes - 1)) != 0 ||
-            size_bytes % align_bytes != 0) {
-            return false;
-        }
-        return true;
-    }
-
-    static void printVectorTypeWithAlign(const VectorType *type,
-                                         uint64_t align_bytes,
-                                         CoqPrinter &print,
-                                         ClangPrinter &cprint, loc::loc loc) {
-        if (!isSupportedVectorLayout(type, align_bytes, cprint.getContext())) {
+        const auto size = ctxt.getTypeSize(type);
+        if (!size || size != ctxt.getTypeSize(elem) * type->getNumElements() ||
+            size != ctxt.getTypeAlign(type)) {
             unsupported_type(print, cprint, type, /*well_known*/ true);
             return;
         }
         print.ctor("Tvector", false);
-        cprint.printQualType(print, type->getElementType(), loc);
-        print.output() << fmt::nbsp << type->getNumElements() << fmt::nbsp
-                       << align_bytes;
+        cprint.printQualType(print, elem, loc::of(type));
+        print.output() << fmt::nbsp << type->getNumElements();
         print.end_ctor();
-    }
-
-    void VisitVectorType(const VectorType *type, CoqPrinter &print,
-                         ClangPrinter &cprint) {
-        if (type->isDependentType()) {
-            unsupported_type(print, cprint, type, /*well_known*/ true);
-            return;
-        }
-        auto align =
-            cprint.getContext().getTypeAlignInChars(type).getQuantity();
-        printVectorTypeWithAlign(type, align, print, cprint, loc::of(type));
     }
 
     /// Type attributes are preserved as `Tattributed`, as are the
@@ -572,51 +430,6 @@ public:
         }
         if (align)
             return printAlignedTypedef(type, under, *align, print, cprint);
-        if (!type->isDependentType()) {
-            QualType canon = ctxt.getCanonicalType(QualType(type, 0));
-            if (const auto *vt = dyn_cast<VectorType>(canon.getTypePtr())) {
-                Qualifiers extra_quals = canon.getQualifiers();
-                extra_quals.removeConst();
-                extra_quals.removeVolatile();
-                if (extra_quals.empty()) {
-                    uint64_t align =
-                        cprint.canonicalVectorAlign()
-                            ? ctxt.getTypeAlignInChars(vt).getQuantity()
-                            : ctxt.getTypeAlignInChars(QualType(type, 0))
-                                  .getQuantity();
-                    auto emit_vec = [&]() {
-                        if (!isSupportedVectorLayout(vt, align, ctxt)) {
-                            unsupported_type(print, cprint, type,
-                                             /*well_known*/ true);
-                            return;
-                        }
-                        bool is_const = canon.isConstQualified();
-                        bool is_volatile = canon.isVolatileQualified();
-                        if (is_const && is_volatile) {
-                            print.ctor("Qconst_volatile", false);
-                        } else if (is_const) {
-                            print.ctor("Qconst", false);
-                        } else if (is_volatile) {
-                            print.ctor("Qvolatile", false);
-                        }
-                        printVectorTypeWithAlign(vt, align, print, cprint,
-                                                 loc::of(type));
-                        if (is_const || is_volatile) {
-                            print.end_ctor();
-                        }
-                    };
-                    if (PRINT_ALIAS) {
-                        print.ctor("@Talias", false);
-                        cprint.printName(print, type->getDecl(), loc::of(type));
-                        emit_vec();
-                        print.end_ctor();
-                    } else {
-                        emit_vec();
-                    }
-                    return;
-                }
-            }
-        }
         if (PRINT_ALIAS) {
             print.ctor("@Talias", false);
             cprint.printName(print, type->getDecl(), loc::of(type));
@@ -953,9 +766,6 @@ std::optional<uint64_t> typedefAlign(const ASTContext &ctxt,
     for (const auto *attr : decl->specific_attrs<AlignedAttr>())
         if (attr->isAlignmentDependent())
             return std::nullopt;
-    // Vector typedefs carry alignment in Tvector itself.
-    if (under->isVectorType())
-        return std::nullopt;
     // The attribute, not [getTypeAlign]: a typedef can specify an alignment
     // before its underlying type is complete.
     if (auto align = decl->getMaxAlignment())
@@ -1142,7 +952,8 @@ static uint64_t typeAlign(const ASTContext &ctxt, const QualType &qt,
         if (auto tt = dyn_cast<TypedefType>(t.getTypePtr())) {
             auto under = tt->getDecl()->getCanonicalDecl()->getUnderlyingType();
             if (auto align = typedefAlign(ctxt, tt);
-                align && (printed || under.getCanonicalType()->isScalarType()))
+                align && (printed || under.getCanonicalType()->isScalarType() ||
+                          under.getCanonicalType()->isVectorType()))
                 return *align;
             t = tt->getDecl()->getCanonicalDecl()->getUnderlyingType();
             continue;
@@ -1196,7 +1007,8 @@ fmt::Formatter &ClangPrinter::printVarType(CoqPrinter &print,
         const auto align = ctxt.toBits(ctxt.getDeclAlign(&decl));
         if (!elem->isIncompleteType() && align < modelTypeAlign(ctxt, ty)) {
             // [printRealignedQualType] handles scalars and constant arrays.
-            if (elem->isScalarType() && !canon->isIncompleteType() &&
+            if ((elem->isScalarType() || elem->isVectorType()) &&
+                !canon->isIncompleteType() &&
                 !canon->isVariablyModifiedType())
                 return printRealignedQualType(
                     print, ty, ctxt.toCharUnitsFromBits(align).getQuantity(),
