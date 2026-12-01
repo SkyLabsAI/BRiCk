@@ -2631,10 +2631,10 @@ public:
 
     // Clang's value of [alignof(T)] or [alignof(e)] when it differs from the
     // alignment BRiCk's [align_of] gives [T] without its alignment
-    // attributes: those on enums, non-scalar typedefs (and declarations, for
-    // GNU [alignof(e)]) do not survive the type translation. Such an
-    // [alignof] is printed as Clang's constant instead, as is one of a
-    // scalar typedef, whose [Trealigned] type would give the same value.
+    // attributes: those on enums (and declarations, for GNU [alignof(e)]) do
+    // not survive the type translation. Such an [alignof] is printed as
+    // Clang's constant instead, as is one of an aligned typedef, whose
+    // [Trealigned] type would give the same value.
     std::optional<llvm::APSInt>
     attributedAlignOf(const UnaryExprOrTypeTraitExpr &expr) {
         if (expr.getKind() != UnaryExprOrTypeTrait::UETT_AlignOf ||
@@ -2759,10 +2759,10 @@ public:
     }
 
     // An aligned allocation or deallocation function receives Clang's
-    // alignment of the allocated type, while BRiCk passes [align_of] of the
-    // type cpp2v prints, which only has the alignment attributes of scalar
-    // typedefs (see [modelTypeAlign]). Such a call is unsupported rather than
-    // modelled with the wrong argument.
+    // alignment of the allocated type, while BRiCk can only allocate at the
+    // alignment of [modelTypeAlign], which has the alignment attributes of
+    // scalar typedefs only. Such a call is unsupported rather than modelled
+    // with the wrong argument.
     bool attributedAlignedAllocation(QualType ty, bool aligned) {
         if (!aligned || ty.isNull() || ty->isDependentType() ||
             ty->isIncompleteType())

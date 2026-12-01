@@ -286,13 +286,12 @@ static fmt::Formatter &printTypedef(CoqPrinter &print,
                                     const ASTContext &ctxt) {
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
         cprint.trace("printTypedef", loc::of(decl));
-    auto printer = cprint.withDecl(&decl);
-    printer.inTypedefDecl = true;
+    // An aligned typedef prints as a use of it does (see [typedefAlign]).
     const auto type = ctxt.getTypeDeclType(&decl);
     if (const auto *td = dyn_cast<TypedefType>(type.getTypePtr()))
-        if (typedefAlign(ctxt, td, true))
-            return printer.printQualType(print, type, loc::of(decl));
-    return printer.printQualType(print, decl.getUnderlyingType(), loc::of(decl));
+        if (typedefAlign(ctxt, td))
+            return cprint.printQualType(print, type, loc::of(decl));
+    return cprint.printQualType(print, decl.getUnderlyingType(), loc::of(decl));
 }
 } // namespace
 static const DeclPrinter Dtypedef("Dtypedef", "Dtemplated_typedef",
@@ -1379,9 +1378,9 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
 } // namespace
 
 // Clang may place a parameter of an under-aligned typedef type at an address
-// aligned only to the typedef (<<alloca i32, align 1>> at -O0). cpp2v prints a
-// scalar typedef's alignment (see [typedefAlign]), so only other types, whose
-// parameter objects BRiCk would type naturally aligned, are rejected.
+// aligned only to the typedef (<<alloca i32, align 1>> at -O0). BRiCk models
+// an object at a scalar typedef's alignment (see [modelTypeAlign]), so only
+// other types, whose parameter objects BRiCk cannot model, are rejected.
 template <typename T>
 static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
     for (auto param : decl.parameters()) {

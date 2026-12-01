@@ -1,4 +1,4 @@
-cpp2v prints a use of a scalar typedef with an alignment attribute as
+cpp2v prints a use of an object typedef with an alignment attribute as
 Trealigned of its underlying type when the alignments differ, and prints the
 typedef's declaration at the same type. Where Clang's alignof of a type
 differs from that of the type without its alignment attributes, cpp2v prints
@@ -317,3 +317,27 @@ no-op cast to the pointer type does.
         1 Ecast (Cnoop (Tref t_)) (Esubscript
         2 Ecast (Cnoop t_) (Eaddrof
         1 Ecstyle_cast (Cbitcast t_) t_ (Eaddrof
+
+A use of an aligned typedef of a class, union or array type prints the type
+that the declaration of the typedef has: in a function type, a variable and a
+field. The declarations of record_ptr and array_ptr, the variable and the
+fields share the types of the parameters. A function name erases the
+alignment.
+
+  $ cpp2v -o uses.v uses.cpp -- -std=c++17 2>&1 | grep -o 'error: .*'
+  [1]
+  $ grep -o -E 'type := \(Tptr .*Trealigned.*' uses.v
+  type := (Tptr (Qconst (Trealigned 1 (Tnamed (Nglobal (Nid "Record")))))).
+  type := (Tptr (Trealigned 16 (Tnamed (Nglobal (Nid "Union"))))).
+  type := (Tptr (Trealigned 16 (Tarray Tshort 3))).
+  $ grep -o -E '"take_[a-z]+" \(.* :: nil\)' uses.v
+  "take_alias" ((Tptr (Qconst (Tnamed (Nglobal (Nid "Record"))))) :: nil)
+  "take_ptr" ((Tptr (Qconst (Tnamed (Nglobal (Nid "Record"))))) :: nil)
+  "take_union" ((Tptr (Tnamed (Nglobal (Nid "Union")))) :: nil)
+  "take_array" ((Tptr (Tarray Tshort 3)) :: nil)
+  $ grep -o -E 'Dtypedef \(Nglobal \(Nid "[a-z]+_ptr"\)\) t[0-9]+|Dvariable \(Nglobal \(Nid "g_ptr"\)\) t[0-9]+|mkMember \(field_name.Id "[ha]"\) t[0-9]+' uses.v
+  Dtypedef (Nglobal (Nid "record_ptr")) t1
+  Dtypedef (Nglobal (Nid "array_ptr")) t3
+  Dvariable (Nglobal (Nid "g_ptr")) t1
+  mkMember (field_name.Id "h") t2
+  mkMember (field_name.Id "a") t3

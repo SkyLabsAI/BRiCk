@@ -96,19 +96,33 @@ struct OpaqueNames;
 
 bool is_dependent(const clang::Expr *);
 
-// The alignment, in bits, that BRiCk's [align_of] gives the type cpp2v
-// prints for [qt]. An array has the alignment of its printed element type,
-// an enumeration that of its underlying type, a reference is a pointer-sized
-// cell, and integers, characters and pointers are aligned to their size.
+// The alignment, in bits, at which BRiCk can model an object of type [qt].
+// An array has the alignment of its element type, an enumeration that of its
+// underlying type, a reference is a pointer-sized cell, and integers,
+// characters and pointers are aligned to their size. An aligned typedef of a
+// scalar type has the alignment of the typedef. BRiCk has no access rules
+// for a [Trealigned] object of another type, so an aligned typedef of
+// another type has the alignment of its underlying type here: the checks
+// that compare Clang's alignment with this one then report the uses of such
+// an object that are not safe.
 uint64_t modelTypeAlign(const clang::ASTContext &ctxt,
-                        const clang::QualType &qt, bool inTypedefDecl = false);
+                        const clang::QualType &qt);
 
-// The alignment, in bits, to print for an explicitly aligned typedef.
-// Declarations preserve alignment on any non-dependent object type. Uses
-// preserve alignment on scalar types whose accesses BRiCk can model.
+// The alignment, in bits, that BRiCk's [align_of] gives the type cpp2v
+// prints for [qt]. It differs from [modelTypeAlign] only for an aligned
+// typedef that is not of a scalar type, which has the alignment of the
+// typedef here.
+uint64_t printedTypeAlign(const clang::ASTContext &ctxt,
+                          const clang::QualType &qt);
+
+// The alignment, in bits, that cpp2v prints for typedef [type], if any: that
+// of a typedef of a non-dependent object type with an alignment attribute.
+// The declaration of the typedef and each use of it print the same type:
+// [Trealigned] of the underlying type when the alignment differs from
+// BRiCk's for that type (see [printedTypeAlign]) or that type is incomplete,
+// and the underlying type otherwise.
 std::optional<uint64_t> typedefAlign(const clang::ASTContext &ctxt,
-                                     const clang::TypedefType *type,
-                                     bool inTypedefDecl = false);
+                                     const clang::TypedefType *type);
 
 // Whether cpp2v prints [qt] as [Trealigned] at its head: a typedef with an
 // alignment attribute that differs from BRiCk's for its underlying type.
@@ -140,8 +154,7 @@ private:
         : compiler_(from.compiler_), context_(from.context_),
           mangleContext_(from.mangleContext_), trace_(from.trace_), decl_{decl},
           comment_{from.comment_}, typedefs_{from.typedefs_},
-          eraseAlignment{from.eraseAlignment},
-          inTypedefDecl{from.inTypedefDecl} {}
+          eraseAlignment{from.eraseAlignment} {}
 
 public:
     // An under-aligned object (a field of a packed record, or an element of
@@ -171,9 +184,6 @@ public:
     // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
     // them without [Trealigned].
     bool eraseAlignment{false};
-
-    // A typedef declaration records alignment for any non-dependent object type.
-    bool inTypedefDecl{false};
 
     // Prints [e], the initializer of an object of type [ty] that is only
     // [align]-aligned when [align] is set and [ty] is an array type.

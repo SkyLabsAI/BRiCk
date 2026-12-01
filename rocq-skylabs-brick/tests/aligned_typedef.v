@@ -13,9 +13,9 @@ Require Import skylabs.lang.cpp.semantics.types.
 
 (** * Alignment attributes on typedefs
 
-    Object typedef declarations carry their alignment in [Trealigned].
-    Scalar typedef alignment also affects layout and accesses. C++ symbol
-    names erase typedef alignment.
+    An object typedef carries its alignment in [Trealigned], in its
+    declaration and in each use. Scalar typedef alignment also affects
+    layout and accesses. C++ symbol names erase typedef alignment.
 
     The static assertions check Clang's values for <<alignof>> and record
     layout. cpp2v emits the constant Clang computes for <<alignof>> of an
@@ -45,6 +45,13 @@ struct Forward;
 using forward_alias __attribute__((aligned(8))) = Forward;
 typedef int open_array[] __attribute__((aligned(16)));
 using reference_alias __attribute__((aligned(8))) = Record&;
+
+void take_alias(record_ptr);
+void take_record(const low_record *);
+void take_union(high_union *);
+void take_array(const_array_ptr, high_array &);
+const low_record *g_record;
+struct Holder { high_union *u; low_records *rs; };
 
 void decl_only(unsigned short *);
 void decl_only(u16a *);
@@ -119,6 +126,34 @@ Example aggregate_typedefs_preserve_alignment :
      Trealigned 16 (Tarray (Tvolatile Tshort) 3);
      Tarray (Trealigned 1 (Tnamed "Record")) 2; Trealigned 8 (Tnamed "Forward");
      Trealigned 16 (Tincomplete_array Tint); Tref (Tnamed "Record")].
+Proof. vm_compute. reflexivity. Qed.
+
+(** A use of a typedef has the type that the typedef declares. *)
+Definition params (tu : translation_unit) (n : name) : option (list type) :=
+  match tu.(symbols) !! n with
+  | Some (Ofunction f) => Some (map snd f.(f_params))
+  | _ => None
+  end.
+Definition fields (tu : translation_unit) (n : name) : option (list type) :=
+  match tu.(types) !! n with
+  | Some (Gstruct s) => Some (map mem_type s.(s_fields))
+  | _ => None
+  end.
+
+Example aggregate_typedef_uses_preserve_alignment :
+  let record_ptr := Tptr (Tconst (Trealigned 1 (Tnamed "Record"))) in
+  [params source "take_alias(const Record*)"; params source "take_record(const Record*)";
+   params source "take_union(Union*)";
+   params source "take_array(const short(*)[2], short(&)[3])";
+   option_map (fun o => [type_of_value o]) (source.(symbols) !! "g_record"%cpp_name);
+   fields source "Holder"] =
+  [Some [record_ptr]; Some [record_ptr];
+   Some [Tptr (Trealigned 16 (Tnamed "Union"))];
+   Some [Tptr (Trealigned 16 (Tarray (Tconst Tshort) 2));
+         Tref (Trealigned 16 (Tarray Tshort 3))];
+   Some [record_ptr];
+   Some [Tptr (Trealigned 16 (Tnamed "Union"));
+         Tptr (Tarray (Trealigned 1 (Tnamed "Record")) 2)]].
 Proof. vm_compute. reflexivity. Qed.
 
 (** A [Trealigned] class type is not class-free: a class object can own
