@@ -73,24 +73,6 @@ Implicit Types (σ : genv) (p : ptr) (o : offset).
     axioms below. *)
 Parameter nv_tblockR : forall `{Σ : cpp_logic} {σ : genv} (cls : globname) (q : cQp.t), Rep.
 
-(** [vptrR cls q] is [q] ownership of the vtable pointer of the [cls]
-    (sub)object it is applied to, once that pointer is installed, in any
-    dynamic state: it is the object's identity token [derivationR], with
-    any path. The token of a class with virtual bases is created when its
-    constructor installs the vtable pointers, after the non-virtual bases
-    (see [wp_vstruct_initializer_list]), and its destructor drops it (see
-    [wp_dtor]). It belongs in the [Rep] of the non-virtual part, next to
-    the fields.
-
-    A conversion to a virtual base reads this pointer to find the virtual
-    base (see [wp_lval_cast_derived2vbase]), so it needs a fraction of
-    [vptrR], in any state: settled or not, the pointers installed in the
-    object have the offsets of the same complete object. [vbase_ptr] says
-    where the virtual base is, but it is persistent: it holds before the
-    pointer is installed and after the object is destroyed. *)
-mlock Definition vptrR `{Σ : cpp_logic} {σ : genv} (cls : globname) (q : cQp.t) : Rep :=
-  Exists path, derivationR cls path q.
-
 (** [vbaseR cls vbase R] owns [R] at the virtual base [vbase] of the
     object of class [cls] that it is applied to. *)
 mlock Definition vbaseR `{Σ : cpp_logic} {σ : genv} (cls vbase : globname) (R : Rep) : Rep :=
@@ -98,35 +80,6 @@ mlock Definition vbaseR `{Σ : cpp_logic} {σ : genv} (cls vbase : globname) (R 
 
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
-
-  #[global] Instance vptrR_timeless cls q : Timeless (vptrR cls q).
-  Proof. rewrite vptrR.unlock. apply _. Qed.
-
-  #[global] Instance vptrR_cfractional cls : CFractional (vptrR cls).
-  Proof.
-    intros q1 q2. rewrite vptrR.unlock. split'.
-    - iIntros "(%path & P)". rewrite derivationR_cfractional.
-      iDestruct "P" as "[P1 P2]". iSplitL "P1"; by iExists path.
-    - iIntros "[(%path1 & P1) (%path2 & P2)]".
-      iDestruct (observe_2 [| path1 = path2 /\ cls = cls |] with "P1 P2") as %[-> _].
-      iExists path2. rewrite derivationR_cfractional. iFrame.
-  Qed.
-
-  #[global] Instance vptrR_as_cfractional cls : AsCFractional0 (vptrR cls).
-  Proof. solve_as_cfrac. Qed.
-
-  (** An installed vtable pointer lies inside an object, so the object
-      is not at [nullptr]. With this, a class's [Rep] that holds [vptrR]
-      shows that a pointer to the class is not null. *)
-  #[global] Instance _at_vptrR_nonnull p cls q :
-    Observe [| p <> nullptr |] (p |-> vptrR cls q).
-  Proof.
-    rewrite /Observe vptrR.unlock _at_exists. iIntros "(%path & P)".
-    iApply (observe [| p <> nullptr |] with "P").
-  Qed.
-
-  Lemma derivationR_vptrR cls path q : derivationR cls path q |-- vptrR cls q.
-  Proof. rewrite vptrR.unlock. by iIntros "P"; iExists path. Qed.
 
   Axiom nv_tblockR_timeless : forall cls q, Timeless (nv_tblockR cls q).
   Axiom nv_tblockR_cfractional : forall cls, CFractional (nv_tblockR cls).
