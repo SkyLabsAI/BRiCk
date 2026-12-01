@@ -195,12 +195,16 @@ static const char *toCoqLangVersion(const clang::LangOptions &lang) {
     logging::die();
 }
 
-// BRiCk fixes the size of each integer rank (e.g. [Tlong] is 64 bits) and,
-// through [UNSAFE_align_is_size_int] and [align_is_size_ptr], equates
-// the alignment of integers and pointers with their size. Record layouts and
-// alignments that cpp2v takes from Clang are only consistent with BRiCk on
-// targets that agree (e.g. x86_64 and aarch64 Linux, but not i386 or
-// Windows).
+// BRiCk takes the size of [long] from the ABI (32 or 64 bits). It fixes the
+// size of the other integer ranks (e.g. [Tint] is 32 bits) and the sizes of
+// [wchar_t] (32 bits), [char16_t] and [char32_t] (see [char_type.bytesN]).
+// Through [UNSAFE_align_is_size_int] and [align_is_size_ptr], it equates
+// the alignment of integers and pointers with their size. Record
+// layouts and alignments that cpp2v takes from Clang are only consistent with
+// BRiCk on targets that agree. Examples are x86_64, aarch64 and arm32 Linux.
+// Two kinds of target are not supported: i386, where [long long] has
+// alignment 4 (SkyLabsAI/BRiCk#598), and 64-bit Windows, where [wchar_t] has
+// 16 bits (SkyLabsAI/BRiCk#599).
 static void checkTargetLayout(const clang::ASTContext &ctxt) {
     const struct {
         clang::QualType ty;
@@ -208,7 +212,6 @@ static void checkTargetLayout(const clang::ASTContext &ctxt) {
         const char *name;
     } ints[] = {{ctxt.ShortTy, 16, "short"},
                 {ctxt.IntTy, 32, "int"},
-                {ctxt.LongTy, 64, "long"},
                 {ctxt.LongLongTy, 64, "long long"}};
     for (const auto &i : ints) {
         if (ctxt.getTypeSize(i.ty) != i.bits ||
@@ -217,6 +220,30 @@ static void checkTargetLayout(const clang::ASTContext &ctxt) {
                 << "cpp2v does not support this target: BRiCk "
                    "assumes that "
                 << i.name << " has size and alignment " << i.bits << " bits\n";
+            logging::die();
+        }
+    }
+    const auto long_bits = ctxt.getTypeSize(ctxt.LongTy);
+    if ((long_bits != 32 && long_bits != 64) ||
+        ctxt.getTypeAlign(ctxt.LongTy) != long_bits) {
+        logging::fatal() << "cpp2v does not support this target: BRiCk "
+                            "assumes that long has size and alignment 32 "
+                            "bits or 64 bits\n";
+        logging::die();
+    }
+    const struct {
+        clang::QualType ty;
+        uint64_t bits;
+        const char *name;
+    } chars[] = {{ctxt.WCharTy, 32, "wchar_t"},
+                 {ctxt.Char16Ty, 16, "char16_t"},
+                 {ctxt.Char32Ty, 32, "char32_t"}};
+    for (const auto &c : chars) {
+        if (ctxt.getTypeSize(c.ty) != c.bits) {
+            logging::fatal()
+                << "cpp2v does not support this target: BRiCk "
+                   "assumes that "
+                << c.name << " has size " << c.bits << " bits\n";
             logging::die();
         }
     }
