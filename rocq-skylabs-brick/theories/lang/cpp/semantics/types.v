@@ -809,7 +809,10 @@ Section with_genv.
 End with_genv.
 
 (** Sufficient metadata for projecting complete-object pointer typing to a base.
-    This concerns pointer extent and alignment, not ownership of base bytes. *)
+    This concerns the base's address and alignment, not ownership of base bytes.
+    It does not bound the base's [sizeof] by the derived class's: a base may
+    own fewer bytes than its [sizeof], and its past-the-end pointer may lie
+    outside the derived object (SkyLabsAI/BRiCk#572). *)
 Definition base_layout_compatible (σ : genv) (derived base : name) : Prop :=
   exists dsz bsz dal bal z,
     size_of σ (Tnamed derived) = Some dsz /\
@@ -818,8 +821,7 @@ Definition base_layout_compatible (σ : genv) (derived base : name) : Prop :=
     @align_of σ (Tnamed base) = Some bal /\
     parent_offset σ derived base = Some z /\
     (bal | dal)%N /\ (Z.of_N bal | z)%Z /\
-    (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N dsz)%Z /\
-    (z + Z.of_N bsz <= Z.of_N dsz)%Z.
+    (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N dsz)%Z.
 
 (** [struct_dims g] is the size and alignment of a class [g], with or
     without virtual bases: [sizeof] and [alignof] of complete objects. *)
@@ -854,8 +856,7 @@ Definition tu_base_layout_compatible (tu : translation_unit) (derived base : nam
         valid_alignment bs.(s_size) bs.(s_alignment) /\
         (bs.(s_alignment) | ds.(s_alignment))%N /\
         (Z.of_N bs.(s_alignment) | z)%Z /\
-        (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N ds.(s_size))%Z /\
-        (z + Z.of_N bs.(s_size) <= Z.of_N ds.(s_size))%Z)
+        (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N ds.(s_size))%Z)
   | _, _, _ => false
   end.
 
@@ -868,7 +869,7 @@ Proof.
   destruct (tu.(types) !! base ≫= struct_dims) as [bs|] eqn:Hb; last discriminate.
   destruct (parent_offset_tu tu derived base) as [z|] eqn:Hz; last discriminate.
   intros Hcheck. apply bool_decide_eq_true in Hcheck.
-  destruct Hcheck as (Hda & Hba & Hdiv & Hdz & Hnonneg & Hstrict & Hbound).
+  destruct Hcheck as (Hda & Hba & Hdiv & Hdz & Hnonneg & Hstrict).
   destruct (struct_dims_genv_compat (Hσ:=Hσ) _ _ Hd) as [Hds Hdal].
   destruct (struct_dims_genv_compat (Hσ:=Hσ) _ _ Hb) as [Hbs Hbal].
   exists ds.(s_size), bs.(s_size), ds.(s_alignment), bs.(s_alignment), z.
