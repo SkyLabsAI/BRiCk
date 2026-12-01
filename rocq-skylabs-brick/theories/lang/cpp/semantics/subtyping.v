@@ -44,7 +44,18 @@ Section extends.
       (_ : class_derives base rest)
     : class_derives derived (base :: rest)
 
-  (* this does not currently support `virtual` inheritence. *)
+  (** A class with virtual bases derives from its non-virtual bases, at
+      static offsets ([vs_struct]). A virtual base is not at a static
+      offset, so it is not a step of a path. *)
+  | Derives_here_v {vs}
+      {_ : σ.(genv_tu).(types) !! derived = Some (Gvstruct vs)}
+    : class_derives derived []
+
+  | Derives_base_v base vs li rest
+      {_ : σ.(genv_tu).(types) !! derived = Some (Gvstruct vs)}
+      {_ : (base, li) ∈ vs.(vs_struct).(s_bases)}
+      (_ : class_derives base rest)
+    : class_derives derived (base :: rest)
   .
 
   (** [class_derives] is closed under prefixes. *)
@@ -54,8 +65,9 @@ Section extends.
     class_derives derived path1.
   Proof.
     induction path1 => /= ? H.
-    { inversion H; subst; try econstructor; eauto. }
-    { inversion H; subst. econstructor; eauto. }
+    { inversion H; subst; [eapply Derives_here|eapply Derives_here|
+                            eapply Derives_here_v|eapply Derives_here_v]; eauto. }
+    { inversion H; subst; [eapply Derives_base|eapply Derives_base_v]; eauto. }
   Qed.
 
 End extends.
@@ -70,9 +82,18 @@ Existing Class class_derives.
 Section tu.
   Variable tu : translation_unit.
 
+  (** The non-virtual part of a class: its body, or the [vs_struct] of a
+      class with virtual bases. *)
+  Definition nv_struct_of (g : GlobDecl) : option Struct :=
+    match g with
+    | Gstruct st => Some st
+    | Gvstruct vs => Some vs.(vs_struct)
+    | _ => None
+    end.
+
   Fixpoint tu_class_derives (derived : name) (path : list name) : bool :=
-    match tu.(types) !! derived with
-    | Some (Gstruct st) =>
+    match tu.(types) !! derived ≫= nv_struct_of with
+    | Some st =>
         match path with
         | nil => true
         | base :: rest =>
@@ -80,26 +101,25 @@ Section tu.
               tu_class_derives base rest
             else false
         end
-    | _ => false
+    | None => false
     end.
 
   Context {σ : genv} {M : tu ⊧ σ}.
   Theorem tu_class_derives_sound : forall path derived,
       tu_class_derives derived path -> class_derives derived path.
   Proof using M.
-    induction path =>///=.
-    { intros; case_match.
-      { repeat case_match => //.
-        revert select (_ !! _ = _) => /glob_def_genv_compat_struct ?.
-        econstructor. eassumption. }
-      { inversion H. } }
-    { intros; repeat (case_bool_decide || case_match) =>//.
-      revert select (_ !! _ = _) => /glob_def_genv_compat_struct ?.
-      revert select (_ ∈ _) => Helem.
-      eapply list_elem_of_fmap_1 in Helem.
-      destruct Helem as [[??][??]]. simplify_eq.
-      econstructor; try eassumption.
-      by apply IHpath. }
+    induction path =>///= derived.
+    { destruct (tu.(types) !! derived) as [[]|] eqn:E => //= _.
+      - revert E => /glob_def_genv_compat_struct ?. by eapply Derives_here.
+      - revert E => /glob_def_genv_compat_vstruct ?. by eapply Derives_here_v. }
+    { destruct (tu.(types) !! derived) as [[]|] eqn:E => //=;
+        case_bool_decide as Helem => // Hrest;
+        eapply list_elem_of_fmap_1 in Helem;
+        destruct Helem as [[??][??]]; simplify_eq.
+      - revert E => /glob_def_genv_compat_struct ?.
+        eapply Derives_base; try eassumption. by apply IHpath.
+      - revert E => /glob_def_genv_compat_vstruct ?.
+        eapply Derives_base_v; try eassumption. by apply IHpath. }
   Qed.
 End tu.
 
