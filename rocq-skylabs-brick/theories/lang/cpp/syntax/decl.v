@@ -187,9 +187,20 @@ Record VStruct' : Set := Build_VStruct
      of this class. The offsets are implementation-dependent. *)
 ; vs_nv_alignment : N
   (* ^ alignment of the non-virtual part *)
+; vs_nonpublic_vbases : list classname
+  (* ^ the virtual bases (in [vs_vbases]) that are not public bases of this
+     class. A virtual base can be reached along several paths, and it is a
+     public base if one of these paths has only public steps
+     ([class.paths]/1). <<dynamic_cast>> needs this to tell public bases
+     apart ([expr.dynamic.cast]/9). *)
+; vs_mixed_access_vbases : list classname
+  (* ^ the virtual bases (in [vs_vbases]) that a path with only public steps
+     and a path with a non-public step both reach. They are public bases.
+     Clang does not compute the hint of a <<dynamic_cast>> correctly through
+     such a base (see [cast_ok] in [logic/dynamic_cast.v]). *)
 }.
 Notation VStruct := VStruct'.
-#[global] Arguments Build_VStruct _ _ _ : assert.
+#[global] Arguments Build_VStruct _ _ _ _ _ : assert.
 #[global] Instance VStruct_eq_dec : EqDecision VStruct.
 Proof. solve_decision. Defined.
 

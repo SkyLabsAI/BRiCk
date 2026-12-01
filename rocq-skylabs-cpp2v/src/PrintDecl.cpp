@@ -12,6 +12,7 @@
 #include "Template.hpp"
 #include "config.hpp"
 #include "clang/AST/ASTContext.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/RecordLayout.h"
 #include "clang/Basic/Builtins.h"
@@ -765,10 +766,57 @@ static fmt::Formatter &printStruct(CoqPrinter &print, const CXXRecordDecl &decl,
     return printStructNonPublicBases(decl, print, cprint);
 }
 
+/// The access of the paths from a class to its virtual bases.
+struct VBaseAccess {
+    /// The virtual bases that a path of public steps reaches.
+    llvm::SmallPtrSet<const Decl *, 8> pub;
+    /// The virtual bases that a path with a non-public step reaches.
+    llvm::SmallPtrSet<const Decl *, 8> nonpub;
+    /// The pairs (class, all steps so far are public) that the walk visited.
+    /// What the walk finds below a class depends only on this pair.
+    llvm::SmallPtrSet<const Decl *, 8> seen_pub, seen_nonpub;
+};
+
+/// Walk all the paths of base steps from `decl`. `pub` tells if all the
+/// steps to `decl` are public.
+static void collectVBaseAccess(const CXXRecordDecl &decl, bool pub,
+                               VBaseAccess &acc) {
+    for (const CXXBaseSpecifier &base : decl.bases()) {
+        bool p = pub && base.getAccessSpecifier() == AS_public;
+        auto record = base.getType()->getAsCXXRecordDecl();
+        always_assert(record && "base is not a class");
+        auto key = record->getCanonicalDecl();
+        if (base.isVirtual())
+            (p ? acc.pub : acc.nonpub).insert(key);
+        if (!(p ? acc.seen_pub : acc.seen_nonpub).insert(key).second)
+            continue;
+        auto def = record->getDefinition();
+        always_assert(def && "base class is not complete");
+        collectVBaseAccess(*def, p, acc);
+    }
+}
+
+/// The virtual bases of `decl` in `vbases()` order that `keep` selects.
+template <typename F>
+static fmt::Formatter &printVBasesIf(const CXXRecordDecl &decl,
+                                     CoqPrinter &print, ClangPrinter &cprint,
+                                     F keep) {
+    return print.list_filter(decl.vbases(), [&](CXXBaseSpecifier base) {
+        auto record = base.getType()->getAsCXXRecordDecl();
+        always_assert(record && "virtual base is not a class");
+        if (!keep(record->getCanonicalDecl()))
+            return false;
+        cprint.printName(print, record, loc::of(decl));
+        return true;
+    });
+}
+
 /// A class with virtual bases (direct or indirect): its non-virtual part as
 /// a `Build_Struct`, then all its virtual bases in initialization order with
 /// their offsets in a complete object, then the alignment of the
-/// non-virtual part. See `VStruct` in `syntax/decl.v`.
+/// non-virtual part, then the virtual bases that are not public bases, then
+/// the virtual bases that are reached along a public and a non-public path.
+/// See `VStruct` in `syntax/decl.v`.
 static fmt::Formatter &printVStruct(CoqPrinter &print,
                                     const CXXRecordDecl &decl,
                                     ClangPrinter &cprint,
@@ -805,7 +853,21 @@ static fmt::Formatter &printVStruct(CoqPrinter &print,
         printLayoutInfo(print,
                         ctxt.toBits(layout->getVBaseClassOffset(record)));
     }) << fmt::nbsp;
-    return print.output() << layout->getNonVirtualAlignment().getQuantity();
+    print.output() << layout->getNonVirtualAlignment().getQuantity()
+                   << fmt::line;
+    VBaseAccess acc;
+    collectVBaseAccess(decl, true, acc);
+    // [vs_nonpublic_vbases]: no path of public steps reaches them. A
+    // virtual base is a public base when one path to it has only public
+    // steps ([class.paths]/1: the most accessible path gives its access).
+    printVBasesIf(decl, print, cprint,
+                  [&](const Decl *d) { return !acc.pub.count(d); })
+        << fmt::nbsp;
+    // [vs_mixed_access_vbases]: a path of public steps and a path with a
+    // non-public step reach them.
+    return printVBasesIf(decl, print, cprint, [&](const Decl *d) {
+        return acc.pub.count(d) && acc.nonpub.count(d);
+    });
 }
 
 static fmt::Formatter &printUnion(CoqPrinter &print, const CXXRecordDecl &decl,
