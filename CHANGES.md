@@ -10,6 +10,20 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.01: `VStruct` has two new last fields. `vs_nonpublic_vbases` lists
+the virtual bases that are not public bases of the class (no path to them has
+only public steps). `vs_mixed_access_vbases` lists the virtual bases that a
+public path and a non-public path both reach. Code that builds a `VStruct`
+needs the new fields. `dyncast_in` and
+`dyncast` now give a `dyncast_result`, not an `offset`: `DcOffset off` is the
+result at the static offset `off` from the operand, as before, and
+`DcPhase phase src tgt` is a result that is located through a virtual base.
+The three `dynamic_cast` rules continue with `dyncast_at`, which asks the client
+for the `vbase_ptr` facts and the `[phase]` path in the `DcPhase` case.
+A cast whose result depends on the access of a virtual base in
+`vs_mixed_access_vbases` is undetermined (`None`).
+`public_path` and `base_paths` also accept classes with virtual bases.
+
 2026.11.25: cpp2v keeps `[[clang::trivial_abi]]` classes with bit-fields
 `Dunsupported`, instead of exposing them as opaque records. Their argument
 lifetime is unsupported even when their field layout is hidden.
