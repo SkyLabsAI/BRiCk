@@ -54,6 +54,60 @@ Definition std_initlist_ctor_available
   | _ => false
   end.
 
+(** ** The object expression of a virtual call through a virtual base
+
+[receiver_shape_of ct obj] classifies the object expression [obj] of a
+member call. For a virtual call whose object expression is an implicit
+conversion to a virtual base (as clang prints <<a->f()>> when [f] is
+declared in a virtual base of the class of <<a>>), the C++ rule is about
+the object that <<a>> designates, not about the converted pointer
+([class.cdtor]/4), so the call rules treat it separately ([RVbase]). An
+explicit conversion (<<static_cast<V*>(a)->f()>>) is an [Eexplicit_cast]:
+the object expression designates the converted object, and the call is
+[RPlain].
+
+KNOWN GAP (accepted): an implicit conversion to a non-virtual base is
+[RPlain], and the rules check only the converted receiver. So in the
+constructor of [B], a base of [D], the call <<d->f()>> with <<d : D*>> is
+undefined ([class.cdtor]/4: the object expression designates [D]), but a
+proof dispatches it on [B]'s identity and calls [B::f], as clang and gcc
+do. *)
+Variant receiver_shape : Set :=
+| RPlain
+| RVbase (e0 : Expr) (vbase_ty : type) (nv : option (list type * type))
+  (** [obj] is [Ecast (Cderived2vbase vbase_ty) e0], possibly under one
+      implicit conversion [Cderived2base path ty] ([nv = Some (path, ty)]) *)
+| RUnsupported.
+
+(** [has_implicit_vbase e]: [e], seen through implicit conversions to
+    non-virtual bases and no-op conversions, is an implicit conversion to a
+    virtual base. *)
+Fixpoint has_implicit_vbase (e : Expr) : bool :=
+  match e with
+  | Ecast (Cderived2vbase _) _ => true
+  | Ecast (Cderived2base _ _) e' | Ecast (Cnoop _) e' => has_implicit_vbase e'
+  | _ => false
+  end.
+
+Definition receiver_shape_of (ct : dispatch_type) (obj : Expr) : receiver_shape :=
+  match ct with
+  | Virtual =>
+      match obj with
+      | Ecast (Cderived2vbase t) e0 => RVbase e0 t None
+      | Ecast (Cderived2base path t) (Ecast (Cderived2vbase t') e0) => RVbase e0 t' (Some (path, t))
+      | _ => if has_implicit_vbase obj then RUnsupported else RPlain
+      end
+  | _ => RPlain
+  end.
+
+(** The class of an object expression of type [ty], through a pointer if
+    [arrow]. *)
+Definition receiver_class (arrow : bool) (ty : type) : option globname :=
+  match drop_qualifiers <$> (if arrow then unptr ty else Some (drop_reference ty)) with
+  | Some (Tnamed cls) => Some cls
+  | _ => None
+  end.
+
 Module Type Expr.
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
@@ -1577,9 +1631,50 @@ Module Type Expr.
       | _, _ => true
       end.
 
+    (** [vbase_invoke arrow e0 vty nv cls invoke] is the [invoke] of a
+        virtual call (on the class [cls]) whose object expression is an
+        implicit conversion of [e0] to the virtual base of type [vty]
+        ([RVbase]). [wp_mcall] evaluates [e0] to [pa]; this converts [pa] as
+        [wp_operand_cast_derived2vbase] does, then along [nv].
+
+        [class.cdtor]/4: during the construction or destruction of an object
+        [x], the call is undefined if the object expression designates a
+        subobject of the complete object that is not [x] or a base of [x]. The
+        identity of the converted receiver was set by the constructor or
+        destructor of [x], so its path starts with the class of [x]. The
+        token of [pa] tells where [pa] is: its path starts with the same class
+        only if [pa] is in [x]; a built sibling of [x] has the empty path.
+        Outside construction and destruction both paths start with the class
+        of the complete object. *)
+    Definition vbase_invoke (arrow : bool) (e0 : Expr) (vty : type) (nv : option (list type * type))
+        (cls : globname) (invoke : ptr -> list ptr -> (ptr -> epred) -> mpred)
+        : ptr -> list ptr -> (ptr -> epred) -> mpred :=
+      fun pa args K =>
+        match receiver_class arrow (type_of e0), receiver_class arrow vty with
+        | Some derived, Some vbase =>
+            let off := match nv with
+                       | None => Some o_id
+                       | Some (path, ty) =>
+                           receiver_class arrow ty ≫= fun base =>
+                           derived_to_base_ty vbase (path ++ [Tnamed base])
+                       end in
+            match off with
+            | Some off =>
+                Exists pvb path q, vbase_ptr derived vbase pa pvb **
+                pa |-> derivationR derived path q **
+                (pa |-> derivationR derived path q -*
+                 ((Exists path' q', (pvb ,, off) |-> derivationR cls path' q' **
+                     [| path <> [] /\ head path = head path' |] ** True) //\\
+                  invoke (pvb ,, off) args K))
+            | None => ERROR ("member call: receiver conversion", vty, nv)
+            end
+        | _, _ => ERROR ("member call: receiver classes", type_of e0, vty)
+        end.
+
     Axiom wp_lval_member_call : forall arrow ct fty f obj es vc cv nm Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
         explicit_dtor_ok ct f = true ->
+        receiver_shape_of ct obj = RPlain ->
         (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
          let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1589,6 +1684,7 @@ Module Type Expr.
     Axiom wp_xval_member_call : forall arrow ct fty f obj es vc cv nm Q,
        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
        explicit_dtor_ok ct f = true ->
+       receiver_shape_of ct obj = RPlain ->
        (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
         let* res, free :=
           wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1598,6 +1694,7 @@ Module Type Expr.
     Axiom wp_operand_member_call : forall arrow ct fty f obj es vc cv nm Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
         explicit_dtor_ok ct f = true ->
+        receiver_shape_of ct obj = RPlain ->
         (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
          let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1607,10 +1704,52 @@ Module Type Expr.
     Axiom wp_init_member_call : forall arrow ct f fty es (addr : ptr) vc cv nm obj ty Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
         explicit_dtor_ok ct f = true ->
+        receiver_shape_of ct obj = RPlain ->
         (let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
          init_receive addr res $ Q free)
      |-- wp_init ty addr (Emember_call arrow (inl (f, ct, fty)) obj es) Q.
+
+    (** Virtual calls whose object expression is an implicit conversion to a
+        virtual base ([RVbase]; see [vbase_invoke]). *)
+    Axiom wp_lval_member_call_vbase : forall arrow fty f obj e0 vty nv es vc cv nm Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok Virtual f = true ->
+        receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+        (let ty := type_of $ Emember_call arrow (inl (f, Virtual, fty)) obj es in
+         let* res, free :=
+           wp_mcall arrow (vbase_invoke arrow e0 vty nv nm (dispatch Virtual fty f $ tqualified cv (Tnamed nm))) (evaluation_order.order_of (language_version tu) OOCall) e0 fty es in
+         lval_receive ty res $ fun v => Q v free)
+        |-- wp_lval (Emember_call arrow (inl (f, Virtual, fty)) obj es) Q.
+
+    Axiom wp_xval_member_call_vbase : forall arrow fty f obj e0 vty nv es vc cv nm Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok Virtual f = true ->
+        receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+        (let ty := type_of $ Emember_call arrow (inl (f, Virtual, fty)) obj es in
+         let* res, free :=
+           wp_mcall arrow (vbase_invoke arrow e0 vty nv nm (dispatch Virtual fty f $ tqualified cv (Tnamed nm))) (evaluation_order.order_of (language_version tu) OOCall) e0 fty es in
+         xval_receive ty res $ fun v => Q v free)
+        |-- wp_xval (Emember_call arrow (inl (f, Virtual, fty)) obj es) Q.
+
+    Axiom wp_operand_member_call_vbase : forall arrow fty f obj e0 vty nv es vc cv nm Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok Virtual f = true ->
+        receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+        (let ty := type_of $ Emember_call arrow (inl (f, Virtual, fty)) obj es in
+         let* res, free :=
+           wp_mcall arrow (vbase_invoke arrow e0 vty nv nm (dispatch Virtual fty f $ tqualified cv (Tnamed nm))) (evaluation_order.order_of (language_version tu) OOCall) e0 fty es in
+         operand_receive ty res $ fun v => Q v free)
+        |-- wp_operand (Emember_call arrow (inl (f, Virtual, fty)) obj es) Q.
+
+    Axiom wp_init_member_call_vbase : forall arrow f fty es (addr : ptr) vc cv nm obj e0 vty nv ty Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok Virtual f = true ->
+        receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+        (let* res, free :=
+           wp_mcall arrow (vbase_invoke arrow e0 vty nv nm (dispatch Virtual fty f $ tqualified cv (Tnamed nm))) (evaluation_order.order_of (language_version tu) OOCall) e0 fty es in
+         init_receive addr res $ Q free)
+     |-- wp_init ty addr (Emember_call arrow (inl (f, Virtual, fty)) obj es) Q.
 
     (** * Operator Calls
         These are calls (or member calls) that are written as operators
