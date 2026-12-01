@@ -28,7 +28,7 @@ Notation intR q v := (sintR q v).
 Notation slongR q v := (primR Tlong q (Vint v)) (only parsing).
 Notation ulongR q v := (primR Tulong q (Vint v)).
 Notation longR q v := (slongR q v).
-Notation size_tR q v := (primR Tsize_t q (Vint v)) (only parsing). (* TODO: use [N]? *)
+Notation size_tR q v := (primR (abi.size_t_type (genv_abi _)) q (Vint v)) (only parsing). (* TODO: use [N]? *)
 
 Notation slonglongR q v := (primR Tlonglong q (Vint v)) (only parsing).
 Notation ulonglongR q v := (primR Tulonglong q (Vint v)).

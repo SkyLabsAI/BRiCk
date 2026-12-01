@@ -1044,8 +1044,6 @@ Notation Tchar8_t := (Tchar_ char_type.C8).
 Notation Tchar16_t := (Tchar_ char_type.C16).
 Notation Tchar32_t := (Tchar_ char_type.C32).
 
-(* TODO: This is determined by the compiler. *)
-Notation Tsize_t := Tulong (only parsing).
 (* NOTE Use [Tbyte] when talking about the offsets for "raw bytes" *)
 Notation Tbyte := (Tnum int_rank.Ichar Unsigned) (only parsing).
 

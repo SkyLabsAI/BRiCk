@@ -49,7 +49,7 @@ mention a [translation_unit].
 *)
 Definition std_initlist_ctor_available
     (tu : translation_unit) (cls : name) (aety : type) : bool :=
-  match tu.(symbols) !! std_initlist_ctor cls aety with
+  match tu.(symbols) !! std_initlist_ctor tu.(abi) cls aety with
   | Some (Oconstructor _) => true
   | _ => false
   end.
@@ -1320,12 +1320,12 @@ Module Type Expr.
 
         dynamic expressions such as <<sizeof(int[n])>> for a variable <<n>> would allow
         constructing a value that violates this. Therefore, we require
-        [has_type_prop sz Tsize_t].
+        [has_type_prop sz (abi.size_t_type (genv_abi resolve))].
      *)
     Axiom wp_operand_sizeof : forall ety ty Q,
         Exists sz,
           [| size_of (drop_reference $ get_type ety) = Some sz |] **
-          [| has_type_prop sz Tsize_t |] **
+          [| has_type_prop sz (abi.size_t_type (genv_abi resolve)) |] **
           Q (Vn sz) FreeTemps.id
         |-- wp_operand (Esizeof ety ty) Q.
 
@@ -1338,7 +1338,7 @@ Module Type Expr.
     Axiom wp_operand_alignof : forall ety ty Q,
         Exists align,
           [| align_of (drop_reference $ get_type ety) = Some align |] **
-          [| has_type_prop align Tsize_t |] **
+          [| has_type_prop align (abi.size_t_type (genv_abi resolve)) |] **
           Q (Vn align) FreeTemps.id
         |-- wp_operand (Ealignof ety ty) Q.
 
@@ -2227,8 +2227,8 @@ Module Type Expr.
         drop_qualifiers (drop_reference (type_of backing)) = Tarray aety n ->
         is_scalar_type aety = false ->
         std_initlist_ctor_available tu cls aety = true ->
-        (let e := Econstructor (std_initlist_ctor cls aety)
-                    [Ecast Carray2ptr backing; Eint (Z.of_N n) Tsize_t] ty in
+        (let e := Econstructor (std_initlist_ctor tu.(abi) cls aety)
+                    [Ecast Carray2ptr backing; Eint (Z.of_N n) (abi.size_t_type tu.(abi))] ty in
          [| decltype.of_expr e = Some ty |] ∗
          wp_init ty base e Q)
       |-- wp_init ty base (Einitlist_std backing ty) Q.
@@ -2330,10 +2330,10 @@ Module Type Expr.
          match sz with
          | O => Q emp
          | S sz' =>
-           _at loop_index (primR Tsize_t (1/2) idx) -*
+           _at loop_index (primR (abi.size_t_type tu.(abi)) (1/2) idx) -*
            wp_init ρ ty (Vptr $ _offset_ptr targetp $ o_sub resolve ty idx) init
                    (fun free => free **
-                      _at loop_index (primR Tulonglong (1/2) idx) **
+                      _at loop_index (primR (abi.size_t_type tu.(abi)) (1/2) idx) **
                       _arrayloop_init level sz' ρ (S idx) targetp init ty Q)
          end%I.
        ```
@@ -2358,14 +2358,14 @@ Module Type Expr.
                            to the program to make it read-only.
                          NOTE that no "correct" program will ever modify this variable
                            anyways. *)
-                      loop_index |-> primR Tsize_t 1$c idx -*
+                      loop_index |-> primR (abi.size_t_type tu.(abi)) 1$c idx -*
                       wp_initialize tu ρ ty (targetp .[ erase_qualifiers ty ! idx ]) init
                               (fun free => interp free $
-                                 loop_index |-> primR Tsize_t 1$c idx **
+                                 loop_index |-> primR (abi.size_t_type tu.(abi)) 1$c idx **
                                  rest (N.succ idx))) sz idx.
 
     Axiom wp_init_arrayloop_init : forall oname level sz ρ (trg : ptr) src init ety ty Q,
-          has_type_prop (Vn sz) Tsize_t ->
+          has_type_prop (Vn sz) (abi.size_t_type (genv_abi σ)) ->
           is_array_of ty ety ->
           wp_glval tu ρ src
                    (fun p free =>
@@ -2469,15 +2469,15 @@ Module Type Expr.
         lengthN es = n ->
         std_initlist_ctor_available tu cls aety = true ->
         (let ety := erase_qualifiers aety in
-         let ctor_args arr := [Ecast Carray2ptr arr; Eint (Z.of_N n) Tsize_t] in
+         let ctor_args arr := [Ecast Carray2ptr arr; Eint (Z.of_N n) (abi.size_t_type tu.(abi))] in
          [| decltype.of_expr
-              (Econstructor (std_initlist_ctor cls aety) (ctor_args backing) ty) = Some ty |] **
+              (Econstructor (std_initlist_ctor tu.(abi) cls aety) (ctor_args backing) ty) = Some ty |] **
          wp_operands tu ρ es (fun vs free =>
            Forall (p : ptr) (q : Qp),
              reference_to (Tarray ety n) p -*
              p |-> arrayR ety (fun v => tptsto_fuzzyR ety (cQp.c q) v) vs -*
              wp_init tu (Rbind (localname.opaque 0) p ρ) ty base
-               (Econstructor (std_initlist_ctor cls aety)
+               (Econstructor (std_initlist_ctor tu.(abi) cls aety)
                   (ctor_args (Eopaque_ref 0 (Tref (Tarray aety n)))) ty)
                (fun free' =>
                   Q (free' >*> FreeTemps.release (Tarray ety n) p q >*> free))))

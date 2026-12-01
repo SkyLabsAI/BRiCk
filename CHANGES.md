@@ -26,6 +26,22 @@ affine logic, the two forms are equivalent.
 them. The new class `LiveRep R` (`logic/heap_pred/live.v`) gives
 `<absorb> live_ptr p` from `p |-> R`, with instances for the core `Rep`s.
 
+2026.12.01: The sizes of integer ranks come from the ABI (for 32-bit targets,
+SkyLabsAI/BRiCk#595). `abi.t` has the size of `long` and the ranks of
+`size_t` and `ptrdiff_t`. `int_rank.bitsize`, `bytesN`, `bitsN` and their
+notations take the ABI as first argument. A client with a concrete
+translation unit `tu` uses `abi tu`, which computes. The rules of BRiCk are
+for an abstract `genv` σ and use `genv_abi σ`.
+`GlobDecl_size_of`, `GlobDecl_align_of`, `GlobDecl_valid_align_of`,
+`float_bits_compatible`, `bitfield_expr.info_ok`, `std_initlist_ctor(_of)`
+and `delete_operator.type_for`/`classify` also take the ABI. The notations
+`Tsize_t` and `Tptrdiff_t` are removed: use `abi.size_t_type` and
+`abi.ptrdiff_t_type`. A pointer difference now has the type `ptrdiff_t` of
+the ABI (`long` on x86_64 and aarch64 Linux), not `long long`. The template
+parser gives an unresolved type to a pointer difference without a type.
+`genv_abi_tu` gives `genv_abi σ = abi tu` from `tu ⊧ σ`.
+`has_type_prop_bswap64_long` becomes `has_type_prop_bswap_long`.
+
 2026.11.25: cpp2v keeps `[[clang::trivial_abi]]` classes with bit-fields
 `Dunsupported`, instead of exposing them as opaque records. Their argument
 lifetime is unsupported even when their field layout is hidden.
