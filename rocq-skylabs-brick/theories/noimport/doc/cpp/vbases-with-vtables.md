@@ -103,10 +103,40 @@ it right before its destructor (`wpd_vbases`).
 
 ### Dispatch (stages 2 and 3)
 
-- **Stage 2.** `dispatch` treats a class with virtual bases like a `Gstruct` along non-virtual steps.
-- **Stage 3.** Through a virtual step, it searches the whole hierarchy of the phase class for the
-  final overrider (§3). The overrider's `this` comes from `vbase_ptr`, which the rule asks for
-  (option (i) of §3).
+- **Path shapes.** `path_shape_of tu derived path` (`semantics/dispatch.v`) classifies a path:
+  `NvPath` when every step goes to a non-virtual base, `VbPath vb rest` when only the first step
+  goes to the virtual base `vb`, and `None` otherwise or when a class is unknown. A result computed
+  in a translation unit `tu` is the result in the whole program (`path_shape_of_ok`).
+- **Stage 2.** `dispatch` treats a class with virtual bases like a `Gstruct` along non-virtual
+  steps (`override_step`). It gives `None` on a step to a virtual base.
+- **Stage 3.** `vdispatch σ base (phase :: vb :: rest) fn`:
+  1. dispatches along `vb :: rest` as `dispatch` does, which gives the overrider `g0` among the
+     classes of the path;
+  2. lists the subobjects of the `phase` object that contain the `vb` subobject: the `phase`
+     object, and each subobject whose class has `vb` as virtual base, reached from the `phase`
+     object or from one of its other virtual bases `M` along non-virtual bases. No other subobject
+     contains the `vb` subobject, so no other class can override `g0` for it;
+  3. closes `g0` under the `s_overrides` of those classes and keeps the overriders that no class
+     of the list overrides. There must be exactly one ([class.virtual]/2); otherwise the result is
+     `None` and the call is stuck.
+
+  The result is `VHere cls path fn` (an overrider on the path, as for `dispatch`) or
+  `VAbove phase vb rest top tpath cls fn` (an overrider in the subobject `tpath` of the `phase`
+  object, or of its virtual base `M` if `top = Some M`). `tu_vdispatch` computes it from a
+  translation unit (`tu_vdispatch_ok`).
+- **The rule asks for `vbase_ptr`** (option (i) of §3). `resolve_virtual` keeps its `get_impl`
+  case; when `get_impl` is `None` it continues with `vimpl_call this (vdispatch σ cls path f) Q`.
+  For `VAbove`, the client gives the `phase` object `pd` with
+  `vbase_ptr phase vb pd (this ,, base_to_derived vb rest)`, and, for an overrider in `M`, its
+  location `pm` with `vbase_ptr phase M pd pm`. `resolve_virtual_vbase` packages this for clients;
+  `tests/vbase_dispatch.v` has examples (overrider off the path, in the phase class, in a virtual
+  base, during construction, and the destructor).
+- **`dynamic_cast<void*>`** follows the same path shapes. For `VbPath vb rest` the result is the
+  `phase` object, again given with `vbase_ptr`. Before stage 3 the rule returned
+  `p ,, base_to_derived phase path`, which through a virtual step is a pointer that is never
+  strictly valid: a client could prove it different from the complete object, which C++ returns.
+- **Not covered.** `dynamic_cast` to a class pointer or reference through a class with virtual
+  bases: `dyncast` knows only `Gstruct`s, so the cast is `UNSUPPORTED` (sound, not complete).
 - **A projection axiom** supplies `vbase_ptr` facts at base subobjects, so that clients need not keep
   them in their `Rep`s:
   ```coq
@@ -116,6 +146,9 @@ it right before its destructor (`wpd_vbases`).
   ```
   It holds in any model where a virtual base's location is a function of the complete object, as in
   brick-lean's `vbaseLoc`.
+  `directly_derives` covers the non-virtual bases of both kinds of class. `class_vbases` is in
+  `semantics/subtyping.v`. The simple model locates a virtual base from `vbase_root p`, which is
+  `p` without its trailing class steps.
 
 ## Summary
 
