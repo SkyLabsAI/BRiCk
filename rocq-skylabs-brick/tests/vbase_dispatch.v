@@ -7,6 +7,7 @@ Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.lang.cpp.cpp.
 Require Import skylabs.lang.cpp.logic.dispatch.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
+Require Import skylabs.iris.extra.bi.errors.
 
 (** * Virtual dispatch through a virtual base
 
@@ -163,3 +164,84 @@ Section rules.
       + by iApply "HQ".
   Qed.
 End rules.
+
+(** * Virtual calls through an implicit conversion to a virtual base
+
+    [class.cdtor]/4: in the constructor of [SB] for [SD : SA, SB] (both
+    derive virtually from [SV]), the call <<a->f()>> on the [SA] subobject is
+    undefined, while <<static_cast<SV*>(this)->f()>> is defined. Both reach
+    the same [SV] subobject; only the object expression differs. *)
+cpp.prog recv prog cpp:{{
+  struct SV { virtual int f() { return 0; } };
+  struct SW : SV { };
+  struct SA : virtual SW { };
+  int implicit_ptr(SA* a) { return a->f(); }
+  int implicit_ref(SA& a) { return a.f(); }
+  int explicit_cast(SA* a) { return static_cast<SW*>(a)->f(); }
+  struct SM { SA m; };
+  int conditional(bool c, SA* a, SA* b) { return (c ? a : b)->f(); }
+  int member(SM& x) { return x.m.f(); }
+  int member_ptr(SM* x) { return x->m.f(); }
+}}.
+
+#[local] Definition receiver_of (fn : obj_name) : option receiver_shape :=
+  match recv.(symbols) !! fn with
+  | Some (Ofunction f) =>
+      match f.(f_body) with
+      | Some (Impl (Sseq [Sreturn (Some (Emember_call _ (inl (_, ct, _)) obj _))])) =>
+          Some (receiver_shape_of ct obj)
+      | _ => None
+      end
+  | _ => None
+  end.
+
+Example recv_implicit_ptr :
+  (fun r => match r with RVbase _ _ (Some _) => true | _ => false end) <$>
+    receiver_of "implicit_ptr(SA*)"%cpp_name = Some true.
+Proof. by vm_compute. Qed.
+Example recv_implicit_ref :
+  (fun r => match r with RVbase _ _ (Some _) => true | _ => false end) <$>
+    receiver_of "implicit_ref(SA&)"%cpp_name = Some true.
+Proof. by vm_compute. Qed.
+Example recv_explicit : receiver_of "explicit_cast(SA*)"%cpp_name = Some RPlain.
+Proof. by vm_compute. Qed.
+
+(** The condition is about the object that the object expression designates
+    ([class.cdtor]/4 since CWG 1202), whatever the expression is: the rules
+    evaluate the unconverted expression [e0] to a pointer and check its
+    token. So a conditional and member accesses are [RVbase] like a plain
+    variable, with the whole unconverted expression as [e0]. *)
+#[local] Definition rvbase_e0 (fn : obj_name) : option Expr :=
+  receiver_of fn ≫= fun r => match r with RVbase e0 _ _ => Some e0 | _ => None end.
+Example recv_conditional :
+  (fun e => match e with Ecast Cl2r (Eif _ _ _ _) => true | _ => false end) <$>
+    rvbase_e0 "conditional(bool, SA*, SA*)"%cpp_name = Some true.
+Proof. by vm_compute. Qed.
+Example recv_member :
+  (fun e => match e with Emember false _ _ _ _ => true | _ => false end) <$>
+    rvbase_e0 "member(SM&)"%cpp_name = Some true.
+Proof. by vm_compute. Qed.
+Example recv_member_ptr :
+  (fun e => match e with Emember true _ _ _ _ => true | _ => false end) <$>
+    rvbase_e0 "member_ptr(SM*)"%cpp_name = Some true.
+Proof. by vm_compute. Qed.
+
+Section receiver.
+  Context `{Σ : cpp_logic} {σ : genv}.
+
+  (** A receiver whose token is unsettled (a built sibling of the object
+      under construction) gives no call. *)
+  Lemma vbase_invoke_unsettled arrow e0 vty nv cls invoke (pa : ptr) derived vbase q args K :
+    receiver_class arrow (type_of e0) = Some derived ->
+    receiver_class arrow vty = Some vbase ->
+    pa |-> derivationR derived [] q ** vbase_invoke arrow e0 vty nv cls invoke pa args K |-- False.
+  Proof.
+    move=> H0 Hv. rewrite /vbase_invoke H0 Hv. cbv zeta.
+    destruct (match nv with | Some _ => _ | None => _ end) as [off|]; last first.
+    { rewrite {1}ERROR_elim. iIntros "[_ []]". }
+    iIntros "[T (%pvb & %path & %q' & _ & T' & W)]".
+    iDestruct (observe_2 [| [] = path /\ derived = derived |] with "T T'") as %[<- _].
+    iDestruct ("W" with "T'") as "[(%path' & %q'' & _ & %Hne & _) _]".
+    by case: Hne.
+  Qed.
+End receiver.
