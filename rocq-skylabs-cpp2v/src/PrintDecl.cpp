@@ -286,7 +286,13 @@ static fmt::Formatter &printTypedef(CoqPrinter &print,
                                     const ASTContext &ctxt) {
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
         cprint.trace("printTypedef", loc::of(decl));
-    return cprint.printQualType(print, decl.getUnderlyingType(), loc::of(decl));
+    auto printer = cprint.withDecl(&decl);
+    printer.inTypedefDecl = true;
+    const auto type = ctxt.getTypeDeclType(&decl);
+    if (const auto *td = dyn_cast<TypedefType>(type.getTypePtr()))
+        if (typedefAlign(ctxt, td, true))
+            return printer.printQualType(print, type, loc::of(decl));
+    return printer.printQualType(print, decl.getUnderlyingType(), loc::of(decl));
 }
 } // namespace
 static const DeclPrinter Dtypedef("Dtypedef", "Dtemplated_typedef",

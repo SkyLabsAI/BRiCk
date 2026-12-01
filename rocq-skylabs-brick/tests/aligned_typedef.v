@@ -4,6 +4,7 @@
  * See the LICENSE-BedRock file in the repository root for details.
  *)
 Require Import skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.syntax.dealias.
 Require Import skylabs.lang.cpp.parser.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
 Require Import skylabs.lang.cpp.semantics.types.
@@ -11,18 +12,81 @@ Require Import skylabs.lang.cpp.semantics.sub_module.
 
 (** * Alignment attributes on typedefs
 
-    cpp2v erases a typedef to its underlying type, losing an alignment
-    attribute. Two places observe that attribute, and cpp2v handles both:
-    - <<alignof>> of the typedef, which cpp2v prints as the constant Clang
-      computes, since BRiCk models <<alignof(T)>> by [align_of] of the erased
-      type;
-    - a field whose offset the attribute lowers below the alignment of the
-      erased type, which cpp2v prints with a [Trealigned] type.
-    The static assertions state what Clang computes. *)
+    Object typedef declarations carry their alignment in [Trealigned].
+    Scalar typedef alignment also affects layout and accesses. C++ symbol
+    names erase typedef alignment.
 
+    The static assertions check Clang's values for <<alignof>> and record
+    layout. cpp2v emits the constant Clang computes for <<alignof>> of an
+    aligned typedef, and prints a field with [Trealigned] when its offset
+    falls below the alignment of its underlying type. *)
+
+#[check_types]
 cpp.prog source flags "-std=c++17 --target=x86_64-linux-gnu" prog cpp:{{
 typedef int X __attribute__((aligned(16)));
 typedef unsigned short u16a __attribute__((aligned(1)));
+using chained = const u16a;
+using restored __attribute__((aligned(2))) = chained;
+
+struct Record { int i; };
+typedef Record low_record __attribute__((aligned(1)));
+using record_ptr = const low_record *;
+using restored_record __attribute__((aligned(4))) = const low_record;
+union Union { int i; };
+using high_union __attribute__((aligned(16))) = Union;
+typedef short high_array[3] __attribute__((aligned(16)));
+using array_alias = high_array;
+typedef const short const_array[2] __attribute__((aligned(16)));
+using const_array_ptr = const const_array *;
+using volatile_array = volatile high_array;
+using low_records = low_record[2];
+struct Forward;
+using forward_alias __attribute__((aligned(8))) = Forward;
+typedef int open_array[] __attribute__((aligned(16)));
+using reference_alias __attribute__((aligned(8))) = Record&;
+
+void decl_only(unsigned short *);
+void decl_only(u16a *);
+void call_decl_only(u16a *p) { decl_only(p); }
+void defined(unsigned short *);
+void call_defined(unsigned short *p) { defined(p); }
+void defined(u16a *) {}
+
+unsigned short *give_ptr();
+unsigned short *keep_ptr() { return give_ptr(); }
+u16a *give_ptr() { return nullptr; }
+
+unsigned short &give_ref();
+unsigned short &keep_ref() { return give_ref(); }
+u16a &give_ref() { static u16a n; return n; }
+
+unsigned short &&give_rref();
+unsigned short &&keep_rref() { return give_rref(); }
+u16a &&give_rref() { static u16a n; return static_cast<u16a&&>(n); }
+
+struct Calls {
+  Calls(unsigned short *);
+  void member(unsigned short *);
+  static void stat(unsigned short *);
+  void operator()(unsigned short *);
+};
+void operator+(const Calls&, unsigned short *);
+void *operator new(__SIZE_TYPE__, unsigned short *);
+void call_members(Calls &c, unsigned short *p) {
+  Calls local(p);
+  c.member(p);
+  c.stat(p);
+  c(p);
+  c + p;
+  new (p) char;
+}
+Calls::Calls(u16a *) {}
+void Calls::member(u16a *) {}
+void Calls::stat(u16a *) {}
+void Calls::operator()(u16a *) {}
+void operator+(const Calls&, u16a *) {}
+void *operator new(__SIZE_TYPE__, u16a *p) { return p; }
+
 static_assert(sizeof(X) == 4 && alignof(X) == 16, "over-aligned typedef");
 static_assert(sizeof(u16a) == 2 && alignof(u16a) == 1, "under-aligned typedef");
 unsigned long a_over() { return alignof(X); }
@@ -34,9 +98,31 @@ struct Under { char c; u16a u; };
 static_assert(sizeof(Under) == 3 && alignof(Under) == 1, "under-aligned field");
 }}.
 
-Example typedefs_lose_alignment :
-  (fun n => source.(types) !! n) <$> ["X"; "u16a"]%cpp_name =
-  [Some (Gtypedef Tint); Some (Gtypedef Tushort)].
+Example typedefs_preserve_alignment :
+  (fun n => source.(types) !! n) <$> ["X"; "u16a"; "chained"; "restored"]%cpp_name =
+  [Some (Gtypedef (Trealigned 16 Tint)); Some (Gtypedef (Trealigned 1 Tushort));
+   Some (Gtypedef (Tconst (Trealigned 1 Tushort))); Some (Gtypedef (Tconst Tushort))].
+Proof. vm_compute. reflexivity. Qed.
+
+Example aggregate_typedefs_preserve_alignment :
+  (fun n => source.(types) !! n) <$>
+    ["low_record"; "record_ptr"; "restored_record"; "high_union"; "high_array";
+     "array_alias"; "const_array"; "const_array_ptr"; "volatile_array";
+     "low_records"; "forward_alias"; "open_array"; "reference_alias"]%cpp_name =
+  (fun t => Some (Gtypedef t)) <$>
+    [Trealigned 1 (Tnamed "Record"); Tptr (Tconst (Trealigned 1 (Tnamed "Record")));
+     Tconst (Tnamed "Record"); Trealigned 16 (Tnamed "Union");
+     Trealigned 16 (Tarray Tshort 3); Trealigned 16 (Tarray Tshort 3);
+     Trealigned 16 (Tarray (Tconst Tshort) 2);
+     Tptr (Trealigned 16 (Tarray (Tconst Tshort) 2));
+     Trealigned 16 (Tarray (Tvolatile Tshort) 3);
+     Tarray (Trealigned 1 (Tnamed "Record")) 2; Trealigned 8 (Tnamed "Forward");
+     Trealigned 16 (Tincomplete_array Tint); Tref (Tnamed "Record")].
+Proof. vm_compute. reflexivity. Qed.
+
+Example resolve_aligned_typedef_in_name :
+  trace.runO (resolveValue source "decl_only(u16a*)") =
+    Some "decl_only(unsigned short*)"%cpp_name.
 Proof. vm_compute. reflexivity. Qed.
 
 Definition returned (tu : translation_unit) (n : name) : option Expr :=

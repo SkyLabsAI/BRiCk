@@ -1,6 +1,6 @@
 cpp2v prints a use of a scalar typedef with an alignment attribute as
-Trealigned of its underlying type when the alignments differ, and the
-typedef's declaration as its underlying type. Where Clang's alignof of a type
+Trealigned of its underlying type when the alignments differ, and prints the
+typedef's declaration at the same type. Where Clang's alignof of a type
 differs from that of the type without its alignment attributes, cpp2v prints
 Clang's constant instead of an alignof expression; this also covers reference
 types and GNU alignof of a variable.
@@ -19,9 +19,9 @@ types and GNU alignof of a variable.
   3 warnings generated.
   rocq c -w -notation-overridden -w -notation-incompatible-prefix test_17_cpp.v
 
-  $ grep -o -E 'Dtypedef \(Nglobal \(Nid "(X|u16a)"\)\) [A-Za-z_]+' test_17_cpp.v
-  Dtypedef (Nglobal (Nid "X")) Tint
-  Dtypedef (Nglobal (Nid "u16a")) Tushort
+  $ grep -o -E 'Dtypedef \(Nglobal \(Nid "(X|u16a)"\)\) \(Trealigned [0-9]+ [A-Za-z_]+\)' test_17_cpp.v
+  Dtypedef (Nglobal (Nid "X")) (Trealigned 16 Tint)
+  Dtypedef (Nglobal (Nid "u16a")) (Trealigned 1 Tushort)
 
 The function bodies in order (a_over, a_under, a_ref, a_plain, s_over, a_var,
 a_inc, a_e8, a_e1), then the two static assertions.
@@ -54,7 +54,7 @@ L4 4-aligned), except values, which have no alignment; a variable of an
 under-aligned typedef of a class type has an unsupported type. E stands for
 the enumeration type, which older Clangs print through a shared type name.
 
-  $ grep -o -E '\(Q[a-z_]+ \(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\)\)|\(Tarray \(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\) [0-9]+\)|\(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\)' test_17_cpp.v | sed -E 's/\(Tenum n[0-9]+\)/E/; s/ t[0-9]+\)/ E)/' | sort | uniq -c
+  $ sed '/(Dtypedef /d' test_17_cpp.v | grep -o -E '\(Q[a-z_]+ \(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\)\)|\(Tarray \(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\) [0-9]+\)|\(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\)' | sed -E 's/\(Tenum n[0-9]+\)/E/; s/ t[0-9]+\)/ E)/' | sort | uniq -c
         3 (Qconst (Trealigned 1 Tshort))
         1 (Qconst (Trealigned 1 Tulonglong))
         7 (Tarray (Trealigned 1 Tulonglong) 2)

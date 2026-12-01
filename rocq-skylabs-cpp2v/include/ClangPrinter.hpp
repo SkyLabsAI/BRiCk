@@ -97,21 +97,18 @@ struct OpaqueNames;
 bool is_dependent(const clang::Expr *);
 
 // The alignment, in bits, that BRiCk's [align_of] gives the type cpp2v
-// prints for [qt]: alignment attributes on typedefs and enums are erased, an
-// enumeration is aligned like its underlying type, an array like its elements,
-// a reference is a pointer-sized cell, and integers, characters and pointers
-// are aligned to their size.
+// prints for [qt]. An array has the alignment of its printed element type,
+// an enumeration that of its underlying type, a reference is a pointer-sized
+// cell, and integers, characters and pointers are aligned to their size.
 uint64_t modelTypeAlign(const clang::ASTContext &ctxt,
-                        const clang::QualType &qt);
+                        const clang::QualType &qt, bool inTypedefDecl = false);
 
-// The alignment, in bits, of a use of typedef [type] that cpp2v prints
-// itself, if any: that of a scalar typedef with an alignment attribute, such
-// as <<typedef int X32 __attribute__((aligned(32)))>>. cpp2v prints such a
-// use as [Trealigned] of the underlying type when the alignment differs from
-// BRiCk's for that type (see [modelTypeAlign]), and as the underlying type
-// otherwise.
+// The alignment, in bits, to print for an explicitly aligned typedef.
+// Declarations preserve alignment on any non-dependent object type. Uses
+// preserve alignment on scalar types whose accesses BRiCk can model.
 std::optional<uint64_t> typedefAlign(const clang::ASTContext &ctxt,
-                                     const clang::TypedefType *type);
+                                     const clang::TypedefType *type,
+                                     bool inTypedefDecl = false);
 
 // Whether cpp2v prints [qt] as [Trealigned] at its head: a typedef with an
 // alignment attribute that differs from BRiCk's for its underlying type.
@@ -143,7 +140,8 @@ private:
         : compiler_(from.compiler_), context_(from.context_),
           mangleContext_(from.mangleContext_), trace_(from.trace_), decl_{decl},
           comment_{from.comment_}, typedefs_{from.typedefs_},
-          eraseAlignment{from.eraseAlignment} {}
+          eraseAlignment{from.eraseAlignment},
+          inTypedefDecl{from.inTypedefDecl} {}
 
 public:
     // An under-aligned object (a field of a packed record, or an element of
@@ -173,6 +171,9 @@ public:
     // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
     // them without [Trealigned].
     bool eraseAlignment{false};
+
+    // A typedef declaration records alignment for any non-dependent object type.
+    bool inTypedefDecl{false};
 
     // Prints [e], the initializer of an object of type [ty] that is only
     // [align]-aligned when [align] is set and [ty] is an array type.
