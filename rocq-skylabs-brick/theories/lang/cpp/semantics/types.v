@@ -243,12 +243,13 @@ Qed.
     [size_of] bytes from its type alone apply only to these types. See
     <<noimport/doc/cpp/sizeof.md>>.
 
-    cpp2v prints [Trealigned] only around scalar types. Thus this function does
-    not look through [Trealigned]. *)
+    [Trealigned] can wrap a class type: cpp2v prints it for an aligned
+    typedef of a class, and [type_ptr_realigned] holds for each type. Thus
+    this function looks through [Trealigned]. *)
 Fixpoint class_free_type (ty : type) : bool :=
   match ty with
   | Tnamed _ => false
-  | Tarray t _ | Tqualified _ t => class_free_type t
+  | Tarray t _ | Tqualified _ t | Trealigned _ t => class_free_type t
   | _ => true
   end.
 

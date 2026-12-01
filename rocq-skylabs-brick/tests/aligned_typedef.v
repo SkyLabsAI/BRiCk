@@ -155,6 +155,14 @@ Example aggregate_typedef_uses_preserve_alignment :
          Tptr (Tarray (Trealigned 1 (Tnamed "Record")) 2)]].
 Proof. vm_compute. reflexivity. Qed.
 
+(** A [Trealigned] class type is not class-free: a class object can own
+    fewer than [size_of] bytes. *)
+Example realigned_class_not_class_free :
+  map class_free_type
+    [Trealigned 1 (Tnamed "Record"); Trealigned 16 (Tarray (Tnamed "Record") 2);
+     Trealigned 1 Tushort] = [false; false; true].
+Proof. reflexivity. Qed.
+
 Example resolve_aligned_typedef_in_name :
   trace.runO (resolveValue source "decl_only(u16a*)") =
     Some "decl_only(unsigned short*)"%cpp_name.
