@@ -146,8 +146,11 @@ Module BinOp.
     | (Tnum _ _ | Tenum _), Tptr _ => tr
     | _, _ => tl
     end.
-  Definition ptrdiff_t : Mtype := Tlong.	(** TODO: Impl. defined *)
+  (** The type of a pointer difference is [ptrdiff_t]. This type comes from
+      the ABI, and the parser does not have the ABI. Thus the result type
+      stays unresolved. *)
   Definition resolve_sub : resolve := fun tl tr =>
+    let ptrdiff_t := Tresult_binop (Rbinop Bsub) tl tr in
     match drop_qualifiers tl, drop_qualifiers tr with
     | Tptr tl, Tptr tr =>
       if bool_decide (drop_qualifiers tl = drop_qualifiers tr)
