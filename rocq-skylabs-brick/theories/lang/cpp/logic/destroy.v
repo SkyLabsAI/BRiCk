@@ -18,6 +18,7 @@ Require Import skylabs.lang.cpp.logic.dispatch.
 Require Import skylabs.lang.cpp.logic.layout.
 Require Import skylabs.lang.cpp.logic.arr.
 Require Import skylabs.lang.cpp.logic.vstruct_layout.
+Require Import skylabs.lang.cpp.logic.identity.
 
 #[local] Set Printing Coercions.
 #[local] Infix "|--" := bi_entails.
@@ -365,11 +366,14 @@ Definition wpd_vbases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
   | nil => Q
   | vb :: vbases =>
     Exists pvb, vbase_ptr cls vb this pvb **
+    (* the destructor of [vb] runs with [vb] as dynamic type *)
     match tu.(types) !! vb with
     | Some (Gstruct s) =>
-      wp_destructor tu (Tnamed vb) (_global s.(s_dtor)) pvb (wpd_vbases vbases Q)
+      wp_settle_identity_all pvb tu vb
+        (wp_destructor tu (Tnamed vb) (_global s.(s_dtor)) pvb (wpd_vbases vbases Q))
     | Some (Gvstruct vs) =>
-      wp_base_destructor vb (_global vs.(vs_struct).(s_dtor)) pvb (wpd_vbases vbases Q)
+      wp_settle_identity_all pvb tu vb
+        (wp_base_destructor vb (_global vs.(vs_struct).(s_dtor)) pvb (wpd_vbases vbases Q))
     | _ => ERROR ("wpd_vbases: virtual base is not a class", vb)
     end
   end.
@@ -430,9 +434,11 @@ Section vstruct.
     destruct (tu.(types) !! vb) as [[]|] eqn:Hvb.
     all: try by iDestruct (ERROR_elim with "wp") as "[]".
     - rewrite (sub_module_preserves_gstruct _ _ _ _ Htu Hvb).
-      iApply (wp_destructor_frame with "[HQ] wp"); first done. by iApply IH.
+      iApply (wp_settle_identity_all_frame with "[HQ] wp"); first done.
+      iApply wp_destructor_frame; first done. by iApply IH.
     - rewrite (sub_module_preserves_gvstruct _ _ _ _ Htu Hvb).
-      iApply (wp_base_destructor_frame with "[HQ] wp"). by iApply IH.
+      iApply (wp_settle_identity_all_frame with "[HQ] wp"); first done.
+      iApply wp_base_destructor_frame. by iApply IH.
   Qed.
 
   Lemma wpd_vbases_fupd tu cls this vbases Q :
@@ -443,9 +449,11 @@ Section vstruct.
     iIntros "(%pvb & V & wp) !>". iExists pvb. iFrame "V".
     destruct (tu.(types) !! vb) as [[]|].
     all: try by iDestruct (ERROR_elim with "wp") as "[]".
-    - iApply wp_destructor_fupd. iApply (wp_destructor_frame with "[] wp"); first done.
-      iApply IH.
-    - iApply (wp_base_destructor_frame_fupd with "[] wp"). iApply IH.
+    - iApply (wp_settle_identity_all_frame with "[] wp"); first done.
+      iIntros "wp". iApply wp_destructor_fupd.
+      iApply (wp_destructor_frame with "[] wp"); first done. iApply IH.
+    - iApply (wp_settle_identity_all_frame with "[] wp"); first done.
+      iIntros "wp". iApply (wp_base_destructor_frame_fupd with "[] wp"). iApply IH.
   Qed.
 
   Lemma wp_destroy_vstruct_frame tu tu' cls vs this Q Q' :

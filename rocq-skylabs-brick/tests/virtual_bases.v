@@ -38,22 +38,30 @@ Section with_cpp.
   Hypothesis Hσ : source ⊧ σ.
 
   Definition VBR (q : cQp.t) : Rep := _field "VB::v" |-> uninitR Tint q.
-  (** A pre-[Rep] owns the vtable pointer ([vptrR]); for [G], also
-      those of its non-virtual bases [L] and [R]. *)
-  Definition L_pre (q : cQp.t) : Rep := vptrR "L" q.
-  Definition LR (q : cQp.t) : Rep := L_pre q ** vbaseR "L" "VB" (VBR q).
-  Definition R_pre (q : cQp.t) : Rep := vptrR "R" q.
-  Definition RR (q : cQp.t) : Rep := R_pre q ** vbaseR "R" "VB" (VBR q).
-  Definition G_pre (q : cQp.t) : Rep :=
-    _base "G" "L" |-> L_pre q ** _base "G" "R" |-> R_pre q **
-    vptrR "G" q ** _field "G::g" |-> uninitR Tint q.
-  Definition GR (q : cQp.t) : Rep := G_pre q ** vbaseR "G" "VB" (VBR q).
+  (** A pre-[Rep] is the non-virtual part: [structR], the identity token
+      ([derivationR], whose [path] starts with the dynamic type) and the
+      members; for [G], also its non-virtual bases [L] and [R], with paths
+      [path ++ [base]]. The full [Rep] adds the virtual base. [VB] has no
+      vtable, so it has no token. *)
+  Definition L_pre (path : list globname) (q : cQp.t) : Rep :=
+    structR "L" q ** derivationR "L" path q.
+  Definition LR (path : list globname) (q : cQp.t) : Rep :=
+    L_pre path q ** vbaseR "L" "VB" (VBR q).
+  Definition R_pre (path : list globname) (q : cQp.t) : Rep :=
+    structR "R" q ** derivationR "R" path q.
+  Definition RR (path : list globname) (q : cQp.t) : Rep :=
+    R_pre path q ** vbaseR "R" "VB" (VBR q).
+  Definition G_pre (path : list globname) (q : cQp.t) : Rep :=
+    _base "G" "L" |-> L_pre (path ++ ["L"%cpp_name]) q ** _base "G" "R" |-> R_pre (path ++ ["R"%cpp_name]) q **
+    structR "G" q ** derivationR "G" path q ** _field "G::g" |-> uninitR Tint q.
+  Definition GR (path : list globname) (q : cQp.t) : Rep :=
+    G_pre path q ** vbaseR "G" "VB" (VBR q).
 
   (** A full [Rep] is fractional, although it hides where the virtual
       base is. *)
   #[local] Instance VBR_cfractional : CFractional VBR.
   Proof. rewrite /VBR. apply _. Qed.
-  #[local] Instance GR_cfractional : CFractional GR.
+  #[local] Instance GR_cfractional path : CFractional (GR path).
   Proof. rewrite /GR /G_pre /L_pre /R_pre. apply _. Qed.
 
   (* The single specification of a constructor: it borrows the virtual base. *)
@@ -64,12 +72,54 @@ Section with_cpp.
       -* wp_fptr (type_of_value (Oconstructor
             (Build_Ctor cls nil CC_C Ar_Definite exception_spec.MayThrow None))) (_global cnd) [this] Q.
 
+  (** The identity tokens of the diamond. [derivationsR] unfolds by fuel,
+      which [source ⊧ σ] bounds from below. *)
+  Lemma fuel_ge : 2 <= NM.cardinal (types (genv_tu σ)).
+  Proof using Hσ.
+    etrans; last by apply type_table_le_cardinal, types_compat, genv_compat_submodule, Hσ.
+    vm_compute. lia.
+  Qed.
+
+  Ltac ids := rewrite /derivationsR /unsettledR; move: fuel_ge;
+    case: (NM.cardinal _) => [|[|f]] ?; [lia|lia|]; cbn;
+    rewrite ?_at_sep ?_at_offsetR ?_at_emp ?left_id ?right_id.
+
+  Lemma ids_G (p : ptr) path q :
+    p |-> derivationsR source true "G" path q -|-
+    p |-> derivationR "G" path q **
+    p ,, _base "G" "L" |-> derivationR "L" (path ++ ["L"%cpp_name]) q **
+    p ,, _base "G" "R" |-> derivationR "R" (path ++ ["R"%cpp_name]) q.
+  Proof using Hσ. ids. reflexivity. Qed.
+  Lemma unsettled_G (p : ptr) q :
+    p |-> unsettledR source false "G" q -|-
+    p ,, _base "G" "L" |-> derivationR "L" [] q **
+    p ,, _base "G" "R" |-> derivationR "R" [] q.
+  Proof using Hσ. ids. reflexivity. Qed.
+  Lemma ids_L (p : ptr) path q :
+    p |-> derivationsR source true "L" path q -|- p |-> derivationR "L" path q.
+  Proof using Hσ. ids. reflexivity. Qed.
+  Lemma unsettled_L (p : ptr) q :
+    p |-> unsettledR source true "L" q -|- p |-> derivationR "L" [] q.
+  Proof using Hσ. ids. reflexivity. Qed.
+  Lemma ids_R (p : ptr) path q :
+    p |-> derivationsR source true "R" path q -|- p |-> derivationR "R" path q.
+  Proof using Hσ. ids. reflexivity. Qed.
+  Lemma unsettled_R (p : ptr) q :
+    p |-> unsettledR source true "R" q -|- p |-> derivationR "R" [] q.
+  Proof using Hσ. ids. reflexivity. Qed.
+  Lemma ids_VB (p : ptr) path q :
+    p |-> derivationsR source true "VB" path q -|- emp.
+  Proof using Hσ. ids. reflexivity. Qed.
+  Lemma unsettled_VB (p : ptr) q :
+    p |-> unsettledR source true "VB" q -|- emp.
+  Proof using Hσ. ids. reflexivity. Qed.
+
   Lemma G_ctor_ok (this : ptr) (Q : ptr -> epred) ctor :
     source.(symbols) !! "G::G()"%cpp_name = Some (Oconstructor ctor) ->
-    ctor_spec "L" "L::L()" (vbaseR "L" "VB" (VBR 1$m)) (LR 1$m) **
-    ctor_spec "R" "R::R()" (vbaseR "R" "VB" (VBR 1$m)) (RR 1$m) **
+    ctor_spec "L" "L::L()" (vbaseR "L" "VB" (VBR 1$m)) (LR ["L"%cpp_name] 1$m) **
+    ctor_spec "R" "R::R()" (vbaseR "R" "VB" (VBR 1$m)) (RR ["R"%cpp_name] 1$m) **
     this |-> nv_tblockR "G" 1$m ** this |-> vbaseR "G" "VB" (VBR 1$m) **
-    (Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -* this |-> GR 1$m -* Q p)
+    (Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -* this |-> GR ["G"%cpp_name] 1$m -* Q p)
     |-- wp_ctor source ctor [this] Q.
   Proof using Hσ.
     intros [= <-]. iIntros "(#SL & #SR & B & VB & HQ)".
@@ -87,24 +137,47 @@ Section with_cpp.
     iIntros "!> BL". iApply "SL". iFrame "BL".
     iSplitL "VB". { iApply (vbaseR_intro with "VL VB"). }
     iIntros (p) "Hp L". rewrite /LR _at_sep. iDestruct "L" as "[TL L]".
-    rewrite /= !interp_unfold /=. iModIntro. iFrame "Hp". iModIntro.
+    rewrite /= !interp_unfold /=. iModIntro. iFrame "Hp".
+    (* [L] is unsettled *)
+    rewrite /wp_unsettle_identity_all /wp_unsettle_identity ids_L unsettled_L.
+    rewrite /L_pre _at_sep. iDestruct "TL" as "[TLs TLd]".
+    iFrame "TLd". iIntros "UL".
+    rewrite (_ : class_vbases source "L" = ["VB"%cpp_name]); last by vm_compute.
+    cbn [vbases_identity]. iExists pvb. iFrame "VL".
+    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    iSplitR; first done. iIntros "_". iModIntro.
     (* Take the virtual base back, and lend it to [R]. *)
     iDestruct (vbaseR_elim with "VL L") as "VB".
     iExists pvb. iFrame "V". iIntros "#VR !> BR". iApply "SR". iFrame "BR".
     iSplitL "VB". { iApply (vbaseR_intro with "VR VB"). }
     iIntros (p') "Hp' R". rewrite /RR _at_sep. iDestruct "R" as "[TR R]".
-    iModIntro. iFrame "Hp'". iModIntro.
+    iModIntro. iFrame "Hp'".
+    rewrite /wp_unsettle_identity_all /wp_unsettle_identity ids_R unsettled_R.
+    rewrite /R_pre _at_sep. iDestruct "TR" as "[TRs TRd]".
+    iFrame "TRd". iIntros "UR".
+    rewrite (_ : class_vbases source "R" = ["VB"%cpp_name]); last by vm_compute.
+    cbn [vbases_identity]. iExists pvb. iFrame "VR".
+    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    iSplitR; first done. iIntros "_". iModIntro.
     iDestruct (vbaseR_elim with "VR R") as "VB".
-    (* the vtable pointer of [G] is installed after its bases *)
-    iIntros "TG".
+    (* the vtable pointer of [G] is installed after its bases: the whole
+       object, its virtual base included, gets [G] as dynamic type *)
+    rewrite /wp_init_identity_all /wp_init_identity unsettled_G ids_G.
+    iFrame "UL UR". iIntros "(TGd & TLd & TRd)".
+    rewrite (_ : class_vbases source "G" = ["VB"%cpp_name]); last by vm_compute.
+    cbn [vbases_identity]. iExists pvb. iFrame "V".
+    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    iSplitR; first done. iIntros "_".
     (* the field of [G] *)
     default_initialize_unfold. cbn.
     iIntros "Hg !>". rewrite interp_unfold /=. iModIntro.
+    (* [structR] comes after the members *)
+    iIntros "TGs".
     (* the body *)
     iApply wp_seq. rewrite wp_block_unfold. iIntros "!> !> !>". cbn.
     iIntros "!> %p0 Hp0". iApply ("HQ" with "Hp0").
     rewrite /GR _at_sep. iSplitR "VB"; last by iApply (vbaseR_intro with "V VB").
-    rewrite /G_pre !_at_sep !_at_offsetR. iFrame "TL TR TG Hg".
+    rewrite /G_pre /L_pre /R_pre !_at_sep !_at_offsetR. iFrame.
   Qed.
 
   (* The single specification of a destructor: it returns the virtual base. *)
@@ -119,17 +192,19 @@ Section with_cpp.
 
   Lemma G_dtor_ok (this : ptr) (Q : ptr -> epred) dtor :
     source.(symbols) !! "G::~G()"%cpp_name = Some (Odestructor dtor) ->
-    dtor_spec "L" "L::~L()" (LR 1$m) (vbaseR "L" "VB" (VBR 1$m)) **
-    dtor_spec "R" "R::~R()" (RR 1$m) (vbaseR "R" "VB" (VBR 1$m)) **
-    this |-> GR 1$m **
+    dtor_spec "L" "L::~L()" (LR ["L"%cpp_name] 1$m) (vbaseR "L" "VB" (VBR 1$m)) **
+    dtor_spec "R" "R::~R()" (RR ["R"%cpp_name] 1$m) (vbaseR "R" "VB" (VBR 1$m)) **
+    this |-> GR ["G"%cpp_name] 1$m **
     (Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -*
        this |-> nv_tblockR "G" 1$m -* this |-> vbaseR "G" "VB" (VBR 1$m) -* Q p)
     |-- wp_dtor source dtor [this] Q.
-  Proof.
+  Proof using Hσ.
     intros [= <-]. iIntros "(#SL & #SR & G & HQ)".
     iApply wp_dtor_intro. cbn.
-    iModIntro. iSplit; first done.
-    rewrite /GR /G_pre !_at_sep !_at_offsetR. iDestruct "G" as "((TL & TR & TG & Hg) & VB)".
+    iModIntro.
+    rewrite /GR /G_pre /L_pre /R_pre !_at_sep !_at_offsetR.
+    iDestruct "G" as "(((TLs & TLd) & (TRs & TRd) & TGs & TGd & Hg) & VB)".
+    iFrame "TGs".
     iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
     rewrite /wpd_members /= !interp_unfold /=.
     (* the field of [G] *)
@@ -137,20 +212,39 @@ Section with_cpp.
     iApply destroy_val_intro_val; first done. cbn.
     iSplitL "Hg". { iExists Vundef. by rewrite uninitR_tptstoR. }
     rewrite interp_unfold /=. iModIntro.
-    (* [R], then [L]: each borrows the virtual base of [G]. *)
-    iExists pvb. iFrame "V". iIntros "!> #VR".
+    iModIntro.
+    (* after the members, [G]'s token goes and its bases are unsettled *)
+    rewrite /wp_revert_identity_all /wp_revert_identity ids_G unsettled_G.
+    iFrame "TGd TLd TRd". iIntros "(UL & UR)".
+    rewrite (_ : class_vbases source "G" = ["VB"%cpp_name]); last by vm_compute.
+    cbn [vbases_identity]. iExists pvb. iFrame "V".
+    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    iSplitR; first done. iIntros "_".
+    (* [R], then [L]: each is settled, then borrows the virtual base of [G]. *)
+    iExists pvb. iFrame "V". iIntros "#VR".
+    rewrite /wp_settle_identity_all /wp_settle_identity unsettled_R ids_R.
+    iFrame "UR". iIntros "TRd".
+    rewrite (_ : class_vbases source "R" = ["VB"%cpp_name]); last by vm_compute.
+    cbn [vbases_identity]. iExists pvb. iFrame "VR".
+    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    iSplitR; first done. iIntros "_".
     rewrite /wp_base_destructor /wp_mfptr.
-    iApply "SR". iSplitL "VB TR".
-    { rewrite /RR _at_sep. iFrame "TR". iApply (vbaseR_intro with "VR VB"). }
+    iApply "SR". iSplitL "VB TRs TRd".
+    { rewrite /RR /R_pre !_at_sep. iFrame "TRs TRd". iApply (vbaseR_intro with "VR VB"). }
     iIntros (p) "Hp BR VB". iExists Vvoid. iFrame "Hp BR".
     iDestruct (vbaseR_elim with "VR VB") as "VB".
     iExists pvb. iFrame "V". iIntros "#VL".
-    iApply "SL". iSplitL "VB TL".
-    { rewrite /LR _at_sep. iFrame "TL". iApply (vbaseR_intro with "VL VB"). }
+    rewrite /wp_settle_identity_all /wp_settle_identity unsettled_L ids_L.
+    iFrame "UL". iIntros "TLd".
+    rewrite (_ : class_vbases source "L" = ["VB"%cpp_name]); last by vm_compute.
+    cbn [vbases_identity]. iExists pvb. iFrame "VL".
+    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    iSplitR; first done. iIntros "_".
+    iApply "SL". iSplitL "VB TLs TLd".
+    { rewrite /LR /L_pre !_at_sep. iFrame "TLs TLd". iApply (vbaseR_intro with "VL VB"). }
     iIntros (p') "Hp' BL VB". iExists Vvoid. iFrame "Hp' BL".
     iDestruct (vbaseR_elim with "VL VB") as "VB".
-    (* the vtable pointer of [G] goes back with its memory *)
-    iFrame "TG". iIntros "BG !> %p0 Hp0". iApply ("HQ" with "Hp0 BG").
+    iIntros "BG !> %p0 Hp0". iApply ("HQ" with "Hp0 BG").
     iApply (vbaseR_intro with "V VB").
   Qed.
 
@@ -166,8 +260,8 @@ Section with_cpp.
 
   Lemma G_complete_ok ρ (g : ptr) (Q : FreeTemps -> epred) :
     VB_ctor_spec **
-    ctor_spec "G" "G::G()" (vbaseR "G" "VB" (VBR 1$m)) (GR 1$m) **
-    (g |-> GR 1$m -* Q FreeTemps.id)
+    ctor_spec "G" "G::G()" (vbaseR "G" "VB" (VBR 1$m)) (GR ["G"%cpp_name] 1$m) **
+    (g |-> GR ["G"%cpp_name] 1$m -* Q FreeTemps.id)
     |-- wp_init source ρ (Tnamed "G") g (Econstructor "G::G()" [] (Tnamed "G")) Q.
   Proof using Hσ.
     iIntros "(#SVB & #SG & HQ)".
@@ -188,6 +282,10 @@ Section with_cpp.
     iIntros "!> BVB". iApply "SVB". iFrame "BVB".
     iIntros (p) "Hp VB".
     rewrite /= !interp_unfold /=. iModIntro. iFrame "Hp". iModIntro.
+    (* [VB] is unsettled until [G]'s constructor settles it *)
+    rewrite /wp_unsettle_identity_all /wp_unsettle_identity ids_VB unsettled_VB.
+    rewrite (_ : class_vbases source "VB" = []); last by vm_compute.
+    cbn [vbases_identity]. iSplitR; first done. iIntros "_".
     (* 2. the constructor, on the non-virtual part *)
     iIntros "BG". iApply "SG". iFrame "BG".
     iSplitL "VB". { iApply (vbaseR_intro with "V VB"). }
@@ -204,10 +302,10 @@ Section with_cpp.
   (** Destroying a complete [G] also destroys its virtual base. *)
   Lemma G_destroy_ok (g : ptr) (Q : epred) :
     VB_dtor_spec **
-    dtor_spec "G" "G::~G()" (GR 1$m) (vbaseR "G" "VB" (VBR 1$m)) **
-    g |-> GR 1$m ** Q
+    dtor_spec "G" "G::~G()" (GR ["G"%cpp_name] 1$m) (vbaseR "G" "VB" (VBR 1$m)) **
+    g |-> GR ["G"%cpp_name] 1$m ** Q
     |-- wp_destroy_named source "G" g Q.
-  Proof.
+  Proof using Hσ.
     iIntros "(#SVB & #SG & G & Q)".
     iApply wp_destroy_named_intro. cbn.
     rewrite /wp_destroy_vstruct /wp_base_destructor /wp_mfptr /=.
@@ -215,6 +313,10 @@ Section with_cpp.
     iIntros (p) "Hp BG VB". iExists Vvoid. iFrame "Hp BG".
     iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
     iExists pvb. iFrame "V".
+    (* [VB] is settled right before its destructor *)
+    rewrite /wp_settle_identity_all /wp_settle_identity unsettled_VB ids_VB.
+    rewrite (_ : class_vbases source "VB" = []); last by vm_compute.
+    cbn [vbases_identity]. iSplitR; first done. iIntros "_".
     iApply wp_destructor_intro. rewrite /wp_mfptr /=.
     iApply "SVB". iFrame "VB".
     iIntros (p') "Hp' BVB". iExists Vvoid. iFrame.
@@ -232,10 +334,10 @@ struct PV { virtual void f() {} };
 struct Poly : virtual PV { Poly() {} };
 }}}.
 
-(** The rules for constructors and destructors require a hierarchy
-    without virtual functions. *)
-Example poly_no : tu_no_vtables stuck "Poly" = false := eq_refl.
-Example diamond_ok : tu_no_vtables source "G" = true := eq_refl.
+(** Virtual functions in the hierarchy are supported: [Poly] is a class
+    with virtual bases, whose constructor and destructor rules apply. *)
+Example poly_vstruct :
+  if stuck.(types) !! "Poly"%cpp_name is Some (Gvstruct _) then True else False := I.
 
 (** Complete objects need a layout that [vstruct_layout_ok] accepts. *)
 Definition layout_ok (tu : translation_unit) (cls : globname) : bool :=
@@ -387,6 +489,50 @@ Example misaligned_base_no :
   [check 64 128 32%N; check 128 256 48%N] = [false; true].
 Proof. vm_compute. reflexivity. Qed.
 
+(** ** Bases extending past the object
+
+    A base with virtual bases may own fewer than [sizeof] bytes: below,
+    clang puts [C] (24 bytes, with its empty virtual base [E]) at offset 16
+    of the 32-byte [D], and places [E] at offset 0 of [D]. So the
+    past-the-end pointer of [C] in [d] is at [d + 40], outside [d]. Such
+    layouts are supported: past-the-end validity follows the pointer's
+    path, not the allocation ([type_ptr_valid_plus_one]; SkyLabsAI/BRiCk#572).
+    cpp2v accepts [D], and so does the layout check. *)
+
+cpp.prog extent prog cpp:{{{
+struct E {};
+struct F {};
+struct X : E {};
+struct C : X, virtual E { long c; };
+struct P : virtual F { long p; };
+struct D : P, C {};
+}}}.
+
+Example extent_D_layout_ok : layout_ok extent "D" = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [D] with [s_size] [size]: clang's 32 bytes, or 40. *)
+Definition extent_D (size : N) : VStruct := {|
+  vs_struct := {|
+    s_bases := [("P"%cpp_name, {| li_offset := 0 |}); ("C"%cpp_name, {| li_offset := 128 |})];
+    s_fields := []; s_virtuals := []; s_overrides := [];
+    s_dtor := "D::~D()"; s_trivially_destructible := true; s_delete := None;
+    s_layout := Unspecified; s_size := size; s_alignment := 8;
+    s_nonpublic_bases := [] |};
+  vs_vbases := [("F"%cpp_name, {| li_offset := 0 |}); ("E"%cpp_name, {| li_offset := 0 |})];
+  vs_nv_alignment := 8 |}.
+
+Definition extent_with_D (vs : VStruct) : translation_unit :=
+  makeTranslationUnit extent.(symbols) (<["D"%cpp_name := Gvstruct vs]> extent.(types))
+    extent.(namespace_aliases) extent.(initializer) extent.(asserts) extent.(abi)
+    extent.(msymbols) extent.(mtypes) extent.(maliases) extent.(minstances)
+    extent.(dropped_symbols).
+
+Example extent_base_no :
+  let check size := vstruct_layout_ok (extent_with_D (extent_D size)) "D" (extent_D size) in
+  [check 32%N; check 40%N] = [true; true].
+Proof. vm_compute. reflexivity. Qed.
+
 Section overlap.
   Context `{Σ : cpp_logic} {σ : genv}.
   Hypothesis Hσ : overlap ⊧ σ.
@@ -395,8 +541,29 @@ Section overlap.
       non-virtual part: a complete [Empty] can still be constructed and
       destroyed, because [E] has no data. *)
   Definition ER (q : cQp.t) : Rep := structR "E" q.
-  Definition EmptyR (q : cQp.t) : Rep :=
+  Definition EmptyR (path : list globname) (q : cQp.t) : Rep :=
+    structR "Empty" q ** derivationR "Empty" path q **
     _field "Empty::x" |-> uninitR Tint q ** vbaseR "Empty" "E" (ER q).
+
+  (** The identity tokens of [E], which has no vtable. *)
+  Lemma overlap_fuel_ge : 1 <= NM.cardinal (types (genv_tu σ)).
+  Proof using Hσ.
+    etrans; last by apply type_table_le_cardinal, types_compat, genv_compat_submodule, Hσ.
+    vm_compute. lia.
+  Qed.
+
+  Lemma ids_E (p : ptr) path q :
+    p |-> derivationsR overlap true "E" path q -|- emp.
+  Proof using Hσ.
+    rewrite /derivationsR. move: overlap_fuel_ge.
+    case: (NM.cardinal _) => [|f] ?; [lia|]. cbn. by rewrite right_id _at_emp.
+  Qed.
+  Lemma unsettled_E (p : ptr) q :
+    p |-> unsettledR overlap true "E" q -|- emp.
+  Proof using Hσ.
+    rewrite /unsettledR. move: overlap_fuel_ge.
+    case: (NM.cardinal _) => [|f] ?; [lia|]. cbn. by rewrite right_id _at_emp.
+  Qed.
 
   Definition E_ctor_spec : mpred :=
     □ Forall (this : ptr) (Q : ptr -> epred),
@@ -408,8 +575,8 @@ Section overlap.
 
   Lemma Empty_complete_ok ρ (e : ptr) (Q : FreeTemps -> epred) :
     E_ctor_spec **
-    ctor_spec "Empty" "Empty::Empty()" (vbaseR "Empty" "E" (ER 1$m)) (EmptyR 1$m) **
-    (e |-> EmptyR 1$m -* Q FreeTemps.id)
+    ctor_spec "Empty" "Empty::Empty()" (vbaseR "Empty" "E" (ER 1$m)) (EmptyR ["Empty"%cpp_name] 1$m) **
+    (e |-> EmptyR ["Empty"%cpp_name] 1$m -* Q FreeTemps.id)
     |-- wp_init overlap ρ (Tnamed "Empty") e (Econstructor "Empty::Empty()" [] (Tnamed "Empty")) Q.
   Proof using Hσ.
     iIntros "(#SE & #SEm & HQ)".
@@ -430,6 +597,10 @@ Section overlap.
     iIntros "!> BE". iApply "SE". iFrame "BE".
     iIntros (p) "Hp E".
     rewrite /= !interp_unfold /=. iModIntro. iFrame "Hp". iModIntro.
+    (* [E] is unsettled until [Empty]'s constructor settles it *)
+    rewrite /wp_unsettle_identity_all /wp_unsettle_identity ids_E unsettled_E.
+    rewrite (_ : class_vbases overlap "E" = []); last by vm_compute.
+    cbn [vbases_identity]. iSplitR; first done. iIntros "_".
     (* 2. the constructor, on the non-virtual part, which overlaps [E] *)
     iIntros "BEm". iApply "SEm". iFrame "BEm".
     iSplitL "E". { iApply (vbaseR_intro with "V E"). }
@@ -445,10 +616,10 @@ Section overlap.
 
   Lemma Empty_destroy_ok (e : ptr) (Q : epred) :
     E_dtor_spec **
-    dtor_spec "Empty" "Empty::~Empty()" (EmptyR 1$m) (vbaseR "Empty" "E" (ER 1$m)) **
-    e |-> EmptyR 1$m ** Q
+    dtor_spec "Empty" "Empty::~Empty()" (EmptyR ["Empty"%cpp_name] 1$m) (vbaseR "Empty" "E" (ER 1$m)) **
+    e |-> EmptyR ["Empty"%cpp_name] 1$m ** Q
     |-- wp_destroy_named overlap "Empty" e Q.
-  Proof.
+  Proof using Hσ.
     iIntros "(#SE & #SEm & Em & Q)".
     iApply wp_destroy_named_intro. cbn.
     rewrite /wp_destroy_vstruct /wp_base_destructor /wp_mfptr /=.
@@ -456,6 +627,10 @@ Section overlap.
     iIntros (p) "Hp BEm E". iExists Vvoid. iFrame "Hp BEm".
     iDestruct (_at_vbaseR with "E") as (pvb) "[#V E]".
     iExists pvb. iFrame "V".
+    (* [E] is settled right before its destructor *)
+    rewrite /wp_settle_identity_all /wp_settle_identity unsettled_E ids_E.
+    rewrite (_ : class_vbases overlap "E" = []); last by vm_compute.
+    cbn [vbases_identity]. iSplitR; first done. iIntros "_".
     iApply wp_destructor_intro. rewrite /wp_mfptr /=.
     iApply "SE". iFrame "E".
     iIntros (p') "Hp' BE". iExists Vvoid. iFrame.

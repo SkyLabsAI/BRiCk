@@ -23,6 +23,7 @@ Require Import skylabs.lang.cpp.logic.const.
 Require Import skylabs.lang.cpp.logic.initializers.
 Require Import skylabs.lang.cpp.logic.translation_unit.
 Require Import skylabs.lang.cpp.logic.destroy.
+Require Export skylabs.lang.cpp.logic.identity.
 Require Import skylabs.lang.cpp.logic.vstruct_layout.
 Require Import skylabs.lang.cpp.logic.call.
 Require Import skylabs.lang.cpp.logic.raw.
@@ -105,365 +106,6 @@ Section svalid_members.
   #[global] Instance svalid_members_affine : Affine2 svalid_members := _.
 End svalid_members.
 
-(** ** Aggregate identity *)
-(**
-[settle_path settled path] is the path of an identity token: [path] for a
-settled token, and [nil] for an unsettled one.  A token with the empty path
-gives virtual dispatch nothing to dispatch on ([resolve_virtual] requires a
-non-empty path), so an unsettled subobject supports conversions but no virtual
-calls.  [struct_defR] holds such tokens before construction, and
-[mdc_path_forget] produces them.
-*)
-Definition settle_path (settled : bool) (path : list globname) : list globname :=
-  if settled then path else nil.
-
-(**
-Part of [derivationsR path cls], but indexed by fuel [f].
-
-TODO: Replace this with a version that is built by well-founded
-recursion.
-*)
-#[local]
-Definition derivationsR' `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (q : cQp.t)
-    (settled : bool) :=
-  fix derivationsR' (f : nat) (include_base : bool) (cls : globname) (path : list globname) : Rep :=
-  match f with
-  | 0 => ERROR "derivationsR: no fuel"
-  | S f =>
-    match tu.(types) !! cls with
-    | Some (Gstruct st) =>
-      (if include_base && has_vtable st then derivationR cls (settle_path settled path) q else emp) **
-      [** list] b ∈ st.(s_bases),
-      let base := b.1 in
-      _base cls base |-> derivationsR' f true base (path ++ [base])
-    | _ => ERROR "derivationsR: not a structure"
-    end
-  end.
-
-(**
-[this |-> derivationsR tu include_base cls path q] is all of the
-object identities of the [this] object (of type [cls]) where the most
-derived class is reached from [cls] using [path]. For example,
-consider the following:
-<<
-class A {};
-class B : public A {};
-class C : public B {};
->>
-here, [derivationsR true "::B" ["::C"] q] produces:
-[[
-derivationR "::B" ["::C","::B"] q **
-_base "::B" "::A" |-> derivationR "::A" ["::C","::B","::A"] q
-]]
-
-while [derivationsR true "::C" [] q] produces all the identities for
-<<A>>, <<B>> and <<C>>:
-[[
-derivationR "::C" ["::C"] q **
-_base "::C" "::B" |-> derivationR true "::B" ["::C"] q
-]]
-*)
-Definition derivationsR `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
-    (include_base : bool) (cls : globname) (path : list globname) (q : cQp.t) : Rep :=
-  (**
-  The number of global entries is an upper bound on the height of the
-  derivation tree.
-  *)
-  let size := NM.cardinal σ.(genv_tu).(types) in
-  derivationsR' tu q true size include_base cls path.
-
-(**
-[this |-> unsettledR tu include_base cls q] is the identity tokens of the
-[this] object (of type [cls]) and of its bases, all *unsettled*: each has the
-empty path (see [settle_path]), so no virtual call through them is possible.
-A base subobject is in this state after its own constructor returns and
-before the enclosing constructor sets the identity of the whole object
-([wp_init_identity]), and in a destructor from the end of the member
-destruction until right before that base's destructor ([wp_settle_identity]).
-*)
-Definition unsettledR `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
-    (include_base : bool) (cls : globname) (q : cQp.t) : Rep :=
-  let size := NM.cardinal σ.(genv_tu).(types) in
-  derivationsR' tu q false size include_base cls [].
-
-Section derivationsR.
-  Context `{Σ : cpp_logic, σ : genv}.
-
-  Lemma derivationsR'_sub_module tu tu' q settled f include_base cls path :
-    sub_module tu tu' ->
-    derivationsR' tu q settled f include_base cls path
-    |-- derivationsR' tu' q settled f include_base cls path.
-  Proof.
-    intros Hsub%types_compat.
-    move: include_base cls path. induction f; intros; cbn; first done.
-    case_match eqn:Hcls; last by rewrite {1}ERROR_elim; apply bi.False_elim.
-    specialize (Hsub _ _ Hcls). destruct Hsub as (gv' & Heq & Hsub); rewrite Heq; clear Heq.
-    case_match; try by rewrite {1}ERROR_elim; apply bi.False_elim.
-    destruct gv'; try done. cbn in Hsub. case_bool_decide; [simplify_eq|done].
-    f_equiv. f_equiv=>_ b. f_equiv. apply IHf.
-  Qed.
-
-  Lemma derivationsR_sub_module tu tu' q include_base cls path :
-    sub_module tu tu' ->
-    derivationsR tu q include_base cls path
-    |-- derivationsR tu' q include_base cls path.
-  Proof. apply derivationsR'_sub_module. Qed.
-
-  (* [supports_with_fuel tu cls f] states that [f] is sufficient fuel to cover
-     the entire class hierarchy of [cls] within the translation unit [tu].
-
-     This is the pure part of [derivationsR] *)
-  Inductive supports_with_fuel (tu : translation_unit) (cls : globname) : nat -> Prop :=
-  | supports_S {f st}
-      (_ : tu.(types) !! cls = Some (Gstruct st))
-      (_ : List.Forall (fun b => supports_with_fuel tu b.1 f) st.(s_bases))
-    : supports_with_fuel tu cls (S f).
-
-  Lemma supports_big_op (PROP : bi) tu cls st f :
-    (tu.(types) !! cls = Some (Gstruct st)) ->
-    ([∗list] b ∈ st.(s_bases) , [| supports_with_fuel tu b.1 f |]) |-@{PROP} [| supports_with_fuel tu cls (S f) |].
-  Proof.
-    intros.
-    iPureIntro. intros.
-    econstructor; eauto.
-    apply List.Forall_forall. intros.
-    apply list_elem_of_In in H1.
-    apply list_elem_of_lookup_1 in H1.
-    destruct H1.
-    eapply H0; eauto.
-  Qed.
-
-  Lemma derivationsR'_ok tu tu' (sub : sub_module tu tu') :
-    forall settled f f' mdc (p : ptr) cls include_base q,
-    f <= f' ->
-        p |-> derivationsR' tu q settled f include_base cls mdc
-    |-- p |-> derivationsR' tu' q settled f' include_base cls mdc ** [| supports_with_fuel tu cls f |].
-  Proof.
-    induction f; rewrite /derivationsR' /=; intros; try iIntros "[]".
-    destruct f'; try lia.
-    case_match; try by iIntros "[]".
-    case_match; try by iIntros "[]".
-    erewrite sub_module_preserves_gstruct; eauto.
-    subst. rewrite !_at_sep.
-    rewrite -!bi.sep_assoc.
-    iIntros "[X Y]". iSplitL "X".
-    { case_match; try rewrite _at_emp; eauto. }
-    rewrite -supports_big_op; eauto.
-    rewrite !_at_big_sepL.
-    rewrite -big_sepL_sep.
-    iRevert "Y".
-    iApply big_sepL_mono.
-    intros.
-    rewrite !_at_offsetR.
-    rewrite (IHf f'); last lia.
-    eauto.
-  Qed.
-
-  Lemma derivationsR_ok tu tu' (sub : sub_module tu tu') :
-    forall mdc (p : ptr) cls include_base q,
-        p |-> derivationsR tu include_base cls mdc q
-    |-- p |-> derivationsR tu' include_base cls mdc q ** [| supports_with_fuel tu cls (NM.cardinal (types $ genv_tu σ)) |].
-  Proof. intros; by apply derivationsR'_ok; eauto. Qed.
-
-  Lemma unsettledR_ok tu tu' (sub : sub_module tu tu') :
-    forall (p : ptr) cls include_base q,
-        p |-> unsettledR tu include_base cls q
-    |-- p |-> unsettledR tu' include_base cls q ** [| supports_with_fuel tu cls (NM.cardinal (types $ genv_tu σ)) |].
-  Proof. intros; by apply derivationsR'_ok; eauto. Qed.
-
-  Lemma derivationsR'_ok_supports tu tu' (sub : sub_module tu tu') :
-    forall cls f, supports_with_fuel tu cls f ->
-             forall settled f' mdc (p : ptr) include_base q, f <= f' ->
-        p |-> derivationsR' tu q settled f include_base cls mdc
-    -|- p |-> derivationsR' tu' q settled f' include_base cls mdc.
-  Proof.
-    refine (fix rec cls f X {struct X} :=
-              match X with
-              | supports_S _ _ _ _ => _
-              end); simpl; intros.
-    destruct f'; try lia. simpl.
-    rewrite e.
-    erewrite sub_module_preserves_gstruct; eauto.
-    rewrite !_at_sep !_at_big_sepL. f_equiv.
-    induction f0; simpl; eauto.
-    rewrite IHf0 !_at_offsetR. f_equiv.
-    iApply rec; eauto. lia.
-  Qed.
-
-  Lemma derivationsR_ok_supports tu tu' (sub : sub_module tu tu') :
-    forall cls, supports_with_fuel tu cls (NM.cardinal (types (genv_tu σ))) ->
-             forall mdc (p : ptr) include_base q,
-        p |-> derivationsR tu include_base cls mdc q
-    -|- p |-> derivationsR tu' include_base cls mdc q.
-  Proof.
-    intros.
-    rewrite /derivationsR.
-    eapply derivationsR'_ok_supports; eauto.
-  Qed.
-
-  Lemma unsettledR_ok_supports tu tu' (sub : sub_module tu tu') :
-    forall cls, supports_with_fuel tu cls (NM.cardinal (types (genv_tu σ))) ->
-             forall (p : ptr) include_base q,
-        p |-> unsettledR tu include_base cls q
-    -|- p |-> unsettledR tu' include_base cls q.
-  Proof.
-    intros.
-    rewrite /unsettledR.
-    eapply derivationsR'_ok_supports; eauto.
-  Qed.
-
-End derivationsR.
-
-(* conveniences for the common pattern *)
-Notation init_derivationR cls path q :=
-  (derivationR cls%_cpp_name (path%_cpp_name ++ [cls%_cpp_name]) q).
-
-(**
-The identity of an object of class [cls] goes through these states:
-
-- During construction, each base constructor returns its base's identity
-  settled with that base as most-derived class.  [wp_unsettle_identity]
-  makes it unsettled right away, before the temporaries of the base's
-  initializer are destroyed, and [wp_init_identity] settles the identity
-  of the whole object only after all bases are initialized.  In between, a
-  virtual call through an already-built base is undefined: from the
-  constructor's own ctor-initializer ([class.base.init]/18), including the
-  destructors of a base initializer's temporaries, or from a later
-  base's constructor, of which the earlier base is no base
-  ([class.cdtor]/4).  Compilers disagree there: Clang writes the derived
-  class's vptrs before a base initializer that mentions [this], GCC after
-  all bases.  So the rules allow no dispatch.
-- During destruction, the members are destroyed with the identity settled
-  for [cls] ([class.cdtor]/4 makes calls from member destructors dispatch in
-  [cls]).  Then [wp_revert_identity] unsettles every base, and right before
-  each base's destructor [wp_settle_identity] settles that base's identity
-  with the base as most-derived class.  A call through a base whose
-  destructor has not started yet, from the destructor of another base, is
-  undefined ([class.cdtor]/4).
-
-Unsettled tokens still witness the subobjects for conversions, which need no
-identity.
-*)
-
-(**
-[wp_init_identity this tu cls Q] sets the identity of [this] (of class
-[cls]) and of all its bases (transitively), which must be unsettled, to
-[cls] as most-derived class.
-*)
-Definition wp_init_identity `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
-    (cls : globname) (Q : mpred) : mpred :=
-  p |-> unsettledR tu false cls 1$m **
-  (p |-> derivationsR tu true cls [cls] 1$m -* Q).
-
-(**
-[wp_unsettle_identity this tu b Q] runs right after the constructor of the
-base subobject [this] (of class [b]) returns: it takes the identity that
-constructor established, with [b] as most-derived class, and makes it
-unsettled.
-*)
-Definition wp_unsettle_identity `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
-    (b : globname) (Q : mpred) : mpred :=
-  p |-> derivationsR tu true b [b] 1$m **
-  (p |-> unsettledR tu true b 1$m -* Q).
-
-(**
-[wp_revert_identity this tu cls Q] runs in the destructor of [this] (of
-class [cls]) after the members are destroyed: it takes the identity of
-[this] and of its bases, with [cls] as most-derived class, drops [cls]'s own
-token, and leaves the bases unsettled.
-*)
-Definition wp_revert_identity `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
-    (cls : globname) (Q : mpred) : mpred :=
-  p |-> derivationsR tu true cls [cls] 1$m **
-  (p |-> unsettledR tu false cls 1$m -* Q).
-
-(**
-[wp_settle_identity this tu b Q] runs in a destructor right before the
-destructor of the base subobject [this] (of class [b]): it settles the
-identity of [this] and its bases with [b] as most-derived class, which is
-what [b]'s destructor expects.
-*)
-Definition wp_settle_identity `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
-    (b : globname) (Q : mpred) : mpred :=
-  p |-> unsettledR tu true b 1$m **
-  (p |-> derivationsR tu true b [b] 1$m -* Q).
-
-Section with_cpp.
-  Context `{Σ : cpp_logic, σ : genv}.
-  Implicit Types (p : ptr) (Q : mpred).
-
-  Lemma wp_init_identity_frame p tu tu' cls Q Q' :
-    sub_module tu tu' ->
-    Q' -* Q |-- wp_init_identity p tu cls Q' -* wp_init_identity p tu' cls Q.
-  Proof.
-    rewrite /wp_init_identity.
-    iIntros (sub) "Q [X Y]".
-    iDestruct (unsettledR_ok with "X") as "[X %]"; eauto.
-    iFrame.
-    iIntros "X". iApply "Q".
-    iApply "Y".
-    iApply derivationsR_ok_supports; eauto.
-  Qed.
-
-  Lemma wp_unsettle_identity_frame p tu tu' cls Q Q' :
-    sub_module tu tu' ->
-    Q' -* Q |-- wp_unsettle_identity p tu cls Q' -* wp_unsettle_identity p tu' cls Q.
-  Proof.
-    rewrite /wp_unsettle_identity.
-    iIntros (sub) "Q [X Y]".
-    iDestruct (derivationsR_ok with "X") as "[X %]"; eauto.
-    iFrame.
-    iIntros "X". iApply "Q".
-    iApply "Y".
-    iApply unsettledR_ok_supports; eauto.
-  Qed.
-
-  Lemma wp_revert_identity_frame p tu tu' cls Q Q' :
-    sub_module tu tu' ->
-    Q' -* Q |-- wp_revert_identity p tu cls Q' -* wp_revert_identity p tu' cls Q.
-  Proof.
-    rewrite /wp_revert_identity.
-    iIntros (sub) "Q [X Y]".
-    iDestruct (derivationsR_ok with "X") as "[X %]"; eauto.
-    iFrame.
-    iIntros "X". iApply "Q".
-    iApply "Y".
-    iApply unsettledR_ok_supports; eauto.
-  Qed.
-
-  Lemma wp_settle_identity_frame p tu tu' cls Q Q' :
-    sub_module tu tu' ->
-    Q' -* Q |-- wp_settle_identity p tu cls Q' -* wp_settle_identity p tu' cls Q.
-  Proof.
-    rewrite /wp_settle_identity.
-    iIntros (sub) "Q [X Y]".
-    iDestruct (unsettledR_ok with "X") as "[X %]"; eauto.
-    iFrame.
-    iIntros "X". iApply "Q".
-    iApply "Y".
-    iApply derivationsR_ok_supports; eauto.
-  Qed.
-
-  (** sanity check that initialization and revert are inverses *)
-  Lemma wp_init_revert p tu cls Q :
-    let REQ := p |-> unsettledR tu false cls 1$m in
-    REQ ** Q
-    |-- wp_init_identity p tu cls (wp_revert_identity p tu cls (REQ ** Q)).
-  Proof.
-    rewrite /wp_revert_identity/wp_init_identity.
-    iIntros "[$ $] $ $".
-  Qed.
-
-  (** and so are unsettling and settling a base *)
-  Lemma wp_unsettle_settle p tu b Q :
-    let REQ := p |-> derivationsR tu true b [b] 1$m in
-    REQ ** Q
-    |-- wp_unsettle_identity p tu b (wp_settle_identity p tu b (REQ ** Q)).
-  Proof.
-    rewrite /wp_unsettle_identity/wp_settle_identity.
-    iIntros "[$ $] $ $".
-  Qed.
-End with_cpp.
 
 (** ** Binding parameters *)
 
@@ -1196,13 +838,22 @@ Definition wpi_nv_bases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     | nil =>
       ERROR ("wpi_nv_bases: missing base class initializer: ", cls)
     | i :: nil =>
+      (* As in [wpi_bases]: once the base's constructor returns, its
+         identity (with its virtual bases') is unsettled until
+         [wp_init_identity_all], before the initializer's temporaries are
+         destroyed. *)
+      let pb := this ,, _base cls b in
+      let e := match i.(init_init) with Eandclean e => e | e => e end in
       match tu.(types) !! b with
       | Some (Gstruct _) =>
-        wpi tu ρ cls this (Tnamed b) i (wpi_nv_bases bases Q)
+        (letI* free := wp_initialize tu ρ (Tnamed b) pb e in
+         letI* := wp_unsettle_identity_all pb tu b in
+         letI* := interp tu free in
+         wpi_nv_bases bases Q)%I
       | Some (Gvstruct bvs) =>
-        let pb := this ,, _base cls b in
         (letI* := vbase_facts_down cls b this (List.map fst bvs.(vs_vbases)) in
-         letI* free := wp_base_ctor_call tu ρ b pb i.(init_init) in
+         letI* free := wp_base_ctor_call tu ρ b pb e in
+         letI* := wp_unsettle_identity_all pb tu b in
          letI* := interp tu free in
          wpi_nv_bases bases Q)%I
       | _ => ERROR ("wpi_nv_bases: base is not a class: ", cls, b)
@@ -1215,7 +866,6 @@ Definition wpi_nv_bases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
 Definition wp_vstruct_initializer_list `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     (vs : VStruct) (ρ : region) (cls : globname) (this : ptr)
     (inits : list Initializer) (Q : epred) : mpred :=
-  if tu_no_vtables tu cls then
     match List.find (fun i => bool_decide (i.(init_path) = InitThis)) inits with
     | Some {| init_init := e |} =>
       match inits with
@@ -1230,16 +880,17 @@ Definition wp_vstruct_initializer_list `{Σ : cpp_logic, σ : genv} (tu : transl
       let s := vs.(vs_struct) in
       (**
       Provide strict validity for the members, initialize the
-      non-virtual bases, install the vtable pointer ([vptrR]), then
-      initialize the members. The initializers for virtual bases are
-      not run here.
+      non-virtual bases, install the vtable pointers, which sets the
+      identity of the whole object, its virtual bases included, to [cls]
+      ([wp_init_identity_all]; [class.cdtor]/4), then initialize the
+      members. As for a class without virtual bases, [structR] comes at
+      the end. The initializers for virtual bases are not run here.
       *)
       this |-> svalid_members cls ((fun m => (m.(mem_name), m.(mem_type))) <$> s.(s_fields)) -*
       wpi_nv_bases tu ρ cls this inits (List.map fst s.(s_bases))
-        (this |-> vptrR cls 1$m -* wpi_members tu ρ cls this inits s.(s_fields) Q)
-    end
-  else
-    UNSUPPORTED ("constructor of a class with virtual bases and virtual functions", cls).
+        (wp_init_identity_all this tu cls
+           (wpi_members tu ρ cls this inits s.(s_fields) (this |-> structR cls 1$m -* Q)))
+    end.
 
 (**
 [vbase_facts tu cls this vps] are the locations of the virtual bases
@@ -1276,14 +927,16 @@ Definition wpi_vbases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
       ERROR ("wpi_vbases: missing virtual base class initializer: ", cls, vp.1)
     | i :: nil =>
       match tu.(types) !! vp.1 with
+      (* once the virtual base is constructed, its identity is unsettled
+         until the constructor of the complete object settles it *)
       | Some (Gstruct _) =>
         (letI* free := wp_initialize tu ρ (Tnamed vp.1) vp.2 i.(init_init) in
          letI* := interp tu free in
-         wpi_vbases vps Q)%I
+         wp_unsettle_identity_all vp.2 tu vp.1 (wpi_vbases vps Q))%I
       | Some (Gvstruct _) =>
         (letI* free := wp_base_ctor_call tu ρ vp.1 vp.2 i.(init_init) in
          letI* := interp tu free in
-         wpi_vbases vps Q)%I
+         wp_unsettle_identity_all vp.2 tu vp.1 (wpi_vbases vps Q))%I
       | _ => ERROR ("wpi_vbases: virtual base is not a class: ", cls, vp.1)
       end
     | _ :: _ :: _ =>
@@ -1383,9 +1036,12 @@ Section with_cpp.
     rewrite /wpi_nv_bases-/(wpi_nv_bases _ _ _ _ _).
     destruct (List.filter _ _) as [|i [|??]]; [by iIntros "_ $"| |by iIntros "_ $"].
     destruct (_ !! _) as [[]|]; try by iIntros "_ $".
-    - iIntros "HQ". iApply wpi_frame; [done|]. by iApply IHbases.
+    - iIntros "HQ". iApply wp_initialize_frame; [done|]. iIntros (free).
+      iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
+      iApply interp_frame. by iApply IHbases.
     - iIntros "HQ". iApply vbase_facts_down_frame.
       iApply wp_base_ctor_call_frame. iIntros (?).
+      iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
       iApply interp_frame. by iApply IHbases.
   Qed.
 
@@ -1394,13 +1050,13 @@ Section with_cpp.
     |-- wp_vstruct_initializer_list tu vs ρ cls p inits Q -*
         wp_vstruct_initializer_list tu vs ρ cls p inits Q'.
   Proof.
-    rewrite /wp_vstruct_initializer_list. case_match; last by iIntros "_ $".
+    rewrite /wp_vstruct_initializer_list.
     case_match.
     { repeat (case_match; try by iIntros "_ $"). iIntros "HQ".
       iApply wp_base_ctor_call_frame. iIntros (?). by iApply interp_frame. }
     { iIntros "HQ". iApply wand_frame.
-      iApply wpi_nv_bases_frame. iApply wand_frame.
-      by iApply wpi_members_frame. }
+      iApply wpi_nv_bases_frame. iApply wp_init_identity_all_frame; [try reflexivity ..].
+      iApply wpi_members_frame; [reflexivity|]. by iApply wand_frame. }
   Qed.
 
   Lemma wpi_vbases_frame tu ρ cls inits vps Q Q' :
@@ -1412,9 +1068,11 @@ Section with_cpp.
     destruct (List.filter _ _) as [|i [|??]]; [by iIntros "_ $"| |by iIntros "_ $"].
     destruct (_ !! _) as [[]|]; try by iIntros "_ $".
     - iIntros "HQ". iApply wp_initialize_frame; [done|]. iIntros (?).
-      iApply interp_frame. by iApply IHvps.
+      iApply interp_frame. iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
+      by iApply IHvps.
     - iIntros "HQ". iApply wp_base_ctor_call_frame. iIntros (?).
-      iApply interp_frame. by iApply IHvps.
+      iApply interp_frame. iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
+      by iApply IHvps.
   Qed.
 End with_cpp.
 
@@ -1753,13 +1411,16 @@ Definition wpd_nv_bases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
   match bases with
   | nil => Q
   | b :: bases =>
+    let pb := this ,, _base cls b in
     match tu.(types) !! b with
     | Some (Gstruct _) =>
-      interp tu (FreeTemps.delete None (Tnamed b) (this ,, _base cls b)) (wpd_nv_bases bases Q)
+      wp_settle_identity_all pb tu b
+        (interp tu (FreeTemps.delete None (Tnamed b) pb) (wpd_nv_bases bases Q))
     | Some (Gvstruct bvs) =>
       vbase_facts_down cls b this (List.map fst bvs.(vs_vbases))
-        (wp_base_destructor b (_global bvs.(vs_struct).(s_dtor)) (this ,, _base cls b)
-           (wpd_nv_bases bases Q))
+        (wp_settle_identity_all pb tu b
+           (wp_base_destructor b (_global bvs.(vs_struct).(s_dtor)) pb
+              (wpd_nv_bases bases Q)))
     | _ => ERROR ("wpd_nv_bases: base is not a class: ", cls, b)
     end
   end.
@@ -1773,8 +1434,10 @@ Section with_cpp.
   Proof.
     elim: bases => [|b bases IH] /=; first by iIntros "$".
     destruct (_ !! _) as [[]|]; try by iIntros "_ $".
-    - iIntros "HQ". iApply interp_frame. by iApply IH.
+    - iIntros "HQ". iApply wp_settle_identity_all_frame; [try reflexivity ..].
+      iApply interp_frame. by iApply IH.
     - iIntros "HQ". iApply vbase_facts_down_frame.
+      iApply wp_settle_identity_all_frame; [try reflexivity ..].
       iApply wp_base_destructor_frame. by iApply IH.
   Qed.
 End with_cpp.
@@ -1862,17 +1525,19 @@ this resource will be consumed immediately.
         only (fields, then non-virtual bases, in reverse order) and
         returns the memory of that part. The virtual bases are
         destroyed afterwards by whoever destroys the complete object
-        (see [wp_destroy_vstruct]). It takes back the vtable pointer
-        ([vptrR]) with the memory.
+        (see [wp_destroy_vstruct]).
 
-        As for constructors, object identities across virtual bases
-        are not modeled yet, hence the [tu_no_vtables] side-condition.
+        As for a class without virtual bases, it takes [structR] and,
+        after the members, drops the class's identity and unsettles that
+        of its bases, now with its virtual bases
+        ([wp_revert_identity_all]). Each base is settled right before its
+        own destructor ([wpd_nv_bases]).
         *)
         letI* := wp_body in
-        [| tu_no_vtables tu dtor.(d_class) |] **
+        thisp |-> structR dtor.(d_class) 1$m **
         let* := wpd_members tu dtor.(d_class) thisp vs.(vs_struct).(s_fields) in
+        let* := wp_revert_identity_all thisp tu dtor.(d_class) in
         let* := wpd_nv_bases tu dtor.(d_class) thisp (rev (List.map fst vs.(vs_struct).(s_bases))) in
-        thisp |-> vptrR dtor.(d_class) 1$m **
         (thisp |-> nv_tblockR dtor.(d_class) 1$m -*
          |={top}=>?upd |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -*
          Q p)
@@ -1910,6 +1575,7 @@ Section wp_dtor.
     all: iIntros "($ & wp)"; iRevert "wp".
     all: try (iApply wpd_members_frame; [done|]).
     all: try (iApply wp_revert_identity_frame =>//).
+    all: try iApply vbases_identity_mono.
     all: try (iApply wpd_bases_frame; [done|]).
     all: try iApply wpd_nv_bases_frame.
     all: try (iIntros "[$ HR]"; iRevert "HR").
@@ -1935,6 +1601,7 @@ Section wp_dtor.
     all: iIntros "($ & wp)"; iRevert "wp".
     all: try (iApply wpd_members_frame; [done|]).
     all: try (iApply wp_revert_identity_frame =>//).
+    all: try iApply vbases_identity_mono.
     all: try (iApply wpd_bases_frame; [done|]).
     all: try iApply wpd_nv_bases_frame.
     all: try (iIntros "[$ HR]"; iRevert "HR").
