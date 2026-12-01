@@ -396,19 +396,17 @@ Section with_monad.
     | Tqualified q t =>
         (if q_volatile q then PARTIAL "volatile: accesses are modelled as ordinary memory" else OK)
         <+> type t
-    | Tvector t n al =>
+    | Tvector t n =>
         let layout_ok :=
           if is_dependentT t then true
           else
             match vector_elem_size t with
-            | Some esz => bool_decide ((n * esz) mod al = 0)%N
+            | Some esz => let sz := (n * esz)%N in
+                          bool_decide (sz <> 0 /\ N.land sz (sz - 1) = 0)%N
             | None => false
             end in
-        (if bool_decide (n <> 0)%N &&
-            bool_decide (al <> 0 /\ N.land al (al - 1) = 0)%N &&
-            layout_ok
-         then OK
-         else FAIL "unsupported vector type") <+> no_refs (type t)
+        (if bool_decide (n <> 0)%N && layout_ok
+         then OK else FAIL "unsupported vector type") <+> no_refs (type t)
     | Tarch _ _ => OK
     | Trealigned _ t =>
         PARTIAL "under-aligned object: uses at its natural type need a proof of natural alignment"

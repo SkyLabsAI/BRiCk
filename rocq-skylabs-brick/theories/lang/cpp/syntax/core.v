@@ -314,7 +314,7 @@ with type : Set :=
 | Tbool
 | Tmember_pointer (gn : (* classname *)type) (t : type)
 | Tfloat_ (_ : float_type.t)
-| Tvector (elem : type) (num_elems : N) (align : N)
+| Tvector (elem : type) (num_elems : N)
 | Tqualified (q : type_qualifiers) (t : type)
 | Trealigned (align : N) (t : type)
   (* ^^ an object of type [t] whose address is only known to be [align]-byte
@@ -1098,7 +1098,7 @@ with is_dependentT (t : type) : bool :=
   | Tbool => false
   | Tmember_pointer gn t => is_dependentT gn || is_dependentT t
   | Tfloat_ _ => false
-  | Tvector t _ _ => is_dependentT t
+  | Tvector t _ => is_dependentT t
   | Tqualified _ t => is_dependentT t
   | Trealigned _ t => is_dependentT t
   | Tnullptr
@@ -1297,7 +1297,7 @@ with has_unsupportedT (t : type) : bool :=
   | Tbool => false
   | Tmember_pointer gn t => has_unsupportedT gn || has_unsupportedT t
   | Tfloat_ _ => false
-  | Tvector t _ _ => has_unsupportedT t
+  | Tvector t _ => has_unsupportedT t
   | Tqualified _ t => has_unsupportedT t
   | Trealigned _ t => has_unsupportedT t
   | Tattributed _ t => has_unsupportedT t
