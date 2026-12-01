@@ -146,8 +146,23 @@ it right before its destructor (`wpd_vbases`).
   `phase` object, again given with `vbase_ptr`. It also asks for the `[phase]` path at that object. Before stage 3 the rule returned
   `p ,, base_to_derived phase path`, which through a virtual step is a pointer that is never
   strictly valid: a client could prove it different from the complete object, which C++ returns.
-- **Not covered.** `dynamic_cast` to a class pointer or reference through a class with virtual
-  bases: `dyncast` knows only `Gstruct`s, so the cast is `UNSUPPORTED` (sound, not complete).
+- **`dynamic_cast` to a class** through classes with virtual bases (`dyncast_loc`, `dyncast_at`):
+  the subobjects of the phase object include each virtual base once; access follows
+  [class.paths]/1, from two `VStruct` fields that cpp2v prints (`vs_nonpublic_vbases`,
+  `vs_mixed_access_vbases`). A result through a virtual base is located with `vbase_ptr` and the
+  `[phase]` token, as for `void*`. A cast whose result depends on a virtual base reached by both a
+  public and a non-public path is stuck: clang passes a wrong `src2dst` hint there
+  (SkyLabsAI/BRiCk#602), and libstdc++'s runtime differs from the standard in a related case.
+- **Destructor calls and `delete`.** `completeR cls q` marks a complete object:
+  `wp_init_complete_vstruct` gives it and `wp_destroy_vstruct` asks for it first. An explicit
+  destructor call (`g.G::~G()`, `p->~V()`) and `delete` find the complete object with
+  `with_complete_obj` (as `dynamic_cast<void*>` does) and destroy it, virtual bases included. A
+  base subobject, or an object whose constructor still runs, has no `completeR`, so these calls get
+  stuck on it.
+- **Virtual calls through an implicit conversion to a virtual base** (`a->f()` with `f` declared in
+  a virtual base of `a`'s class) have their own rules (`wp_*_member_call_vbase`): the call is made
+  only if the token of `a` starts with the same class as the token of the converted receiver
+  ([class.cdtor]/4, which is about the object that the object expression designates).
 - **A projection axiom** supplies `vbase_ptr` facts at base subobjects, so that clients need not keep
   them in their `Rep`s:
   ```coq
