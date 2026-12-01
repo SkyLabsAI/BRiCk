@@ -2229,13 +2229,140 @@ Module SimpleCPP.
       by apply singleton_update, cmra_update_exclusive.
     Qed.
 
+    (** *** The location of virtual bases *)
+    (** [is_class_step os] is true when [os] is a base-class step or a
+        derived-class step. *)
+    Definition is_class_step (os : offset_seg) : bool :=
+      match os.1 with
+      | o_base_ _ _ | o_derived_ _ _ => true
+      | _ => false
+      end.
+
+    (** [strip_class_steps xs] removes the class steps at the end of [xs].
+        The last step of an offset is at the end of its list. *)
+    Fixpoint strip_class_steps (xs : raw_offset) : raw_offset :=
+      match xs with
+      | [] => []
+      | x :: xs =>
+        match strip_class_steps xs with
+        | [] => if is_class_step x then [] else [x]
+        | ys => x :: ys
+        end
+      end.
+
+    #[local] Lemma strip_class_steps_app (xs ys : raw_offset) :
+      List.Forall (fun y => is_class_step y = true) ys ->
+      strip_class_steps (xs ++ ys) = strip_class_steps xs.
+    Proof.
+      intros Hys. induction xs as [|x xs IH]; simpl.
+      - induction Hys as [|y ys Hy _ IHys]; first done.
+        by rewrite /= IHys Hy.
+      - by rewrite IH.
+    Qed.
+
+    #[local] Lemma strip_class_steps_split (xs : raw_offset) :
+      exists ys, List.Forall (fun y => is_class_step y = true) ys /\
+        xs = strip_class_steps xs ++ ys.
+    Proof.
+      induction xs as [|x xs (ys & Hys & Exs)]; first by exists [].
+      simpl. destruct (strip_class_steps xs) as [|a s] eqn:Es.
+      - destruct (is_class_step x) eqn:Ex.
+        + exists (x :: ys). split; first by constructor. by rewrite Exs.
+        + exists ys. split; first done. by rewrite {1}Exs.
+      - exists ys. split; first done. by rewrite {1}Exs.
+    Qed.
+
+    (** [offset_seg_cons x] reads only the first item of a non-empty list,
+        unless [x] is an invalid step. *)
+    #[local] Lemma offset_seg_cons_head (x a : offset_seg) :
+      (forall r, offset_seg_cons x (a :: r) = offset_seg_cons x [a] ++ r) \/
+      x.1 = o_invalid_.
+    Proof.
+      destruct x as [[f|ty n|d b|b d|] off]; [left..|by right]; intros r;
+        destruct a as [[f'|ty' n'|d' b'|b' d'|] off'];
+        rewrite /offset_seg_cons; repeat case_decide; reflexivity.
+    Qed.
+
+    #[local] Lemma strip_class_steps_cons_class (x : offset_seg) (l : raw_offset) :
+      List.Forall (fun y => is_class_step y = true) l ->
+      strip_class_steps (offset_seg_cons x l) = strip_class_steps (offset_seg_cons x []).
+    Proof.
+      intros Hl. destruct l as [|a l]; first done.
+      apply Forall_cons in Hl as [Ha Hl].
+      destruct (offset_seg_cons_head x a) as [Hx|Hx].
+      - rewrite Hx. rewrite strip_class_steps_app; last exact Hl.
+        destruct a as [[| | | |] off']; simpl in Ha; try discriminate Ha.
+        all: destruct x as [[f|ty n|d b|b d|] off].
+        all: rewrite /offset_seg_cons; repeat case_decide; reflexivity.
+      - destruct x as [xr off]; simpl in Hx; subst xr. reflexivity.
+    Qed.
+
+    (** Two lists with the same [strip_class_steps] keep this property
+        when [offset_seg_cons] adds the same step to them. *)
+    #[local] Lemma strip_class_steps_offset_seg_cons (x : offset_seg) (l1 l2 : raw_offset) :
+      strip_class_steps l1 = strip_class_steps l2 ->
+      strip_class_steps (offset_seg_cons x l1) = strip_class_steps (offset_seg_cons x l2).
+    Proof.
+      intros Es.
+      destruct (strip_class_steps_split l1) as (t1 & Ht1 & E1).
+      destruct (strip_class_steps_split l2) as (t2 & Ht2 & E2).
+      rewrite -Es in E2. move: (strip_class_steps l1) E1 E2 => s E1 E2.
+      subst l1 l2. destruct s as [|a s].
+      { rewrite !app_nil_l.
+        rewrite (strip_class_steps_cons_class x t1 Ht1) (strip_class_steps_cons_class x t2 Ht2).
+        reflexivity. }
+      destruct (offset_seg_cons_head x a) as [Hpre|Hx].
+      - rewrite -!app_comm_cons (Hpre (s ++ t1)) (Hpre (s ++ t2)) !app_assoc.
+        rewrite (strip_class_steps_app _ t1 Ht1) (strip_class_steps_app _ t2 Ht2).
+        reflexivity.
+      - destruct x as [xr off]; simpl in Hx; subst xr. reflexivity.
+    Qed.
+
+    (** A class step at the end of an offset does not change its
+        [strip_class_steps] after normalization. *)
+    #[local] Lemma strip_class_steps_collapse_snoc (xs : raw_offset) (s : offset_seg) :
+      is_class_step s = true ->
+      strip_class_steps (raw_offset_collapse (xs ++ [s])) =
+        strip_class_steps (raw_offset_collapse xs).
+    Proof.
+      intros Hs. induction xs as [|x xs IH]; simpl.
+      - destruct s as [[| | | |] ?]; simpl in Hs; try discriminate Hs; reflexivity.
+      - exact: strip_class_steps_offset_seg_cons.
+    Qed.
+
+    (** [vbase_root p] is [p] without the class steps at its end. A base
+        subobject of [p] and [p] have the same [vbase_root]. *)
+    Definition vbase_root (p : ptr) : ptr :=
+      match p with
+      | invalid_ptr_ => invalid_ptr_
+      | offset_ptr r o =>
+        offset_ptr r (raw_offset_collapse (strip_class_steps (`o)) ↾
+          raw_offset_collapse_involutive _)
+      end.
+
+    #[local] Lemma vbase_root_o_base {resolve : genv} p cls base :
+      directly_derives resolve cls base ->
+      vbase_root (p ,, o_base resolve cls base) = vbase_root p.
+    Proof.
+      intros [z Hz]. destruct p as [|r o].
+      { rewrite _dot.unlock /DOT_dot /=. reflexivity. }
+      have E := offset_base_raw resolve o cls base z Hz.
+      rewrite _dot.unlock /DOT_dot /= in E |- *.
+      f_equal. apply (sig_eq_pi _) => /=. rewrite E. f_equal.
+      have Hwf : raw_offset_collapse (`o) = `o := proj2_sig o.
+      rewrite strip_class_steps_collapse_snoc; last reflexivity.
+      rewrite Hwf. reflexivity.
+    Qed.
+
     (* As for [derivationR], this isn't accurate, but it is sufficient to show
        that the laws are instantiatable: nothing in [CPP_LOGIC] introduces
-       [vbase_ptr]. *)
+       [vbase_ptr]. The location of a virtual base is a function of
+       [vbase_root p], thus a base subobject of [p] shares it with [p]
+       ([vbase_ptr_o_base]). *)
     Definition vbase_ptr {_ : genv} (cls vbase : globname) (p pvb : ptr) : mpred :=
       (* [valid_ptr nullptr] only makes the definition depend on the logic,
          as its signature requires. *)
-      [| pvb = p |] ** valid_ptr nullptr.
+      [| pvb = vbase_root p |] ** valid_ptr nullptr.
 
     Instance vbase_ptr_persistent cls vbase p pvb :
       Persistent (vbase_ptr cls vbase p pvb) := _.
@@ -2246,6 +2373,10 @@ Module SimpleCPP.
     Instance vbase_ptr_agree cls vbase p pvb1 pvb2 :
       Observe2 [| pvb1 = pvb2 |] (vbase_ptr cls vbase p pvb1) (vbase_ptr cls vbase p pvb2).
     Proof. rewrite /vbase_ptr. iIntros "[-> _] [-> _]". auto. Qed.
+    Lemma vbase_ptr_o_base cls base vb p pvb :
+      directly_derives σ cls base -> vb ∈ class_vbases σ.(genv_tu) base ->
+      vbase_ptr cls vb p pvb |-- vbase_ptr base vb (p ,, o_base σ cls base) pvb.
+    Proof. intros Hd _. by rewrite /vbase_ptr vbase_root_o_base. Qed.
 
     Definition tptstoR (ty : type) (q : cQp.t) (v : val) : Rep :=
       as_Rep (fun p =>

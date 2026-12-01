@@ -125,3 +125,11 @@ End tu.
 
 #[global] Hint Extern 0 (class_derives _ _) =>
   eapply tu_class_derives_sound; [ eassumption | vm_compute; exact I ] : typeclass_instances.
+
+(** [class_vbases tu cls] are all the virtual bases of [cls], direct or
+    indirect. *)
+Definition class_vbases (tu : translation_unit) (cls : globname) : list globname :=
+  match tu.(types) !! cls with
+  | Some (Gvstruct vs) => fst <$> vs.(vs_vbases)
+  | _ => []
+  end.
