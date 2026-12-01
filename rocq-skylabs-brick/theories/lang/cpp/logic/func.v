@@ -926,17 +926,24 @@ Definition wpi_vbases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     | nil =>
       ERROR ("wpi_vbases: missing virtual base class initializer: ", cls, vp.1)
     | i :: nil =>
+      (* As in [wpi_nv_bases]: once the virtual base is constructed, its
+         identity is unsettled until the constructor of the complete object
+         settles it, before the initializer's temporaries are destroyed. A
+         destructor of such a temporary runs before all base initializers
+         are complete, so a member call on the virtual base from it is
+         undefined ([class.base.init]/18). *)
+      let e := match i.(init_init) with Eandclean e => e | e => e end in
       match tu.(types) !! vp.1 with
-      (* once the virtual base is constructed, its identity is unsettled
-         until the constructor of the complete object settles it *)
       | Some (Gstruct _) =>
-        (letI* free := wp_initialize tu ρ (Tnamed vp.1) vp.2 i.(init_init) in
+        (letI* free := wp_initialize tu ρ (Tnamed vp.1) vp.2 e in
+         letI* := wp_unsettle_identity_all vp.2 tu vp.1 in
          letI* := interp tu free in
-         wp_unsettle_identity_all vp.2 tu vp.1 (wpi_vbases vps Q))%I
+         wpi_vbases vps Q)%I
       | Some (Gvstruct _) =>
-        (letI* free := wp_base_ctor_call tu ρ vp.1 vp.2 i.(init_init) in
+        (letI* free := wp_base_ctor_call tu ρ vp.1 vp.2 e in
+         letI* := wp_unsettle_identity_all vp.2 tu vp.1 in
          letI* := interp tu free in
-         wp_unsettle_identity_all vp.2 tu vp.1 (wpi_vbases vps Q))%I
+         wpi_vbases vps Q)%I
       | _ => ERROR ("wpi_vbases: virtual base is not a class: ", cls, vp.1)
       end
     | _ :: _ :: _ =>
@@ -1069,11 +1076,11 @@ Section with_cpp.
     destruct (List.filter _ _) as [|i [|??]]; [by iIntros "_ $"| |by iIntros "_ $"].
     destruct (_ !! _) as [[]|]; try by iIntros "_ $".
     - iIntros "HQ". iApply wp_initialize_frame; [done|]. iIntros (?).
-      iApply interp_frame. iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
-      by iApply IHvps.
+      iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
+      iApply interp_frame. by iApply IHvps.
     - iIntros "HQ". iApply wp_base_ctor_call_frame. iIntros (?).
-      iApply interp_frame. iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
-      by iApply IHvps.
+      iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
+      iApply interp_frame. by iApply IHvps.
   Qed.
 End with_cpp.
 
