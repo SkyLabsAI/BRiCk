@@ -416,12 +416,15 @@ Example bad_alignment_no :
                          s_delete := vs.(vs_struct).(s_delete); s_layout := vs.(vs_struct).(s_layout);
                          s_size := vs.(vs_struct).(s_size); s_alignment := 0;
                          s_nonpublic_bases := vs.(vs_struct).(s_nonpublic_bases) |};
-         vs_vbases := vs.(vs_vbases); vs_nv_alignment := vs.(vs_nv_alignment) |} = false
+         vs_vbases := vs.(vs_vbases); vs_nv_alignment := vs.(vs_nv_alignment);
+         vs_nonpublic_vbases := vs.(vs_nonpublic_vbases);
+         vs_mixed_access_vbases := vs.(vs_mixed_access_vbases) |} = false
   else False := eq_refl.
 
 Definition vs_with (vs : VStruct) (vbases : list (classname * LayoutInfo)) : VStruct :=
   {| vs_struct := vs.(vs_struct); vs_vbases := vbases;
-     vs_nv_alignment := vs.(vs_nv_alignment) |}.
+     vs_nv_alignment := vs.(vs_nv_alignment); vs_nonpublic_vbases := vs.(vs_nonpublic_vbases);
+     vs_mixed_access_vbases := vs.(vs_mixed_access_vbases) |}.
 
 (** A virtual base without virtual bases needs room for its whole size,
     which its [type_ptr] covers once it is constructed, even when it has
@@ -477,7 +480,9 @@ Definition misaligned_D (c v : Z) (size : N) : VStruct := {|
     s_layout := Unspecified; s_size := size; s_alignment := 16;
     s_nonpublic_bases := [] |};
   vs_vbases := [("V"%cpp_name, {| li_offset := v |})];
-  vs_nv_alignment := 8 |}.
+  vs_nv_alignment := 8;
+  vs_nonpublic_vbases := [];
+  vs_mixed_access_vbases := [] |}.
 
 Definition with_D (vs : VStruct) : translation_unit :=
   makeTranslationUnit misaligned.(symbols) (<["D"%cpp_name := Gvstruct vs]> misaligned.(types))
@@ -523,7 +528,9 @@ Definition extent_D (size : N) : VStruct := {|
     s_layout := Unspecified; s_size := size; s_alignment := 8;
     s_nonpublic_bases := [] |};
   vs_vbases := [("F"%cpp_name, {| li_offset := 0 |}); ("E"%cpp_name, {| li_offset := 0 |})];
-  vs_nv_alignment := 8 |}.
+  vs_nv_alignment := 8;
+  vs_nonpublic_vbases := [];
+  vs_mixed_access_vbases := [] |}.
 
 Definition extent_with_D (vs : VStruct) : translation_unit :=
   makeTranslationUnit extent.(symbols) (<["D"%cpp_name := Gvstruct vs]> extent.(types))

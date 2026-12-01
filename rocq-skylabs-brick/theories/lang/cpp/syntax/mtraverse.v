@@ -556,7 +556,9 @@ Module MTraverse.
             <$> (Build_VStruct
                    <$> traverseStruct vs.(vs_struct)
                    <*> traverse (T:=eta list) (prod.traverse traverseCN mret) vs.(vs_vbases)
-                   <*> mret vs.(vs_nv_alignment))
+                   <*> mret vs.(vs_nv_alignment)
+                   <*> traverse (T:=eta list) traverseCN vs.(vs_nonpublic_vbases)
+                   <*> traverse (T:=eta list) traverseCN vs.(vs_mixed_access_vbases))
       end.
 
   End traverse.

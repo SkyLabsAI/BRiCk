@@ -51,3 +51,20 @@ included. cpp2v prints it as a member call; BRiCk's
   [1]
   $ grep -c 'Emember_call' dtor.v
   1
+
+The two last lists of a Build_VStruct hold the virtual bases that are not
+public bases of the class, and the virtual bases that a public and a non-public
+path both reach. A virtual base is public if one path to it has only public
+steps ([class.paths]/1): V is not public in P, but it is public in Q, where
+both kinds of path reach it.
+
+  $ cat > access.cpp <<EOF
+  > struct V { int v; };
+  > struct W { int w; };
+  > struct P : private virtual V, protected virtual W { };
+  > struct Q : P, virtual V { };
+  > EOF
+  $ cpp2v --no-elaborate -o access.v access.cpp -- -std=c++17
+  $ grep -A16 '(Dvstruct' access.v | grep -o '^ *(n[0-9].*nil)))$'
+          (n1 :: n5 :: nil) (nil)))
+          (n5 :: nil) (n1 :: nil)))
