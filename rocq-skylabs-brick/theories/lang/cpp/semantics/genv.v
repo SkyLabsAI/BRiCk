@@ -149,6 +149,13 @@ Theorem genv_byte_order_tu tu g :
     genv_byte_order g = byte_order tu.
 Proof. intros. apply byte_order_flip_proper, tu_compat. Qed.
 
+(** The ABI of [g] is the ABI of each translation unit in [g]. Use this
+    lemma to compute sizes from a concrete translation unit. *)
+Theorem genv_abi_tu tu g :
+    tu ⊧ g ->
+    genv_abi g = abi tu.
+Proof. intros [H]. rewrite /genv_abi. symmetry. exact: abi_compat. Qed.
+
 Theorem genv_compat_submodule : forall m σ, m ⊧ σ -> sub_module m σ.(genv_tu).
 Proof. by destruct 1. Qed.
 

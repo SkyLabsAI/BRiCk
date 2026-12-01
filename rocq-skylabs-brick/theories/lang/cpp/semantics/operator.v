@@ -131,7 +131,7 @@ Axiom eval_not_float : forall ft (a : float_type.car ft),
 Axiom eval_unop_not : forall w (sgn : signed) (a : Z),
     let b := match sgn with
              | Signed => -1 - a
-             | Unsigned => bitFlipZU (int_rank.bitsN w) a
+             | Unsigned => bitFlipZU (int_rank.bitsN (genv_abi σ) w) a
              end in
     has_type_prop (Vint a) (Tnum w sgn) ->
     has_type_prop (Vint b) (Tnum w sgn) ->
@@ -156,7 +156,7 @@ Axiom eval_minus_int : forall ty a c,
     has_type_prop (Vint a) ty ->
     match arith_as ty with
     | Some (_, Signed) => c = 0 - a
-    | Some (w, Unsigned) => c = trim (int_rank.bitsN w) (0 - a)
+    | Some (w, Unsigned) => c = trim (int_rank.bitsN (genv_abi σ) w) (0 - a)
     | None => False
     end ->
     has_type_prop (Vint c) ty ->
@@ -183,7 +183,7 @@ Let eval_int_op (bo : BinOp) (o : Z -> Z -> Z) : Prop :=
     has_type_prop (Vint b) ty ->
     match arith_as ty with
     | Some (_, Signed) => c = o a b
-    | Some (sz, Unsigned) => c = trim (int_rank.bitsN sz) (o a b)
+    | Some (sz, Unsigned) => c = trim (int_rank.bitsN info sz) (o a b)
     | None => False
     end ->
     has_type_prop (Vint c) ty ->
@@ -281,7 +281,7 @@ Arguments eval_xor _ {_} _ _ _ _.
     result is implementation-defined. *)
 Axiom eval_shl : forall ty `{supports_arith ty_by} w sgn (a b : Z),
     arith_as ty = Some (w, sgn) ->
-    (0 <= b < int_rank.bitsN w)%Z ->
+    (0 <= b < int_rank.bitsN (genv_abi σ) w)%Z ->
     (if lang_version.le lang_version.Cpp20 (language_version tu) then True
      else match sgn with
           | Signed => (0 <= a)%Z /\
@@ -291,22 +291,22 @@ Axiom eval_shl : forall ty `{supports_arith ty_by} w sgn (a b : Z),
     has_type_prop (Vint a) ty ->
     has_type_prop (Vint b) ty_by ->
     let c := match sgn with
-             | Signed => to_signed (int_rank.bitsize w) (Z.shiftl a b)
-             | Unsigned => trim (int_rank.bitsN w) (Z.shiftl a b)
+             | Signed => to_signed (int_rank.bitsize (genv_abi σ) w) (Z.shiftl a b)
+             | Unsigned => trim (int_rank.bitsN (genv_abi σ) w) (Z.shiftl a b)
              end in
     has_type_prop (Vint c) ty ->
     eval_binop_pure Bshl ty ty_by ty (Vint a) (Vint b) (Vint c).
 
 Axiom eval_shr : forall ty `{supports_arith ty_by} w sgn (a b : Z),
     arith_as ty = Some (w, sgn) ->
-    (0 <= b < int_rank.bitsN w)%Z ->
+    (0 <= b < int_rank.bitsN (genv_abi σ) w)%Z ->
     (if lang_version.le lang_version.Cpp20 (language_version tu) then True
      else (0 <= a)%Z) ->
     has_type_prop (Vint a) ty ->
     has_type_prop (Vint b) ty_by ->
     let c := match sgn with
              | Signed => Z.shiftr a b
-             | Unsigned => trim (int_rank.bitsN w) (Z.shiftr a b)
+             | Unsigned => trim (int_rank.bitsN (genv_abi σ) w) (Z.shiftr a b)
              end in
     has_type_prop (Vint c) ty ->
     eval_binop_pure Bshr ty ty_by ty (Vint a) (Vint b) (Vint c).

@@ -53,14 +53,14 @@ Section specs.
   Context `{Σ : cpp_logic, σ : genv}.
 
   Definition ffs_spec sz (n : Z) (Q : val -> epred) : mpred :=
-    [| has_type_prop (Vint n) (Tnum sz Signed) |] ** Q (Vint (first_set (int_rank.bitsize sz) n)).
+    [| has_type_prop (Vint n) (Tnum sz Signed) |] ** Q (Vint (first_set (int_rank.bitsize (genv_abi σ) sz) n)).
 
   Definition ctz_spec sz (n : Z) (Q : val -> epred) : mpred :=
-    [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] ** Q (Vint (trailing_zeros (int_rank.bitsize sz) n)).
+    [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] ** Q (Vint (trailing_zeros (int_rank.bitsize (genv_abi σ) sz) n)).
 
   Definition clz_spec sz (n : Z) (Q : val -> epred) : mpred :=
     [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] **
-    Q (Vint (leading_zeros (int_rank.bitsize sz) n)).
+    Q (Vint (leading_zeros (int_rank.bitsize (genv_abi σ) sz) n)).
 End specs.
 
 Module Type BUILTINS_BASE.
@@ -150,23 +150,23 @@ Section wp_builtin.
 
   (* Returns x with the order of the bytes reversed; for example, 0xaabb becomes
      0xbbaa. Byte here always means exactly 8 bits. *)
-  Axiom wp_bswap16 : forall sz (_ : int_rank.bitsize sz = bitsize.W16) x Q,
+  Axiom wp_bswap16 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W16) x Q,
           [| has_type_prop (Vint x) $ Tnum sz Unsigned |] ** Q (Vint (bswap bitsize.W16 x))
       |-- wp_builtin "__builtin_bswap16" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
 
-  Axiom wp_bswap32 : forall sz (_ : int_rank.bitsize sz = bitsize.W32) x Q,
+  Axiom wp_bswap32 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W32) x Q,
           [| has_type_prop (Vint x) $ Tnum sz Unsigned |] ** Q (Vint (bswap bitsize.W32 x))
       |-- wp_builtin "__builtin_bswap32" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
 
-  Axiom wp_bswap64 : forall sz (_ : int_rank.bitsize sz = bitsize.W64) x Q,
+  Axiom wp_bswap64 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W64) x Q,
           [| has_type_prop (Vint x) (Tnum sz Unsigned) |] ** Q (Vint (bswap bitsize.W64 x))
       |-- wp_builtin "__builtin_bswap64" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
 
   Axiom wp_bswap128 : forall sz x Q,
-      int_rank.bitsize sz = bitsize.W128 ->
+      int_rank.bitsize (genv_abi σ) sz = bitsize.W128 ->
           [| has_type_prop (Vint x) (Tnum sz Unsigned) |] ** Q (Vint (bswap bitsize.W128 x))
       |-- wp_builtin "__builtin_bswap128" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
         (Vint x :: nil) Q.
