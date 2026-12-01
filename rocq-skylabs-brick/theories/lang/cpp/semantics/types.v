@@ -249,12 +249,16 @@ Qed.
     [size_of] bytes from its type alone apply only to these types. See
     <<noimport/doc/cpp/sizeof.md>>.
 
-    cpp2v prints [Trealigned] only around scalar types. Thus this function does
-    not look through [Trealigned]. *)
+    It also looks through [Trealigned]: cpp2v prints it only around scalar
+    types, but the logic relates [type_ptr ty p] and
+    [type_ptr (Trealigned n ty) p] ([type_ptr_realigned]), so a class type
+    under [Trealigned] must not count as class-free. Otherwise
+    [type_ptr_obj_repr_byte] would give [size_of] bytes to a base subobject
+    through [Trealigned 1 (Tnamed cls)]. *)
 Fixpoint class_free_type (ty : type) : bool :=
   match ty with
   | Tnamed _ => false
-  | Tarray t _ | Tqualified _ t => class_free_type t
+  | Tarray t _ | Tqualified _ t | Trealigned _ t => class_free_type t
   | _ => true
   end.
 
