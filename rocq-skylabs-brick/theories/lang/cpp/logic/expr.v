@@ -1748,6 +1748,18 @@ Module Type Expr.
          operand_receive ty res $ fun v => Q v free)
       |-- wp_operand (Emember_call arrow (inl (Nscoped cls Ndtor, ct, fty)) obj es) Q.
 
+    Lemma vbase_invoke_frame arrow e0 vty nv cls inv p ps (Q Q' : ptr -> epred) :
+      (forall p ps (Q Q' : ptr -> epred), (Forall x, Q x -* Q' x) |-- inv p ps Q -* inv p ps Q') ->
+      (Forall x, Q x -* Q' x) |--
+        vbase_invoke arrow e0 vty nv cls inv p ps Q -* vbase_invoke arrow e0 vty nv cls inv p ps Q'.
+    Proof.
+      intros Hinv. rewrite /vbase_invoke. iIntros "F".
+      repeat case_match; try by iIntros "$".
+      all: iIntros "(%pvb & %path & %q & V & T & W)"; iExists pvb, path, q; iFrame "V T".
+      all: iIntros "T"; iDestruct ("W" with "T") as "W"; iSplit;
+        [by iDestruct "W" as "[$ _]" | iDestruct "W" as "[_ W]"; iApply (Hinv with "F W")].
+    Qed.
+
     (** Virtual calls whose object expression is an implicit conversion to a
         virtual base ([RVbase]; see [vbase_invoke]). *)
     Axiom wp_lval_member_call_vbase : forall arrow fty f obj e0 vty nv es vc cv nm Q,
@@ -1822,12 +1834,28 @@ Module Type Expr.
            | Virtual =>
                match es with
                | eobj :: es =>
-                   wp_mcall false (dispatch ct fty fn (type_of eobj)) (evaluation_order.order_of (language_version tu) oo) eobj fty es Q
+                   (* as for member calls ([wp_operand_member_call_vbase]): the
+                      object expression of a virtual operator call can be an
+                      implicit conversion to a virtual base ([class.cdtor]/4) *)
+                   match receiver_shape_of ct eobj with
+                   | RPlain =>
+                       wp_mcall false (dispatch ct fty fn (type_of eobj)) (evaluation_order.order_of (language_version tu) oo) eobj fty es Q
+                   | RVbase e0 vty nv =>
+                       match receiver_class false (type_of eobj) with
+                       | Some cls =>
+                           wp_mcall false
+                             (vbase_invoke false e0 vty nv cls (dispatch ct fty fn (type_of eobj)))
+                             (evaluation_order.order_of (language_version tu) oo) e0 fty es Q
+                       | None => ERROR ("operator call: receiver class", type_of eobj)
+                       end
+                   | RUnsupported => UNSUPPORTED ("operator call: implicit conversion of the receiver", eobj)
+                   end
                | _ => False
                end
            end
       end%I.
 
+    #[local] Arguments receiver_shape_of : simpl never.
     Lemma wp_operator_call_frame oo oi es Q Q' :
       (Forall p free, Q p free -* Q' p free) |-- wp_operator_call oo oi es Q -* wp_operator_call oo oi es Q'.
     Proof.
@@ -1842,9 +1870,15 @@ Module Type Expr.
         iApply "F". }
       destruct ct; simpl.
       { destruct es as [|eobj es]; simpl; try iIntros "[]".
-        iApply (wp_mcall_frame with "F").
-        iIntros (????) "F".
-        by iApply dispatch_frame. }
+        destruct (receiver_shape_of Virtual eobj) as [|e0 vty nv|]; simpl; last by iIntros "$".
+        - iApply (wp_mcall_frame with "F").
+          iIntros (????) "F".
+          by iApply dispatch_frame.
+        - destruct (receiver_class false (type_of eobj)); simpl; last by iIntros "$".
+          iApply (wp_mcall_frame with "F").
+          iIntros (????) "F".
+          iApply (vbase_invoke_frame with "F").
+          intros. iIntros "F". by iApply dispatch_frame. }
       { destruct es as [|eobj es]; simpl; try iIntros "[]".
         iApply (wp_mcall_frame with "F").
         iIntros (????) "F".

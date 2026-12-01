@@ -159,6 +159,7 @@ Module delete_operator.
     let member d := if global then default_delete else stdpp.option.default default_delete d in
     match tu.(types) !! cls with
     | Some (Gstruct s) => with_delete tu (member s.(s_delete))
+    | Some (Gvstruct vs) => with_delete tu (member vs.(vs_struct).(s_delete))
     | Some (Gunion u) => with_delete tu (member u.(u_delete))
     | Some (Gopaque o) =>
         (* Selecting <<operator delete>> does not need the record's body. *)
@@ -212,6 +213,7 @@ Module delete_operator.
     { edestruct sub_module_preserves_genum; eauto.
       rewrite H1. eauto using with_delete_sub_module. }
     { erewrite sub_module_preserves_gopaque; eauto using with_delete_sub_module. }
+    { erewrite sub_module_preserves_gvstruct; eauto using with_delete_sub_module. }
   Qed.
 
   Lemma delete_for_submodule {tu1 tu2 global op cls result} :
