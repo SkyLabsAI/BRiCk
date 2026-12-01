@@ -1099,14 +1099,21 @@ Module Type Expr.
       end
       |-- wp_xval (Ecast (Cderived2base path (Trv_ref ty)) e) Q.
 
+    (** A null pointer converts to a null pointer ([conv.ptr]). *)
     Axiom wp_operand_cast_derived2base : forall e ty path Q,
       match drop_qualifiers <$> unptr (type_of e), drop_qualifiers ty with
       | Some (Tnamed derived) , Tnamed base =>
           match derived_to_base_ty derived (path ++ [Tnamed base]) with
           | Some off =>
-            wp_operand e (fun addr free =>
-              let addr' := _eqv addr ,, off in
-              has_type (Vptr addr') (Tptr ty) ** Q (Vptr addr') free)
+            wp_operand e (fun v free =>
+              match v with
+              | Vptr addr =>
+                  if bool_decide (addr = nullptr) then Q (Vptr nullptr) free
+                  else
+                    let addr' := addr ,, off in
+                    has_type (Vptr addr') (Tptr ty) ** Q (Vptr addr') free
+              | _ => False
+              end)
           | _ => False
           end
       | _, _ => False
@@ -1143,14 +1150,21 @@ Module Type Expr.
       end
       |-- wp_xval (Ecast (Cbase2derived path (Trv_ref ty)) e) Q.
 
+    (** A null pointer converts to a null pointer ([expr.static.cast]). *)
     Axiom wp_operand_cast_base2derived : forall e ty path Q,
          match drop_qualifiers <$> unptr (type_of e), drop_qualifiers ty with
          | Some (Tnamed base), Tnamed derived =>
              match base_to_derived_ty derived (path ++ [Tnamed base]) with
              | Some off =>
-                wp_operand e (fun addr free =>
-                  let addr' := _eqv addr ,, off in
-                  has_type (Vptr addr') (Tptr ty) ** Q (Vptr addr') free)
+                wp_operand e (fun v free =>
+                  match v with
+                  | Vptr addr =>
+                      if bool_decide (addr = nullptr) then Q (Vptr nullptr) free
+                      else
+                        let addr' := addr ,, off in
+                        has_type (Vptr addr') (Tptr ty) ** Q (Vptr addr') free
+                  | _ => False
+                  end)
              | _ => False
              end
          | _, _ => False
