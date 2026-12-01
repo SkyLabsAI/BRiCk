@@ -24,6 +24,99 @@ SkyLabsAI/auto#756 (merged 2026-11-26), fixes them.
 Code references are to branch `claude/virtual-bases` (#487), which is not yet on
 `paolo/agent-staging`.
 
+## Decisions (2026-12-01)
+
+Paolo settled the open questions below. #487 is being reworked to implement stages 1 to 3 of the
+staged plan; this section records the chosen encoding where it differs from the proposals that
+follow, which are kept for their reasoning.
+
+### One token, kept as `mdc_path`
+
+- **The identity token is the existing `derivationR cls path q`** (`mdc_path`). It is not a new
+  `vptrR cls (st : dyn_state) q`. Existing uses of `mdc_path` keep their meaning.
+- **`vptrR cls q` is a definition**, `Exists path, derivationR cls path q`: the vtable pointer in any
+  state. Conversions to a virtual base borrow a fraction of it. Its laws (timeless, fractional,
+  non-null) are lemmas, from `derivationR` and `derivationR_agree` (one path per object).
+- **States.** As in stage 0, *unsettled* is the empty path. A settled token's path starts with its
+  phase class.
+- **Paths through a virtual base.** A virtual base `vb` set by a constructor or destructor of `phase`
+  has the path `[phase; vb]`, followed by `vb`'s non-virtual bases. `#487`'s `VStruct` lays out every
+  virtual base relative to the complete object, so this name is unique (§1). Dispatch tells a
+  virtual step apart by `vb ∈ vs_vbases phase` (stage 3).
+- **Every class with virtual bases has a token.** It is created by its constructor when the vptrs
+  are written, after the non-virtual bases, and dropped by its destructor. `Gstruct` classes keep
+  `has_vtable`.
+
+### Identity transitions
+
+`logic/identity.v` extends stage 0's transitions to virtual bases. `vbases_identity cls this from
+to` exchanges the tokens of each virtual base `vb` of the `cls` object at `this`, located by
+`vbase_ptr cls vb this pvb`:
+
+| Rule | Non-virtual subtree | Virtual bases |
+|---|---|---|
+| after a base's constructor (`wp_unsettle_identity_all`) | `[b]` → unsettled | `[b; vb]` → unsettled |
+| vptr write in `cls`'s constructor (`wp_init_identity_all`) | unsettled → `[cls]`, own token created | unsettled → `[cls; vb]` |
+| after `cls`'s members are destroyed (`wp_revert_identity_all`) | own token dropped, bases unsettled | `[cls; vb]` → unsettled |
+| before a base's destructor (`wp_settle_identity_all`) | unsettled → `[b]` | unsettled → `[b; vb]` |
+
+The complete-object rules unsettle each virtual base after its constructor (`wpi_vbases`) and settle
+it right before its destructor (`wpd_vbases`).
+
+### Specifications
+
+- **One spec per constructor and destructor**, for complete objects and base subobjects alike.
+  - A constructor takes `nv_tblockR cls 1` and each virtual base, built and unsettled, through
+    `vbaseR cls vb (VBR …)`.
+  - It returns the class's `Rep`: its members, `structR cls 1`, its token `derivationR cls [cls] 1`,
+    and its virtual bases with tokens `[cls; vb]`.
+  - A destructor is the converse.
+- **`Rep`s of classes with virtual bases are parameterized by their path**, as `Rep`s with
+  `derivationR` are today. For example `LR path q`, where `L : virtual VB` holds
+  `derivationR "L" path q`, `structR "L" q` and `vbaseR "L" "VB" (VBR …)`. A constructor of `G : L, R`
+  lends the virtual base to `L`, unsettles what `L`'s constructor returns, does the same for `R`,
+  then settles all of them with `G` as phase.
+
+### `structR` and `type_ptr` at every position
+
+- **Base subobjects of classes with virtual bases get `structR`**, and so `type_ptr`, like every
+  other class object. `type_ptr_o_base` and `class_derives` cover their non-virtual bases.
+- **Past-the-end validity follows the pointer's path** (SkyLabsAI/BRiCk#572). `p + 1` for a `T`
+  object at `p` is `(char*)p + sizeof(T)` and is valid even when that lies outside the enclosing
+  object, as clang lays out a `C : X, virtual E` at offset 16 of a 32-byte `D`. No extent check
+  restricts layouts.
+- **No false corollaries.**
+  - A valid past-the-end pointer says nothing about the bytes before it: `(char*)p + sizeof(T) - 1`
+    need not be allocated storage.
+  - `type_ptr_obj_repr_byte` gives byte objects only for class-free types (#571).
+  - `base_layout_compatible` drops `z + sizeof(base) <= sizeof(derived)`, which was only there for
+    the past-the-end pointer.
+  - Equality across allocations requires both pointers to be strictly valid: a past-the-end pointer
+    may now land inside a different object, where compilers fold the comparison either way (#572,
+    rows 9 and 10).
+- **Model.**
+  - In `model/simple_pred.v`, the end of a path `pre ++ [o_sub ty n]` (n ≥ 1) is valid when element
+    `n - 1` is strictly valid.
+  - The model's `type_ptr` adds that every base subobject, array element and (for class-free types)
+    byte is strictly valid ([intro.object]/10 places even an empty subobject inside the storage of
+    its complete object).
+
+### Dispatch (stages 2 and 3)
+
+- **Stage 2.** `dispatch` treats a class with virtual bases like a `Gstruct` along non-virtual steps.
+- **Stage 3.** Through a virtual step, it searches the whole hierarchy of the phase class for the
+  final overrider (§3). The overrider's `this` comes from `vbase_ptr`, which the rule asks for
+  (option (i) of §3).
+- **A projection axiom** supplies `vbase_ptr` facts at base subobjects, so that clients need not keep
+  them in their `Rep`s:
+  ```coq
+  Axiom vbase_ptr_o_base : forall cls base vb p pvb,
+    directly_derives σ cls base -> vb ∈ class_vbases (genv_tu σ) base ->
+    vbase_ptr cls vb p pvb |-- vbase_ptr base vb (p ,, o_base σ cls base) pvb.
+  ```
+  It holds in any model where a virtual base's location is a function of the complete object, as in
+  brick-lean's `vbaseLoc`.
+
 ## Summary
 
 - **One token per dynamic subobject.** `vptrR` gains an index, the *dynamic state*: either
@@ -650,6 +743,8 @@ to `Gstruct`. They are independent of virtual bases.
 5. **Vptr sharing** with nearly-empty virtual bases (§6, witness 7).
 
 ## Open questions for Paolo
+
+*All answered on 2026-12-01; see "Decisions" at the top.*
 
 1. **Order.** *Answered:* stage 0 came first, as its own PRs (SkyLabsAI/BRiCk#564,
    SkyLabsAI/auto#756), before any virtual-base work.
