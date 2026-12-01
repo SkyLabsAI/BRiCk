@@ -299,16 +299,18 @@ Fixpoint hier (tu : translation_unit) (fuel : nat) (cls : globname)
       (fun hs => (cls, g) :: List.concat hs) <$> mapM (hier tu fuel) (decl_bases g)
   end.
 
-Lemma hier_ok {σ : genv} tu (MOD : tu ⊧ σ) fuel : forall cls hs,
-  hier tu fuel cls = Some hs -> hier σ.(genv_tu) fuel cls = Some hs.
+(** More fuel, and the whole program, give the same result. *)
+Lemma hier_ok {σ : genv} tu (MOD : tu ⊧ σ) fuel fuel' : forall cls hs,
+  fuel <= fuel' ->
+  hier tu fuel cls = Some hs -> hier σ.(genv_tu) fuel' cls = Some hs.
 Proof.
-  elim: fuel => [//|fuel IH] cls hs /=.
+  elim: fuel fuel' => [//|fuel IH] [|fuel'] cls hs Hle /=; first lia.
   case E: (class_decl tu cls) => [g|//] /=.
   rewrite (class_decl_ok _ MOD _ _ E) /=.
   case E': (mapM (hier tu fuel) (decl_bases g)) => [hss|//] /= Hhs.
   move: E' => /mapM_Some Hall.
-  have -> : mapM (hier σ.(genv_tu) fuel) (decl_bases g) = Some hss.
-  { apply mapM_Some. by eapply Forall2_impl; [exact: Hall|] => ?? /IH. }
+  have -> : mapM (hier σ.(genv_tu) fuel') (decl_bases g) = Some hss.
+  { apply mapM_Some. eapply Forall2_impl; [exact: Hall|] => ?? /IH. apply. lia. }
   done.
 Qed.
 
@@ -434,14 +436,13 @@ Definition is_pure (g : option GlobDecl) (f : obj_name) : bool :=
   | None => true
   end.
 
-Definition hier_fuel : nat := 64.
 
 Definition vfinal (hs : list (globname * GlobDecl)) (gP : GlobDecl) (phase vb : globname)
     (rest : list globname) (r : globname * list globname * obj_name) : option vimpl :=
   let '(c, cpath, g0) := r in
-  vb_subs hs vb hier_fuel phase ≫= fun nvs =>
+  vb_subs hs vb (length hs) phase ≫= fun nvs =>
   mapM (fun M => if bool_decide (M <> vb) && has_vb hs vb M
-                 then (fun ps => pair (Some M) <$> ps) <$> vb_subs hs vb hier_fuel M
+                 then (fun ps => pair (Some M) <$> ps) <$> vb_subs hs vb (length hs) M
                  else Some []) (decl_vbases gP) ≫= fun vss =>
   let subs := (pair None <$> nvs) ++ List.concat vss in
   final_overrider hs phase subs g0 ≫= fun res =>
@@ -462,7 +463,8 @@ Definition vdispatch_with (tu : translation_unit)
       class_decl tu phase ≫= fun gP =>
       if bool_decide (vb ∈ decl_vbases gP) then
         disp base (vb :: rest) fn ≫= fun r =>
-        hier tu hier_fuel phase ≫= fun hs =>
+        (* a hierarchy is not taller than the number of classes *)
+        hier tu (NM.cardinal tu.(types)) phase ≫= fun hs =>
         vfinal hs gP phase vb rest r
       else None
   | _ => None
@@ -484,15 +486,17 @@ Proof.
   move: (tu_dispatch tu) (dispatch σ) Hd => T D Hd.
   rewrite /vdispatch_with.
   case: path => [//|phase [//|vb rest]].
-  have Hh := hier_ok tu MOD hier_fuel phase.
-  move: (hier tu hier_fuel phase) (hier σ.(genv_tu) hier_fuel phase) Hh => H1 H2 Hh.
+  have Hh := hier_ok tu MOD (NM.cardinal tu.(types)) (NM.cardinal σ.(genv_tu).(types)) phase.
+  have Hle : NM.cardinal tu.(types) <= NM.cardinal σ.(genv_tu).(types).
+  { apply type_table_le_cardinal, types_compat, genv_compat_submodule, MOD. }
+  move: (hier tu _ phase) (hier σ.(genv_tu) _ phase) Hh => H1 H2 Hh.
   case E: (class_decl tu phase) => [gP|//] /=.
   rewrite (class_decl_ok _ MOD _ _ E) /=.
   case_bool_decide => //.
   case E1: (T base (vb :: rest) fn) => [[[a b] c]|//] /=.
   rewrite (Hd _ _ _ _ _ _ E1) /=.
   case E2: H1 => [hs|//] /=.
-  by rewrite (Hh _ E2).
+  by rewrite (Hh _ Hle E2).
 Qed.
 
 (** [dispatch] does not go through a virtual base. *)
