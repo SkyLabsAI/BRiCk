@@ -21,11 +21,17 @@ Import ChargeNotation.
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
 
+  (** [init_validR ty] is what loading a program gives at the address of a
+      variable of type [ty]: validity (strict validity, except for zero-sized
+      arrays), and alignment to [align_of ty] whenever that alignment is known
+      ([basic.align]; when [align_of ty] is [None], the alignment part says
+      nothing). *)
   Definition init_validR (ty : type) : Rep :=
-    if zero_sized_array ty then
+    (if zero_sized_array ty then
       validR
     else
-      svalidR.
+      svalidR) **
+    as_Rep (fun p => [| forall al, align_of ty = Some al -> aligned_ptr al p |]).
   #[global] Hint Opaque init_validR : sl_opacity.
   #[global] Instance init_validR_persistent : Persistent1 init_validR.
   Proof. intros; rewrite /init_validR; case_match; apply _. Qed.
@@ -77,7 +83,7 @@ Section with_cpp.
     denoteSymbol n o |-- strict_valid_ptr (_global n).
   Proof.
     rewrite /denoteSymbol/init_validR/is_strict_valid; destruct o.
-    { rewrite -_at_svalidR. by destruct zero_sized_array. }
+    { rewrite _at_sep -_at_svalidR. destruct zero_sized_array => //= _. by iIntros "[$ _]". }
     all: intros _; case_match; last by rewrite _at_svalidR.
     all: rewrite !_at_as_Rep; auto using
       code_at_strict_valid, method_at_strict_valid, ctor_at_strict_valid, dtor_at_strict_valid.
@@ -90,7 +96,16 @@ Section with_cpp.
     { by rewrite denoteSymbol_strict_valid ?Hs // strict_valid_valid. }
     move: Hs.
     rewrite -_at_validR /denoteSymbol /init_validR /is_strict_valid.
-    by destruct o => //= ?; case_match.
+    destruct o => //= ?. case_match => //. rewrite _at_sep. by iIntros "[$ _]".
+  Qed.
+
+  (** A variable is aligned to the alignment of its type, when that is known. *)
+  Lemma denoteSymbol_var_aligned n t e al :
+    align_of t = Some al ->
+    denoteSymbol n (Ovar t e) |-- [| aligned_ptr al (_global n) |].
+  Proof.
+    rewrite /denoteSymbol /init_validR _at_sep _at_as_Rep => Hal.
+    iIntros "[_ %H]". iPureIntro. exact: H.
   Qed.
 
   (** TODO incomplete *)
@@ -174,7 +189,8 @@ Section with_cpp.
     intros Hle.
     destruct o as [t e|f|m|c|d], o' as [t' e'|f'|m'|c'|d']; try done.
     { move: Hle => /= /andb_prop [/var_type_le_inv [->|[? [? [-> [-> Hz]]]]] _]; first done.
-      by rewrite /denoteSymbol/init_validR Hz. }
+      rewrite /denoteSymbol/init_validR Hz /=.
+      by rewrite align_of_incomplete_array align_of_array. }
     all: rewrite {2}/denoteSymbol; case_match eqn:Hb;
       [|by rewrite _at_svalidR; apply denoteSymbol_strict_valid].
     all: rewrite /denoteSymbol; case_match eqn:Hb';
