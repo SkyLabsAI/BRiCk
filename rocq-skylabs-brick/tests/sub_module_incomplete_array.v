@@ -53,7 +53,8 @@ Proof. apply sub_module_mismatch.not_sub_module. vm_compute. discriminate. Qed.
 
 (** Zero-sized arrays (a GNU extension) are excluded: their address need not
     be strictly valid, so [denoteSymbol] gives them less than an incomplete
-    array declaration. *)
+    array declaration. Also, [cpp.prog] drops every variable of size 0, so
+    [zero_sized] has no symbol [z]. *)
 #[duplicates(error)]
 cpp.prog z_decl prog cpp:{{
   extern int z[];

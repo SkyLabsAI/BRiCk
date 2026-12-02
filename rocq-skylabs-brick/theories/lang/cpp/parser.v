@@ -209,16 +209,52 @@ Module Import translation_unit.
   Definition type_conflict (n : name) : GlobDecl :=
     Gunsupported ("Name collision on " ++ pretty.print_name n ++ " replaced by this unsupported type")%pstring.
 
+  (** ** Variables of size 0
+
+      Two distinct complete objects of size 0 can have the same address:
+      Clang puts the globals <<g1>> and <<g2>> of
+      <<struct ZO { int b[0]; }; ZO g1, g2;>> at one address. But BRiCk
+      gives distinct globals distinct pointers ([global_ptr_inj]), and rules
+      that compare pointers by identity are then false. Standard C++ has no
+      complete object of size 0; GNU extensions (zero-length arrays, a
+      flexible array member as the only member) make them. Thus [decls]
+      drops each variable whose type has size 0 ([zero_sized_type]) and
+      records it in [dropped_symbols]. *)
+  Section zero_sized.
+    Context (types : raw_type_table).
+
+    (** [zero_sized_type ty] is [true] if objects of type [ty] have size 0:
+        arrays of length 0, classes whose size cpp2v reports as 0, and arrays
+        of these. *)
+    Fixpoint zero_sized_type (ty : type) : bool :=
+      qual_norm (fun _ t => match t with
+                         | Tarray ety n => N.eqb n 0 || zero_sized_type ety
+                         | Tnamed n =>
+                             match types !! n with
+                             | Some (Gstruct st) => N.eqb st.(s_size) 0
+                             | Some (Gunion u) => N.eqb u.(u_size) 0
+                             | _ => false
+                             end
+                         | _ => false
+                         end) ty.
+
+    Definition zero_sized_var (v : ObjValue) : bool :=
+      if v is Ovar ty _ then zero_sized_type ty else false.
+  End zero_sized.
+
   Definition decls (ds : PArray.array t) (info : abi.t) : translation_unit * dup_info :=
     decls' ds ∅ ∅ [] ∅ [] [] $ fun s t ga a asserts acc =>
         let dups : dup_info :=
           List.fold_right (fun '(n, d) r => if d is Some d then (n, d) :: r else r) [] acc in
+        let zero_sized :=
+          NM.Raw.fold (fun n v r => if zero_sized_var t v then n :: r else r) s [] in
         let dropped :=
-          List.fold_right (fun '(n, d) r => if d is None then n :: r else r) [] acc in
+          List.fold_right (fun '(n, d) r => if d is None then n :: r else r) zero_sized acc in
         pair {|
             (* Discard the accumulated AVL insertion proofs before VM
                reification; canonicalization preserves the underlying tree. *)
             symbols := NM.map_canon $
+              List.fold_left (fun t n => NM.remove n t) zero_sized $
               List.fold_left (fun t '(n, _) => <[n:=conflict n]> t) dups (NM.from_raw s);
             types := List.fold_left (fun t '(n, d) =>
                        if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
