@@ -823,6 +823,12 @@ Module Type CPP_LOGIC
     #[global] Declare Instance struct_padding_type_ptr_observe : forall p cls q,
         Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
 
+    (** The padding of an object is owned memory, so the allocation of the
+        object is live. Like [tptsto_live], this gives liveness only in an
+        absorbing context, because [live_ptr] is not persistent. *)
+    Axiom struct_padding_live : forall p cls q,
+      struct_padding p cls q |-- live_ptr p ** True.
+
   End with_cpp_logic.
 
   (** [union_padding cls q active_member] is [q] ownership of
@@ -845,6 +851,10 @@ Module Type CPP_LOGIC
         Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
     #[global] Declare Instance union_padding_agree : forall p cls q q' i i',
         Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
+
+    (** See [struct_padding_live]. *)
+    Axiom union_padding_live : forall p cls q i,
+      union_padding p cls q i |-- live_ptr p ** True.
 
   End with_cpp_logic.
 

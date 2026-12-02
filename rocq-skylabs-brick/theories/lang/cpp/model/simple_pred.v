@@ -2288,6 +2288,9 @@ Module SimpleCPP.
     #[global] Declare Instance struct_padding_frac_valid :  forall {σ : genv} p cls, CFracValid0 (struct_padding p cls).
 
     #[global] Declare Instance struct_padding_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
+    (* Like [tptsto_live], an axiom of this model. *)
+    Axiom struct_padding_live : forall {σ : genv} p cls q,
+      struct_padding p cls q |-- live_ptr p ** True.
 
   End with_cpp.
 
@@ -2305,6 +2308,8 @@ Module SimpleCPP.
         Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
     #[global] Declare Instance union_padding_agree : forall {σ : genv} p cls q q' i i',
         Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
+    Axiom union_padding_live : forall {σ : genv} p cls q i,
+      union_padding p cls q i |-- live_ptr p ** True.
 
   End with_cpp.
 
