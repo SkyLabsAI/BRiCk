@@ -21,11 +21,6 @@
    (run rocq_elpi_shafile %{elpi_files}))))
 
 (install
- (files (glob_files_rec (*.elpi with_prefix coq/user-contrib/skylabs/elpi/extra/)))
- (section lib_root)
- (package elpi-extra))
-
-(install
  (files (glob_files_rec (*.elpi with_prefix rocq.d/)))
  (section lib)
  (package elpi-extra))

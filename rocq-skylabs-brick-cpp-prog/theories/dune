@@ -60,13 +60,3 @@
    (progn
     (run %{bin:bin-hash} --rocq inline_runner_version %{bin:cpp2v-run})
     (run %{bin:bin-hash} --rocq inline_command_version %{dep:cpp2v_inline})))))
-
-(install
- (section libexec_root)
- (package rocq-skylabs-brick-cpp-prog)
- (files
-  (cpp2v as coq/user-contrib/skylabs/lang/cpp/parser/plugin/cpp2v)
-  (cpp2v-run as coq/user-contrib/skylabs/lang/cpp/parser/plugin/cpp2v-run)
-  (cpp2v_inline
-   as
-   coq/user-contrib/skylabs/lang/cpp/parser/plugin/cpp2v_inline)))
