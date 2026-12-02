@@ -61,6 +61,12 @@ static std::string getTemplateTemplateParamName(
 
 static bool mentionsRealigned(const ASTContext &ctxt, QualType t);
 
+static QualType printedSugarStep(const Type *ty);
+static std::optional<std::pair<const TypedefType *, uint64_t>>
+alignedTypedefHead(const ASTContext &ctxt, QualType t);
+static bool realignsUnderlying(const ASTContext &ctxt, const Type *head,
+                               uint64_t align);
+
 class PrintType
     : public TypeVisitor<PrintType, void, CoqPrinter &, ClangPrinter &> {
 private:
@@ -101,10 +107,16 @@ public:
     /// is `aligned`, which cpp2v accounts for itself (see `skipAttr`).
     void VisitAttributedType(const AttributedType *type, CoqPrinter &print,
                              ClangPrinter &cprint) {
+        printAttributedType(type, {}, print, cprint);
+    }
+
+    void printAttributedType(const AttributedType *type, Qualifiers quals,
+                             CoqPrinter &print, ClangPrinter &cprint) {
+        auto under =
+            cprint.getContext().getQualifiedType(type->getModifiedType(), quals);
         if (type->getAttrKind() == attr::Aligned ||
             ClangPrinter::isNoOpAttr(type->getAttrKind())) {
-            cprint.printQualType(print, type->getModifiedType(),
-                                 loc::of(type));
+            cprint.printQualType(print, under, loc::of(type));
             return;
         }
         guard::ctor _(print, "Tattributed", false);
@@ -114,7 +126,7 @@ public:
             print.cons();
         }
         print.output() << fmt::nbsp;
-        cprint.printQualType(print, type->getModifiedType(), loc::of(type));
+        cprint.printQualType(print, under, loc::of(type));
     }
 
     static const char *getTransformName(UnaryTransformType::UTTKind k) {
@@ -338,25 +350,26 @@ public:
         print.end_ctor();
     }
 
-    /// A use of a scalar typedef with an alignment attribute has the
-    /// typedef's alignment, which Clang assumes for accesses through it: it
-    /// prints as [Trealigned] of the underlying type when that alignment
-    /// differs from BRiCk's for the underlying type ([typedefAlign]). The
-    /// underlying type is printed without its own typedefs at the head, whose
-    /// alignment the attribute overrides, and with its qualifiers outside.
-    void printAlignedTypedef(const TypedefType *type, uint64_t align,
-                             CoqPrinter &print, ClangPrinter &cprint) {
+    /// Emit [Trealigned] when the attribute changes the alignment of the
+    /// printed underlying type or that type is incomplete. An explicit
+    /// alignment overrides earlier typedefs at the head of an alias chain.
+    /// Keep its qualifiers outside and its nested types as written.
+    void printAlignedTypedef(const TypedefType *type, QualType under,
+                             uint64_t align, CoqPrinter &print,
+                             ClangPrinter &cprint) {
         auto &ctxt = cprint.getContext();
-        auto under = type->getDecl()->getCanonicalDecl()->getUnderlyingType();
-        auto head = under->getUnqualifiedDesugaredType();
+        // Clang propagates an array's qualifiers to its element type. Keep
+        // them there even when the qualifiers were written on an alias.
+        auto array = ctxt.getAsArrayType(under);
+        const Type *head = array ? array : under->getUnqualifiedDesugaredType();
         auto canon = under.getCanonicalType();
-        const bool is_const = canon.isConstQualified();
-        const bool is_volatile = canon.isVolatileQualified();
+        const bool is_const = !array && canon.isConstQualified();
+        const bool is_volatile = !array && canon.isVolatileQualified();
         if (is_const || is_volatile)
             print.ctor(is_const ? (is_volatile ? "Qconst_volatile" : "Qconst")
                                 : "Qvolatile",
                        false);
-        const bool realigned = align != modelTypeAlign(ctxt, QualType(head, 0));
+        const bool realigned = realignsUnderlying(ctxt, head, align);
         if (realigned)
             print.ctor("Trealigned", false)
                 << ctxt.toCharUnitsFromBits(align).getQuantity() << fmt::nbsp;
@@ -369,34 +382,37 @@ public:
 
     void VisitTypedefType(const TypedefType *type, CoqPrinter &print,
                           ClangPrinter &cprint) {
-        auto align = cprint.eraseAlignment
-                         ? std::nullopt
-                         : typedefAlign(cprint.getContext(), type);
-        if (auto decl = type->getDecl();
-            decl && cprint.hasPrintedAttrs(*decl, /*onType*/ true)) {
+        printTypedefType(type, {}, print, cprint);
+    }
+
+    void printTypedefType(const TypedefType *type, Qualifiers quals,
+                          CoqPrinter &print, ClangPrinter &cprint) {
+        auto &ctxt = cprint.getContext();
+        const auto *decl = type->getDecl();
+        auto under = ctxt.getQualifiedType(
+            decl->getCanonicalDecl()->getUnderlyingType(), quals);
+        auto align =
+            cprint.eraseAlignment
+                ? std::nullopt
+                : typedefAlign(cprint.getContext(), type);
+        if (cprint.hasPrintedAttrs(*decl, /*onType*/ true)) {
             guard::ctor _(print, "Tattributed", false);
             cprint.printAttrs(print, *decl, /*onType*/ true) << fmt::nbsp;
             if (align)
-                printAlignedTypedef(type, *align, print, cprint);
+                printAlignedTypedef(type, under, *align, print, cprint);
             else
-                cprint.printQualType(
-                    print, decl->getCanonicalDecl()->getUnderlyingType(),
-                    loc::of(type));
+                cprint.printQualType(print, under, loc::of(type));
             return;
         }
         if (align)
-            return printAlignedTypedef(type, *align, print, cprint);
+            return printAlignedTypedef(type, under, *align, print, cprint);
         if (PRINT_ALIAS) {
             print.ctor("@Talias", false);
             cprint.printName(print, type->getDecl(), loc::of(type));
-            cprint.printQualType(
-                print, type->getDecl()->getCanonicalDecl()->getUnderlyingType(),
-                loc::of(type));
+            cprint.printQualType(print, under, loc::of(type));
             print.end_ctor();
         } else {
-            cprint.printQualType(
-                print, type->getDecl()->getCanonicalDecl()->getUnderlyingType(),
-                loc::of(type));
+            cprint.printQualType(print, under, loc::of(type));
         }
     }
 
@@ -675,6 +691,24 @@ fmt::Formatter &ClangPrinter::printQualType(CoqPrinter &print,
             unsupported(print, *this, loc, "__unaligned qualifier");
             return print.output();
         }
+        // Pass qualification on an aligned array alias through its sugar so
+        // that printAlignedTypedef can apply it to the elements.
+        if (!eraseAlignment && qt.hasLocalQualifiers() && p->isArrayType() &&
+            alignedTypedefHead(getContext(), qt)) {
+            auto quals = qt.getLocalQualifiers();
+            if (auto td = dyn_cast<TypedefType>(p)) {
+                PrintType::printer.printTypedefType(td, quals, print, *this);
+                return print.output();
+            }
+            if (auto at = dyn_cast<AttributedType>(p)) {
+                PrintType::printer.printAttributedType(at, quals, print, *this);
+                return print.output();
+            }
+            auto under = printedSugarStep(p);
+            if (!under.isNull())
+                return printQualType(
+                    print, getContext().getQualifiedType(under, quals), loc);
+        }
         if (qt.isLocalConstQualified()) {
             if (qt.isVolatileQualified()) {
                 print.ctor("Qconst_volatile", false);
@@ -703,9 +737,16 @@ std::optional<uint64_t> typedefAlign(const ASTContext &ctxt,
     if (!decl || !decl->hasAttr<AlignedAttr>() || type->isDependentType())
         return std::nullopt;
     auto under = decl->getCanonicalDecl()->getUnderlyingType();
-    if (under.isNull() || !under.getCanonicalType()->isScalarType())
+    if (under.isNull() || !under->isObjectType())
         return std::nullopt;
-    return ctxt.getTypeAlign(QualType(type, 0));
+    for (const auto *attr : decl->specific_attrs<AlignedAttr>())
+        if (attr->isAlignmentDependent())
+            return std::nullopt;
+    // The attribute, not [getTypeAlign]: a typedef can specify an alignment
+    // before its underlying type is complete.
+    if (auto align = decl->getMaxAlignment())
+        return align;
+    return std::nullopt;
 }
 
 // The type that [PrintType] prints in place of the sugar type [ty], if [ty]
@@ -774,30 +815,36 @@ static const Type *alignedTypedefUnderlying(const TypedefType *tt) {
         ->getUnqualifiedDesugaredType();
 }
 
+// Whether an aligned typedef with alignment [align], whose underlying type
+// prints as [head], prints with [Trealigned]: BRiCk has no alignment for an
+// incomplete type, so that the typedef's is always printed.
+static bool realignsUnderlying(const ASTContext &ctxt, const Type *head,
+                               uint64_t align) {
+    return head->isIncompleteType() ||
+           align != printedTypeAlign(ctxt, QualType(head, 0));
+}
+
 bool realignedTypedefHead(const ASTContext &ctxt, const QualType &qt) {
     auto head = alignedTypedefHead(ctxt, qt);
-    return head && head->second != modelTypeAlign(ctxt,
-                                                  QualType(alignedTypedefUnderlying(
-                                                               head->first),
-                                                           0));
+    return head && realignsUnderlying(
+                       ctxt, alignedTypedefUnderlying(head->first), head->second);
 }
 
 // The alignments that cpp2v prints below the head of [t] (with [head]) or
 // from its head (without): those of the realigned typedefs at the heads of
-// its pointees, referents, array elements and member pointees, or 0.
+// its pointees, referents, array elements, member pointees and the parameter
+// and return types of its function types, or 0.
 static void realignSignature(const ASTContext &ctxt, QualType t, bool head,
                              std::vector<uint64_t> &sig) {
     if (t.isNull())
         return;
     if (!head) {
         auto h = alignedTypedefHead(ctxt, t);
-        sig.push_back(
-            h && h->second != modelTypeAlign(ctxt,
-                                             QualType(alignedTypedefUnderlying(
-                                                          h->first),
-                                                      0))
-                ? h->second
-                : 0);
+        sig.push_back(h && realignsUnderlying(
+                               ctxt, alignedTypedefUnderlying(h->first),
+                               h->second)
+                          ? h->second
+                          : 0);
     }
     if (auto rt = t->getAs<ReferenceType>())
         return realignSignature(ctxt, rt->getPointeeType(), false, sig);
@@ -807,6 +854,13 @@ static void realignSignature(const ASTContext &ctxt, QualType t, bool head,
         return realignSignature(ctxt, mp->getPointeeType(), false, sig);
     if (auto at = ctxt.getAsArrayType(t))
         return realignSignature(ctxt, at->getElementType(), false, sig);
+    // A function type prints its return type as a value type (see
+    // [ClangPrinter::printValueQualType]), without the alignment at its head.
+    if (auto ft = t->getAs<FunctionProtoType>()) {
+        realignSignature(ctxt, ft->getReturnType(), true, sig);
+        for (auto p : ft->getParamTypes())
+            realignSignature(ctxt, p, false, sig);
+    }
 }
 
 // Whether cpp2v prints [t] with a [Trealigned] type from a typedef anywhere
@@ -861,16 +915,20 @@ fmt::Formatter &ClangPrinter::printValueQualType(CoqPrinter &print,
     return print.output();
 }
 
-uint64_t modelTypeAlign(const ASTContext &ctxt, const QualType &qt) {
+// [printedTypeAlign] with [printed], and [modelTypeAlign] without.
+static uint64_t typeAlign(const ASTContext &ctxt, const QualType &qt,
+                          bool printed) {
     // A typedef with an alignment attribute, as printed (see [typedefAlign]),
     // in the element type.
     for (QualType t = qt; !t.isNull();) {
-        if (auto array = ctxt.getAsArrayType(t)) {
+        if (auto array = dyn_cast<ArrayType>(t.getTypePtr())) {
             t = array->getElementType();
             continue;
         }
         if (auto tt = dyn_cast<TypedefType>(t.getTypePtr())) {
-            if (auto align = typedefAlign(ctxt, tt))
+            auto under = tt->getDecl()->getCanonicalDecl()->getUnderlyingType();
+            if (auto align = typedefAlign(ctxt, tt);
+                align && (printed || under.getCanonicalType()->isScalarType()))
                 return *align;
             t = tt->getDecl()->getCanonicalDecl()->getUnderlyingType();
             continue;
@@ -902,6 +960,14 @@ uint64_t modelTypeAlign(const ASTContext &ctxt, const QualType &qt) {
     if ((ty->isBuiltinType() && ty->isIntegerType()) || ty->isPointerType())
         return ctxt.getTypeSize(ty);
     return ctxt.getTypeAlign(ty);
+}
+
+uint64_t modelTypeAlign(const ASTContext &ctxt, const QualType &qt) {
+    return typeAlign(ctxt, qt, false);
+}
+
+uint64_t printedTypeAlign(const ASTContext &ctxt, const QualType &qt) {
+    return typeAlign(ctxt, qt, true);
 }
 
 fmt::Formatter &ClangPrinter::printVarType(CoqPrinter &print,
