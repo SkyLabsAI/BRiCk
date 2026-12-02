@@ -11,6 +11,7 @@ Require Import skylabs.prelude.numbers.
 Require Import skylabs.iris.extra.proofmode.proofmode.
 
 Require Import skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.syntax.supported.
 Require Import skylabs.lang.cpp.semantics.
 Require Import skylabs.lang.cpp.logic.pred.
 Require Import skylabs.lang.cpp.logic.path_pred.
@@ -52,6 +53,65 @@ Definition std_initlist_ctor_available
   match tu.(symbols) !! std_initlist_ctor cls aety with
   | Some (Oconstructor _) => true
   | _ => false
+  end.
+
+(** ** The object expression of a virtual call through a virtual base
+
+[receiver_shape_of ct obj] classifies the object expression [obj] of a
+member call. For a virtual call whose object expression is an implicit
+conversion to a virtual base (as clang prints <<a->f()>> when [f] is
+declared in a virtual base of the class of <<a>>), the C++ rule is about
+the object that <<a>> designates, not about the converted pointer
+([class.cdtor]/4), so the call rules treat it separately ([RVbase]). An
+explicit conversion (<<static_cast<V*>(a)->f()>>) is an [Eexplicit_cast]:
+the object expression designates the converted object, and the call is
+[RPlain].
+
+KNOWN GAP (accepted): an implicit conversion to a non-virtual base is
+[RPlain], and the rules check only the converted receiver. So in the
+constructor of [B], a base of [D], the call <<d->f()>> with <<d : D*>> is
+undefined ([class.cdtor]/4: the object expression designates [D]), but a
+proof dispatches it on [B]'s identity and calls [B::f], as clang and gcc
+do (SkyLabsAI/BRiCk#610). *)
+Variant receiver_shape : Set :=
+| RPlain
+| RVbase (e0 : Expr) (vbase_ty : type) (nv : option (list type * type))
+  (** [obj] is [Ecast (Cderived2vbase vbase_ty) e0], possibly under one
+      implicit conversion [Cderived2base path ty] ([nv = Some (path, ty)]) *)
+| RUnsupported.
+
+(** [has_implicit_vbase e]: [e], seen through implicit conversions to
+    non-virtual bases and no-op conversions, is an implicit conversion to a
+    virtual base. *)
+Notation has_implicit_vbase := walk.implicit_vbase (only parsing).
+
+Definition receiver_shape_of (ct : dispatch_type) (obj : Expr) : receiver_shape :=
+  match ct with
+  | Virtual =>
+      match obj with
+      | Ecast (Cderived2vbase t) e0 => RVbase e0 t None
+      | Ecast (Cderived2base path t) (Ecast (Cderived2vbase t') e0) => RVbase e0 t' (Some (path, t))
+      | _ => if has_implicit_vbase obj then RUnsupported else RPlain
+      end
+  | _ => RPlain
+  end.
+
+(** The supported check ([walk.receiver] in [syntax/supported.v]) reports
+    the receivers that the call rules do not support. *)
+Lemma receiver_shape_of_RUnsupported ct obj :
+  receiver_shape_of ct obj = RUnsupported <-> walk.unsupported_receiver ct obj = true.
+Proof.
+  rewrite /receiver_shape_of /walk.unsupported_receiver.
+  destruct ct; [|done..].
+  by repeat case_match.
+Qed.
+
+(** The class of an object expression of type [ty], through a pointer if
+    [arrow]. *)
+Definition receiver_class (arrow : bool) (ty : type) : option globname :=
+  match drop_qualifiers <$> (if arrow then unptr ty else Some (drop_reference ty)) with
+  | Some (Tnamed cls) => Some cls
+  | _ => None
   end.
 
 Module Type Expr.
@@ -1176,7 +1236,10 @@ Module Type Expr.
         Upcasts never reach these rules: cpp2v prints them as [Cderived2base].
         The operand's class [src] must carry [derivationR], which records the
         dynamic type; [with_mdc] reads it without consuming it. [dyncast]
-        computes the result ([expr.dynamic.cast]/9).
+        computes the result ([expr.dynamic.cast]/9). [dyncast_at] locates
+        it: when the operand or the result is in a virtual base, the client
+        gives the most-derived object and the virtual bases with
+        [vbase_ptr].
         <https://eel.is/c++draft/expr.dynamic.cast> *)
 
     (** To a pointer to a class: a null operand gives null
@@ -1189,7 +1252,7 @@ Module Type Expr.
             if bool_decide (p = nullptr) then Q (Vptr nullptr) free
             else with_mdc p src (fun mdc =>
               match dyncast mdc target with
-              | Some (Some off) => Q (Vptr (p ,, off)) free
+              | Some (Some r) => dyncast_at p r (fun r => Q (Vptr r) free)
               | Some None => Q (Vptr nullptr) free
               | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
               end))
@@ -1206,7 +1269,18 @@ Module Type Expr.
             if bool_decide (p = nullptr) then Q (Vptr nullptr) free
             else with_mdc p src (fun mdc =>
               match mdc with
-              | most_derived :: path => Q (Vptr (p ,, base_to_derived most_derived path)) free
+              | most_derived :: path =>
+                  match path_shape_of resolve.(genv_tu) most_derived path with
+                  | Some NvPath => Q (Vptr (p ,, base_to_derived most_derived path)) free
+                  | Some (VbPath vb rest) =>
+                      (* the offset to the [most_derived] object is not static:
+                         the client gives the location of its virtual base [vb] *)
+                      Exists pd, vbase_ptr most_derived vb pd (p ,, base_to_derived vb rest) **
+                        (* as in [vimpl_call]: [pd] is the object with the path [[most_derived]] *)
+                        ((Exists q, pd |-> derivationR most_derived [most_derived] q ** True) //\\
+                         Q (Vptr pd) free)
+                  | None => UNSUPPORTED ("dynamic_cast<void*>: unknown class on the path", mdc)
+                  end
               | [] => UNREACHABLE "dynamic_cast: empty most-derived path"
               end))
       | _, _ => ERROR "dynamic_cast: not a cast from a pointer to a class to a pointer to void"
@@ -1222,7 +1296,7 @@ Module Type Expr.
           wp_glval e (fun p free =>
             with_mdc p src (fun mdc =>
               match dyncast mdc target with
-              | Some (Some off) => Q (p ,, off) free
+              | Some (Some r) => dyncast_at p r (fun r => Q r free)
               | Some None => UNSUPPORTED ("dynamic_cast: failing cast to a reference throws std::bad_cast", mdc, target)
               | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
               end))
@@ -1236,13 +1310,75 @@ Module Type Expr.
           wp_glval e (fun p free =>
             with_mdc p src (fun mdc =>
               match dyncast mdc target with
-              | Some (Some off) => Q (p ,, off) free
+              | Some (Some r) => dyncast_at p r (fun r => Q r free)
               | Some None => UNSUPPORTED ("dynamic_cast: failing cast to a reference throws std::bad_cast", mdc, target)
               | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
               end))
       | _, _ => ERROR "dynamic_cast: not a cast between glvalues of class type"
       end
       |-- wp_xval (Ecast (Cdynamic (Trv_ref ty)) e) Q.
+
+    (** * [Cderived2vbase]
+        casts from a derived class to one of its _virtual_ base classes
+        [vbase] (a conversion to a base of [vbase] is a [Cderived2base]
+        of this cast).
+
+        The location of a virtual base depends on the most-derived
+        object, and the program reads it at run time through the
+        object's vtable pointer (in the Itanium ABI). So the rules ask
+        for a fraction of the object's identity token [derivationR
+        derived path] (in any state: the token exists only while the
+        vtable pointer is installed), and for [vbase_ptr derived vbase
+        addr pvb], the location itself (persistent, and part of the
+        object's [Rep]; see [vbaseR]). They return [pvb] and the same
+        token.
+
+        The conversion is defined while the object is built and not
+        destroyed ([class.cdtor]/3). A virtual call through an implicit
+        conversion of its object expression has a stronger condition
+        ([class.cdtor]/4): see [wp_operand_member_call].
+
+        A null pointer converts to a null pointer, without reading
+        anything (https://eel.is/c++draft/conv.ptr). *)
+    Axiom wp_lval_cast_derived2vbase : forall e ty Q,
+      match drop_qualifiers (type_of e), drop_qualifiers ty with
+      | Tnamed derived , Tnamed vbase =>
+          wp_glval e (fun addr free =>
+            Exists pvb path q, vbase_ptr derived vbase addr pvb **
+            addr |-> derivationR derived path q **
+            (addr |-> derivationR derived path q -* reference_to ty pvb ** Q pvb free))
+      | _, _ => ERROR ("Cderived2vbase: not between classes", type_of e, ty)
+      end
+      |-- wp_lval (Ecast (Cderived2vbase (Tref ty)) e) Q.
+
+    Axiom wp_xval_cast_derived2vbase : forall e ty Q,
+      match drop_qualifiers (type_of e), drop_qualifiers ty with
+      | Tnamed derived , Tnamed vbase =>
+          wp_glval e (fun addr free =>
+            Exists pvb path q, vbase_ptr derived vbase addr pvb **
+            addr |-> derivationR derived path q **
+            (addr |-> derivationR derived path q -* reference_to ty pvb ** Q pvb free))
+      | _, _ => ERROR ("Cderived2vbase: not between classes", type_of e, ty)
+      end
+      |-- wp_xval (Ecast (Cderived2vbase (Trv_ref ty)) e) Q.
+
+    Axiom wp_operand_cast_derived2vbase : forall e ty Q,
+      match drop_qualifiers <$> unptr (type_of e), drop_qualifiers ty with
+      | Some (Tnamed derived) , Tnamed vbase =>
+          wp_operand e (fun v free =>
+            match v with
+            | Vptr addr =>
+              if bool_decide (addr = nullptr) then Q (Vptr nullptr) free
+              else
+                Exists pvb path q, vbase_ptr derived vbase addr pvb **
+                addr |-> derivationR derived path q **
+                (addr |-> derivationR derived path q -*
+                 has_type (Vptr pvb) (Tptr ty) ** Q (Vptr pvb) free)
+            | _ => ERROR ("Cderived2vbase: not a pointer", v)
+            end)
+      | _, _ => ERROR ("Cderived2vbase: not between classes", type_of e, ty)
+      end
+      |-- wp_operand (Ecast (Cderived2vbase (Tptr ty)) e) Q.
 
     (** the ternary operator [_ ? _ : _] has the value category
      * of the "then" and "else" expressions (which must be the same).
@@ -1504,9 +1640,50 @@ Module Type Expr.
       | _, _ => true
       end.
 
+    (** [vbase_invoke arrow e0 vty nv cls invoke] is the [invoke] of a
+        virtual call (on the class [cls]) whose object expression is an
+        implicit conversion of [e0] to the virtual base of type [vty]
+        ([RVbase]). [wp_mcall] evaluates [e0] to [pa]; this converts [pa] as
+        [wp_operand_cast_derived2vbase] does, then along [nv].
+
+        [class.cdtor]/4: during the construction or destruction of an object
+        [x], the call is undefined if the object expression designates a
+        subobject of the complete object that is not [x] or a base of [x]. The
+        identity of the converted receiver was set by the constructor or
+        destructor of [x], so its path starts with the class of [x]. The
+        token of [pa] tells where [pa] is: its path starts with the same class
+        only if [pa] is in [x]; a built sibling of [x] has the empty path.
+        Outside construction and destruction both paths start with the class
+        of the complete object. *)
+    Definition vbase_invoke (arrow : bool) (e0 : Expr) (vty : type) (nv : option (list type * type))
+        (cls : globname) (invoke : ptr -> list ptr -> (ptr -> epred) -> mpred)
+        : ptr -> list ptr -> (ptr -> epred) -> mpred :=
+      fun pa args K =>
+        match receiver_class arrow (type_of e0), receiver_class arrow vty with
+        | Some derived, Some vbase =>
+            let off := match nv with
+                       | None => Some o_id
+                       | Some (path, ty) =>
+                           receiver_class arrow ty ≫= fun base =>
+                           derived_to_base_ty vbase (path ++ [Tnamed base])
+                       end in
+            match off with
+            | Some off =>
+                Exists pvb path q, vbase_ptr derived vbase pa pvb **
+                pa |-> derivationR derived path q **
+                (pa |-> derivationR derived path q -*
+                 ((Exists path' q', (pvb ,, off) |-> derivationR cls path' q' **
+                     [| path <> [] /\ head path = head path' |] ** True) //\\
+                  invoke (pvb ,, off) args K))
+            | None => ERROR ("member call: receiver conversion", vty, nv)
+            end
+        | _, _ => ERROR ("member call: receiver classes", type_of e0, vty)
+        end.
+
     Axiom wp_lval_member_call : forall arrow ct fty f obj es vc cv nm Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
         explicit_dtor_ok ct f = true ->
+        receiver_shape_of ct obj = RPlain ->
         (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
          let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1516,6 +1693,7 @@ Module Type Expr.
     Axiom wp_xval_member_call : forall arrow ct fty f obj es vc cv nm Q,
        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
        explicit_dtor_ok ct f = true ->
+       receiver_shape_of ct obj = RPlain ->
        (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
         let* res, free :=
           wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1525,6 +1703,7 @@ Module Type Expr.
     Axiom wp_operand_member_call : forall arrow ct fty f obj es vc cv nm Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
         explicit_dtor_ok ct f = true ->
+        receiver_shape_of ct obj = RPlain ->
         (let ty := type_of $ Emember_call arrow (inl (f, ct, fty)) obj es in
          let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
@@ -1534,10 +1713,99 @@ Module Type Expr.
     Axiom wp_init_member_call : forall arrow ct f fty es (addr : ptr) vc cv nm obj ty Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
         explicit_dtor_ok ct f = true ->
+        receiver_shape_of ct obj = RPlain ->
         (let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
          init_receive addr res $ Q free)
      |-- wp_init ty addr (Emember_call arrow (inl (f, ct, fty)) obj es) Q.
+
+    (** [dtor_complete_invoke ct cls] is the [invoke] of an explicit destructor
+        call (<<g.~G()>>, [Direct], or <<p->~V()>>, [Virtual]) that destroys
+        the complete object of a class with virtual bases, virtual bases
+        included ([class.dtor]/13). The general rules do not cover this call
+        ([explicit_dtor_ok], [dispatch.is_vdtor]): the function of the
+        destructor is the destructor of a base subobject. Here
+        [wp_destroy_vstruct] destroys the complete object; it asks for
+        [completeR], so a base subobject, or an object whose constructor still
+        runs, is not destroyed this way. *)
+    Definition dtor_complete_invoke (ct : dispatch_type) (cls : globname)
+        : ptr -> list ptr -> (ptr -> epred) -> mpred :=
+      fun this args K =>
+        let destroy md pd :=
+          match tu.(types) !! md with
+          | Some (Gvstruct vs) =>
+              wp_destroy_vstruct tu md vs pd
+                (Forall r : ptr, r |-> primR Tvoid 1$m Vvoid -* K r)
+          | _ => UNSUPPORTED ("destructor call: not a class with virtual bases", md)
+          end in
+        match args, ct with
+        | [], Direct => destroy cls this
+        | [], Virtual => with_complete_obj this cls destroy
+        | _, _ => ERROR ("destructor call: arguments or dispatch", ct)
+        end%I.
+
+    (** An explicit destructor call on a class with virtual bases. *)
+    Axiom wp_operand_member_call_dtor_complete : forall arrow ct fty cls obj es vc cv nm Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        receiver_shape_of ct obj = RPlain ->
+        (let ty := type_of $ Emember_call arrow (inl (Nscoped cls Ndtor, ct, fty)) obj es in
+         let* res, free :=
+           wp_mcall arrow (dtor_complete_invoke ct nm) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
+         operand_receive ty res $ fun v => Q v free)
+      |-- wp_operand (Emember_call arrow (inl (Nscoped cls Ndtor, ct, fty)) obj es) Q.
+
+    Lemma vbase_invoke_frame arrow e0 vty nv cls inv p ps (Q Q' : ptr -> epred) :
+      (forall p ps (Q Q' : ptr -> epred), (Forall x, Q x -* Q' x) |-- inv p ps Q -* inv p ps Q') ->
+      (Forall x, Q x -* Q' x) |--
+        vbase_invoke arrow e0 vty nv cls inv p ps Q -* vbase_invoke arrow e0 vty nv cls inv p ps Q'.
+    Proof.
+      intros Hinv. rewrite /vbase_invoke. iIntros "F".
+      repeat case_match; try by iIntros "$".
+      all: iIntros "(%pvb & %path & %q & V & T & W)"; iExists pvb, path, q; iFrame "V T".
+      all: iIntros "T"; iDestruct ("W" with "T") as "W"; iSplit;
+        [by iDestruct "W" as "[$ _]" | iDestruct "W" as "[_ W]"; iApply (Hinv with "F W")].
+    Qed.
+
+    (** Virtual calls whose object expression is an implicit conversion to a
+        virtual base ([RVbase]; see [vbase_invoke]). *)
+    Axiom wp_lval_member_call_vbase : forall arrow fty f obj e0 vty nv es vc cv nm Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok Virtual f = true ->
+        receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+        (let ty := type_of $ Emember_call arrow (inl (f, Virtual, fty)) obj es in
+         let* res, free :=
+           wp_mcall arrow (vbase_invoke arrow e0 vty nv nm (dispatch Virtual fty f $ tqualified cv (Tnamed nm))) (evaluation_order.order_of (language_version tu) OOCall) e0 fty es in
+         lval_receive ty res $ fun v => Q v free)
+        |-- wp_lval (Emember_call arrow (inl (f, Virtual, fty)) obj es) Q.
+
+    Axiom wp_xval_member_call_vbase : forall arrow fty f obj e0 vty nv es vc cv nm Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok Virtual f = true ->
+        receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+        (let ty := type_of $ Emember_call arrow (inl (f, Virtual, fty)) obj es in
+         let* res, free :=
+           wp_mcall arrow (vbase_invoke arrow e0 vty nv nm (dispatch Virtual fty f $ tqualified cv (Tnamed nm))) (evaluation_order.order_of (language_version tu) OOCall) e0 fty es in
+         xval_receive ty res $ fun v => Q v free)
+        |-- wp_xval (Emember_call arrow (inl (f, Virtual, fty)) obj es) Q.
+
+    Axiom wp_operand_member_call_vbase : forall arrow fty f obj e0 vty nv es vc cv nm Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok Virtual f = true ->
+        receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+        (let ty := type_of $ Emember_call arrow (inl (f, Virtual, fty)) obj es in
+         let* res, free :=
+           wp_mcall arrow (vbase_invoke arrow e0 vty nv nm (dispatch Virtual fty f $ tqualified cv (Tnamed nm))) (evaluation_order.order_of (language_version tu) OOCall) e0 fty es in
+         operand_receive ty res $ fun v => Q v free)
+        |-- wp_operand (Emember_call arrow (inl (f, Virtual, fty)) obj es) Q.
+
+    Axiom wp_init_member_call_vbase : forall arrow f fty es (addr : ptr) vc cv nm obj e0 vty nv ty Q,
+        arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+        explicit_dtor_ok Virtual f = true ->
+        receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+        (let* res, free :=
+           wp_mcall arrow (vbase_invoke arrow e0 vty nv nm (dispatch Virtual fty f $ tqualified cv (Tnamed nm))) (evaluation_order.order_of (language_version tu) OOCall) e0 fty es in
+         init_receive addr res $ Q free)
+     |-- wp_init ty addr (Emember_call arrow (inl (f, Virtual, fty)) obj es) Q.
 
     (** * Operator Calls
         These are calls (or member calls) that are written as operators
@@ -1572,12 +1840,28 @@ Module Type Expr.
            | Virtual =>
                match es with
                | eobj :: es =>
-                   wp_mcall false (dispatch ct fty fn (type_of eobj)) (evaluation_order.order_of (language_version tu) oo) eobj fty es Q
+                   (* as for member calls ([wp_operand_member_call_vbase]): the
+                      object expression of a virtual operator call can be an
+                      implicit conversion to a virtual base ([class.cdtor]/4) *)
+                   match receiver_shape_of ct eobj with
+                   | RPlain =>
+                       wp_mcall false (dispatch ct fty fn (type_of eobj)) (evaluation_order.order_of (language_version tu) oo) eobj fty es Q
+                   | RVbase e0 vty nv =>
+                       match receiver_class false (type_of eobj) with
+                       | Some cls =>
+                           wp_mcall false
+                             (vbase_invoke false e0 vty nv cls (dispatch ct fty fn (type_of eobj)))
+                             (evaluation_order.order_of (language_version tu) oo) e0 fty es Q
+                       | None => ERROR ("operator call: receiver class", type_of eobj)
+                       end
+                   | RUnsupported => UNSUPPORTED ("operator call: implicit conversion of the receiver", eobj)
+                   end
                | _ => False
                end
            end
       end%I.
 
+    #[local] Arguments receiver_shape_of : simpl never.
     Lemma wp_operator_call_frame oo oi es Q Q' :
       (Forall p free, Q p free -* Q' p free) |-- wp_operator_call oo oi es Q -* wp_operator_call oo oi es Q'.
     Proof.
@@ -1592,9 +1876,15 @@ Module Type Expr.
         iApply "F". }
       destruct ct; simpl.
       { destruct es as [|eobj es]; simpl; try iIntros "[]".
-        iApply (wp_mcall_frame with "F").
-        iIntros (????) "F".
-        by iApply dispatch_frame. }
+        destruct (receiver_shape_of Virtual eobj) as [|e0 vty nv|]; simpl; last by iIntros "$".
+        - iApply (wp_mcall_frame with "F").
+          iIntros (????) "F".
+          by iApply dispatch_frame.
+        - destruct (receiver_class false (type_of eobj)); simpl; last by iIntros "$".
+          iApply (wp_mcall_frame with "F").
+          iIntros (????) "F".
+          iApply (vbase_invoke_frame with "F").
+          intros. iIntros "F". by iApply dispatch_frame. }
       { destruct es as [|eobj es]; simpl; try iIntros "[]".
         iApply (wp_mcall_frame with "F").
         iIntros (????) "F".
@@ -1836,8 +2126,26 @@ Module Type Expr.
       | _ => None
       end.
 
+    (** [wp_init] constructs complete objects, and base-class subobjects
+        of classes without virtual bases.
+
+        For a class with virtual bases, a complete object needs more than
+        a call to the constructor, which only constructs the non-virtual
+        part: the virtual bases are constructed first (see
+        [wp_init_complete_vstruct]). We consult the global environment
+        [resolve] rather than [tu] for this, because a translation unit that
+        only declares [cls] must not fall back to the plain call.
+
+        The class must have a size: a body, or an opaque record.
+        Otherwise [tblockR] below would describe no storage (the class has
+        no size), which would make the rule vacuous instead of stuck: the
+        constructor would never be called and [Q] would never be proved. *)
     Axiom wp_init_constructor : forall cls ty cv (this : ptr) cnd es Q,
       decompose_type ty = (cv, Tnamed cls) ->
+        match glob_def resolve cls with
+        | Some (Gvstruct vs) =>
+          wp_init_complete_vstruct tu ρ cls vs cv this cnd es Q
+        | Some (Gstruct _ | Gunion _ | Gopaque _) =>
         (* NOTE because the AST does not include the types of the arguments of
            the constructor, we have to look up the type in the environment.
          *)
@@ -1860,10 +2168,16 @@ Module Type Expr.
              end
            | _ => ERROR ("Constructor not found.", cnd)
            end
+        | _ => ERROR ("Constructor of a class without a body.", cls)
+        end
       |-- wp_init ty this (Econstructor cnd es ty) Q.
 
     Axiom wp_init_inherited_constructor : forall cls ty cv (this : ptr) cnd vars Q,
       decompose_type ty = (cv, Tnamed cls) ->
+        match glob_def resolve cls with
+        | Some (Gvstruct _) =>
+          UNSUPPORTED ("inherited constructor of a class with virtual bases", cnd)
+        | Some (Gstruct _ | Gunion _ | Gopaque _) =>
         (* NOTE because the AST does not include the types of the arguments of
            the constructor, we have to look up the type in the environment.
          *)
@@ -1884,7 +2198,80 @@ Module Type Expr.
              end
            | _ => ERROR ("Constructor not found.", cnd)
            end
+        | _ => ERROR ("Constructor of a class without a body.", cls)
+        end
       |-- wp_init ty this (Einherited_constructor cnd vars ty) Q.
+
+    (** [is_plain_class cls] holds when [tu] gives [cls] a size and no
+        virtual bases: a struct, a union, or an opaque record. Clients use the following lemmas, which decide the
+        class kind from [tu] rather than from the [genv]. *)
+    Definition is_plain_class (cls : globname) : bool :=
+      match tu.(types) !! cls with
+      | Some (Gstruct _ | Gunion _ | Gopaque _) => true
+      | _ => false
+      end.
+
+    Lemma wp_init_constructor_plain : forall cls ty cv (this : ptr) cnd es Q,
+      decompose_type ty = (cv, Tnamed cls) ->
+      is_plain_class cls = true ->
+           match type_of_ctor tu cnd with
+           | Some ctor_type =>
+             match marg_types ctor_type with
+             | Some arg_types =>
+                letI* _, argps, ifree, free := wp_args evaluation_order.nd nil arg_types es in
+                |> (this |-> tblockR (Tnamed cls) 1$m -*
+                   letI* resultp := wp_fptr ctor_type (_global cnd) (this :: argps) in
+                   letI* := interp ifree in
+                    resultp |-> primR Tvoid 1$m Vvoid **
+                    let Q := Q free in
+                    if q_const cv
+                    then wp_make_const tu this (Tnamed cls) Q
+                    else Q)
+             | _ => False
+             end
+           | _ => ERROR ("Constructor not found.", cnd)
+           end
+      |-- wp_init ty this (Econstructor cnd es ty) Q.
+    Proof.
+      intros * Hty Hcls. rewrite -wp_init_models. iIntros "P #M".
+      iDestruct (observe [| tu ⊧ resolve |] with "M") as %Hσ.
+      iApply wp_init_constructor; first done.
+      rewrite /is_plain_class in Hcls.
+      destruct (tu.(types) !! cls) as [[]|] eqn:Hg; rewrite Hg in Hcls; try done.
+      - by rewrite (glob_def_genv_compat_union (Hσ:=Hσ) _ Hg).
+      - by rewrite (glob_def_genv_compat_struct (Hσ:=Hσ) _ Hg).
+      - by rewrite (glob_def_genv_compat_opaque (Hσ:=Hσ) _ Hg).
+    Qed.
+
+    Lemma wp_init_inherited_constructor_plain : forall cls ty cv (this : ptr) cnd vars Q,
+      decompose_type ty = (cv, Tnamed cls) ->
+      is_plain_class cls = true ->
+           match type_of_ctor tu cnd with
+           | Some ctor_type =>
+             match marg_types ctor_type with
+             | Some arg_types =>
+                |> (this |-> tblockR (Tnamed cls) 1$m -*
+                   letI* resultp := wp_fptr ctor_type (_global cnd) (this :: List.map (_local ρ) vars) in
+                    resultp |-> primR Tvoid 1$m Vvoid **
+                    let Q := Q FreeTemps.id in
+                    if q_const cv
+                    then wp_make_const tu this (Tnamed cls) Q
+                    else Q)
+             | _ => False
+             end
+           | _ => ERROR ("Constructor not found.", cnd)
+           end
+      |-- wp_init ty this (Einherited_constructor cnd vars ty) Q.
+    Proof.
+      intros * Hty Hcls. rewrite -wp_init_models. iIntros "P #M".
+      iDestruct (observe [| tu ⊧ resolve |] with "M") as %Hσ.
+      iApply wp_init_inherited_constructor; first done.
+      rewrite /is_plain_class in Hcls.
+      destruct (tu.(types) !! cls) as [[]|] eqn:Hg; rewrite Hg in Hcls; try done.
+      - by rewrite (glob_def_genv_compat_union (Hσ:=Hσ) _ Hg).
+      - by rewrite (glob_def_genv_compat_struct (Hσ:=Hσ) _ Hg).
+      - by rewrite (glob_def_genv_compat_opaque (Hσ:=Hσ) _ Hg).
+    Qed.
 
     Axiom wp_init_lambda : forall ty cls (this : ptr) es Q,
           wp_init ty this (Einitlist es None (Tnamed cls)) Q

@@ -12,6 +12,7 @@
 #include "Template.hpp"
 #include "config.hpp"
 #include "clang/AST/ASTContext.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/RecordLayout.h"
 #include "clang/Basic/Builtins.h"
@@ -580,18 +581,24 @@ static fmt::Formatter &printBaseName(const CXXRecordDecl &decl,
     return cprint.printType(print, type, loc::of(decl));
 }
 
+/// Print the direct base classes of `decl` with their offsets. With
+/// `skip_virtual`, print only the non-virtual ones (see `printVStruct`).
 static fmt::Formatter &printStructBases(const CXXRecordDecl &decl,
                                         const ASTRecordLayout *layout,
                                         CoqPrinter &print,
-                                        ClangPrinter &cprint) {
-    return print.list(decl.bases(), [&](CXXBaseSpecifier base) {
+                                        ClangPrinter &cprint,
+                                        bool skip_virtual = false) {
+    return print.list_filter(decl.bases(), [&](CXXBaseSpecifier base) {
         auto fatal = [&](StringRef msg) NORETURN {
             auto loc = loc::refine(loc::of(decl), base.getTypeSourceInfo());
             ::fatal(cprint, loc, msg);
         };
 
-        if (base.isVirtual())
+        if (base.isVirtual()) {
+            if (skip_virtual)
+                return false;
             fatal("virtual base classes are not supported");
+        }
 
         auto type = base.getType().getTypePtrOrNull();
         if (!type)
@@ -603,16 +610,20 @@ static fmt::Formatter &printStructBases(const CXXRecordDecl &decl,
         auto li = layout && record ? cprint.getContext().toBits(
                                          layout->getBaseClassOffset(record))
                                    : 0;
-        return printLayoutInfo(print, li);
+        printLayoutInfo(print, li);
+        return true;
     });
 }
 
 // The direct bases inherited `private` or `protected` ([s_nonpublic_bases]).
+// With `skip_virtual`, only the non-virtual ones (see `printVStruct`).
 static fmt::Formatter &printStructNonPublicBases(const CXXRecordDecl &decl,
                                                  CoqPrinter &print,
-                                                 ClangPrinter &cprint) {
+                                                 ClangPrinter &cprint,
+                                                 bool skip_virtual = false) {
     return print.list_filter(decl.bases(), [&](CXXBaseSpecifier base) {
-        if (base.getAccessSpecifier() == AS_public)
+        if (base.getAccessSpecifier() == AS_public ||
+            (skip_virtual && base.isVirtual()))
             return false;
         auto type = base.getType().getTypePtrOrNull();
         if (!type)
@@ -747,6 +758,110 @@ static fmt::Formatter &printStruct(CoqPrinter &print, const CXXRecordDecl &decl,
     return printStructNonPublicBases(decl, print, cprint);
 }
 
+/// The access of the paths from a class to its virtual bases.
+struct VBaseAccess {
+    /// The virtual bases that a path of public steps reaches.
+    llvm::SmallPtrSet<const Decl *, 8> pub;
+    /// The virtual bases that a path with a non-public step reaches.
+    llvm::SmallPtrSet<const Decl *, 8> nonpub;
+    /// The pairs (class, all steps so far are public) that the walk visited.
+    /// What the walk finds below a class depends only on this pair.
+    llvm::SmallPtrSet<const Decl *, 8> seen_pub, seen_nonpub;
+};
+
+/// Walk all the paths of base steps from `decl`. `pub` tells if all the
+/// steps to `decl` are public.
+static void collectVBaseAccess(const CXXRecordDecl &decl, bool pub,
+                               VBaseAccess &acc) {
+    for (const CXXBaseSpecifier &base : decl.bases()) {
+        bool p = pub && base.getAccessSpecifier() == AS_public;
+        auto record = base.getType()->getAsCXXRecordDecl();
+        always_assert(record && "base is not a class");
+        auto key = record->getCanonicalDecl();
+        if (base.isVirtual())
+            (p ? acc.pub : acc.nonpub).insert(key);
+        if (!(p ? acc.seen_pub : acc.seen_nonpub).insert(key).second)
+            continue;
+        auto def = record->getDefinition();
+        always_assert(def && "base class is not complete");
+        collectVBaseAccess(*def, p, acc);
+    }
+}
+
+/// The virtual bases of `decl` in `vbases()` order that `keep` selects.
+template <typename F>
+static fmt::Formatter &printVBasesIf(const CXXRecordDecl &decl,
+                                     CoqPrinter &print, ClangPrinter &cprint,
+                                     F keep) {
+    return print.list_filter(decl.vbases(), [&](CXXBaseSpecifier base) {
+        auto record = base.getType()->getAsCXXRecordDecl();
+        always_assert(record && "virtual base is not a class");
+        if (!keep(record->getCanonicalDecl()))
+            return false;
+        cprint.printName(print, record, loc::of(decl));
+        return true;
+    });
+}
+
+/// A class with virtual bases (direct or indirect): its non-virtual part as
+/// a `Build_Struct`, then all its virtual bases in initialization order with
+/// their offsets in a complete object, then the alignment of the
+/// non-virtual part, then the virtual bases that are not public bases, then
+/// the virtual bases that are reached along a public and a non-public path.
+/// See `VStruct` in `syntax/decl.v`.
+static fmt::Formatter &printVStruct(CoqPrinter &print,
+                                    const CXXRecordDecl &decl,
+                                    ClangPrinter &cprint,
+                                    const ASTContext &ctxt) {
+    if (ClangPrinter::debug && cprint.trace(Trace::Decl))
+        cprint.trace("printVStruct", loc::of(decl));
+    always_assert(decl.isCompleteDefinition() && !decl.isDependentContext() &&
+                  decl.getNumVBases() > 0);
+
+    const auto layout = &ctxt.getASTRecordLayout(&decl);
+
+    guard::ctor _(print, "Build_VStruct");
+    {
+        guard::ctor _s(print, "Build_Struct");
+        printStructBases(decl, layout, print, cprint, true) << fmt::line;
+        printFields(decl, layout, print, cprint) << fmt::nbsp;
+        printStructVirtuals(print, decl, cprint) << fmt::nbsp;
+        printStructOverrides(print, decl, cprint) << fmt::nbsp;
+        cprint.printDtorName(print, decl) << fmt::nbsp;
+        printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+        printDeleteName(print, decl, cprint) << fmt::line;
+        printLayoutType(print, decl, cprint) << fmt::nbsp;
+        printSizeAlign(decl, layout, print, cprint) << fmt::line;
+        printStructNonPublicBases(decl, print, cprint, true);
+    }
+    print.output() << fmt::line;
+    // [vbases()] lists every virtual base once, in initialization order
+    // (depth-first, left-to-right).
+    print.list(decl.vbases(), [&](CXXBaseSpecifier base) {
+        auto record = base.getType()->getAsCXXRecordDecl();
+        always_assert(record && "virtual base is not a class");
+        guard::ctor _b(print, "mkBase");
+        cprint.printName(print, record, loc::of(decl)) << fmt::nbsp;
+        printLayoutInfo(print,
+                        ctxt.toBits(layout->getVBaseClassOffset(record)));
+    }) << fmt::nbsp;
+    print.output() << layout->getNonVirtualAlignment().getQuantity()
+                   << fmt::line;
+    VBaseAccess acc;
+    collectVBaseAccess(decl, true, acc);
+    // [vs_nonpublic_vbases]: no path of public steps reaches them. A
+    // virtual base is a public base when one path to it has only public
+    // steps ([class.paths]/1: the most accessible path gives its access).
+    printVBasesIf(decl, print, cprint,
+                  [&](const Decl *d) { return !acc.pub.count(d); })
+        << fmt::nbsp;
+    // [vs_mixed_access_vbases]: a path of public steps and a path with a
+    // non-public step reach them.
+    return printVBasesIf(decl, print, cprint, [&](const Decl *d) {
+        return acc.pub.count(d) && acc.nonpub.count(d);
+    });
+}
+
 static fmt::Formatter &printUnion(CoqPrinter &print, const CXXRecordDecl &decl,
                                   ClangPrinter &cprint,
                                   const ASTContext &ctxt) {
@@ -859,12 +974,23 @@ static const char *supportedRecord(const RecordDecl &decl,
     }
     return nullptr;
 }
-static const char *supportedRecord(const CXXRecordDecl &decl,
-                                   const ASTContext &ctxt) {
-    for (auto base : decl.bases()) {
-        if (base.isVirtual())
-            return "virtual base classes are not supported";
-    }
+/// Whether `decl` is emitted as a `Dvstruct` (see `printVStruct`): a
+/// complete, non-dependent class with a virtual base, direct or indirect.
+static bool hasVirtualBases(const CXXRecordDecl &decl) {
+    return decl.isCompleteDefinition() && !decl.isDependentContext() &&
+           decl.getNumVBases() > 0;
+}
+
+/// `allow_virtual` selects the checks for `Dvstruct`; a class with virtual
+/// bases is otherwise unsupported (e.g. while it is still dependent).
+static const char *supportedCXXRecord(const CXXRecordDecl &decl,
+                                      const ASTContext &ctxt,
+                                      bool allow_virtual) {
+    if (!allow_virtual)
+        for (auto base : decl.bases()) {
+            if (base.isVirtual())
+                return "virtual base classes are not supported";
+        }
     // `[[clang::trivial_abi]]` makes the callee destroy a by-value parameter
     // before it returns, and lets the object move between caller and callee
     // as its bytes, while BRiCk's `wp_arg` constructs the argument in place
@@ -875,10 +1001,14 @@ static const char *supportedRecord(const CXXRecordDecl &decl,
         return msg;
     if (!decl.isCompleteDefinition() || decl.isDependentContext())
         return nullptr;
+    if (!allow_virtual && decl.getNumVBases() > 0)
+        return "virtual base classes are not supported";
 
     const auto &layout = ctxt.getASTRecordLayout(&decl);
     const auto recordAlign = ctxt.toBits(layout.getAlignment());
     for (auto base : decl.bases()) {
+        if (base.isVirtual())
+            continue;
         const auto baseAlign =
             ctxt.getTypeAlign(base.getType().getCanonicalType());
         const auto offset = ctxt.toBits(
@@ -886,7 +1016,23 @@ static const char *supportedRecord(const CXXRecordDecl &decl,
         if (recordAlign % baseAlign != 0 || offset % baseAlign != 0)
             return "under-aligned base classes are not supported";
     }
+    for (auto base : decl.vbases()) {
+        const auto baseAlign =
+            ctxt.getTypeAlign(base.getType().getCanonicalType());
+        const auto offset = ctxt.toBits(
+            layout.getVBaseClassOffset(base.getType()->getAsCXXRecordDecl()));
+        if (recordAlign % baseAlign != 0 || offset % baseAlign != 0)
+            return "under-aligned base classes are not supported";
+    }
     return nullptr;
+}
+static const char *supportedRecord(const CXXRecordDecl &decl,
+                                   const ASTContext &ctxt) {
+    return supportedCXXRecord(decl, ctxt, false);
+}
+static const char *supportedVRecord(const CXXRecordDecl &decl,
+                                    const ASTContext &ctxt) {
+    return supportedCXXRecord(decl, ctxt, true);
 }
 
 /// Whether an unsupported record can be exposed as an _opaque_ record:
@@ -1067,6 +1213,9 @@ std::optional<uint64_t> realignedFieldAlign(const ASTContext &ctxt,
 
 static const DeclPrinter Dstruct("Dstruct", "Dtemplated_struct", printStruct,
                                  supportedRecord, printOpaqueRecord);
+// There is no templated form: a dependent class is never a [Dvstruct].
+static const DeclPrinter Dvstruct("Dvstruct", "Dtemplated_unsupported",
+                                  printVStruct, supportedVRecord);
 static const DeclPrinter Dunion("Dunion", "Dtemplated_union", printUnion,
                                 supportedRecord, printOpaqueRecord);
 static const DeclPrinter Drecord_struct("Dstruct", "Dtemplated_struct",
@@ -1705,6 +1854,8 @@ public:
                          ClangPrinter &cprint, const ASTContext &ctxt) {
         if (ClangPrinter::debug && cprint.trace(Trace::Decl))
             cprint.trace("VisitStructDecl", loc::of(decl));
+        if (!print.templates() && hasVirtualBases(*decl))
+            return printType(Dvstruct, *decl, print, cprint, ctxt);
         return printType(Dstruct, *decl, print, cprint, ctxt);
     }
 
