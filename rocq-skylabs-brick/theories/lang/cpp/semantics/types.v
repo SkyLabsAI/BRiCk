@@ -741,13 +741,26 @@ Section with_genv.
     by f_equal; eapply N.divide_1_r.
   Qed.
 
-  (* NOTE: the following three axioms equate the size and alignment of
-     certain fundamental types. This does not seem to be sanctioned by
-     the standard, but does seem to be true in practice.
+  (* NOTE: the following axioms equate the size and alignment of
+     certain fundamental types. The standard does not require this, and
+     some ABIs break it:
+     - [UNSAFE_align_is_size_int]:
+       - i386 SysV (in scope): <<long long>> and <<unsigned long long>> have
+         size 8 and alignment 4;
+       - m68k (out of scope): <<int>> and <<long>> have size 4 and
+         alignment 2.
+     - [align_is_size_char]:
+       - m68k (out of scope): <<char16_t>>, <<char32_t>> and <<wchar_t>>
+         have alignment 2.
+       It holds on x86-64, AArch64 and i386.
+     - [align_is_size_ptr]:
+       - m68k (out of scope): pointers have size 4 and alignment 2;
+       - AVR (out of scope): pointers have size 2 and alignment 1.
+       It holds on x86-64, AArch64 and i386.
    *)
   Axiom UNSAFE_align_is_size_int : forall sz sgn, align_of (Tnum sz sgn) = size_of σ (Tnum sz sgn).
-  Axiom UNSAFE_align_is_size_char : forall c, align_of (Tchar_ c) = size_of σ (Tchar_ c).
-  Axiom UNSAFE_align_is_size_ptr : forall t, align_of (Tptr t) = size_of σ (Tptr t).
+  Axiom align_is_size_char : forall c, align_of (Tchar_ c) = size_of σ (Tchar_ c).
+  Axiom align_is_size_ptr : forall t, align_of (Tptr t) = size_of σ (Tptr t).
 
   Lemma align_of_qualified : ∀ t q,
       align_of (Tqualified q t) = align_of t.
@@ -792,6 +805,11 @@ Section with_genv.
     by inversion 1; naive_solver.
   Qed.
 End with_genv.
+
+#[deprecated(since="2026-12-02", note="Use align_is_size_char.")]
+Notation UNSAFE_align_is_size_char := align_is_size_char (only parsing).
+#[deprecated(since="2026-12-02", note="Use align_is_size_ptr.")]
+Notation UNSAFE_align_is_size_ptr := align_is_size_ptr (only parsing).
 
 (** Sufficient metadata for projecting complete-object pointer typing to a base.
     This concerns pointer extent and alignment, not ownership of base bytes. *)
