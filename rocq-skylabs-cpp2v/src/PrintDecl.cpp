@@ -8,6 +8,7 @@
 #include "CoqPrinter.hpp"
 #include "DeclVisitorWithArgs.h"
 #include "Formatter.hpp"
+#include "FromClang.hpp"
 #include "Logging.hpp"
 #include "Template.hpp"
 #include "config.hpp"
@@ -678,7 +679,27 @@ static fmt::Formatter &printDeleteName(CoqPrinter &print,
                                        const CXXRecordDecl &decl,
                                        ClangPrinter &cprint) {
     auto dtor = decl.getDestructor();
-    auto del = dtor ? dtor->getOperatorDelete() : nullptr;
+    const FunctionDecl *del = nullptr;
+    if (dtor) {
+        auto found = VirtualDestructorDeallocation(*dtor);
+        // A class that [FindVirtualDestructorDeallocation] did not visit would
+        // get [None] here and [Some] in a translation unit that defines the
+        // destructor. Stop instead.
+        if (!found && NeedsDestructorDeallocationLookup(decl))
+            fatal(cprint, loc::of(decl),
+                  "no lookup of the deallocation function of a virtual "
+                  "destructor");
+        // Clang selects the function at the definition of the destructor. A
+        // type-aware function that this translation unit sees can come after
+        // that definition, in each translation unit, so cpp2v cannot know
+        // which function the program calls.
+        if (IsLateTypeAwareDeallocation(*dtor))
+            fatal(cprint, loc::of(decl),
+                  "unsupported: the deallocation function of this virtual "
+                  "destructor is a type-aware operator delete, and the "
+                  "destructor is not defined in this translation unit");
+        del = found.value_or(nullptr);
+    }
     if (del) {
         guard::some _(print);
         return cprint.printName(print, *del);
