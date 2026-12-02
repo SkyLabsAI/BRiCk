@@ -90,12 +90,12 @@ Section tu.
     induction path =>///=.
     { intros; case_match.
       { repeat case_match => //.
-        revert select (_ !! _ = _) => /glob_def_genv_compat_struct ?.
+        revert select (_ !! _ = _) => /glob_def_genv_compat_struct_le [? [? _]].
         econstructor. eassumption. }
       { inversion H. } }
     { intros; repeat (case_bool_decide || case_match) =>//.
-      revert select (_ !! _ = _) => /glob_def_genv_compat_struct ?.
-      revert select (_ ∈ _) => Helem.
+      revert select (_ !! _ = _) => /glob_def_genv_compat_struct_le [? [? Hle]].
+      revert select (_ ∈ _). rewrite (Struct_le_proj s_bases _ _ Hle) // => Helem.
       eapply list_elem_of_fmap_1 in Helem.
       destruct Helem as [[??][??]]. simplify_eq.
       econstructor; try eassumption.

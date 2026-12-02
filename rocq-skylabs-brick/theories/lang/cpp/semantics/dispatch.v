@@ -111,8 +111,8 @@ Section dispatch.
         apply IHpath in Heq. rewrite Heq. clear IHpath Heq.
         simpl in *.
         do 2 (case_match; try congruence).
-        revert select (_ !! _ = _) => /glob_def_genv_compat_struct.
-        unfold glob_def. move => ->. case_match; eauto. }
+        revert select (_ !! _ = _) => /glob_def_genv_compat_struct_le [st' [Hg Hle]].
+        move: Hg. unfold glob_def. move => ->. struct_le_fold Hle. case_match; eauto. }
       { inversion H. }
     Qed.
 

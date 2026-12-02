@@ -197,7 +197,7 @@ Section derivationsR.
     case_match eqn:Hcls; last by rewrite {1}ERROR_elim; apply bi.False_elim.
     specialize (Hsub _ _ Hcls). destruct Hsub as (gv' & Heq & Hsub); rewrite Heq; clear Heq.
     case_match; try by rewrite {1}ERROR_elim; apply bi.False_elim.
-    destruct gv'; try done. cbn in Hsub. case_bool_decide; [simplify_eq|done].
+    destruct gv'; try done. cbn in Hsub. struct_le_fold Hsub.
     f_equiv. f_equiv=>_ b. f_equiv. apply IHf.
   Qed.
 
@@ -241,7 +241,10 @@ Section derivationsR.
     destruct f'; try lia.
     case_match; try by iIntros "[]".
     case_match; try by iIntros "[]".
-    erewrite sub_module_preserves_gstruct; eauto.
+    lazymatch goal with
+    | Hl : types tu !! _ = Some (Gstruct _) |- _ =>
+        have [? [-> Hle]] := sub_module_preserves_gstruct_le _ _ _ _ sub Hl; struct_le_fold Hle
+    end.
     subst. rewrite !_at_sep.
     rewrite -!bi.sep_assoc.
     iIntros "[X Y]". iSplitL "X".
@@ -281,7 +284,10 @@ Section derivationsR.
               end); simpl; intros.
     destruct f'; try lia. simpl.
     rewrite e.
-    erewrite sub_module_preserves_gstruct; eauto.
+    lazymatch goal with
+    | Hl : types tu !! _ = Some (Gstruct _) |- _ =>
+        have [? [-> Hle]] := sub_module_preserves_gstruct_le _ _ _ _ sub Hl; struct_le_fold Hle
+    end.
     rewrite !_at_sep !_at_big_sepL. f_equiv.
     induction f0; simpl; eauto.
     rewrite IHf0 !_at_offsetR. f_equiv.

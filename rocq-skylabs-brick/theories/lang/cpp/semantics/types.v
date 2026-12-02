@@ -87,7 +87,7 @@ Proof.
   rewrite /GlobDecl_size_of/GlobDecl_ler/GlobDecl_le => x y Heq.
   do 2 case_match; subst; try contradiction; try constructor.
   case_bool_decide; subst; eauto. contradiction.
-  case_bool_decide; subst; eauto. contradiction.
+  by apply: (Struct_le_proj s_size _ _ Heq).
   case_bool_decide; subst; eauto. case_match; constructor; eauto. contradiction.  case_bool_decide; subst; eauto. contradiction.
 Qed.
 #[global] Instance proper_GlobDecl_align_of: Proper (GlobDecl_ler ==> Roption_leq eq) GlobDecl_align_of.
@@ -95,7 +95,7 @@ Proof.
   rewrite /GlobDecl_size_of/GlobDecl_ler/GlobDecl_le => x y Heq.
   do 2 case_match; subst; try contradiction; try constructor.
   case_bool_decide; subst; eauto. contradiction.
-  case_bool_decide; subst; eauto. contradiction.
+  by apply: (Struct_le_proj s_alignment _ _ Heq).
   case_bool_decide; subst; eauto. simpl. case_match; constructor; eauto. contradiction.  case_bool_decide; subst; eauto. contradiction.
 Qed.
 
@@ -361,7 +361,10 @@ Lemma size_of_genv_compat tu σ gn st
       (Hσ : tu ⊧ σ)
       (Hl : tu.(types) !! gn = Some (Gstruct st)) :
   size_of σ (Tnamed gn) = GlobDecl_size_of (Gstruct st).
-Proof. by rewrite /= (glob_def_genv_compat_struct st Hl). Qed.
+Proof.
+  have [st' [Hg Hle]] := glob_def_genv_compat_struct_le st Hl.
+  rewrite /= Hg /=. by struct_le_fold Hle.
+Qed.
 
 Lemma realigned_head_erase_qualifiers ty :
   realigned_head (erase_qualifiers ty) = realigned_head ty.
@@ -448,8 +451,8 @@ Qed.
   TCEq st.(s_size) n ->
   SizeOf (Tnamed gn) n.
 Proof.
-  rewrite /SizeOf !TCEq_eq=>? /glob_def_genv_compat_struct Htu <-.
-  cbn. by rewrite Htu.
+  rewrite /SizeOf !TCEq_eq=>? /glob_def_genv_compat_struct_le [st' [Htu Hle]] <-.
+  cbn. rewrite Htu /=. move: (Struct_le_proj s_size _ _ Hle (fun _ => eq_refl)). cbn. congruence.
 Qed.
 
 #[global] Instance named_union_size_of tu σ gn u n :
@@ -596,7 +599,8 @@ Proof.
   rewrite /offset_of. case Hdef: (glob_def s1 cls) => [gd|] //.
   destruct gd => //; intros H.
   - erewrite (glob_def_genv_compat_union (Hσ := Hcompat)); eauto.
-  - erewrite (glob_def_genv_compat_struct (Hσ := Hcompat)); eauto.
+  - have [st' [-> Hsle]] := glob_def_genv_compat_struct_le (Hσ := Hcompat) _ Hdef.
+    by struct_le_fold Hsle.
 Qed.
 
 Definition parent_offset_tu (tu : translation_unit) (derived : name) (base : name) : option Z :=
@@ -625,7 +629,8 @@ Lemma parent_offset_genv_compat {σ tu derived base z} {Hσ : tu ⊧ σ} :
 Proof.
   rewrite parent_offset.unlock /parent_offset_tu -/(glob_def σ derived).
   case E: (tu.(types) !! derived) => [ gd //= | // ]; destruct gd => //.
-  by erewrite glob_def_genv_compat_struct.
+  have [st' [-> Hle]] := glob_def_genv_compat_struct_le _ E.
+  by struct_le_fold Hle.
 Qed.
 
 (** Base layout is likewise preserved independently of the pointer model. *)
@@ -765,7 +770,8 @@ Section with_genv.
     align_of (Tnamed gn) = GlobDecl_align_of (Gstruct st).
   Proof.
     intros Hvalid. apply align_of_named.
-    rewrite (glob_def_genv_compat_struct st Hl) /GlobDecl_valid_align_of /=.
+    have [st' [Hg Hle]] := glob_def_genv_compat_struct_le st Hl.
+    rewrite Hg /GlobDecl_valid_align_of /=. struct_le_fold Hle.
     by rewrite bool_decide_true.
   Qed.
 

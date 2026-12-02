@@ -281,8 +281,8 @@ Section with_cpp.
         rewrite !_offsetR_sep !_offsetR_offsetR.
         iDestruct "C" as "[$ C]".
         iApply "B"; iFrame.
-      + have->: (types tu' !! gn = Some (Gstruct s)) by apply (sub_module_preserves_gstruct _ _ _ _ H H0).
-        rewrite /struct_defR !_offsetR_sep.
+      + have [? [-> Hle]] := sub_module_preserves_gstruct_le _ _ _ _ H H0.
+        rewrite /struct_defR !_offsetR_sep. struct_le_fold Hle.
         iIntros "[X [Y [$ $]]]".
         iSplitL "X".
         { iStopProof. induction (s_bases s); simpl; eauto.

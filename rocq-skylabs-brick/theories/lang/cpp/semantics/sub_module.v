@@ -78,6 +78,120 @@ Section compat_le.
 
 End compat_le.
 
+(** ** Inclusion of class definitions ([Struct]) *)
+
+(** [Struct_clear_delete s] is [s] with [s_delete := None]. *)
+Definition Struct_clear_delete (s : Struct) : Struct :=
+  {| s_bases := s.(s_bases)
+   ; s_fields := s.(s_fields)
+   ; s_virtuals := s.(s_virtuals)
+   ; s_overrides := s.(s_overrides)
+   ; s_dtor := s.(s_dtor)
+   ; s_trivially_destructible := s.(s_trivially_destructible)
+   ; s_delete := None
+   ; s_layout := s.(s_layout)
+   ; s_size := s.(s_size)
+   ; s_alignment := s.(s_alignment)
+   ; s_nonpublic_bases := s.(s_nonpublic_bases) |}.
+
+(** [Struct_delete_known s] holds when [s.(s_delete)] does not depend on the
+    translation unit.
+
+    For a class with a <<virtual>> destructor, [s_delete] is the deallocation
+    function that the definition of the destructor selects
+    (<https://eel.is/c++draft/class.dtor#15>). cpp2v prints it only in a
+    translation unit that defines the destructor. Another translation unit
+    that includes the same class definition gets [s_delete = None].
+    For a class without a <<virtual>> destructor, [s_delete] is always [None]. *)
+Definition Struct_delete_known (s : Struct) : bool :=
+  match s.(s_delete) with
+  | Some _ => true
+  | None => negb (has_virtual_dtor s)
+  end.
+
+(** [Struct_le s s'] holds when [s] and [s'] are the same class definition,
+    and [s] has the same or less information about [s_delete] than [s'] (see
+    [Struct_delete_known]). Only [s_delete] can be different. *)
+Definition Struct_le (s s' : Struct) : bool :=
+  bool_decide (s = s') ||
+  (negb (Struct_delete_known s) && bool_decide (s = Struct_clear_delete s')).
+#[global] Arguments Struct_le : simpl never.
+
+Lemma Struct_clear_delete_idemp s :
+  Struct_clear_delete (Struct_clear_delete s) = Struct_clear_delete s.
+Proof. done. Qed.
+
+Lemma Struct_le_inv s s' :
+  Struct_le s s' ->
+  Struct_clear_delete s = Struct_clear_delete s' /\
+  (s = s' \/ Struct_delete_known s = false).
+Proof.
+  rewrite /Struct_le. case_bool_decide as E; first by subst; split; [|left].
+  destruct (Struct_delete_known s) eqn:Hk => //=.
+  case_bool_decide as E' => // _. subst. by split; [|right].
+Qed.
+
+Lemma Struct_le_known s s' :
+  Struct_le s s' -> Struct_delete_known s -> s = s'.
+Proof.
+  move=> /Struct_le_inv [_ [// | ->]] [].
+Qed.
+
+(** [Struct_le s s'] implies that each field of [s] other than [s_delete] is
+    the same in [s']. *)
+Lemma Struct_le_proj {A} (f : Struct -> A) s s' :
+  Struct_le s s' -> (forall x, f (Struct_clear_delete x) = f x) -> f s = f s'.
+Proof. move=> /Struct_le_inv [Hc _] Hf. by rewrite -Hf Hc Hf. Qed.
+
+(** [struct_le_fold H], with [H : Struct_le s s'], replaces in the goal each
+    field of [s'] other than [s_delete] with the same field of [s]. It does the
+    same for [has_vtable] and [has_virtual_dtor]. *)
+Ltac struct_le_fold H :=
+  rewrite -?(Struct_le_proj has_vtable _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj has_virtual_dtor _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_bases _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_fields _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_virtuals _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_overrides _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_dtor _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_trivially_destructible _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_layout _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_size _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_alignment _ _ H (fun _ => eq_refl))
+          -?(Struct_le_proj s_nonpublic_bases _ _ H (fun _ => eq_refl)).
+
+#[local] Lemma Struct_le_unknown s s' :
+  Struct_delete_known s = false ->
+  s = Struct_clear_delete s' ->
+  Struct_le s s'.
+Proof.
+  move=> Hk Heq. rewrite /Struct_le Hk /=.
+  case_bool_decide => //=. by rewrite bool_decide_eq_true_2.
+Qed.
+
+#[local] Lemma Struct_unknown_clear s :
+  Struct_delete_known s = false -> s = Struct_clear_delete s.
+Proof. rewrite /Struct_delete_known. by case: s => /= ?????? []. Qed.
+
+#[global] Instance Struct_le_refl : Reflexive Struct_le.
+Proof. move=> s. rewrite /Struct_le. by rewrite bool_decide_eq_true_2. Qed.
+
+#[global] Instance Struct_le_trans : Transitive Struct_le.
+Proof.
+  move=> s1 s2 s3 /Struct_le_inv [E12 [<- // | K1]] /Struct_le_inv [E23 _].
+  apply Struct_le_unknown; first done.
+  by rewrite {1}(Struct_unknown_clear _ K1) E12 E23.
+Qed.
+
+Lemma Struct_le_join s1 s2 s3 :
+  Struct_le s1 s3 -> Struct_le s2 s3 ->
+  Struct_le s1 s2 \/ Struct_le s2 s1.
+Proof.
+  move=> /Struct_le_inv [E13 [-> | K1]] H23; first by right.
+  move: H23 => /Struct_le_inv [E23 _]. left. apply Struct_le_unknown; first done.
+  by rewrite {1}(Struct_unknown_clear _ K1) E13 -E23.
+Qed.
+
 (** ** Inclusion of types ([GlobDecl]) *)
 
 (** [GlobDecl_le a b] holds when [a] has compatible (but possibly less)
@@ -97,7 +211,7 @@ Definition GlobDecl_le (a b : GlobDecl) : bool :=
   | Gunion u , Gunion u' =>
     bool_decide (u = u')
   | Gstruct s , Gstruct s' =>
-    bool_decide (s = s')
+    Struct_le s s'
   | Genum e _ , Genum e' _ =>
     bool_decide (e = e')
   | Gconstant t (Some e) , Gconstant t' (Some e') =>
@@ -121,12 +235,12 @@ Section GlobDecl_ler.
   #[local] Notation GlobDecl_ler := (GlobDecl_ler).
   #[local] Instance GlobDecl_le_refl : Reflexive GlobDecl_ler.
   Proof.
-    intros []; rewrite /= ?require_eq_refl; smash.
+    intros []; rewrite /= ?require_eq_refl; try exact: Struct_le_refl; smash.
   Qed.
 
   #[local] Instance GlobDecl_le_trans : Transitive GlobDecl_ler.
   Proof.
-    intros gd1 gd2 gd3; destruct gd1, gd2, gd3 => //=; smash.
+    intros gd1 gd2 gd3; destruct gd1, gd2, gd3 => //=; try exact: Struct_le_trans; smash.
   Qed.
 
   #[global] Instance: PreOrder GlobDecl_ler := {}.
@@ -137,7 +251,7 @@ Section GlobDecl_ler.
     GlobDecl_ler gd1 gd3 -> GlobDecl_ler gd2 gd3 ->
     GlobDecl_ler gd1 gd2 \/ GlobDecl_ler gd2 gd1.
   Proof.
-    destruct gd1, gd2 => //=; destruct gd3 => //=; smash.
+    destruct gd1, gd2 => //=; destruct gd3 => //=; try exact: Struct_le_join; smash.
     left; smash.
   Qed.
 End GlobDecl_ler.
@@ -554,7 +668,14 @@ Lemma complete_decl_respects_GlobDecl_le {te g1 g2} :
   complete_decl te g2.
 Proof.
   intros Hle Hct; inversion Hct; simplify_eq; destruct g2 => //=;
-     simpl in *; do_bool_decide; subst; smash.
+     simpl in *.
+  all: try match goal with
+    | Hle : Is_true (Struct_le _ _) |- _ =>
+        move: Hle => /Struct_le_inv [Hc _];
+        have Hb := f_equal s_bases Hc; have Hf := f_equal s_fields Hc;
+        simpl in Hb, Hf; constructor; [rewrite -Hb|rewrite -Hf]; by eauto
+    end.
+  all: do_bool_decide; subst; smash.
 Qed.
 
 #[local] Definition complete_decl_respects te2 g := ∀ te1,
@@ -718,13 +839,28 @@ Proof.
   exact: GlobDecl_ler_join.
 Qed.
 
+(** A class definition in [m1] is in [m2], with the same or more information
+    about [s_delete] (see [Struct_le]). *)
+Lemma sub_module_preserves_gstruct_le m1 m2 gn st :
+  sub_module m1 m2 ->
+  m1.(types) !! gn = Some (Gstruct st) ->
+  exists st', m2.(types) !! gn = Some (Gstruct st') /\ Struct_le st st'.
+Proof.
+  move=> Hsub /(sub_module_preserves_globdecl Hsub) {Hsub m1 m2} [g2 [->]].
+  destruct g2 => //=. eauto.
+Qed.
+
+(** [sub_module_preserves_gstruct] needs [Struct_delete_known st]. Without it,
+    [m2] can have a different [s_delete]. *)
 Lemma sub_module_preserves_gstruct m1 m2 gn st :
   sub_module m1 m2 ->
   m1.(types) !! gn = Some (Gstruct st) ->
+  Struct_delete_known st ->
   m2.(types) !! gn = Some (Gstruct st).
 Proof.
-  move=> Hsub /(sub_module_preserves_globdecl Hsub) {Hsub m1 m2} [g2 [->]].
-  destruct g2 => //=. intros; do_bool_decide; subst; smash.
+  move=> Hsub Hl Hk.
+  have [st' [-> Hle]] := sub_module_preserves_gstruct_le _ _ _ _ Hsub Hl.
+  by rewrite (Struct_le_known _ _ Hle Hk).
 Qed.
 
 Lemma sub_module_preserves_gunion m1 m2 gn un :
