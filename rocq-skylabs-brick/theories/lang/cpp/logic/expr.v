@@ -899,9 +899,15 @@ Module Type Expr.
            Exists v', [| conv_float tu (type_of e) Tbool v v' |] ** Q v' free)
         |-- wp_operand (Ecast Cfloat2bool e) Q.
 
+    (** A conversion to an enumeration converts to its underlying type first
+        (https://eel.is/c++draft/expr.static.cast#8). If the underlying type
+        is not fixed, the result must also be in the range of the enumeration
+        ([enum_conv_ok], with the result [v'] as a value of [t]).
+     *)
     Axiom wp_operand_cast_float2int : forall e t Q,
         wp_operand e (fun v free =>
-           Exists v', [| conv_float tu (type_of e) t v v' |] ** Q v' free)
+           Exists v', [| conv_float tu (type_of e) t v v' |] **
+           [| enum_conv_ok tu t t v' |] ** Q v' free)
         |-- wp_operand (Ecast (Cfloat2int t) e) Q.
 
     Axiom wp_operand_cast_int2float : forall e t Q,
