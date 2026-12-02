@@ -248,7 +248,7 @@ Section with_cpp.
     WPm (Ffree tu' free, K) Φ.
   Proof.
     move=> Hsub.
-    move: Q K. induction free as [|x qty p|va p|ty p q|f IHf g IHg|f IHf g IHg] => Q K;
+    move: Q K. induction free as [|x qty p|qty p|va p|ty p q|f IHf g IHg|f IHf g IHg] => Q K;
       iIntros "H HK"; rewrite interp_unfold /=.
     - wp_tau. iMod "H". by iApply "HK".
     - destruct (scalar_type qty) as [[ty c]|] eqn:Hs.
@@ -275,6 +275,7 @@ Section with_cpp.
         rewrite destroy_val_wp_destroy_val wp_destroy_val_unfold /=.
         iMod "H". iApply mwp_tau; first by rewrite /= ?Hs He. iNext.
         by iApply (destroy_array_sound with "H HK").
+    - (* [delete_arg] is not modelled. *) by iApply mwp_loop.
     - by iApply mwp_loop.
     - by iApply mwp_loop.
     - wp_tau. iApply (IHf with "H"). iIntros "H". wp_tau.
