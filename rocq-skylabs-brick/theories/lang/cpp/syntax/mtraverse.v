@@ -568,7 +568,7 @@ End WithAlignment.
       | Gtype => mret Gtype
       | Gunion u => Gunion <$> traverseUnion u
       | Gstruct s => Gstruct <$> traverseStruct s
-      | Genum t ids => Genum <$> traverseT t <*> mret ids
+      | Genum t ids r => Genum <$> traverseT t <*> mret ids <*> mret r
       | Gconstant t oe => Gconstant <$> traverseT t <*> traverse (T:=eta option) traverseE oe
       | Gtypedef t => Gtypedef <$> traverseT t
       | Gunsupported m => mret $ Gunsupported m

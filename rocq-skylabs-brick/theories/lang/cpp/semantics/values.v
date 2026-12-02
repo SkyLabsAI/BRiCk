@@ -607,8 +607,8 @@ Module Type HAS_TYPE (Import P : PTRS) (Import R : RAW_BYTES) (Import V : VAL_MI
        raw values), raw values are not well typed at the enumeration type. *)
     Axiom has_type_prop_enum : forall v nm,
         has_type_prop v (Tenum nm) <->
-        exists tu ty ls,
-          tu ⊧ σ /\ tu.(types) !! nm = Some (Genum ty ls) /\
+        exists tu ty ls r,
+          tu ⊧ σ /\ tu.(types) !! nm = Some (Genum ty ls r) /\
           ~~ is_raw v /\ has_type_prop v (drop_qualifiers ty).
 
     (** Note in the case of [Tuchar], the value [v] could be a
@@ -703,7 +703,7 @@ Module Type HAS_TYPE_MIXIN (Import P : PTRS) (Import R : RAW_BYTES) (Import V : 
       rewrite has_int_type'; naive_solver.
       rewrite -has_type_prop_char; naive_solver.
       { (* Needs well-founded induction on types and [genv]! *)
-        rewrite has_type_prop_enum => -[?] [?] [?]. }
+        rewrite has_type_prop_enum => -[?] [?] [?] [?]. }
       rewrite has_type_prop_bool; naive_solver.
       { simpl in G. tauto. }
       rewrite has_type_prop_nullptr; naive_solver.

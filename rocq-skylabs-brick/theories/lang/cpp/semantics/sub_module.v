@@ -87,7 +87,7 @@ End compat_le.
 Definition GlobDecl_le (a b : GlobDecl) : bool :=
   match a , b with
   | Gtype , Gtype
-  | Gtype , Genum _ _
+  | Gtype , Genum _ _ _
   | Gtype , Gunion _
   | Gtype , Gstruct _
   | Gtype , Gunsupported _
@@ -98,8 +98,8 @@ Definition GlobDecl_le (a b : GlobDecl) : bool :=
     bool_decide (u = u')
   | Gstruct s , Gstruct s' =>
     bool_decide (s = s')
-  | Genum e _ , Genum e' _ =>
-    bool_decide (e = e')
+  | Genum e _ r , Genum e' _ r' =>
+    bool_decide (e = e') && bool_decide (r = r')
   | Gconstant t (Some e) , Gconstant t' (Some e') =>
     bool_decide (t = t') && bool_decide (e = e')
   | Gconstant t (Some _) , Gconstant t' None => false
@@ -160,14 +160,20 @@ Proof. left. reflexivity. Qed.
 Proof. red. rewrite /GlobDecl_compat; destruct 1; tauto. Qed.
 
 (** TODO: consolidate with other definitions *)
-Lemma enum_compat {t1 t2 a b} :
-  GlobDecl_compat (Genum t1 a) (Genum t2 b) ->
+Lemma enum_compat {t1 t2 a b r1 r2} :
+  GlobDecl_compat (Genum t1 a r1) (Genum t2 b r2) ->
   t1 = t2.
 Proof.
   rewrite /GlobDecl_compat/GlobDecl_ler/=.
-  destruct 1.
-  case_bool_decide; eauto; contradiction.
-  case_bool_decide; eauto; contradiction.
+  destruct 1; smash.
+Qed.
+
+Lemma enum_range_compat {t1 t2 a b r1 r2} :
+  GlobDecl_compat (Genum t1 a r1) (Genum t2 b r2) ->
+  r1 = r2.
+Proof.
+  rewrite /GlobDecl_compat/GlobDecl_ler/=.
+  destruct 1; smash.
 Qed.
 
 
@@ -747,10 +753,10 @@ Qed.
 
 (* For enums, [names1] and [names2] need not be related, as specified by [GlobDecl_le].
 TODO: https://eel.is/c++draft/basic.def.odr#13 restricts this to anonymous enums. *)
-Lemma sub_module_preserves_genum m1 m2 gn ty names1 :
+Lemma sub_module_preserves_genum m1 m2 gn ty names1 r :
   sub_module m1 m2 ->
-  m1.(types) !! gn = Some (Genum ty names1) ->
-  exists names2, m2.(types) !! gn = Some (Genum ty names2).
+  m1.(types) !! gn = Some (Genum ty names1 r) ->
+  exists names2, m2.(types) !! gn = Some (Genum ty names2 r).
 Proof.
   move=> Hsub /(sub_module_preserves_globdecl Hsub) {Hsub m1 m2} [g2 [->]].
   destruct g2 => //=; smash.

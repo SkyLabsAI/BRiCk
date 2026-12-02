@@ -163,7 +163,7 @@ Module delete_operator.
     | Some (Gopaque o) =>
         (* Selecting <<operator delete>> does not need the record's body. *)
         with_delete tu (member o.(o_delete))
-    | Some (Genum _ _) => with_delete tu default_delete
+    | Some (Genum _ _ _) => with_delete tu default_delete
     | _ => None
     end.
 
@@ -665,7 +665,7 @@ Module Type Expr__newdelete.
       | Some (Gunion u)  =>
         (* Unions cannot have [virtual] destructors: we directly invoke the destructor. *)
         Q obj_ptr' (erase_qualifiers ty)
-      | Some (Genum _ _) =>
+      | Some (Genum _ _ _) =>
         Q obj_ptr' (erase_qualifiers ty)
       (* [Gopaque] is deliberately unsupported: an opaque record does not
          say whether its destructor is <<virtual>>, so we cannot tell
