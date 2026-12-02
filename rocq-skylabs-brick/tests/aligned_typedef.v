@@ -19,10 +19,12 @@ Require Import skylabs.lang.cpp.semantics.sub_module.
     The static assertions check Clang's values for <<alignof>> and record
     layout. cpp2v emits the constant Clang computes for <<alignof>> of an
     aligned typedef, and prints a field with [Trealigned] when its offset
-    falls below the alignment of its underlying type. *)
+    falls below the alignment of its type. [check_types] checks the
+    conversions between function pointer types that differ in the alignment
+    of a parameter's pointee. *)
 
 #[check_types]
-cpp.prog source flags "-std=c++17 --target=x86_64-linux-gnu" prog cpp:{{
+cpp.prog source flags "-std=c++17 --target=x86_64-linux-gnu -Wno-gnu-alignof-expression" prog cpp:{{
 typedef int X __attribute__((aligned(16)));
 typedef unsigned short u16a __attribute__((aligned(1)));
 using chained = const u16a;
@@ -103,6 +105,20 @@ struct Over { char c; X x; };
 static_assert(sizeof(Over) == 32 && alignof(Over) == 16, "over-aligned field");
 struct Under { char c; u16a u; };
 static_assert(sizeof(Under) == 3 && alignof(Under) == 1, "under-aligned field");
+
+#pragma pack(push, 4)
+struct Capped { char c; X x; };
+#pragma pack(pop)
+static_assert(alignof(Capped) == 4, "capped record");
+static_assert(__builtin_offsetof(Capped, x) == 4, "capped field");
+unsigned long a_capped(Capped *p) { return alignof(p->x); }
+
+struct Callee { int i; };
+typedef Callee low_callee __attribute__((aligned(1)));
+void callback(low_callee *);
+void take_callback(void (*)(Callee *));
+void pass_callback() { take_callback(callback); }
+void (*convert_callback(void (*f)(low_callee *)))(Callee *) { return f; }
 }}.
 
 Example typedefs_preserve_alignment :
@@ -198,6 +214,18 @@ Example under_aligned_field_realigned :
   | Some (Gstruct s) => Some (mem_type <$> s.(s_fields), s.(s_size), s.(s_alignment))
   | _ => None
   end = Some ([Tchar; Trealigned 1 Tushort], 3%N, 1%N).
+Proof. vm_compute. reflexivity. Qed.
+
+(** The record layout caps the alignment of a field below its typedef: the
+    field has the alignment of the layout, and <<alignof>> of the field is
+    Clang's constant. *)
+Example capped_field_realigned :
+  (match source.(types) !! "Capped"%cpp_name with
+   | Some (Gstruct s) => Some (mem_type <$> s.(s_fields), s.(s_alignment))
+   | _ => None
+   end,
+   returned source "a_capped(Capped*)") =
+  (Some ([Tchar; Trealigned 4 Tint], 4%N), Some (Eint 4 Tulong)).
 Proof. vm_compute. reflexivity. Qed.
 
 (** A variable declared at the erased type in one translation unit cannot be

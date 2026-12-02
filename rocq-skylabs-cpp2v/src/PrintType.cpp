@@ -832,7 +832,8 @@ bool realignedTypedefHead(const ASTContext &ctxt, const QualType &qt) {
 
 // The alignments that cpp2v prints below the head of [t] (with [head]) or
 // from its head (without): those of the realigned typedefs at the heads of
-// its pointees, referents, array elements and member pointees, or 0.
+// its pointees, referents, array elements, member pointees and the parameter
+// and return types of its function types, or 0.
 static void realignSignature(const ASTContext &ctxt, QualType t, bool head,
                              std::vector<uint64_t> &sig) {
     if (t.isNull())
@@ -853,6 +854,13 @@ static void realignSignature(const ASTContext &ctxt, QualType t, bool head,
         return realignSignature(ctxt, mp->getPointeeType(), false, sig);
     if (auto at = ctxt.getAsArrayType(t))
         return realignSignature(ctxt, at->getElementType(), false, sig);
+    // A function type prints its return type as a value type (see
+    // [ClangPrinter::printValueQualType]), without the alignment at its head.
+    if (auto ft = t->getAs<FunctionProtoType>()) {
+        realignSignature(ctxt, ft->getReturnType(), true, sig);
+        for (auto p : ft->getParamTypes())
+            realignSignature(ctxt, p, false, sig);
+    }
 }
 
 // Whether cpp2v prints [t] with a [Trealigned] type from a typedef anywhere

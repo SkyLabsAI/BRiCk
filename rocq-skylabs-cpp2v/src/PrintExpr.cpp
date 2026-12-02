@@ -2647,6 +2647,7 @@ public:
         // [alignof(T[n])] that of [T].
         if (auto ref = ty->getAs<ReferenceType>())
             ty = ref->getPointeeType();
+        const auto printed = ty;
         ty = ty.getCanonicalType();
         if (auto array = ctxt.getAsArrayType(ty))
             ty = ctxt.getBaseElementType(array).getCanonicalType();
@@ -2654,9 +2655,14 @@ public:
             ty->isFunctionType())
             return std::nullopt;
         auto value = expr.EvaluateKnownConstInt(ctxt);
-        const auto model =
-            ctxt.toCharUnitsFromBits(modelTypeAlign(ctxt, ty)).getQuantity();
-        if (value == model)
+        auto chars = [&](uint64_t bits) {
+            return ctxt.toCharUnitsFromBits(bits).getQuantity();
+        };
+        // [alignof(e)] in BRiCk is the alignment of the type cpp2v prints
+        // for [e], which can carry a typedef's alignment that Clang does not
+        // give [e] (e.g. for a field under <<#pragma pack>>).
+        if (value == chars(modelTypeAlign(ctxt, ty)) &&
+            value == chars(printedTypeAlign(ctxt, printed)))
             return std::nullopt;
         return value;
     }

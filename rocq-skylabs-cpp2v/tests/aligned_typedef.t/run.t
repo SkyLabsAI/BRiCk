@@ -341,3 +341,37 @@ alignment.
   Dvariable (Nglobal (Nid "g_ptr")) t1
   mkMember (field_name.Id "h") t2
   mkMember (field_name.Id "a") t3
+
+The alignment of a typedef does not exceed the alignment Clang gives the
+object. A field that the record layout aligns below its typedef prints at the
+alignment of the layout, and alignof of the field is Clang's constant. A
+record with such a field of class type is unsupported, and so is a function
+with a by-value parameter of an over-aligned class typedef, which the ABI can
+pass at a lower alignment.
+
+  $ check_cpp2v limits.cpp
+  cpp2v -v -check-types -o limits_17_cpp.v limits.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $TESTCASE_ROOT/limits.cpp:15:44: warning: 'alignof' applied to an expression is a GNU extension
+  unsigned long a_scalar(Packed *p) { return alignof(p->n); } // GNU extension
+                                             ^
+  $TESTCASE_ROOT/limits.cpp:16:43: warning: 'alignof' applied to an expression is a GNU extension
+  unsigned long a_array(Packed *p) { return alignof(p->a); } // GNU extension
+                                            ^
+  2 warnings generated.
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix limits_17_cpp.v
+  $ grep -o -E 'mkMember \(field_name.Id "[na]"\) \([^()]*(\([^()]*\))?[^()]*\)' limits_17_cpp.v
+  mkMember (field_name.Id "n") (Trealigned 4 Tint)
+  mkMember (field_name.Id "a") (Tarray (Trealigned 4 Tint) 2)
+  $ grep -o -E 'Dunsupported n[0-9]+ "[^"]*"' limits_17_cpp.v | sed -E 's/ n[0-9]+/ n_/'
+  Dunsupported n_ "under-aligned fields of class type are not supported"
+  Dunsupported n_ "parameters of over-aligned types are not supported"
+  $ grep -c -E 'Sreturn_val \(Eint 4%Z Tulong\)' limits_17_cpp.v
+  2
+
+A function type records the alignments in its parameter types. A conversion
+between function pointer types that differ only in these alignments is a
+no-op cast.
+
+  $ tr -s ' \n' ' ' < limits_17_cpp.v | grep -o -E 'Ecast \(Cnoop t[0-9]+\) \(E[a-z_]+ \(?[A-Za-z0-9_]+' | sed -E 's/ t[0-9]+/ t_/g'
+  Ecast (Cnoop t_) (Ecast Cfun2ptr
+  Ecast (Cnoop t_) (Ecast Cl2r
