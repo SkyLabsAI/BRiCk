@@ -5,6 +5,7 @@
  *)
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.tptsto.
@@ -70,5 +71,8 @@ Section with_cpp.
     (aligned_ofR (Trealigned n ty) ** [| is_heap_type (Trealigned n ty) |]) **
       uninitR ty q.
   Proof. rewrite uninitR.unlock. apply tptstoR_realigned. Qed.
+
+  #[global] Instance uninitR_live_rep ty q : LiveRep (uninitR ty q).
+  Proof. rewrite uninitR.unlock. apply _. Qed.
 
 End with_cpp.

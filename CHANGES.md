@@ -10,6 +10,12 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.02: `CPP_LOGIC` has two new axioms, `struct_padding_live` and
+`union_padding_live`: ownership of the padding of an aggregate gives
+`live_ptr p ** True`, like `tptsto_live`. Models of `CPP_LOGIC` must supply
+them. The new class `LiveRep R` (`logic/heap_pred/live.v`) gives
+`<absorb> live_ptr p` from `p |-> R`, with instances for the core `Rep`s.
+
 2026.11.25: cpp2v keeps `[[clang::trivial_abi]]` classes with bit-fields
 `Dunsupported`, instead of exposing them as opaque records. Their argument
 lifetime is unsupported even when their field layout is hidden.

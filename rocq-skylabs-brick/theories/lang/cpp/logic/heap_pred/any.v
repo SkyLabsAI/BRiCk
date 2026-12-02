@@ -5,6 +5,7 @@
  *)
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.everywhere.
 Require Import skylabs.lang.cpp.logic.heap_pred.tptsto.
@@ -332,6 +333,17 @@ Section with_cpp.
     iStopProof.
     case_match; try solve [ iIntros "X"; iDestruct (observe nonnullR with "X") as "$" ].
     inversion H as [H1]; rewrite H1. auto.
+  Qed.
+
+  (** [anyR] owns memory unless its type is a zero-sized array, like
+      [anyR_nonnull_observe]. *)
+  #[global] Instance anyR_live_rep ty q :
+    TCSimpl (zero_sized_array ty) false ->
+    LiveRep (anyR ty q).
+  Proof.
+    intros Hz%TCSimpl_eq. rewrite anyR.unlock. apply everywhereR_live.
+    - rewrite /primitiveR. intros. apply _.
+    - move=> H. by rewrite Hz in H.
   Qed.
 
   (** decompose a struct into its constituent fields and base classes. *)
