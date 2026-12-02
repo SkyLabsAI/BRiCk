@@ -695,7 +695,7 @@ Module internal.
     | Some gd =>
         match gd with
         | Gunion _ | Gstruct _ => IsStruct
-        | Genum _ _ => IsEnum
+        | Genum _ _ _ => IsEnum
         | Gtypedef t => Alias t
         | _ => NoCheck
         end

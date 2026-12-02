@@ -85,11 +85,52 @@ Proof. solve_decision. Defined.
 
 (** ** Type Declarations *)
 
+(** [enum_range] is the range of the values of an enumeration
+    (https://eel.is/c++draft/dcl.enum#8), as the bounds [(lo, hi)] of the
+    closed interval [lo <= z <= hi].
+    - [None]: the underlying type is fixed
+      (https://eel.is/c++draft/dcl.enum#5), so the values of the enumeration
+      are the values of the underlying type.
+    - [Some (lo, hi)]: the underlying type is not fixed, so the values of the
+      enumeration are the values from [lo] to [hi]. A conversion of a value
+      outside this range to the enumeration has undefined behavior
+      (https://eel.is/c++draft/expr.static.cast#8). *)
+Notation enum_range := (option (Z * Z)) (only parsing).
+
+(** [enum_range_of_bits pos neg] is the range of the values of an enumeration
+    whose underlying type is not fixed (https://eel.is/c++draft/dcl.enum#8).
+    [pos] is the number of bits that hold the non-negative enumerators, and
+    [neg] is the number of bits (sign bit included) that hold the negative
+    enumerators, as Clang computes them (<<EnumDecl::getNumPositiveBits>> and
+    <<EnumDecl::getNumNegativeBits>>).
+    The values are those of the narrowest bit-field that holds all the
+    enumerators: unsigned with [pos] bits (at least 1) if no enumerator is
+    negative, otherwise signed with [max neg (pos + 1)] bits. An empty
+    enumerator list gives [pos = neg = 0], thus the values [0] and [1],
+    as if the only enumerator were [0]. *)
+Definition enum_range_of_bits (pos neg : N) : Z * Z :=
+  if bool_decide (neg = 0%N) then
+    (0, 2 ^ Z.of_N (N.max pos 1) - 1)%Z
+  else
+    let m := Z.of_N (N.max neg (pos + 1)) in
+    (- 2 ^ (m - 1), 2 ^ (m - 1) - 1)%Z.
+
+(* These agree with Clang's constant evaluation (Clang 22). *)
+(* <<enum { A = 0, B = 7 }>>: 0 .. 7 *)
+Succeed Example enum_range_0_7 : enum_range_of_bits 3 0 = (0, 7)%Z := eq_refl.
+(* <<enum { A = 0 }>> and <<enum { }>>: 0 .. 1 *)
+Succeed Example enum_range_0 : enum_range_of_bits 0 0 = (0, 1)%Z := eq_refl.
+(* <<enum { A = -1 }>>: -1 .. 0 *)
+Succeed Example enum_range_m1 : enum_range_of_bits 0 1 = (-1, 0)%Z := eq_refl.
+(* <<enum { A = -1, B = 1 }>>: -2 .. 1 *)
+Succeed Example enum_range_m1_1 : enum_range_of_bits 1 1 = (-2, 1)%Z := eq_refl.
+
 Variant GlobDecl' : Set :=
   | Gtype     (* this is a type declaration, but not a definition *)
   | Gunion    (_ : Union) (* union body *)
   | Gstruct   (_ : Struct) (* struct body *)
-  | Genum     (_ : type) (_ : list ident) (* *)
+  | Genum     (_ : type) (_ : list ident) (_ : enum_range)
+    (* underlying type, enumerators, range of the values *)
   | Gconstant (_ : type) (init : option Expr) (* used for enumerator constants*)
   | Gtypedef  (_ : type)
   | Gunsupported (_ : PrimString.string)
@@ -610,7 +651,7 @@ Definition resolve_type (tu : translation_unit) (nm : name) : option decltype :=
   let fix find (fuel : nat) (n : name) :=
     match tu.(types) !! n with
     | Some (Gtypedef ty) => Some ty
-    | Some (Genum _ _) => Some $ Tenum n
+    | Some (Genum _ _ _) => Some $ Tenum n
     | Some _ => Some $ Tnamed n
     | None =>
         match template_alias.find n maliases with
@@ -719,8 +760,8 @@ Section with_type_table.
   | complete_Union {u}
               (_ : forall m, In m u.(u_fields) -> complete_type m.(mem_type))
     : complete_decl (Gunion u)
-  | complete_enum {t consts} (_ : complete_type t)
-    : complete_decl (Genum t consts)
+  | complete_enum {t consts r} (_ : complete_type t)
+    : complete_decl (Genum t consts r)
   (* An opaque record is a complete C++ type: <<sizeof>> exists, and objects
   of the type can be declared, passed, and returned by value. Only _our model_
   of its body is missing, and no member is recorded whose type we could
@@ -770,11 +811,11 @@ Section with_type_table.
      *)
     te !! n = Some decl ->
     complete_pointee_type (Tnamed n)
-  | complete_pt_enum {n ty branches} :
+  | complete_pt_enum {n ty branches r} :
     (* This check could not appear in a Krebbers-style definition.
        And it is not needed to enable computation on complete types.
      *)
-    te !! n = Some (Genum ty branches) ->
+    te !! n = Some (Genum ty branches r) ->
     complete_basic_type ty ->
     complete_pointee_type (Tenum n)
 
@@ -819,11 +860,11 @@ Section with_type_table.
       (_ : complete_pointee_type (Tnamed n))
       (_ : complete_pointee_type t)
     : complete_type (Tmember_pointer (Tnamed n) t)
-  | complete_type_enum {n ty branches} :
+  | complete_type_enum {n ty branches r} :
     (* This check could not appear in a Krebbers-style definition.
        And it is not needed to enable computation on complete types.
      *)
-    te !! n = Some (Genum ty branches) ->
+    te !! n = Some (Genum ty branches r) ->
     complete_basic_type ty ->
     complete_type (Tenum n)
   | complete_function {cc ar ret args} :

@@ -24,7 +24,16 @@ Require Import skylabs.lang.cpp.semantics.values.
  *)
 Definition underlying_type (tu : translation_unit) (nm : globname) : option type :=
   match tu.(types) !! nm with
-  | Some (Genum ty _) => Some $ drop_qualifiers ty
+  | Some (Genum ty _ _) => Some $ drop_qualifiers ty
+  | _ => None
+  end.
+
+(** [enum_value_range tu nm] is the range of the values of [Tenum nm] if its
+    underlying type is not fixed (see [enum_range]).
+ *)
+Definition enum_value_range (tu : translation_unit) (nm : globname) : option (Z * Z) :=
+  match tu.(types) !! nm with
+  | Some (Genum _ _ r) => r
   | _ => None
   end.
 
@@ -45,7 +54,7 @@ Lemma drop_qualifiers_underlying_type tu nm rty :
   drop_qualifiers rty = rty.
 Proof.
   rewrite /underlying_type.
-  case: (tu.(types) !! nm) => [[]|] // ty _ [<-].
+  case: (tu.(types) !! nm) => [[]|] // ty _ _ [<-].
   by rewrite drop_qualifiers_idemp.
 Qed.
 
@@ -74,7 +83,7 @@ Definition underlying_unqual_type (tu : translation_unit) (ty : type) : type :=
   match ty' with
   | Tenum nm as ty =>
       match tu.(types) !! nm with
-      | Some (Genum ty _) => ty
+      | Some (Genum ty _ _) => ty
       | _ => ty'
       end
   | _ => ty'

@@ -110,8 +110,10 @@ Definition Dtemplated_struct (ps : Mtemp_params) (n : Mname) (f : option MStruct
 Definition Dtemplated_union (ps : Mtemp_params) (n : Mname) (f : option MUnion) : K :=
   _types <[n := Template ps $ if f is Some f then Gunion f else Gtype]>.
 
-Definition Dtemplated_enum (ps : Mtemp_params) (n : Mname) (u: Mtype) (cs : list ident) : K :=
-  _types <[n := Template ps $ Genum u cs]>.
+Definition Dtemplated_enum (ps : Mtemp_params) (n : Mname) (u: Mtype) (cs : list ident)
+    (bits : option (N * N)) : K :=
+  _types <[n := Template ps $
+    Genum u cs ((fun '(pos, neg) => enum_range_of_bits pos neg) <$> bits)]>.
 
 Definition Dtemplated_enum_constant (ps : Mtemp_params) (n : Mname)
     (gn : Mglobname) (ut : Mexprtype) (v : N + Z) (init : option MExpr) : K :=

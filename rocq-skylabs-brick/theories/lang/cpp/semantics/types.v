@@ -14,7 +14,7 @@ Definition GlobDecl_size_of (g : GlobDecl) : option N :=
   | Gstruct s => Some s.(s_size)
   | Gunion u => Some u.(u_size)
   | Gopaque o => Some o.(o_size)
-  | Genum t _ =>
+  | Genum t _ _ =>
     match drop_qualifiers t with
     | Tchar_ sz => Some $ char_type.bytesN sz
     | Tnum sz _ => Some $ int_rank.bytesN sz
@@ -28,7 +28,7 @@ Definition GlobDecl_align_of (g : GlobDecl) : option N :=
   | Gstruct s => Some s.(s_alignment)
   | Gunion u => Some u.(u_alignment)
   | Gopaque o => Some o.(o_alignment)
-  | Genum t _ =>
+  | Genum t _ _ =>
     match drop_qualifiers t with
     | Tchar_ sz => Some $ char_type.bytesN sz
     | Tnum sz _ => Some $ int_rank.bytesN sz

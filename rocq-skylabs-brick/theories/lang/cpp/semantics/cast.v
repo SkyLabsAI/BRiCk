@@ -111,6 +111,35 @@ Definition conv_int {σ : genv} (tu : translation_unit) (from to : type) (v v' :
   end.
 Arguments conv_int !_ !_ _ _ /.
 
+(** Conversions to an enumeration whose underlying type is not fixed.
+
+    [conv_int] converts to an enumeration through its underlying type. That is
+    correct if the underlying type is fixed. Otherwise, the value is unchanged
+    if it is in the range of the values of the enumeration, and the behavior is
+    undefined if it is not (https://eel.is/c++draft/expr.static.cast#8).
+
+    [enum_conv_ok tu from to v] holds unless [to] is an enumeration whose
+    underlying type is not fixed and the value [v] of type [from] is not in the
+    range of the values of [to] ([enum_value_range]). For a value in the range,
+    the result of [conv_int] is the value, because the range is a subset of the
+    values of the underlying type.
+ *)
+Definition enum_conv_ok {σ : genv} (tu : translation_unit) (from to : type) (v : val) : Prop :=
+  match drop_qualifiers to with
+  | Tenum nm =>
+      match enum_value_range tu nm with
+      | Some (lo, hi) =>
+          match representation_type tu from , v with
+          | (Tbool | Tnum _ _) , Vint z => (lo <= z <= hi)%Z
+          | Tchar_ ct , Vchar n => (lo <= char_to_Z_for_float σ ct n <= hi)%Z
+          | _ , _ => False
+          end
+      | None => True
+      end
+  | _ => True
+  end.
+Arguments enum_conv_ok _ _ _ !_ _ /.
+
 Section conv_int.
   Context `{Hmod : tu ⊧ σ}.
 
@@ -124,9 +153,9 @@ Section conv_int.
       case_match => //.
       case_match => //.
       eapply has_type_prop_enum in H.
-      destruct H as [?[?[?[?[??]]]]].
+      destruct H as (tu' & ty' & ls' & r' & Htu' & Hlook' & Hraw & Hty).
       subst.
-      generalize (enum_compat (ODR Hmod H _ _ _ H0 H2)); intro; subst.
+      generalize (enum_compat (ODR Hmod Htu' _ _ _ H0 Hlook')); intro; subst.
       tauto. }
     { intros.
       apply has_type_prop_qual_iff in H.
@@ -143,14 +172,14 @@ Section conv_int.
         case_match => //.
         case_match => //.
         eapply has_type_prop_enum in H0.
-        destruct H0 as [?[?[?[?[??]]]]].
+        destruct H0 as (tu' & ty' & ls' & r' & Htu' & Hlook' & Hraw & Hty).
         subst.
-        generalize (enum_compat (ODR Hmod H0 _ _ _ H1 H3)); intro; subst.
+        generalize (enum_compat (ODR Hmod Htu' _ _ _ H1 Hlook')); intro; subst.
         tauto. }
       { unfold underlying_type in H0.
         case_match; simpl in *; eauto.
         case_match; simpl in *; eauto.
-        apply has_type_prop_enum. do 3 eexists; split; eauto. } }
+        apply has_type_prop_enum. do 4 eexists; split; eauto. } }
     { intros.
       apply IHty in H.
       rewrite -has_type_prop_qual_iff. apply H. }
