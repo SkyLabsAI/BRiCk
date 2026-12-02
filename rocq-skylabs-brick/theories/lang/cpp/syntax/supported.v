@@ -51,6 +51,28 @@ Module walk.
     (** assigns to a member of an object of class [n], or to a part of that member *)
   | Bcall (n : name)  (** calls builtin [n] directly ([Cbuiltin2fun]) *).
 
+(** [unsupported_receiver ct obj]: [obj], the object expression of a
+    member call, reaches a virtual base by implicit conversions in a shape
+    that the call rules do not support. This agrees with [receiver_shape_of]
+    in [logic/expr.v] ([receiver_shape_of_RUnsupported]). *)
+Fixpoint implicit_vbase (e : Expr) : bool :=
+  match e with
+  | Ecast (Cderived2vbase _) _ => true
+  | Ecast (Cderived2base _ _) e' | Ecast (Cnoop _) e' => implicit_vbase e'
+  | _ => false
+  end.
+
+Definition unsupported_receiver (ct : dispatch_type) (obj : Expr) : bool :=
+  match ct with
+  | Virtual =>
+      match obj with
+      | Ecast (Cderived2vbase _) _
+      | Ecast (Cderived2base _ _) (Ecast (Cderived2vbase _) _) => false
+      | _ => implicit_vbase obj
+      end
+  | _ => false
+  end.
+
 Section with_monad.
 
   Definition M := list item.
@@ -276,6 +298,15 @@ Section with_monad.
       if drop_qualifiers (type_of e) is Tnamed n then REF n else OK
     else OK.
 
+  Definition receiver (ct : dispatch_type) (obj : Expr) : M :=
+    (* A virtual call on an object expression that is an implicit conversion
+       to a virtual base is supported only if that conversion is the last
+       step, or the second to last before a conversion to a non-virtual
+       base ([receiver_shape_of] in [../logic/expr.v]). *)
+    if unsupported_receiver ct obj
+    then FAIL "virtual call: unsupported chain of implicit conversions through a virtual base"
+    else OK.
+
   (** The definition a type needs, without walking it. *)
   Fixpoint type_ref (t : type) : M :=
     match t with
@@ -449,7 +480,9 @@ Section with_monad.
         prvalue_class e <+>
         (if op is OOEqual then opt assigns (head es) else OK) <+>
         match impl with
-        | operator_impl.Func n _ | operator_impl.MFunc n _ _ => REF n
+        | operator_impl.Func n _ => REF n
+        | operator_impl.MFunc n ct _ =>
+            REF n <+> (if es is obj :: _ then receiver ct obj else OK)
         end <+> lst expr es
     | Epseudo_destructor _ t e => type t <+> expr e
     | Einitlist es oe t => lst expr es <+> opt expr oe <+> type t
@@ -459,9 +492,10 @@ Section with_monad.
         prvalue_class e <+>
         match mr with
         | inr f => FAIL "call through a pointer to member function" <+> expr f
-        | inl (n, _, _) =>
+        | inl (n, ct, _) =>
             (* With [arrow], [obj] is a pointer. *)
-            REF n <+> if is_assign_op n && negb arrow then assigns obj else OK
+            REF n <+> receiver ct obj <+>
+            (if is_assign_op n && negb arrow then assigns obj else OK)
         end <+> expr obj <+> lst expr es
     | Enew (n, t) es _ t1 oe1 oe2 =>
         REF n <+> name n <+> type t <+> lst expr es <+> type t1 <+> opt expr oe1 <+> opt expr oe2
@@ -563,8 +597,11 @@ Section with_monad.
     | Cnull2ptr t | Cnull2memberptr t
     | Cbuiltin2fun t | Cctor t => type t
     (* Supported, but the rules (../logic/expr.v) are stuck on a failing
-       cast to a reference (<<bad_cast>>) and on a class without
-       [derivationR] (no virtual members of its own). *)
+       cast to a reference (<<bad_cast>>), on a class without
+       [derivationR] (no virtual members of its own), and on a cast that
+       crosses a virtual base with public and non-public paths
+       ([vs_mixed_access_vbases]; libstdc++ and the clang hint disagree with
+       the standard there). *)
     | Cdynamic t => type t
     | Clvaluebitcast t => FAIL "lvalue bitcast" <+> type t
     | Cderived2base ts t | Cbase2derived ts t => lst type ts <+> type t
@@ -695,8 +732,15 @@ Section with_monad.
     | Gstruct s => lst (classname ∘ fst) s.(s_bases) <+> lst member s.(s_fields)
     | Gvstruct vs =>
         (* Policy: a class with virtual bases is usable, but several of its
-           behaviors are not modelled, so this is [Partial]. *)
-        PARTIAL "class with virtual bases: virtual functions and const objects are not modelled"
+           behaviors are not modelled, so this is [Partial]. Construction
+           and destruction (../logic/func.v, ../logic/destroy.v), virtual
+           calls (../logic/dispatch.v), conversions, <<dynamic_cast>>,
+           explicit destructor calls and <<delete>> are modelled. The rules
+           are stuck on: const objects (../logic/const.v); delegating
+           constructors and layouts that [vstruct_layout_ok] rejects; an
+           explicit destructor call or <<delete>> on an object that is not
+           complete ([completeR]). *)
+        PARTIAL "class with virtual bases: const objects, delegating constructors and some layouts are not modelled; explicit destructor calls and delete need a complete object"
         <+> lst (classname ∘ fst) vs.(vs_struct).(s_bases)
         <+> lst (classname ∘ fst) vs.(vs_vbases)
         <+> lst member vs.(vs_struct).(s_fields)

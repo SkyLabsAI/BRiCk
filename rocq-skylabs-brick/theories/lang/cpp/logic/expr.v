@@ -11,6 +11,7 @@ Require Import skylabs.prelude.numbers.
 Require Import skylabs.iris.extra.proofmode.proofmode.
 
 Require Import skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.syntax.supported.
 Require Import skylabs.lang.cpp.semantics.
 Require Import skylabs.lang.cpp.logic.pred.
 Require Import skylabs.lang.cpp.logic.path_pred.
@@ -71,7 +72,7 @@ KNOWN GAP (accepted): an implicit conversion to a non-virtual base is
 constructor of [B], a base of [D], the call <<d->f()>> with <<d : D*>> is
 undefined ([class.cdtor]/4: the object expression designates [D]), but a
 proof dispatches it on [B]'s identity and calls [B::f], as clang and gcc
-do. *)
+do (SkyLabsAI/BRiCk#610). *)
 Variant receiver_shape : Set :=
 | RPlain
 | RVbase (e0 : Expr) (vbase_ty : type) (nv : option (list type * type))
@@ -82,12 +83,7 @@ Variant receiver_shape : Set :=
 (** [has_implicit_vbase e]: [e], seen through implicit conversions to
     non-virtual bases and no-op conversions, is an implicit conversion to a
     virtual base. *)
-Fixpoint has_implicit_vbase (e : Expr) : bool :=
-  match e with
-  | Ecast (Cderived2vbase _) _ => true
-  | Ecast (Cderived2base _ _) e' | Ecast (Cnoop _) e' => has_implicit_vbase e'
-  | _ => false
-  end.
+Notation has_implicit_vbase := walk.implicit_vbase (only parsing).
 
 Definition receiver_shape_of (ct : dispatch_type) (obj : Expr) : receiver_shape :=
   match ct with
@@ -99,6 +95,16 @@ Definition receiver_shape_of (ct : dispatch_type) (obj : Expr) : receiver_shape 
       end
   | _ => RPlain
   end.
+
+(** The supported check ([walk.receiver] in [syntax/supported.v]) reports
+    the receivers that the call rules do not support. *)
+Lemma receiver_shape_of_RUnsupported ct obj :
+  receiver_shape_of ct obj = RUnsupported <-> walk.unsupported_receiver ct obj = true.
+Proof.
+  rewrite /receiver_shape_of /walk.unsupported_receiver.
+  destruct ct; [|done..].
+  by repeat case_match.
+Qed.
 
 (** The class of an object expression of type [ty], through a pointer if
     [arrow]. *)

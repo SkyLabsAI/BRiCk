@@ -56,6 +56,16 @@ struct VO { int v; bool ok() const { return v != 0; } };
 struct LO : virtual VO { int l; };
 bool to_virtual_base(LO &x) { return x.ok(); }
 
+// virtual calls on an implicit conversion to a virtual base.
+struct VF { virtual int f() { return 0; } virtual int g() const { return 1; } };
+struct VW : VF { };
+struct VA : virtual VW { };
+struct VC : VA { };
+int vcall_vbase(VA *a) { return a->f(); }
+int vcall_vbase_const(VA *a) { return a->g(); }
+int vcall_vbase_const_obj(const VA *a) { return a->g(); }
+int vcall_nv_vbase(VC *c) { return c->f(); }
+
 // declaration only.
 int ext(int);
 
@@ -156,6 +166,19 @@ int vla_typedef() { int x = 0; typedef int A[(x = 1)]; return x; }
 int vla_condition() { int x = 0; if (int ( *p)[(x = 1)] = nullptr) return 7; return x; }
 }}.
 
+(** The receiver shapes above are supported. Another chain of implicit
+    conversions through a virtual base is not ([receiver_shape_of]). *)
+Example receiver_noop_over_vbase :
+  supported.walk.receiver Virtual
+    (Ecast (Cnoop (Tnamed "V")) (Ecast (Cderived2vbase (Tnamed "V")) Enull))
+  = [supported.walk.Gap supported.walk.Unsupported
+       "virtual call: unsupported chain of implicit conversions through a virtual base"].
+Proof. by vm_compute. Qed.
+Example receiver_direct_call :
+  supported.walk.receiver Direct
+    (Ecast (Cnoop (Tnamed "V")) (Ecast (Cderived2vbase (Tnamed "V")) Enull)) = [].
+Proof. by vm_compute. Qed.
+
 Definition show (e : supported.report.entry) :=
   (supported.report.resolved e, supported.report.status e,
    supported.report.unsupported e, supported.report.partial e,
@@ -166,7 +189,8 @@ Eval vm_compute in List.map show (supported.report.run source
   [ "va(__builtin_va_list)"; "get_tls()"
   ; "load_sc(int*)"; "load_relaxed(int*)"; "load_order(int*, int)"
   ; "test_and_set(bool*)"; "fetch_max(int*)"; "generic_store(int*, int*)"
-  ; "dtor_local()"; "prvalue()"; "to_nonvirtual_base(LN&)"; "to_virtual_base(LO&)"; "ext(int)"; "calls_setjmp()"
+  ; "dtor_local()"; "prvalue()"; "to_nonvirtual_base(LN&)"; "to_virtual_base(LO&)"
+  ; "vcall_vbase(VA*)"; "vcall_vbase_const(VA*)"; "vcall_vbase_const_obj(const VA*)"; "vcall_nv_vbase(VC*)"; "ext(int)"; "calls_setjmp()"
   ; "dot_member(S&, int S::*)"; "arrow_member(S*, int S::*)"; "call_member(S&, int (S::*)())"
   ; "stmt_expr()"; "off()"; "label_only()"; "local_label()"; "local_label_only()"; "local_label_tmpl<int>(int)"; "labeled_decl_switch()"; "fam(M*)"; "braceless(int)"
   ; "lib_memcpy(char*, const char*)"; "lib_strlen(const char*)"; "direct_memcpy(char*, const char*)"
