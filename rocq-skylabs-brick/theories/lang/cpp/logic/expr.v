@@ -201,9 +201,21 @@ Module Type Expr.
 
        For character literals, Clang inserts an explicit cast, i.e. [Cintegral ..],
        but for string literals that cast is implicit.
+
+       The character type [lit_ct] of the literal and the element type [ct]
+       of the array must be equal up to qualifiers. cpp2v does not always
+       print the qualifiers of the array in the literal:
+       <<const char a[] = "x";>> gives [Estring "x" Tchar], but
+       <<typedef const char cc; cc a[] = "x";>> gives
+       [Estring "x" (Qconst Tchar)].
+       Thus the rule takes the qualifiers from the array.
+       Volatile elements are not supported.
      *)
-    Axiom wp_init_string : forall (into : ptr) len chars ct Q,
+    Axiom wp_init_string : forall (into : ptr) len chars ct lit_ct Q,
+          erase_qualifiers lit_ct = erase_qualifiers ct ->
           (let (cv,ct) := decompose_type ct in
+           if q_volatile cv then UNSUPPORTED "string literal initializes volatile array"
+           else
            match fit_to_array len $ literal_string.to_list_N chars , char_literal ct with
            | Some values , Some to_val =>
                let q := cQp.mk (q_const cv) 1 in
@@ -213,7 +225,7 @@ Module Type Expr.
                Q FreeTemps.id
            | _ , _ => False
            end)
-      |-- wp_init (Tarray ct len) into (Estring chars ct) Q.
+      |-- wp_init (Tarray ct len) into (Estring chars lit_ct) Q.
 
     (* `this` is a prvalue *)
     Axiom wp_operand_this : forall ty Q,
