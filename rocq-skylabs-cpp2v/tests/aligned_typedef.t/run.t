@@ -1,6 +1,6 @@
-cpp2v prints a use of a scalar typedef with an alignment attribute as
-Trealigned of its underlying type when the alignments differ, and the
-typedef's declaration as its underlying type. Where Clang's alignof of a type
+cpp2v prints a use of an object typedef with an alignment attribute as
+Trealigned of its underlying type when the alignments differ, and prints the
+typedef's declaration at the same type. Where Clang's alignof of a type
 differs from that of the type without its alignment attributes, cpp2v prints
 Clang's constant instead of an alignof expression; this also covers reference
 types and GNU alignof of a variable.
@@ -19,9 +19,9 @@ types and GNU alignof of a variable.
   3 warnings generated.
   rocq c -w -notation-overridden -w -notation-incompatible-prefix test_17_cpp.v
 
-  $ grep -o -E 'Dtypedef \(Nglobal \(Nid "(X|u16a)"\)\) [A-Za-z_]+' test_17_cpp.v
-  Dtypedef (Nglobal (Nid "X")) Tint
-  Dtypedef (Nglobal (Nid "u16a")) Tushort
+  $ grep -o -E 'Dtypedef \(Nglobal \(Nid "(X|u16a)"\)\) \(Trealigned [0-9]+ [A-Za-z_]+\)' test_17_cpp.v
+  Dtypedef (Nglobal (Nid "X")) (Trealigned 16 Tint)
+  Dtypedef (Nglobal (Nid "u16a")) (Trealigned 1 Tushort)
 
 The function bodies in order (a_over, a_under, a_ref, a_plain, s_over, a_var,
 a_inc, a_e8, a_e1), then the two static assertions.
@@ -54,7 +54,7 @@ L4 4-aligned), except values, which have no alignment; a variable of an
 under-aligned typedef of a class type has an unsupported type. E stands for
 the enumeration type, which older Clangs print through a shared type name.
 
-  $ grep -o -E '\(Q[a-z_]+ \(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\)\)|\(Tarray \(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\) [0-9]+\)|\(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\)' test_17_cpp.v | sed -E 's/\(Tenum n[0-9]+\)/E/; s/ t[0-9]+\)/ E)/' | sort | uniq -c
+  $ sed '/(Dtypedef /d' test_17_cpp.v | grep -o -E '\(Q[a-z_]+ \(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\)\)|\(Tarray \(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\) [0-9]+\)|\(Trealigned [0-9]+ (\([^()]*\)|[^() ]+)\)' | sed -E 's/\(Tenum n[0-9]+\)/E/; s/ t[0-9]+\)/ E)/' | sort | uniq -c
         3 (Qconst (Trealigned 1 Tshort))
         1 (Qconst (Trealigned 1 Tulonglong))
         7 (Tarray (Trealigned 1 Tulonglong) 2)
@@ -317,3 +317,61 @@ no-op cast to the pointer type does.
         1 Ecast (Cnoop (Tref t_)) (Esubscript
         2 Ecast (Cnoop t_) (Eaddrof
         1 Ecstyle_cast (Cbitcast t_) t_ (Eaddrof
+
+A use of an aligned typedef of a class, union or array type prints the type
+that the declaration of the typedef has: in a function type, a variable and a
+field. The declarations of record_ptr and array_ptr, the variable and the
+fields share the types of the parameters. A function name erases the
+alignment.
+
+  $ cpp2v -o uses.v uses.cpp -- -std=c++17 2>&1 | grep -o 'error: .*'
+  [1]
+  $ grep -o -E 'type := \(Tptr .*Trealigned.*' uses.v
+  type := (Tptr (Qconst (Trealigned 1 (Tnamed (Nglobal (Nid "Record")))))).
+  type := (Tptr (Trealigned 16 (Tnamed (Nglobal (Nid "Union"))))).
+  type := (Tptr (Trealigned 16 (Tarray Tshort 3))).
+  $ grep -o -E '"take_[a-z]+" \(.* :: nil\)' uses.v
+  "take_alias" ((Tptr (Qconst (Tnamed (Nglobal (Nid "Record"))))) :: nil)
+  "take_ptr" ((Tptr (Qconst (Tnamed (Nglobal (Nid "Record"))))) :: nil)
+  "take_union" ((Tptr (Tnamed (Nglobal (Nid "Union")))) :: nil)
+  "take_array" ((Tptr (Tarray Tshort 3)) :: nil)
+  $ grep -o -E 'Dtypedef \(Nglobal \(Nid "[a-z]+_ptr"\)\) t[0-9]+|Dvariable \(Nglobal \(Nid "g_ptr"\)\) t[0-9]+|mkMember \(field_name.Id "[ha]"\) t[0-9]+' uses.v
+  Dtypedef (Nglobal (Nid "record_ptr")) t1
+  Dtypedef (Nglobal (Nid "array_ptr")) t3
+  Dvariable (Nglobal (Nid "g_ptr")) t1
+  mkMember (field_name.Id "h") t2
+  mkMember (field_name.Id "a") t3
+
+The alignment of a typedef does not exceed the alignment Clang gives the
+object. A field that the record layout aligns below its typedef prints at the
+alignment of the layout, and alignof of the field is Clang's constant. A
+record with such a field of class type is unsupported, and so is a function
+with a by-value parameter of an over-aligned class typedef, which the ABI can
+pass at a lower alignment.
+
+  $ check_cpp2v limits.cpp
+  cpp2v -v -check-types -o limits_17_cpp.v limits.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $TESTCASE_ROOT/limits.cpp:15:44: warning: 'alignof' applied to an expression is a GNU extension
+  unsigned long a_scalar(Packed *p) { return alignof(p->n); } // GNU extension
+                                             ^
+  $TESTCASE_ROOT/limits.cpp:16:43: warning: 'alignof' applied to an expression is a GNU extension
+  unsigned long a_array(Packed *p) { return alignof(p->a); } // GNU extension
+                                            ^
+  2 warnings generated.
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix limits_17_cpp.v
+  $ grep -o -E 'mkMember \(field_name.Id "[na]"\) \([^()]*(\([^()]*\))?[^()]*\)' limits_17_cpp.v
+  mkMember (field_name.Id "n") (Trealigned 4 Tint)
+  mkMember (field_name.Id "a") (Tarray (Trealigned 4 Tint) 2)
+  $ grep -o -E 'Dunsupported n[0-9]+ "[^"]*"' limits_17_cpp.v | sed -E 's/ n[0-9]+/ n_/'
+  Dunsupported n_ "under-aligned fields of class type are not supported"
+  Dunsupported n_ "parameters of over-aligned types are not supported"
+  $ grep -c -E 'Sreturn_val \(Eint 4%Z Tulong\)' limits_17_cpp.v
+  2
+
+A function type records the alignments in its parameter types. A conversion
+between function pointer types that differ only in these alignments is a
+no-op cast.
+
+  $ tr -s ' \n' ' ' < limits_17_cpp.v | grep -o -E 'Ecast \(Cnoop t[0-9]+\) \(E[a-z_]+ \(?[A-Za-z0-9_]+' | sed -E 's/ t[0-9]+/ t_/g'
+  Ecast (Cnoop t_) (Ecast Cfun2ptr
+  Ecast (Cnoop t_) (Ecast Cl2r

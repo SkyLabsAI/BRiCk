@@ -286,6 +286,11 @@ static fmt::Formatter &printTypedef(CoqPrinter &print,
                                     const ASTContext &ctxt) {
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
         cprint.trace("printTypedef", loc::of(decl));
+    // An aligned typedef prints as a use of it does (see [typedefAlign]).
+    const auto type = ctxt.getTypeDeclType(&decl);
+    if (const auto *td = dyn_cast<TypedefType>(type.getTypePtr()))
+        if (typedefAlign(ctxt, td))
+            return cprint.printQualType(print, type, loc::of(decl));
     return cprint.printQualType(print, decl.getUnderlyingType(), loc::of(decl));
 }
 } // namespace
@@ -506,7 +511,7 @@ struct UnderAlignedField {
 // The field [index] of a record with layout [layout] is under-aligned when
 // the alignment the layout guarantees for its address is smaller than the
 // alignment BRiCk assumes for its innermost array element type (see
-// [modelTypeAlign]).
+// [modelTypeAlign]) or prints for its type (see [printedTypeAlign]).
 static std::optional<UnderAlignedField>
 underAlignedField(const FieldDecl &field, unsigned index,
                   const ASTRecordLayout &layout, const ASTContext &ctxt) {
@@ -517,8 +522,11 @@ underAlignedField(const FieldDecl &field, unsigned index,
     auto elem = field.getType().getCanonicalType();
     while (auto array = ctxt.getAsConstantArrayType(elem))
         elem = array->getElementType().getCanonicalType();
-    // The alignment BRiCk assumes for an object of the printed type.
-    const auto natural = modelTypeAlign(ctxt, elem);
+    // The alignment BRiCk assumes for an object of the printed type. An
+    // aligned typedef in the field's type can state more than the layout
+    // guarantees (e.g. under <<#pragma pack>>).
+    const auto natural = std::max(modelTypeAlign(ctxt, elem),
+                                  printedTypeAlign(ctxt, field.getType()));
     if (natural <= align)
         return std::nullopt;
     return UnderAlignedField{align, elem};
@@ -1373,9 +1381,9 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
 } // namespace
 
 // Clang may place a parameter of an under-aligned typedef type at an address
-// aligned only to the typedef (<<alloca i32, align 1>> at -O0). cpp2v prints a
-// scalar typedef's alignment (see [typedefAlign]), so only other types, whose
-// parameter objects BRiCk would type naturally aligned, are rejected.
+// aligned only to the typedef (<<alloca i32, align 1>> at -O0). BRiCk models
+// an object at a scalar typedef's alignment (see [modelTypeAlign]), so only
+// other types, whose parameter objects BRiCk cannot model, are rejected.
 template <typename T>
 static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
     for (auto param : decl.parameters()) {
@@ -1388,8 +1396,8 @@ static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
         // trusts in its function rather than that of an over-aligned typedef
         // (see [unsafeVar]), while BRiCk would type the parameter object at
         // the typedef's alignment.
-        if (modelTypeAlign(ctxt, ty) >
-            modelTypeAlign(ctxt, ty.getCanonicalType()))
+        if (printedTypeAlign(ctxt, ty) >
+            printedTypeAlign(ctxt, ty.getCanonicalType()))
             return "parameters of over-aligned types are not supported";
     }
     return nullptr;
@@ -1449,7 +1457,16 @@ static fmt::Formatter &printEnum(CoqPrinter &print, const EnumDecl &decl,
     auto printConst = [&](EnumConstantDecl *c) {
         cprint.printUnqualifiedName(print, c, loc);
     };
-    return print.list(decl.enumerators(), printConst);
+    print.list(decl.enumerators(), printConst) << fmt::nbsp;
+    // The range of the values of the enumeration
+    // (https://eel.is/c++draft/dcl.enum#8): [None] if the underlying type
+    // is fixed, otherwise the bit counts that [enum_range_of_bits] takes.
+    // In a dependent enumeration, Clang does not compute the bit counts:
+    // they stay 0, which gives the smallest range.
+    if (decl.isFixed())
+        return print.none();
+    return print.output() << "(Some (" << decl.getNumPositiveBits() << "%N, "
+                          << decl.getNumNegativeBits() << "%N))";
 }
 
 /// Types that BRiCk represents using [Tchar_]

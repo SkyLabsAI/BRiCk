@@ -882,9 +882,15 @@ Module Type Expr.
         - <<short>> -> <<long>>
         - <<int>> -> <<unsigned int>>
         - <<enum Xxx>> -> <<int>>
+        - <<int>> -> <<enum Xxx>>
+
+        A conversion to an enumeration whose underlying type is not fixed also
+        requires the value to be in the range of the enumeration
+        ([enum_conv_ok]).
      *)
     Axiom wp_operand_cast_integral : forall e t Q,
         wp_operand e (fun v free =>
+           [| enum_conv_ok tu (type_of e) t v |] **
            Exists v', [| conv_int tu (type_of e) t v v' |] ** Q v' free)
         |-- wp_operand (Ecast (Cintegral t) e) Q.
 
@@ -893,9 +899,15 @@ Module Type Expr.
            Exists v', [| conv_float tu (type_of e) Tbool v v' |] ** Q v' free)
         |-- wp_operand (Ecast Cfloat2bool e) Q.
 
+    (** A conversion to an enumeration converts to its underlying type first
+        (https://eel.is/c++draft/expr.static.cast#8). If the underlying type
+        is not fixed, the result must also be in the range of the enumeration
+        ([enum_conv_ok], with the result [v'] as a value of [t]).
+     *)
     Axiom wp_operand_cast_float2int : forall e t Q,
         wp_operand e (fun v free =>
-           Exists v', [| conv_float tu (type_of e) t v v' |] ** Q v' free)
+           Exists v', [| conv_float tu (type_of e) t v v' |] **
+           [| enum_conv_ok tu t t v' |] ** Q v' free)
         |-- wp_operand (Ecast (Cfloat2int t) e) Q.
 
     Axiom wp_operand_cast_int2float : forall e t Q,
@@ -1800,7 +1812,7 @@ Module Type Expr.
         rewrite /underlying_type/=.
         destruct (tu.(types) !! gn) eqn:Hglobal => /= //; rewrite Hglobal /= //.
         destruct g => /=//.
-        intros. do 3 eexists; split; eauto; split; eauto.
+        intros. do 4 eexists; split; eauto; split; eauto.
         case_match; try congruence; inversion H; subst; simpl; split; try tauto.
         + apply has_nullptr_type.
         + apply has_int_type. rewrite /bitsize.bound; destruct sz,sgn; compute; intuition congruence.

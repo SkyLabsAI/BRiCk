@@ -300,9 +300,11 @@ Module decltype.
 
       Definition of_subscript (t1 t2 : decltype) (t : exprtype) : M decltype :=
         (* we need to handle arrays and pointers.
-           Arrays can be lvalues or xvalues.
+           Arrays can be lvalues or xvalues. An aligned typedef of an array
+           type gives an array object a [Trealigned] type.
          *)
         let arithmetic t := guard (Is_true $ is_arithmetic t) in
+        let array_type t := array_type (unrealign_head t) in
         match drop_qualifiers t1 , drop_qualifiers t2 with
         | Tref aty , other => const (tref QM) <$> arithmetic other <*> of_option (array_type aty)
         | Trv_ref aty , other => const (trv_ref QM) <$> arithmetic other <*> of_option (array_type aty)
@@ -529,7 +531,9 @@ Module decltype.
               | _ => mfail
               end
             in
-            requireGL base >>= qual_norm k
+            (* An aligned typedef of an array type gives an array object a
+               [Trealigned] type. *)
+            requireGL base >>= fun base => qual_norm k (unrealign_head base)
         | Cfun2ptr =>
             let* base := requireL base in
             let* _ := require_functype base in

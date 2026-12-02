@@ -125,7 +125,7 @@ Section defs.
                     (s_fields st)
                     (addr |-> structR cls from ** (addr |-> structR cls to -* do_identity Q))
               | Gtype
-              | Genum _ _
+              | Genum _ _ _
               | Gconstant _ _
               | Gtypedef _
               | Gunsupported _ => UNSUPPORTED Q
