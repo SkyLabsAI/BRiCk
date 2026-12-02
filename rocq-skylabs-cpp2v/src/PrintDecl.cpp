@@ -511,7 +511,7 @@ struct UnderAlignedField {
 // The field [index] of a record with layout [layout] is under-aligned when
 // the alignment the layout guarantees for its address is smaller than the
 // alignment BRiCk assumes for its innermost array element type (see
-// [modelTypeAlign]).
+// [modelTypeAlign]) or prints for its type (see [printedTypeAlign]).
 static std::optional<UnderAlignedField>
 underAlignedField(const FieldDecl &field, unsigned index,
                   const ASTRecordLayout &layout, const ASTContext &ctxt) {
@@ -522,8 +522,11 @@ underAlignedField(const FieldDecl &field, unsigned index,
     auto elem = field.getType().getCanonicalType();
     while (auto array = ctxt.getAsConstantArrayType(elem))
         elem = array->getElementType().getCanonicalType();
-    // The alignment BRiCk assumes for an object of the printed type.
-    const auto natural = modelTypeAlign(ctxt, elem);
+    // The alignment BRiCk assumes for an object of the printed type. An
+    // aligned typedef in the field's type can state more than the layout
+    // guarantees (e.g. under <<#pragma pack>>).
+    const auto natural = std::max(modelTypeAlign(ctxt, elem),
+                                  printedTypeAlign(ctxt, field.getType()));
     if (natural <= align)
         return std::nullopt;
     return UnderAlignedField{align, elem};
@@ -1393,8 +1396,8 @@ static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
         // trusts in its function rather than that of an over-aligned typedef
         // (see [unsafeVar]), while BRiCk would type the parameter object at
         // the typedef's alignment.
-        if (modelTypeAlign(ctxt, ty) >
-            modelTypeAlign(ctxt, ty.getCanonicalType()))
+        if (printedTypeAlign(ctxt, ty) >
+            printedTypeAlign(ctxt, ty.getCanonicalType()))
             return "parameters of over-aligned types are not supported";
     }
     return nullptr;
