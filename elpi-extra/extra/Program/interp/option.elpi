@@ -17,21 +17,18 @@ namespace option {
   Implementation
   */
 
-  % Skip the round trip through Rocq when the constructor is already exposed.
-  of_term T F O :- of_term.view T V, !, of_term.decode V F O.
-  of_term T F O :- std.do! [
+  of_term T F O :- of_term.decode tt T F O.
+
+  % Pass the payload to the callback. Do not make a temporary view.
+  func of_term.decode bool, term, (func term -> A) -> option A.
+  of_term.decode _ {{ lib:core.option.None }} _ O :- !, O = none.
+  of_term.decode _ {{ lib:core.option.Some lp:V }} F O :- !,
+    std.assert! (F V R) "option.of_term", O = some R.
+  of_term.decode tt T F O :- !,
     coq.eval_whd_all T Tred,
-    if (of_term.view Tred V) (of_term.decode V F O)
-      (coq.error "option.of_term: Expected <<option>> constructor:" {coq.term->string Tred})
-  ].
-
-  func of_term.view term -> option term.
-  of_term.view {{ lib:core.option.None }} none :- !.
-  of_term.view {{ lib:core.option.Some lp:V }} (some V) :- !.
-
-  func of_term.decode option term, (func term -> A) -> option A.
-  of_term.decode none _ none :- !.
-  of_term.decode (some V) F O :- std.assert! (F V R) "option.of_term", O = some R.
+    of_term.decode ff Tred F O.
+  of_term.decode ff T _ _ :-
+    coq.error "option.of_term: Expected <<option>> constructor:" {coq.term->string T}.
 
   as_term none Ty _ {{ lib:@core.option.None lp:Ty }} :- !.
   as_term (some V) Ty F T :- std.do! [

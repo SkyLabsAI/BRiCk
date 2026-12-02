@@ -17,32 +17,29 @@ namespace list {
   Implementation
   */
 
-  % Try the constructor first: even a no-op reduction converts the whole
-  % remaining tail to Rocq and back, making a constructor-list walk quadratic.
-  of_term T F L :- of_term.view T V, !, of_term.decode V F L.
-  of_term T F L :- std.do! [
-    coq.eval_whd_all T Tred,
-    if (of_term.view Tred V) (of_term.decode V F L)
-      (coq.error "list.of_term: Expected <<list>> constructor:" {coq.term->string Tred})
-  ].
+  % Make each <<cons>> cell before its tail to prevent repeated scans.
+  % Unify the result with the caller's output only after all callbacks finish.
+  of_term T F L :- of_term.decode tt T F Result, L = Result.
+  as_term L Ty F T :- as_term.encode L Ty F Result, T = Result.
 
-  func of_term.view term -> option (pair term term).
-  of_term.view {{ lib:core.list.nil }} none :- !.
-  of_term.view {{ lib:core.list.cons lp:X lp:XS }} (some (pr X XS)) :- !.
-
-  func of_term.decode option (pair term term), (func term -> A) -> list A.
-  of_term.decode none _ [] :- !.
-  of_term.decode (some (pr X XS)) F L :- std.do! [
+  % Use weak-head reduction only if the term does not match a constructor.
+  % The flag prevents a second reduction of the same cell.
+  func of_term.decode bool, term, (func term -> A) -> list A.
+  of_term.decode _ {{ lib:core.list.nil }} _ [] :- !.
+  of_term.decode _ {{ lib:core.list.cons lp:X lp:XS }} F L :- !,
     std.assert! (F X HD) "list.of_term",
-    of_term XS F TL,
-    L = [HD|TL]
-  ].
+    L = [HD|TL],
+    of_term.decode tt XS F TL.
+  of_term.decode tt T F L :- !,
+    coq.eval_whd_all T Tred,
+    of_term.decode ff Tred F L.
+  of_term.decode ff T _ _ :-
+    coq.error "list.of_term: Expected <<list>> constructor:" {coq.term->string T}.
 
-  as_term [] Ty _ {{ lib:@core.list.nil lp:Ty }} :- !.
-  as_term [V|L] Ty F T :- std.do! [
+  func as_term.encode list A, term, (func A -> term) -> term.
+  as_term.encode [] Ty _ {{ lib:@core.list.nil lp:Ty }} :- !.
+  as_term.encode [V|L] Ty F {{ lib:@core.list.cons lp:Ty lp:VT lp:LT }} :-
     std.assert! (F V VT) "list.as_term",
-    as_term L Ty F LT,
-    T = {{ lib:@core.list.cons lp:Ty lp:VT lp:LT }},
-  ].
+    as_term.encode L Ty F LT.
 
 }

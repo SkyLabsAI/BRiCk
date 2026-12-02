@@ -16,21 +16,18 @@ namespace pair {
   Implementation
   */
 
-  % Skip the round trip through Rocq when the constructor is already exposed.
-  of_prod T F G O :- of_prod.view T TA TB, !, of_prod.decode TA TB F G O.
-  of_prod T F G O :-
-    coq.eval_whd_all T Tred,
-    if (of_prod.view Tred TA TB) (of_prod.decode TA TB F G O)
-      (coq.error "pair.of_prod:" {coq.term->string Tred}).
+  of_prod T F G O :- of_prod.decode tt T F G O.
 
-  pred of_prod.view i:term, o:term, o:term.
-  of_prod.view {{ lib:core.prod.intro lp:TA lp:TB }} TA TB.
-
-  pred of_prod.decode i:term, i:term, i:(pred i:term, o:A), i:(pred i:term, o:B), o:pair A B.
-  of_prod.decode TA TB F G O :-
+  % Pass the fields to the callbacks. Do not make a temporary view.
+  pred of_prod.decode i:bool, i:term, i:(pred i:term, o:A), i:(pred i:term, o:B), o:pair A B.
+  of_prod.decode _ {{ lib:core.prod.intro lp:TA lp:TB }} F G O :- !,
     std.assert! (F TA A) "pair.of_prod.1",
     std.assert! (G TB B) "pair.of_prod.2",
     O = pr A B.
+  of_prod.decode tt T F G O :- !,
+    coq.eval_whd_all T Tred,
+    of_prod.decode ff Tred F G O.
+  of_prod.decode ff T _ _ _ :- coq.error "pair.of_prod:" {coq.term->string T}.
 
   as_prod (pr A B) TyA TyB F G O :-
     std.assert! (F A TA) "pair.as_prod.1",
