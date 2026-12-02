@@ -57,4 +57,18 @@ Section live_rep.
     - iApply (live_rep_offset with "R").
     - by iApply "HQ".
   Qed.
+
+  (** [BorrowStructR]: the padding at the object itself. *)
+  Goal ∀ cls q, BorrowStructR cls (structR cls q). Proof. apply _. Qed.
+  Goal ∀ cls f q v, BorrowStructR cls (_field f |-> primR Tint q v ** structR cls q).
+  Proof. apply _. Qed.
+  Goal ∀ cls q, BorrowStructR cls (Exists v, primR Tint q v ** structR cls 1$m).
+  Proof. apply _. Qed.
+  (* Not from a subobject, and not from another class. *)
+  Goal ∀ cls b q, BorrowStructR cls (_base cls b |-> structR b q).
+  Proof. intros. Fail apply _. Abort.
+  Goal ∀ q, BorrowStructR "C" (structR "D" q).
+  Proof. intros. Fail apply _. Abort.
+  Goal ∀ cls q v, LiveRep (primR Tint q v ** structR cls q).
+  Proof. intros. apply (borrow_structR_live_rep cls), _. Qed.
 End live_rep.
