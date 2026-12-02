@@ -45,6 +45,12 @@ Module FreeTemps.
               if any: [Kfree] skips its destruction when named return value
               optimization makes it the returned object (see [ReturnNRVO]
               and [remove_var]). *)
+  | delete_arg (ty : decltype) (p : ptr)
+           (* ^^ destruction of the by-value argument at [p], whose
+              destructor is not trivial. The callee can declare the
+              parameter [const], which the type [ty] of the function
+              type does not show, so the caller can hold the object at
+              [1$m] or at [1$c] (see [wp_arg] and [Kcleanup]). *)
   | delete_va (va : list (type * ptr)) (p : ptr)
   | release (ty : type) (p : ptr) (q : Qp)
     (* ^^ = give back the fraction [q] of the potentially non-unique object
@@ -135,7 +141,7 @@ Module FreeTemps.
     match free with
     | id => true
     | seq f g | par f g => trivial f && trivial g
-    | delete _ _ _ | delete_va _ _ | release _ _ _ => false
+    | delete _ _ _ | delete_arg _ _ | delete_va _ _ | release _ _ _ => false
     end.
 
   Lemma trivial_equiv free : trivial free = true -> free ≡ 1.
@@ -179,7 +185,7 @@ Module FreeTemps.
         | Some f => Some (par f g)
         | None => par f <$> remove_var x g
         end
-    | id | delete None _ _ | delete_va _ _ | release _ _ _ => None
+    | id | delete None _ _ | delete_arg _ _ | delete_va _ _ | release _ _ _ => None
     end.
 End FreeTemps.
 Export FreeTemps.notations.
