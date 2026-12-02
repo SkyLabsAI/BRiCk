@@ -5,6 +5,7 @@
  *)
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.any.
@@ -77,6 +78,14 @@ Section with_cpp.
     rewrite _offsetR_sub_0; last done.
     assert (TCEq (zero_sized_array Tbyte) false) by done.
     apply _.
+  Qed.
+  (** A non-empty block owns its first byte. *)
+  #[global] Instance blockR_live_rep n q :
+    TCLt (0 ?= n)%N -> LiveRep (blockR n q).
+  Proof.
+    rewrite TCLt_N blockR_eq/blockR_def.
+    destruct (N.to_nat n) eqn:Hn; [ lia | ] => {Hn} /= _.
+    apply sepR_live_rep_r, sepR_live_rep_l, _.
   Qed.
   #[global] Instance blockR_valid_ptr sz q : Observe validR (blockR sz q).
   Proof.
@@ -165,4 +174,17 @@ Section tblockR.
 
   #[global] Instance tblockR_as_cfractional ty : AsCFractional0 (tblockR ty).
   Proof. solve_as_cfrac. Qed.
+  (** Only the storage of class-free types is described in bytes. Class
+      types have no instance: the storage of a potentially-overlapping
+      subobject can be empty. *)
+  #[global] Instance tblockR_live_rep ty q n :
+    TCSimpl (tblockR_raw_type ty) true ->
+    SizeOf ty n -> TCLt (0 ?= n)%N ->
+    LiveRep (tblockR ty q).
+  Proof.
+    intros Hr%TCSimpl_eq Hsz Hn.
+    have := tblockR_raw_eq ty q ltac:(by rewrite Hr). rewrite /tblockR_raw size_of_spec.
+    case: align_of => [al|] ->; apply _.
+  Qed.
+
 End tblockR.

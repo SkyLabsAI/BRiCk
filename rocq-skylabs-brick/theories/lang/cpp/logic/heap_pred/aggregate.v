@@ -6,6 +6,7 @@
 
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 
 #[local] Set Printing Coercions.
@@ -88,5 +89,11 @@ Section aggregate.
   Proof. rewrite unionR.unlock. eapply observe_2_at.
          intros; rewrite _at_only_provable !_at_as_Rep. refine _.
   Qed.
+
+  (** Liveness, from [struct_padding_live] and [union_padding_live]. *)
+  #[global] Instance structR_live_rep q : LiveRep (structR cls q).
+  Proof. rewrite structR.unlock. apply as_Rep_live_rep => p. apply struct_padding_live. Qed.
+  #[global] Instance unionR_live_rep q i : LiveRep (unionR cls q i).
+  Proof. rewrite unionR.unlock. apply as_Rep_live_rep => p. apply union_padding_live. Qed.
 
 End aggregate.
