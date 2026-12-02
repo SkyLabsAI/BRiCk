@@ -12,7 +12,7 @@ Require Import skylabs.lang.cpp.model.inductive_pointers_utils.
 Require Import skylabs.lang.cpp.model.inductive_pointers.
 Require Import skylabs.lang.cpp.model.simple_pred.
 Require Import skylabs.iris.extra.proofmode.proofmode.
-Import PTRS_IMPL VALUES_DEFS_IMPL SimpleCPP address_sums BaseLayoutChecks.
+Import PTRS_IMPL VALUES_DEFS_IMPL SimpleCPP address_sums.
 Set Default Proof Using "Type*".
 
 Definition bad_base_struct : Struct :=
