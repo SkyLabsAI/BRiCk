@@ -153,12 +153,18 @@ Module delete_operator.
       (<https://eel.is/c++draft/class.dtor#15>). A plain <<delete>> of such an
       object calls it (<https://eel.is/c++draft/expr.delete#8.1>), while
       <<::delete>> calls [default_delete], the function found by global lookup
-      (<https://eel.is/c++draft/expr.delete#8>). *)
+      (<https://eel.is/c++draft/expr.delete#8>).
+
+      cpp2v prints [s_delete] only in a translation unit that defines the
+      destructor (see [Struct_delete_known]). In another translation unit,
+      [s_delete = None] does not tell which function a plain <<delete>> calls,
+      so there is no result. *)
   #[local] Definition delete_for_named (tu : translation_unit) (global : bool)
     (default_delete : DEFAULT_DELETE) (cls : name) : option (obj_name * delete_operator.t) :=
     let member d := if global then default_delete else stdpp.option.default default_delete d in
     match tu.(types) !! cls with
-    | Some (Gstruct s) => with_delete tu (member s.(s_delete))
+    | Some (Gstruct s) =>
+        if global || Struct_delete_known s then with_delete tu (member s.(s_delete)) else None
     | Some (Gunion u) => with_delete tu (member u.(u_delete))
     | Some (Gopaque o) =>
         (* Selecting <<operator delete>> does not need the record's body. *)
@@ -208,7 +214,11 @@ Module delete_operator.
     destruct (types tu1 !! cls) eqn:Heq; simpl in *; try congruence.
     destruct g; try congruence.
     { erewrite sub_module_preserves_gunion; eauto using with_delete_sub_module. }
-    { erewrite sub_module_preserves_gstruct; eauto using with_delete_sub_module. }
+    { have [st' [-> Hle]] := sub_module_preserves_gstruct_le _ _ _ _ H0 Heq.
+      case: (Struct_le_inv _ _ Hle) => [Hc [<- | Hk]].
+      { move: H; case: (_ || _) => // H; eauto using with_delete_sub_module. }
+      move: H. rewrite Hk orb_false_r. case: global => //= H.
+      eauto using with_delete_sub_module. }
     { edestruct sub_module_preserves_genum; eauto.
       rewrite H1. eauto using with_delete_sub_module. }
     { erewrite sub_module_preserves_gopaque; eauto using with_delete_sub_module. }

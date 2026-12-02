@@ -489,7 +489,9 @@ Section named.
     destruct (Htt cls _ Hv1) as (v2 & Heq & Hle). rewrite Heq; clear Heq.
     destruct v1, v2; try done.
     all: try solve [ eauto using fupd_wp_destructor ].
-    all: cbn in Hle; case_bool_decide; [subst|done].
+    all: cbn in Hle.
+    all: try solve [ struct_le_fold Hle; by apply wp_destructor_frame ].
+    all: case_bool_decide; [subst|done].
     all: by apply wp_destructor_frame.
   Qed.
 

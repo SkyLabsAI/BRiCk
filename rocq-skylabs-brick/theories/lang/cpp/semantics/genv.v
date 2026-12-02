@@ -205,11 +205,27 @@ Lemma glob_def_alt σ gn :
 Proof. done. Qed.
 *)
 
+(** [σ] has the class definition [st] of [tu], with the same or more
+    information about [s_delete] (see [Struct_le]). *)
+Lemma glob_def_genv_compat_struct_le {σ gn tu} {Hσ : tu ⊧ σ} st
+  (Hl : tu.(types) !! gn = Some (Gstruct st)) :
+  exists st', glob_def σ gn = Some (Gstruct st') /\ Struct_le st st'.
+Proof. move: Hσ Hl => /genv_compat_submodule. apply: sub_module_preserves_gstruct_le. Qed.
+
+(** [StructDeleteKnown st] holds when [st.(s_delete)] is the same in every
+    translation unit (see [Struct_delete_known]). This is true for each
+    class without a <<virtual>> destructor. For a closed [st], instance
+    search computes it. *)
+Class StructDeleteKnown (st : Struct) : Prop :=
+  struct_delete_known : Struct_delete_known st.
+#[global] Hint Extern 0 (StructDeleteKnown _) =>
+  (unfold StructDeleteKnown; first [assumption | vm_compute; exact I]) : typeclass_instances core.
+
 (* Supersedes glob_def_submodule *)
 Lemma glob_def_genv_compat_struct {σ gn tu} {Hσ : tu ⊧ σ} st
-  (Hl : tu.(types) !! gn = Some (Gstruct st)) :
+  (Hl : tu.(types) !! gn = Some (Gstruct st)) {Hk : StructDeleteKnown st} :
   glob_def σ gn = Some (Gstruct st).
-Proof. move: Hσ Hl => /genv_compat_submodule. apply: sub_module_preserves_gstruct. Qed.
+Proof. move: Hσ Hl Hk => /genv_compat_submodule. apply: sub_module_preserves_gstruct. Qed.
 
 Lemma glob_def_genv_compat_union {σ gn tu} {Hσ : tu ⊧ σ} st
   (Hl : tu.(types) !! gn = Some (Gunion st)) :

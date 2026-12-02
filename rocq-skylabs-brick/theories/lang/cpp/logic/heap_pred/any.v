@@ -346,6 +346,17 @@ Section with_cpp.
     iSplit; iIntros "($&$&$)".
   Qed.
 
+  (** [anyR_struct] for a class definition [st] from a translation unit
+      that can have less information about [s_delete] (see [Struct_le]). *)
+  Lemma anyR_struct_le : forall cls st st' q,
+    glob_def σ cls = Some (Gstruct st') -> Struct_le st st' ->
+        anyR (Tnamed cls) q
+    -|- Reduce (struct_defR anyR cls st q).
+  Proof.
+    intros * Hg Hle. rewrite (anyR_struct _ _ _ Hg) /struct_defR.
+    by struct_le_fold Hle.
+  Qed.
+
   (** decompose a union into the classical disjunction of the alternatives
    *)
   Lemma anyR_union : forall cls un q,

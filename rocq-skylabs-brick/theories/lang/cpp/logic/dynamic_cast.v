@@ -111,15 +111,16 @@ Section tu_dyncast.
   #[local] Set Default Proof Using "MOD".
 
   #[local] Lemma lookup_struct_ok cls st :
-    tu.(types) !! cls = Some (Gstruct st) -> σ.(genv_tu).(types) !! cls = Some (Gstruct st).
-  Proof. exact: glob_def_genv_compat_struct. Qed.
+    tu.(types) !! cls = Some (Gstruct st) ->
+    exists st', σ.(genv_tu).(types) !! cls = Some (Gstruct st') /\ Struct_le st st'.
+  Proof. exact: glob_def_genv_compat_struct_le. Qed.
 
   #[local] Lemma public_path_ok derived path b :
     public_path tu derived path = Some b -> public_path σ.(genv_tu) derived path = Some b.
   Proof.
     elim: path derived b => [//|base rest IH] derived b /=.
     case Hd: (tu.(types) !! derived) => [[]|] //.
-    rewrite (lookup_struct_ok _ _ Hd).
+    have [st' [-> Hsle]] := lookup_struct_ok _ _ Hd. struct_le_fold Hsle.
     case Hr: (public_path tu base rest) => [b'|] //= [<-].
     by rewrite (IH _ _ Hr).
   Qed.
@@ -130,7 +131,7 @@ Section tu_dyncast.
   Proof.
     elim: fuel fuel' cls paths => [//|fuel IH] [|fuel'] cls paths /= Hle; first lia.
     case Hd: (tu.(types) !! cls) => [gd|] //. case: gd Hd => // st Hd.
-    rewrite (lookup_struct_ok _ _ Hd).
+    have [st' [-> Hsle]] := lookup_struct_ok _ _ Hd. struct_le_fold Hsle.
     case Hm: (mapM _ _) => [pss|] //= [<-].
     erewrite mapM_Some_2; first done.
     apply mapM_Some_1 in Hm. eapply Forall2_impl; first exact Hm.
