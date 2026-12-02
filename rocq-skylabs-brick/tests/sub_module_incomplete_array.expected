@@ -10,7 +10,7 @@
          sub_module_mismatch.abi_mismatch := false;
          sub_module_mismatch.type_mismatches := [];
          sub_module_mismatch.symbol_mismatches :=
-           [("z"%cpp_name, sub_module_mismatch.Incompatible)];
+           [("z"%cpp_name, sub_module_mismatch.Missing)];
          sub_module_mismatch.assert_mismatches := []
        |}
      : sub_module_mismatch.t
