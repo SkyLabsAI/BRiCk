@@ -16,13 +16,22 @@ namespace pair {
   Implementation
   */
 
+  % Skip the round trip through Rocq when the constructor is already exposed.
+  of_prod T F G O :- of_prod.view T TA TB, !, of_prod.decode TA TB F G O.
   of_prod T F G O :-
     coq.eval_whd_all T Tred,
-    ( Tred = {{ lib:core.prod.intro lp:TA lp:TB }}, !,
-      std.assert! (F TA A) "pair.of_prod.1",
-      std.assert! (G TB B) "pair.of_prod.2",
-      O = pr A B
-    ; coq.error "pair.of_prod:" {coq.term->string Tred} ).
+    if (of_prod.view Tred TA TB) (of_prod.decode TA TB F G O)
+      (coq.error "pair.of_prod:" {coq.term->string Tred}).
+
+  pred of_prod.view i:term, o:term, o:term.
+  of_prod.view {{ lib:core.prod.intro lp:TA lp:TB }} TA TB.
+
+  pred of_prod.decode i:term, i:term, i:(pred i:term, o:A), i:(pred i:term, o:B), o:pair A B.
+  of_prod.decode TA TB F G O :-
+    std.assert! (F TA A) "pair.of_prod.1",
+    std.assert! (G TB B) "pair.of_prod.2",
+    O = pr A B.
+
   as_prod (pr A B) TyA TyB F G O :-
     std.assert! (F A TA) "pair.as_prod.1",
     std.assert! (G B TB) "pair.as_prod.2",
