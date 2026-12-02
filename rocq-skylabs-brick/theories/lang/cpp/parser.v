@@ -209,7 +209,7 @@ Module Import translation_unit.
   Definition type_conflict (n : name) : GlobDecl :=
     Gunsupported ("Name collision on " ++ pretty.print_name n ++ " replaced by this unsupported type")%pstring.
 
-  (** ** Variables of size 0
+  (** ** Variables whose size may be 0
 
       Two distinct complete objects of size 0 can have the same address:
       Clang puts the globals <<g1>> and <<g2>> of
@@ -217,37 +217,61 @@ Module Import translation_unit.
       gives distinct globals distinct pointers ([global_ptr_inj]), and rules
       that compare pointers by identity are then false. Standard C++ has no
       complete object of size 0; GNU extensions (zero-length arrays, a
-      flexible array member as the only member) make them. Thus [decls]
-      drops each variable whose type has size 0 ([zero_sized_type]) and
-      records it in [dropped_symbols]. *)
+      flexible array member as the only member) make them, and so does the
+      linker for symbols such as <<__init_array_start>> and
+      <<__init_array_end>> of an empty section.
+
+      A unit that only declares a variable cannot know its size: the
+      declarations <<extern int a1[]; extern int a2[];>> and
+      <<struct ZO; extern ZO e1, e2;>> can name objects of size 0 that another
+      unit defines. A proof in the declaring unit does not use the defining
+      unit, so the declaring unit itself must not keep these symbols.
+
+      Thus [decls] drops each variable whose size may be 0
+      ([maybe_zero_sized_type]) and records it in [dropped_symbols]. *)
   Section zero_sized.
-    Context (types : raw_type_table).
+    Context (types : type_table).
 
-    (** [zero_sized_type ty] is [true] if objects of type [ty] have size 0:
-        arrays of length 0, classes whose size cpp2v reports as 0, and arrays
-        of these. *)
-    Fixpoint zero_sized_type (ty : type) : bool :=
-      qual_norm (fun _ t => match t with
-                         | Tarray ety n => N.eqb n 0 || zero_sized_type ety
-                         | Tnamed n =>
-                             match types !! n with
-                             | Some (Gstruct st) => N.eqb st.(s_size) 0
-                             | Some (Gunion u) => N.eqb u.(u_size) 0
-                             | _ => false
-                             end
-                         | _ => false
-                         end) ty.
+    (** [maybe_zero_sized_type ty] is [false] only if objects of type [ty]
+        are known to have a size that is not 0. It is [true] for arrays of
+        length 0 and incomplete arrays, for classes whose size cpp2v reports
+        as 0, for classes that are incomplete (their size is not known), for
+        classes whose name may denote several classes (an unnamed class at
+        global scope, see [unsupported_name]), and for arrays of these.
+        Qualifiers, alignment and attributes do not change the size.
 
-    Definition zero_sized_var (v : ObjValue) : bool :=
-      if v is Ovar ty _ then zero_sized_type ty else false.
+        A class that is unsupported for another reason (for example, virtual
+        bases, as for <<std::ostream>>) is not included: cpp2v does not give
+        its size, and variables such as <<std::cout>> must stay. *)
+    Fixpoint maybe_zero_sized_type (ty : type) : bool :=
+      match ty with
+      | Tqualified _ t | Trealigned _ t | Tattributed _ t => maybe_zero_sized_type t
+      | Tarray ety n => N.eqb n 0 || maybe_zero_sized_type ety
+      | Tincomplete_array _ => true
+      | Tnamed n =>
+          match types !! n with
+          | Some (Gstruct st) => N.eqb st.(s_size) 0
+          | Some (Gunion u) => N.eqb u.(u_size) 0
+          | Some (Gopaque o) => N.eqb o.(o_size) 0
+          | Some Gtype | None => true
+          | Some (Gunsupported _) => has_unsupportedN n
+          | Some _ => false
+          end
+      | _ => false
+      end.
+
+    Definition maybe_zero_sized_var (v : ObjValue) : bool :=
+      if v is Ovar ty _ then maybe_zero_sized_type ty else false.
   End zero_sized.
 
   Definition decls (ds : PArray.array t) (info : abi.t) : translation_unit * dup_info :=
     decls' ds ∅ ∅ [] ∅ [] [] $ fun s t ga a asserts acc =>
         let dups : dup_info :=
           List.fold_right (fun '(n, d) r => if d is Some d then (n, d) :: r else r) [] acc in
+        let types : type_table := List.fold_left (fun t '(n, d) =>
+                       if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t) in
         let zero_sized :=
-          NM.Raw.fold (fun n v r => if zero_sized_var t v then n :: r else r) s [] in
+          NM.Raw.fold (fun n v r => if maybe_zero_sized_var types v then n :: r else r) s [] in
         let dropped :=
           List.fold_right (fun '(n, d) r => if d is None then n :: r else r) zero_sized acc in
         pair {|
@@ -256,8 +280,7 @@ Module Import translation_unit.
             symbols := NM.map_canon $
               List.fold_left (fun t n => NM.remove n t) zero_sized $
               List.fold_left (fun t '(n, _) => <[n:=conflict n]> t) dups (NM.from_raw s);
-            types := List.fold_left (fun t '(n, d) =>
-                       if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
+            types := types;
             namespace_aliases := (Listset (sort.sort ga), NM.from_raw $ NM.Raw.map (fun x => Listset $ sort.sort x) a);
             initializer := nil;	(** TODO *)
             asserts := sort_static_assert.sort asserts;

@@ -763,13 +763,13 @@ Module report.
   (** ** Dropped symbols
 
       [cpp.prog] drops every symbol whose name may denote several entities
-      ([has_unsupportedN]) and every variable of size 0, and records its name
+      ([has_unsupportedN]) and every variable whose size may be 0, and records its name
       in [dropped_symbols]. Each gets the verdict "unsupported", since no fact
       about it is available. *)
   Definition dropped_gap : PrimString.string :=
     "name may denote several entities (it contains an unsupported part): cpp.prog dropped it".
   Definition dropped_zero_sized_gap : PrimString.string :=
-    "variable of size 0 (it can share its address with another object): cpp.prog dropped it".
+    "variable whose size may be 0 (it can share its address with another object): cpp.prog dropped it".
 
   Definition dropped_entry (input : PrimString.string) (n : name) : entry :=
     let gap := if has_unsupportedN n then dropped_gap else dropped_zero_sized_gap in

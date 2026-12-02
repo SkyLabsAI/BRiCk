@@ -6,7 +6,11 @@
 
 (** A header may declare an array variable without its major bound
     ([basic.link]: array types of declarations of the same object may differ
-    by the presence or absence of a major array bound). *)
+    by the presence or absence of a major array bound). [var_type_le] allows
+    this in [sub_module]. [cpp.prog] drops each declaration of an incomplete
+    array, because another unit can define it with size 0 (see
+    [maybe_zero_sized_type]), so units made by [cpp.prog] never contain such
+    a declaration. *)
 
 Require Import skylabs.lang.cpp.parser.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
@@ -35,6 +39,19 @@ cpp.prog source prog cpp:{{
 Example header_sub_module_source : sub_module header source.
 Proof. apply sub_module_mismatch.sound. vm_compute. reflexivity. Qed.
 
+(** Only the declaration with a bound is a symbol of [header]. *)
+Example header_drops_incomplete :
+  header.(symbols) !! "a"%cpp_name = None /\ header.(symbols) !! "ca"%cpp_name = None /\
+  header.(symbols) !! "m"%cpp_name = None /\ is_Some (header.(symbols) !! "b"%cpp_name).
+Proof. split; [|split; [|split]]; vm_compute; [reflexivity..| eexists; reflexivity]. Qed.
+
+(** [var_type_le] itself, for units not made by [cpp.prog]. *)
+Example var_type_le_incomplete :
+  var_type_le (Tincomplete_array Tint) (Tarray Tint 3) = true /\
+  var_type_le (Tarray Tint 3) (Tincomplete_array Tint) = false /\
+  var_type_le (Tincomplete_array Tint) (Tarray Tint 0) = false.
+Proof. split; [|split]; reflexivity. Qed.
+
 (** The relation is directional: a bound in the declaration is not dropped. *)
 #[duplicates(error)]
 cpp.prog bounded prog cpp:{{
@@ -51,10 +68,10 @@ Eval vm_compute in sub_module_mismatch.compute bounded unbounded.
 Example bounded_not_sub_module_unbounded : ~ sub_module bounded unbounded.
 Proof. apply sub_module_mismatch.not_sub_module. vm_compute. discriminate. Qed.
 
-(** Zero-sized arrays (a GNU extension) are excluded: their address need not
-    be strictly valid, so [denoteSymbol] gives them less than an incomplete
-    array declaration. Also, [cpp.prog] drops every variable of size 0, so
-    [zero_sized] has no symbol [z]. *)
+(** [var_type_le] excludes zero-sized arrays (a GNU extension): their address
+    need not be strictly valid, so [denoteSymbol] gives them less than an
+    incomplete array declaration. [cpp.prog] drops both declarations of [z]
+    below: the incomplete one, and the one of size 0. *)
 #[duplicates(error)]
 cpp.prog z_decl prog cpp:{{
   extern int z[];
@@ -66,7 +83,6 @@ cpp.prog zero_sized prog cpp:{{
   int z[0];
 }}.
 
-Eval vm_compute in sub_module_mismatch.compute z_decl zero_sized.
-
-Example z_decl_not_sub_module_zero_sized : ~ sub_module z_decl zero_sized.
-Proof. apply sub_module_mismatch.not_sub_module. vm_compute. discriminate. Qed.
+Example z_dropped :
+  z_decl.(symbols) !! "z"%cpp_name = None /\ zero_sized.(symbols) !! "z"%cpp_name = None.
+Proof. split; vm_compute; reflexivity. Qed.

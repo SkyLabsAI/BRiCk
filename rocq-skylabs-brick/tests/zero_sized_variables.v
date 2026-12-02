@@ -8,13 +8,15 @@ Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
 Require Import skylabs.lang.cpp.syntax.supported.
 Require Import stdpp.fin_maps.
 
-(** * Variables of size 0
+(** * Variables whose size may be 0
 
 GNU zero-length arrays make complete objects of size 0, and Clang can put two
 of them at one address: the globals [g1] and [g2] below have the same address
 at -O0 and at -O2. BRiCk gives distinct globals distinct pointers
-([global_ptr_inj]), so [cpp.prog] drops each variable whose type has size 0
-([zero_sized_type]) and records it in [dropped_symbols]. *)
+([global_ptr_inj]), so [cpp.prog] drops each variable whose size may be 0
+([maybe_zero_sized_type]) and records it in [dropped_symbols]. This includes
+declarations whose size this unit cannot know: incomplete arrays and
+incomplete or unsupported classes. *)
 
 cpp.prog tu flags "-std=c++20 --target=x86_64-linux-gnu -Wno-zero-length-array" prog cpp:{{
   struct ZO { int b[0]; };
@@ -30,14 +32,33 @@ cpp.prog tu flags "-std=c++20 --target=x86_64-linux-gnu -Wno-zero-length-array" 
   int a30[3][0];
   ZO zarr[3];
 
+  // The size of an opaque class (here, because of the bit-field) is 0.
+  struct ZB { int : 0; int b[0]; };
+  ZB gb;
+  // Alignment and attributes do not change the size.
+  typedef ZO AZO __attribute__((aligned(16)));
+  AZO galigned;
+  typedef ZO MZO __attribute__((may_alias));
+  MZO gattr;
+  // Another unit can define these with size 0.
+  extern int ea[];
+  struct Inc;
+  extern Inc einc;
+  // An unnamed class at global scope is unsupported, so its size is not known.
+  struct { int b[0]; } ganon;
+
   Hdr h;
+  extern int ex;
+  extern int ea3[3];
+  extern Hdr eh;
   int x;
   ZO *pz = &g1;
   int (*pa)[0] = &a0;
 }}.
 
 Definition dropped : list name :=
-  [ "g1"; "g2"; "cg"; "ext"; "u0"; "a0"; "a30"; "zarr" ]%cpp_name.
+  [ "g1"; "g2"; "cg"; "ext"; "u0"; "a0"; "a30"; "zarr"
+  ; "gb"; "galigned"; "gattr"; "ea"; "einc"; "ganon" ]%cpp_name.
 
 (** The variables of size 0 are not symbols. *)
 Example zero_sized_dropped :
@@ -55,7 +76,8 @@ Proof. vm_compute. reflexivity. Qed.
 Example others_kept :
   is_Some (tu.(symbols) !! "h"%cpp_name) /\ is_Some (tu.(symbols) !! "x"%cpp_name) /\
   is_Some (tu.(symbols) !! "pz"%cpp_name) /\ is_Some (tu.(symbols) !! "pa"%cpp_name) /\
-  is_Some (tu.(types) !! "ZO"%cpp_name).
+  is_Some (tu.(symbols) !! "ex"%cpp_name) /\ is_Some (tu.(symbols) !! "ea3"%cpp_name) /\
+  is_Some (tu.(symbols) !! "eh"%cpp_name) /\ is_Some (tu.(types) !! "ZO"%cpp_name).
 Proof. repeat split; vm_compute; eexists; reflexivity. Qed.
 
 (** The support report gives the reason. *)
