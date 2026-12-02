@@ -137,6 +137,33 @@ Section with_cpp.
         iApply (IH with "W HK").
   Qed.
 
+  (** The machine makes a parameter mutable ([wp_make_mutable]). *)
+  Lemma mutable_conv_sound tu p ty suffix (Q : epred) K Φ :
+    wp_make_mutable tu p ty Q -∗
+    (Q -∗ WPm (Fmutables suffix, K) Φ) -∗
+    WPm (Fmutables ((p, ty) :: suffix), K) Φ.
+  Proof.
+    iIntros "W HK". rewrite wp_const_unfold. wp_tau. iApply "W". iIntros "Q". wp_tau.
+    by iApply "HK".
+  Qed.
+
+  (** The logic keeps a parameter that is not a scalar [const]: the machine
+      does not change it, or it loops ([plan_const]). *)
+  Lemma mutable_skip_sound p ty suffix (Q : epred) K Φ :
+    scalar_param ty = false ->
+    Q -∗
+    (Q -∗ WPm (Fmutables suffix, K) Φ) -∗
+    WPm (Fmutables ((p, ty) :: suffix), K) Φ.
+  Proof.
+    iIntros (Hs) "Q HK". wp_tau.
+    destruct (decompose_type ty) as [cv rty] eqn:Hd.
+    destruct (q_const cv) eqn:Hc.
+    - iApply mwp_tau; first by rewrite /= /plan_const Hd Hc.
+      iNext. wp_tau. by iApply "HK".
+    - iApply mwp_loop. rewrite /= /plan_const Hd Hc bool_decide_true //.
+      move: Hs. rewrite /scalar_param Hd /=. by destruct rty.
+  Qed.
+
   (** [wp_make_mutables] makes the parameters mutable in the reverse order
       of the list. *)
   Lemma mutables_sound tu consts suffix (Q : epred) K Φ :
@@ -147,8 +174,12 @@ Section with_cpp.
     elim: consts suffix Q => [|[p ty] consts IH] suffix Q /=.
     - iIntros "Q HK". by iApply "HK".
     - iIntros "W HK". rewrite -app_assoc /=. iApply (IH with "W"). iIntros "W".
-      rewrite wp_const_unfold. wp_tau. iApply "W". iIntros "Q". wp_tau.
-      by iApply "HK".
+      rewrite /wp_make_mutable_opt.
+      destruct (scalar_param ty) eqn:Hs; first by iApply (mutable_conv_sound with "W HK").
+      destruct (is_trivially_destructible tu ty); last by iApply (mutable_skip_sound with "W HK").
+      iDestruct "W" as "[W|W]".
+      + by iApply (mutable_conv_sound with "W HK").
+      + by iApply (mutable_skip_sound with "W HK").
   Qed.
 
 
