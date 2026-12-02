@@ -10,6 +10,16 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.02: `CPP_LOGIC` has a new axiom, `tptsto_same_address_frac`: two
+`tptsto` facts at the same address have fractions that add up to at most 1.
+Models of `CPP_LOGIC` must supply it. The lemma `tptsto_same_address_excl`
+derives `False` from full mutable ownership.
+
+2026.12.02: the liveness clause of `ptr_comparable_def` is now
+`<absorb> live_ptr p1 ∧ <absorb> live_ptr p2` (was `live_ptr p1 ∧ live_ptr p2`).
+Proofs that unfold `ptr_comparable_def` must introduce `<absorb>`. In an
+affine logic, the two forms are equivalent.
+
 2026.12.02: `CPP_LOGIC` has two new axioms, `struct_padding_live` and
 `union_padding_live`: ownership of the padding of an aggregate gives
 `live_ptr p ** True`, like `tptsto_live`. Models of `CPP_LOGIC` must supply
