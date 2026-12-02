@@ -18,6 +18,12 @@ Class ListNonEmpty {A} (l : list A) : Prop := list_non_empty : l ≠ nil.
 #[global] Hint Mode ListNonEmpty - ! : typeclass_instances.
 #[global] Instance cons_non_empty {A} (x : A) l : ListNonEmpty (x :: l).
 Proof. done. Qed.
+#[global] Instance app_non_empty_l {A} (l1 l2 : list A) :
+  ListNonEmpty l1 -> ListNonEmpty (l1 ++ l2).
+Proof. by destruct l1. Qed.
+#[global] Instance app_non_empty_r {A} (l1 l2 : list A) :
+  ListNonEmpty l2 -> ListNonEmpty (l1 ++ l2).
+Proof. destruct l1 => //=. Qed.
 
 Section laterable.
   Context {SI : sidx} {PROP : bi} `{!BiPersistentlyExist PROP}.
