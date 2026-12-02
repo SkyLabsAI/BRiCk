@@ -339,8 +339,11 @@ Definition Dstruct (n : globname) (f : option Struct) : K :=
 Definition Dunion (n : globname) (f : option Union) : K :=
   _types n $ if f is Some f then record_or_dup_fields n f.(u_fields) (Gunion f) else Gtype.
 
-Definition Denum (n : globname) (u : type) (cs : list ident) : K :=
-  _types n $ Genum u cs.
+(** [bits] is [None] if the underlying type is fixed, otherwise the
+    arguments of [enum_range_of_bits]. *)
+Definition Denum (n : globname) (u : type) (cs : list ident)
+    (bits : option (N * N)) : K :=
+  _types n $ Genum u cs ((fun '(pos, neg) => enum_range_of_bits pos neg) <$> bits).
 
 Definition Denum_constant (n : globname)
     (gn : globname) (ut : exprtype) (v : N + Z) (init : option Expr) : K :=

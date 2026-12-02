@@ -882,9 +882,15 @@ Module Type Expr.
         - <<short>> -> <<long>>
         - <<int>> -> <<unsigned int>>
         - <<enum Xxx>> -> <<int>>
+        - <<int>> -> <<enum Xxx>>
+
+        A conversion to an enumeration whose underlying type is not fixed also
+        requires the value to be in the range of the enumeration
+        ([enum_conv_ok]).
      *)
     Axiom wp_operand_cast_integral : forall e t Q,
         wp_operand e (fun v free =>
+           [| enum_conv_ok tu (type_of e) t v |] **
            Exists v', [| conv_int tu (type_of e) t v v' |] ** Q v' free)
         |-- wp_operand (Ecast (Cintegral t) e) Q.
 
@@ -1800,7 +1806,7 @@ Module Type Expr.
         rewrite /underlying_type/=.
         destruct (tu.(types) !! gn) eqn:Hglobal => /= //; rewrite Hglobal /= //.
         destruct g => /=//.
-        intros. do 3 eexists; split; eauto; split; eauto.
+        intros. do 4 eexists; split; eauto; split; eauto.
         case_match; try congruence; inversion H; subst; simpl; split; try tauto.
         + apply has_nullptr_type.
         + apply has_int_type. rewrite /bitsize.bound; destruct sz,sgn; compute; intuition congruence.

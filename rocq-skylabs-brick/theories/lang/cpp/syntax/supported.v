@@ -657,7 +657,7 @@ Section with_monad.
         PARTIAL ("opaque record (" ++ o.(o_reason) ++ "): only its size, alignment, and destruction are modelled")
     | Gunion u => lst member u.(u_fields)
     | Gstruct s => lst (classname ∘ fst) s.(s_bases) <+> lst member s.(s_fields)
-    | Genum t _ => type t
+    | Genum t _ _ => type t
     | Gconstant t oe => type t <+> opt expr oe
     | Gtypedef t => type t
     end.

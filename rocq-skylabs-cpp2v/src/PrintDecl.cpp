@@ -1457,7 +1457,16 @@ static fmt::Formatter &printEnum(CoqPrinter &print, const EnumDecl &decl,
     auto printConst = [&](EnumConstantDecl *c) {
         cprint.printUnqualifiedName(print, c, loc);
     };
-    return print.list(decl.enumerators(), printConst);
+    print.list(decl.enumerators(), printConst) << fmt::nbsp;
+    // The range of the values of the enumeration
+    // (https://eel.is/c++draft/dcl.enum#8): [None] if the underlying type
+    // is fixed, otherwise the bit counts that [enum_range_of_bits] takes.
+    // In a dependent enumeration, Clang does not compute the bit counts:
+    // they stay 0, which gives the smallest range.
+    if (decl.isFixed())
+        return print.none();
+    return print.output() << "(Some (" << decl.getNumPositiveBits() << "%N, "
+                          << decl.getNumNegativeBits() << "%N))";
 }
 
 /// Types that BRiCk represents using [Tchar_]
