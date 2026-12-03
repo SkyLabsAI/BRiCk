@@ -4,59 +4,16 @@
  (generate_project_file)
  (modules :standard \ cpp_prog_inline)
  (theories
-  Stdlib
-  Lens
-  Lens.Elpi
-  iris
-  stdpp
-  elpi
-  elpi_elpi
-  Ltac2
-  skylabs.upoly
-  skylabs.prelude
-  skylabs.iris.extra
-  skylabs.ltac2.extra
-  skylabs.lang.cpp
-  skylabs.lang.cpp.parser.plugin
-  ; transitive dependencies
-  Equations
-  Equations.Prop
-  Equations.Type
-  Flocq
-  elpi.apps.NES
-  elpi.apps.NES.elpi
-  elpi.apps.derive
-  elpi.apps.derive.elpi
-  elpi.apps.locker
-  elpi.apps.locker.elpi))
+  rocq-stdlib
+  rocq-iris
+  rocq-stdpp
+  rocq-skylabs-prelude
+  rocq-skylabs-iris
+  rocq-skylabs-brick
+  rocq-skylabs-brick-cpp-prog))
 
 (rocq.theory
  (name skylabs_brick.tests.flaky_error_message)
  (flags :standard -output-directory .)
  (modules cpp_prog_inline)
- (theories
-  Stdlib
-  Lens
-  Lens.Elpi
-  iris
-  stdpp
-  elpi
-  elpi_elpi
-  Ltac2
-  skylabs.upoly
-  skylabs.prelude
-  skylabs.iris.extra
-  skylabs.ltac2.extra
-  skylabs.lang.cpp
-  skylabs.lang.cpp.parser.plugin
-  ; transitive dependencies
-  Equations
-  Equations.Prop
-  Equations.Type
-  Flocq
-  elpi.apps.NES
-  elpi.apps.NES.elpi
-  elpi.apps.derive
-  elpi.apps.derive.elpi
-  elpi.apps.locker
-  elpi.apps.locker.elpi))
+ (theories rocq-skylabs-brick-cpp-prog))

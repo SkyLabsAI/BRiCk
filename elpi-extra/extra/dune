@@ -2,18 +2,15 @@
 
 (rocq.theory
  (name skylabs.elpi.extra)
+ (public_name elpi-extra)
  (package elpi-extra)
  (generate_project_file)
  (theories
-  Stdlib
-  elpi
-  elpi_elpi
-  elpi.apps.NES
-  Ltac2
-  skylabs.ltac2.extra
-  ; transitive dependencies
-  elpi.apps.NES.elpi
- ))
+  rocq-stdlib
+  rocq-elpi
+  rocq-elpi.apps.NES
+  ltac2-extra
+  rocq-elpi.apps.NES.files))
 
 (rule
  (target dummy.v)
@@ -24,8 +21,8 @@
    (run rocq_elpi_shafile %{elpi_files}))))
 
 (install
- (files (glob_files_rec (*.elpi with_prefix coq/user-contrib/skylabs/elpi/extra/)))
- (section lib_root)
+ (files (glob_files_rec (*.elpi with_prefix rocq.d/)))
+ (section lib)
  (package elpi-extra))
 
 (install

@@ -3,9 +3,5 @@
  (name skylabs_tests.ltac2.tc_dispatch)
  (generate_project_file)
  (theories
-  Stdlib
-  skylabs.ltac2.extra
-  skylabs.ltac2.tc_dispatch
-  ; transitive dependencies
-  Ltac2 skylabs.ltac2.logger
- ))
+  ltac2-tc-dispatch
+  rocq-core.ltac2))
