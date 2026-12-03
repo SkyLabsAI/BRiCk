@@ -12,7 +12,9 @@ Require Import skylabs.lang.cpp.syntax.supported.
 
 (** * Opaque records (SkyLabsAI/BRiCk#307)
 
-    cpp2v cannot model the body of a record with bit-fields. Rather than
+    cpp2v cannot model the body of a record with a bit-field that BRiCk
+    does not support, such as a <<bool>> bit-field (records with supported
+    bit-fields are [Gstruct]s; see bitfield_struct.v). Rather than
     [Gunsupported], which has no size and is not a complete type, it
     emits a [Gopaque] carrying the record's size, alignment,
     destructor, and <<operator delete>>. Callers can then own such an object
@@ -21,7 +23,7 @@ Require Import skylabs.lang.cpp.syntax.supported.
 
 cpp.prog source flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   class Bits {
-    unsigned long block_ : 40;
+    bool on : 1;
     unsigned long tx_ : 24;
   public:
     bool operator==(Bits that) const;
@@ -36,10 +38,7 @@ Definition Bits_opaque : Opaque :=
    ; o_dtor := "Bits::~Bits()"
    ; o_trivially_destructible := true
    ; o_delete := None
-   ; o_reason := "bitfields are not supported"
-   ; o_bitfields :=
-       [("block_"%pstring, Build_BitfieldInfo "block_" 40 Unsigned "unsigned long");
-        ("tx_"%pstring, Build_BitfieldInfo "block_" 24 Unsigned "unsigned long")] |}.
+   ; o_reason := "this kind of bit-field is not supported" |}.
 
 Example opaque_record_entry :
   source.(types) !! "Bits"%cpp_name = Some (Gopaque Bits_opaque).

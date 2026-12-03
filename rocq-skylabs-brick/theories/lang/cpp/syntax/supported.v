@@ -475,9 +475,8 @@ Section with_monad.
         (if member_class arrow e is Some cls then [Access cls; Ref cls] else OK)
         <+> expr e <+> atomic_name type an <+> type t
     | Ebitfield arrow e _ t =>
-        (* Only the bit-fields that cpp2v lists in [o_bitfields] have a
-           semantics; accesses to the others are stuck. The record is opaque,
-           so this is not an [Access] (see [opaque_members]). *)
+        (* Only the bit-fields that [bitfield_lookup] describes have a
+           semantics; accesses to the others (of opaque records) are stuck. *)
         (if member_class arrow e is Some cls then REF cls else OK)
         <+> PARTIAL "bit-field access: only integer bit-fields of classes are modelled"
         <+> expr e <+> type t

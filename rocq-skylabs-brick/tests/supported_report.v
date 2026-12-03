@@ -154,13 +154,15 @@ Section stuck.
     by case: args => [|? [|? [|??]]].
   Qed.
 
-  (** Indirect member initialization (members of anonymous structs/unions). *)
+  (** Indirect member initialization (members of anonymous structs/unions),
+      which are not bit-fields. *)
   Example indirect_init ρ cls this (m : Member) ms x path f e Q :
+    m.(mem_bitfield) = None ->
     wpi_members tu ρ cls this
       [{| init_path := InitIndirect ((m.(mem_name), x) :: path) f; init_init := e |}]
       (m :: ms) Q
     ⊢ False.
-  Proof. rewrite /= bool_decide_true //. apply UNSUPPORTED_elim. Qed.
+  Proof. move=> Hbf. rewrite /= Hbf bool_decide_true //. apply UNSUPPORTED_elim. Qed.
 
   (** [switch] bodies that [walk.switch_cases] rejects. *)
   Lemma switch_cases_stuck Ldef b :

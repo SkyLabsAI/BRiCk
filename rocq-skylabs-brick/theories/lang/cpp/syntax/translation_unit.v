@@ -21,15 +21,61 @@ Export decl.
 
 #[local] Tactic Notation "solve_decision" := intros; solve_decision.
 
-(** A bit-field of an opaque record, as far as its accesses need to know.
+(** ** Bit-fields
+
+    A bit-field is a member [m] of a [Struct] with [m.(mem_bitfield) = Some w].
 
     A _memory location_ is a maximal sequence of adjacent bit-fields of
     nonzero width (<https://eel.is/c++draft/intro.memory#3>); we call it a
     _run_ and name it after its first named bit-field. Ownership of the bits
-    of a run is not split by field: see [bitfieldsR] in ../logic/bitfield.v.
+    of a run is not split by field: see [bitfieldsR] in ../logic/heap_pred/bitfield.v.
+    The runs are computed from the members, in declaration order: a
+    zero-width bit-field or a member that is not a bit-field ends a run.
+    Unnamed bit-fields of nonzero width belong to their run. A run without
+    named bit-fields has no name and no fields: its bits are padding. *)
 
-    cpp2v only describes bit-fields that BRiCk supports (see [o_bitfields]);
-    every access to any other bit-field is stuck. *)
+(** [bf_nonzero m] holds if [m] is a bit-field of nonzero width. *)
+Definition bf_nonzero (m : Member) : bool :=
+  if m.(mem_bitfield) is Some w then bool_decide (w <> 0%N) else false.
+
+Fixpoint bitfield_runs_aux (cur : list Member) (ms : list Member) : list (list Member) :=
+  let flush rest := match cur with [] => rest | _ => rev cur :: rest end in
+  match ms with
+  | [] => flush []
+  | m :: ms =>
+      if bf_nonzero m then bitfield_runs_aux (m :: cur) ms
+      else flush (bitfield_runs_aux [] ms)
+  end.
+
+(** [bitfield_runs ms] is the list of the runs of the members [ms], in
+    order. Each run is the (nonempty) list of its members, in order. *)
+Definition bitfield_runs (ms : list Member) : list (list Member) :=
+  bitfield_runs_aux [] ms.
+
+(** [member_ident m] is the name of the member [m], if it is a plain
+    identifier; it is [None] for an unnamed member. *)
+Definition member_ident (m : Member) : option ident :=
+  if m.(mem_name) is Nid i then Some i else None.
+
+(** [run_fields r] is the list of the named members of the run [r], with
+    their names. *)
+Definition run_fields (r : list Member) : list (ident * Member) :=
+  omap (fun m => (fun i => (i, m)) <$> member_ident m) r.
+
+(** [aggregate_member m] holds if [m] is an element of an aggregate
+    (https://eel.is/c++draft/dcl.init.aggr#2): unnamed bit-fields are not. *)
+Definition aggregate_member (m : Member) : bool :=
+  if m.(mem_bitfield) is Some _ then
+    if member_ident m is Some _ then true else false
+  else true.
+
+(** [run_name r] is the name of the run [r]: the name of its first named
+    member. *)
+Definition run_name (r : list Member) : option ident :=
+  fst <$> head (run_fields r).
+
+(** A bit-field, as far as its accesses need to know. [bitfield_lookup]
+    computes it from the members of the class. *)
 Record BitfieldInfo : Set := Build_BitfieldInfo
 { bf_run : ident
   (* ^ the name of the memory location: the first named bit-field of the run *)
@@ -44,9 +90,44 @@ Record BitfieldInfo : Set := Build_BitfieldInfo
 #[global] Instance BitfieldInfo_eq_dec : EqDecision BitfieldInfo.
 Proof. solve_decision. Defined.
 
+(** [bitfield_signed m] is the signedness of the bit-field [m], if BRiCk
+    supports accesses to it: [m] is not <<mutable>>, has a nonzero width
+    that is no larger than the width of its declared type, and its declared
+    type is a (possibly cv-qualified) standard signed or unsigned integer
+    type. This excludes <<bool>>, character types and enumerations. *)
+Definition bitfield_signed (m : Member) : option signed :=
+  match m.(mem_bitfield), drop_qualifiers m.(mem_type) with
+  | Some w, Tnum sz sgn =>
+      if bool_decide (w <> 0%N /\ (w <= int_rank.bitsN sz)%N) && negb m.(mem_mutable)
+      then Some sgn else None
+  | _, _ => None
+  end.
+
+(** [run_bitfields r] describes the named bit-fields of the run [r], if
+    BRiCk supports accesses to all of them, and is empty otherwise: the
+    bit-fields of a run are accessed together. *)
+Definition run_bitfields (r : list Member) : list (ident * BitfieldInfo) :=
+  match run_name r with
+  | Some run =>
+      let info '(f, m) :=
+        match m.(mem_bitfield), bitfield_signed m with
+        | Some w, Some sgn => Some (f, Build_BitfieldInfo run w sgn m.(mem_type))
+        | _, _ => None
+        end
+      in
+      let fs := run_fields r in
+      let infos := omap info fs in
+      if bool_decide (length infos = length fs) then infos else []
+  | None => []
+  end.
+
+(** [struct_bitfields s] describes the supported bit-fields of [s]. *)
+Definition struct_bitfields (s : Struct) : list (ident * BitfieldInfo) :=
+  List.concat (run_bitfields <$> bitfield_runs s.(s_fields)).
+
 (** An _opaque_ record: a complete C++ class or union whose body BRiCk does
-    not model (e.g. because it contains bit-fields), described only by the
-    metadata that its clients need.
+    not model (e.g. because it contains bit-fields that BRiCk does not
+    support), described only by the metadata that its clients need.
 
     Unlike [Gunsupported], this records honest layout and destruction
     metadata, so the type has a size and an alignment, can be passed by
@@ -70,16 +151,9 @@ Record Opaque' : Set := Build_Opaque
 ; o_reason : PrimString.string
   (* ^ why the body is not modeled. This is the audit trail for the record
      being admitted by [supported.v]; it has no semantic content. *)
-; o_bitfields : list (ident * BitfieldInfo)
-  (* ^ the _supported_ bit-fields of the record, by name. cpp2v lists a
-     bit-field only if the record is a class (not a union) and every named
-     bit-field of its run is not <<mutable>>, is no wider than its type, and
-     has a (possibly cv-qualified) standard signed or unsigned integer type:
-     not <<bool>>, plain <<char>> or another character type, or an
-     enumeration. Accesses to all other bit-fields are stuck. *)
 }.
 Notation Opaque := Opaque'.
-#[global] Arguments Build_Opaque _ _ _ _ _ _ _ : assert.
+#[global] Arguments Build_Opaque _ _ _ _ _ _ : assert.
 #[global] Instance Opaque_eq_dec : EqDecision Opaque.
 Proof. solve_decision. Defined.
 
@@ -421,12 +495,11 @@ Record translation_unit : Type := makeTranslationUnit {
 #[only(lens)] derive translation_unit.
 
 (** [bitfield_lookup tu cls f] is the description of the bit-field [f] of
-    class [cls], if [cls] is an opaque record and [f] one of its supported
-    bit-fields. *)
+    class [cls], if BRiCk supports accesses to it (see [run_bitfields]). *)
 Definition bitfield_lookup (tu : translation_unit) (cls : globname) (f : ident)
     : option BitfieldInfo :=
   match tu.(types) !! cls with
-  | Some (Gopaque o) => snd <$> List.find (fun '(g, _) => bool_decide (g = f)) o.(o_bitfields)
+  | Some (Gstruct s) => snd <$> List.find (fun '(g, _) => bool_decide (g = f)) (struct_bitfields s)
   | _ => None
   end.
 

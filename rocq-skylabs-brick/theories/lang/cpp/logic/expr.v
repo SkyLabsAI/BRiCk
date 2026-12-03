@@ -2078,7 +2078,7 @@ Module Type Expr.
           map (fun b e => {| init_path := InitBase b.1
                         ; init_init := e |}) s.(s_bases) ++
           map (fun m e => {| init_path := InitField m.(mem_name)
-                        ; init_init := e |}) s.(s_fields)
+                        ; init_init := e |}) (List.filter aggregate_member s.(s_fields))
       in
       if bool_decide (length info = length es) then
         Some $ List.map (fun '(f,e) => f e) $ combine info es
@@ -2090,6 +2090,33 @@ Module Type Expr.
       | (p, t, e) :: ps =>
           let* free' := wp_initialize t p e in
           wp_each ps (free' >*> free) Q
+      end.
+
+    (** [wp_each_member cls this ms free Q] initializes the members of the
+        object [this] of class [cls] like [wp_each]: each [m] with [e], for
+        [(m, e)] in [ms], in order. A bit-field has no address: we evaluate
+        its initializer to a value and store it (see [bitfield_init]). *)
+    Fixpoint wp_each_member (cls : globname) (this : ptr) (ms : list (Member * Expr))
+        (free : FreeTemps.t) (Q : FreeTemps.t -> epred) : mpred :=
+      match ms with
+      | nil => Q free
+      | (m, e) :: ms =>
+          if m.(mem_bitfield) is Some _ then
+            match member_ident m with
+            | Some f =>
+                match bitfield_lookup tu cls f with
+                | Some info =>
+                    wp_operand e (fun v free' =>
+                      Exists z, [| v = Vint z |] **
+                      bitfield_init cls this info f (Some z)
+                        (wp_each_member cls this ms (free' >*> free) Q))
+                | None => False (* UNSUPPORTED *)
+                end
+            | None => False (* unreachable: not an aggregate element *)
+            end
+          else
+            let* free' := wp_initialize m.(mem_type) (this ., (Field cls m.(mem_name))) e in
+            wp_each_member cls this ms (free' >*> free) Q
       end.
 
     (** Like [wp_each] for the bases of [cls], each followed by
@@ -2106,12 +2133,13 @@ Module Type Expr.
 
     Definition wp_struct_initlist (cls : globname) (s : Struct) (es : list Expr) (this : ptr)
       (Q : FreeTemps.t -> epred) : mpred :=
-      (if bool_decide (length es = length s.(s_bases) + length s.(s_fields)) then
+      let ms := List.filter aggregate_member s.(s_fields) in
+      (if bool_decide (length es = length s.(s_bases) + length ms) then
          let* free :=
            wp_each_base cls this ((fun '(b, e) => (b.1, e)) <$> combine s.(s_bases) es) FreeTemps.id in
          let* := wp_init_identity this tu cls in
          let* free :=
-           wp_each ((fun '(m, e) => (this ., (Field cls m.(mem_name)), m.(mem_type), e)) <$> (combine s.(s_fields) $ skipn (length s.(s_bases)) es)) free in
+           wp_each_member cls this (combine ms $ skipn (length s.(s_bases)) es) free in
          this |-> structR cls 1$m -* Q free
        else False)%I.
 

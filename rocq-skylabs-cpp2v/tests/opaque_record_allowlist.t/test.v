@@ -13,6 +13,14 @@ Example virtual_base_unsupported :
     Some (Gunsupported "virtual base classes are not supported").
 Proof. vm_compute. reflexivity. Qed.
 
+(* A class whose bit-fields BRiCk supports is a [Gstruct]. *)
+Example plain_struct :
+  match types test_cpp.source !! "Plain"%cpp_name with
+  | Some (Gstruct _) => true
+  | _ => false
+  end = true.
+Proof. vm_compute. reflexivity. Qed.
+
 (* Opaque records still expose size, alignment and lifetime metadata when
    only the hidden field/base layout is unsupported. *)
 Definition opaque_reason (n : globname) : option PrimString.string :=
@@ -22,6 +30,8 @@ Definition opaque_reason (n : globname) : option PrimString.string :=
   end.
 
 Example hidden_layout_opaque :
-  opaque_reason <$> ["Plain"; "PackedClass"; "PackedReference"; "PackedBase"]%cpp_name =
-    replicate 4 (Some "bitfields are not supported"%pstring).
+  opaque_reason <$> ["PackedClass"; "PackedReference"; "PackedBase"]%cpp_name =
+    [Some "under-aligned fields of class type are not supported";
+     Some "under-aligned reference members are not supported";
+     Some "under-aligned base classes are not supported"]%pstring.
 Proof. vm_compute. reflexivity. Qed.

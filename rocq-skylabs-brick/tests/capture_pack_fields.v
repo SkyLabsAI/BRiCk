@@ -36,7 +36,7 @@ Proof. by vm_compute. Qed.
 (** A record whose fields do not have distinct names is unsupported. *)
 Definition int_member (n : ident) (off : N) : Member :=
   {| mem_name := Nid n; mem_type := Tint; mem_mutable := false;
-     mem_init := None; mem_layout := {| li_offset := off |} |}.
+     mem_init := None; mem_layout := {| li_offset := off |}; mem_bitfield := None |}.
 
 Goal record_or_dup_fields (Nglobal (Nid "S")) [int_member "a" 0; int_member "b" 32] Gtype = Gtype.
 Proof. by vm_compute. Qed.
