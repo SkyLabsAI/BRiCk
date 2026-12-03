@@ -889,6 +889,34 @@ Definition wpi_members `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ρ 
       | _ => false
       end
     in
+    if m.(mem_bitfield) is Some _ then
+      (* A bit-field has no address: we evaluate its initializer to a value
+         and store it (see [bitfield_init] in heap_pred/bitfield.v). Unnamed bit-fields are not
+         initialized (https://eel.is/c++draft/class.bit#2). *)
+      match member_ident m with
+      | None => wpi_members members Q
+      | Some f =>
+        match bitfield_lookup tu cls f with
+        | None => UNSUPPORTED ("bit-field", (cls, m))
+        | Some info =>
+          match List.filter initializer_for inits with
+          | nil =>
+            (* default initialization: the value is indeterminate *)
+            bitfield_init cls this info f None (wpi_members members Q)
+          | i :: nil =>
+            match i.(init_path) with
+            | InitField _ =>
+              (* As in [wpi], the initialization is a full-expression. *)
+              wp_operand tu ρ i.(init_init) (fun v free =>
+                Exists z, [| v = Vint z |] **
+                bitfield_init cls this info f (Some z) (interp tu free (wpi_members members Q)))
+            | _ => UNSUPPORTED ("indirect initialization", (cls, m))
+            end
+          | _ :: _ :: _ => ERROR ("multiple initializers for field", (cls, m))
+          end
+        end
+      end
+    else
     match List.filter initializer_for inits with
     | nil =>
       (*
@@ -934,7 +962,19 @@ Section with_cpp.
     Q -* Q'
     |-- wpi_members tu ρ cls this inits flds Q -* wpi_members tu' ρ cls this inits flds Q'.
   Proof.
-    intros. move: Q Q'. induction flds; intros; first done. cbn.
+    intros Hsub. move: Q Q'. induction flds as [|m flds IHflds]; intros; first done. cbn.
+    destruct (mem_bitfield m).
+    { iIntros "HQ".
+      destruct (member_ident m) as [f|]; last by iApply (IHflds with "HQ").
+      case Hl : (bitfield_lookup tu cls f) => [info|];
+        last by iIntros "W"; iExFalso; rewrite UNSUPPORTED_elim.
+      rewrite (bitfield.bitfield_lookup_sub_module _ _ _ _ _ Hsub Hl).
+      destruct (List.filter _ inits) as [|i [|i' is']]; last by iIntros "$".
+      { iApply bitfield_init_frame. by iApply (IHflds with "HQ"). }
+      destruct (init_path i); try by iIntros "$".
+      iApply wp_operand_frame; [done|]. iIntros (v free) "(%z & % & W)".
+      iExists z. iSplitR; [done|]. iRevert "W". iApply bitfield_init_frame.
+      iApply interp_frame_strong; [done|]. by iApply (IHflds with "HQ"). }
     case_match.
     { iIntros "a"; iApply default_initialize_frame; [done|].
       iIntros (?); iApply interp_frame_strong; [done|]. by iApply IHflds. }
@@ -1032,7 +1072,7 @@ Definition wp_struct_initializer_list `{Σ : cpp_logic, σ : genv} (tu : transla
     NOTE we get the [structR] at the end since [structR 1$m
     cls |-- type_ptrR (Tnamed cls)].
     *)
-    this |-> svalid_members cls ((fun m => (m.(mem_name), m.(mem_type))) <$> s.(s_fields)) -*
+    this |-> svalid_members cls ((fun m => (m.(mem_name), m.(mem_type))) <$> List.filter mem_is_object s.(s_fields)) -*
     bases (ident (members (this |-> structR cls 1$m -* Q)))
   end.
 
@@ -1346,10 +1386,14 @@ Section with_cpp.
   Qed.
 End with_cpp.
 
+(** [wpd_members tu cls this members Q] destroys the [members] of the
+    object [this] of class [cls], in reverse order, then gives up the
+    bit-fields (see [bitfield_runsR]), which are trivially destructible. *)
 Definition wpd_members `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     (cls : globname) (this : ptr) (members : list Member) (Q : epred) : mpred :=
   let del_member m := FreeTemps.delete None m.(mem_type) (this ,, _field (Field cls m.(mem_name))) in
-  interp tu (FreeTemps.seqs_rev (List.map del_member members)) Q.
+  interp tu (FreeTemps.seqs_rev (List.map del_member (List.filter mem_is_object members)))
+    (this |-> bitfield_runsR cls members 1$m ** Q).
 
 Section with_cpp.
   Context `{Σ : cpp_logic, σ : genv}.
@@ -1358,7 +1402,10 @@ Section with_cpp.
   Lemma wpd_members_frame tu tu' cls this members Q Q' :
     sub_module tu tu' ->
     Q -* Q' |-- wpd_members tu cls this members Q -* wpd_members tu' cls this members Q'.
-  Proof. apply interp_frame_strong. Qed.
+  Proof.
+    intros. iIntros "HQ". iApply interp_frame_strong; [done|].
+    iIntros "[$ Q]". by iApply "HQ".
+  Qed.
 End with_cpp.
 
 (**

@@ -8,92 +8,82 @@ Compiling the C++ code, use "make Q=" for debugging.
 Compiling the generated Coq files.
   $ dune build
        = Some
-           [("a"%pstring,
-             {|
-               bf_run := "a";
-               bf_width := 3;
-               bf_signed := Signed;
-               bf_type := "int"
-             |});
-            ("b"%pstring,
-             {|
-               bf_run := "a";
-               bf_width := 5;
-               bf_signed := Signed;
-               bf_type := "int"
-             |});
-            ("u"%pstring,
-             {|
-               bf_run := "a";
-               bf_width := 4;
-               bf_signed := Unsigned;
-               bf_type := "unsigned int"
-             |});
-            ("c"%pstring,
-             {|
-               bf_run := "c";
-               bf_width := 2;
-               bf_signed := Signed;
-               bf_type := "int"
-             |});
-            ("d"%pstring,
-             {|
-               bf_run := "d";
-               bf_width := 4;
-               bf_signed := Signed;
-               bf_type := "int"
-             |});
-            ("e"%pstring,
-             {|
-               bf_run := "d";
-               bf_width := 1;
-               bf_signed := Signed;
-               bf_type := "int"
-             |})]
-       : option (list (ident * BitfieldInfo))
-       = Some
-           [("ok"%pstring,
-             {|
-               bf_run := "ok";
-               bf_width := 4;
-               bf_signed := Unsigned;
-               bf_type := "unsigned int"
-             |})]
-       : option (list (ident * BitfieldInfo))
-       = Some
-           [("n"%pstring,
-             {|
-               bf_run := "n";
-               bf_width := 4;
-               bf_signed := Unsigned;
-               bf_type := "unsigned char"
-             |});
-            ("s"%pstring,
-             {|
-               bf_run := "n";
-               bf_width := 3;
-               bf_signed := Signed;
-               bf_type := "signed char"
-             |});
-            ("big"%pstring,
-             {|
-               bf_run := "n";
-               bf_width := 40;
-               bf_signed := Signed;
-               bf_type := "long long"
-             |})]
-       : option (list (ident * BitfieldInfo))
-       = Some
-           [("g"%pstring,
-             {|
-               bf_run := "g";
-               bf_width := 2;
-               bf_signed := Signed;
-               bf_type := "int"
-             |})]
-       : option (list (ident * BitfieldInfo))
-       = Some []
-       : option (list (ident * BitfieldInfo))
+           [(Nid "a", Some 3%N); (Nid "b", Some 5%N); (
+            Nid "u", Some 4%N); (Nid "plain", None); (
+            Nid "c", Some 2%N); (Nanon 5, Some 0%N); (
+            Nid "d", Some 4%N); (Nanon 7, Some 3%N); (
+            Nid "e", Some 1%N)]
+       : option (list (field_name * option N))
+       = inl
+           (Some
+              [("a"%pstring,
+                {|
+                  bf_run := "a";
+                  bf_width := 3;
+                  bf_signed := Signed;
+                  bf_type := "int"
+                |});
+               ("b"%pstring,
+                {|
+                  bf_run := "a";
+                  bf_width := 5;
+                  bf_signed := Signed;
+                  bf_type := "int"
+                |});
+               ("u"%pstring,
+                {|
+                  bf_run := "a";
+                  bf_width := 4;
+                  bf_signed := Unsigned;
+                  bf_type := "unsigned int"
+                |});
+               ("c"%pstring,
+                {|
+                  bf_run := "c";
+                  bf_width := 2;
+                  bf_signed := Signed;
+                  bf_type := "int"
+                |});
+               ("d"%pstring,
+                {|
+                  bf_run := "d";
+                  bf_width := 4;
+                  bf_signed := Signed;
+                  bf_type := "int"
+                |});
+               ("e"%pstring,
+                {|
+                  bf_run := "d";
+                  bf_width := 1;
+                  bf_signed := Signed;
+                  bf_type := "int"
+                |})])
+       : option (list (ident * BitfieldInfo)) + option PrimString.string
+       = inr (Some "this kind of bit-field is not supported"%pstring)
+       : option (list (ident * BitfieldInfo)) + option PrimString.string
+       = inr (Some "this kind of bit-field is not supported"%pstring)
+       : option (list (ident * BitfieldInfo)) + option PrimString.string
+       = inl
+           (Some
+              [("f"%pstring,
+                {|
+                  bf_run := "f";
+                  bf_width := 3;
+                  bf_signed := Signed;
+                  bf_type := "int"
+                |});
+               ("g"%pstring,
+                {|
+                  bf_run := "g";
+                  bf_width := 2;
+                  bf_signed := Signed;
+                  bf_type := "int"
+                |})])
+       : option (list (ident * BitfieldInfo)) + option PrimString.string
+       = inr (Some "this kind of bit-field is not supported"%pstring)
+       : option (list (ident * BitfieldInfo)) + option PrimString.string
+       = inr (Some "bit-fields of unions are not supported"%pstring)
+       : option (list (ident * BitfieldInfo)) + option PrimString.string
        = Some
            (Sseq
               [Sreturn

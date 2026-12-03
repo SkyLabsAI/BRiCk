@@ -964,6 +964,7 @@ Module Type VALID_PTR_AXIOMS
     Axiom type_ptr_o_field_type_ptr : forall p fld cls st,
       glob_def σ cls = Some (Gstruct st) ->
       snd <$> list_find (fun m => m.(mem_name) = fld.(mem_name)) st.(s_fields) = Some fld →
+      fld.(mem_bitfield) = None →
          type_ptr (Tnamed cls) p
       ⊢ type_ptr fld.(mem_type) (p ., Field cls fld.(mem_name)). (* TODO field names *)
 

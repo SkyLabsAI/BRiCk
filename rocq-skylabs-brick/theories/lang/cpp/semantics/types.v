@@ -577,13 +577,15 @@ Qed.
 #[local] Open Scope Z_scope.
 (* note: we expose the fact that reference fields are compiled to pointers,
    so the [offset_of] a reference field is the offset of the pointer.
+   A bit-field has no address, so it has no [offset_of]: we skip bit-fields,
+   and a field name that only names a bit-field has no offset.
  *)
 Definition offset_of (σ : genv) (t : globname) (f : atomic_name) : option Z :=
   match glob_def σ t with
   | Some (Gstruct s) =>
-    find_assoc_list f (List.map (fun m => (m.(mem_name),m.(mem_layout).(li_offset) / 8)) s.(s_fields))
+    find_assoc_list f (List.map (fun m => (m.(mem_name),m.(mem_layout).(li_offset) / 8)) (List.filter mem_is_object s.(s_fields)))
   | Some (Gunion u) =>
-    find_assoc_list f (List.map (fun m => (m.(mem_name),m.(mem_layout).(li_offset) / 8)) u.(u_fields))
+    find_assoc_list f (List.map (fun m => (m.(mem_name),m.(mem_layout).(li_offset) / 8)) (List.filter mem_is_object u.(u_fields)))
   | _ => None
   end.
 

@@ -10,6 +10,32 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.03: Classes with supported bit-fields are `Gstruct`s, not opaque
+records ([#307](https://github.com/SkyLabsAI/BRiCk/issues/307)).
+- `Member` has a new last field `mem_bitfield : option N`, the width of a
+  bit-field. Code that calls `mkMember` positionally needs an extra argument,
+  usually `None`. An unnamed bit-field is named `field_name.Anon i`, with `i`
+  its index among the fields.
+- A bit-field has no address: `offset_of` skips bit-fields, and
+  `type_ptr_o_field_type_ptr` needs `fld.(mem_bitfield) = None`.
+- `bitfield_runs` computes the memory locations (runs) of a list of members;
+  `bitfield_lookup` reads the bit-fields of a `Gstruct` (`struct_bitfields`).
+  `Opaque` loses `o_bitfields`, and `BitfieldInfo` is computed, not printed.
+- `bitfieldsR cls run q fs m` takes a `cQp.t` fraction and the set `fs` of
+  the run's fields whose lifetime has begun, instead of a `Qp` and a map of
+  `const` flags: it is `CFractional` like `primR`, and a bit-field is `const`
+  if the fraction is or if its declared type is (`bitfield.writable`). It
+  moved to `logic/heap_pred/bitfield.v`; `logic/bitfield.v` re-exports it.
+- `struct_defR` (hence `anyR`) owns one `bitfieldsR` per named run
+  (`bitfield_runsR`). Constructors begin the lifetime of each bit-field with
+  `bitfield_init`, as do aggregate initialization (whose elements exclude
+  unnamed bit-fields, `aggregate_member`); destructors give the runs up
+  (`wpd_members`); `wp_const` converts each run.
+- cpp2v emits `Dstruct` for a class whose named bit-fields BRiCk supports
+  (`bitfield_signed`), and `Dopaque` only for the others. It no longer
+  excludes a run that follows a non-empty base, but rejects a bit-field that
+  shares a byte with the data of a base.
+
 2026.11.25: cpp2v keeps `[[clang::trivial_abi]]` classes with bit-fields
 `Dunsupported`, instead of exposing them as opaque records. Their argument
 lifetime is unsupported even when their field layout is hidden.
