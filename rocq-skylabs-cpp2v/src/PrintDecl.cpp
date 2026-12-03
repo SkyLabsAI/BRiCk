@@ -692,6 +692,47 @@ static fmt::Formatter &printTriviallyDestructible(CoqPrinter &print,
     return print.output() << fmt::BOOL(decl.hasTrivialDestructor());
 }
 
+/// Print whether the implementation can make a temporary copy of an object
+/// of this class when a function call passes or returns it by value.
+///
+/// [class.temporary]/3 allows this for a class with at least one eligible
+/// copy or move constructor, where each such constructor is trivial, and a
+/// destructor that is trivial or deleted. Clang does this when it passes the
+/// class in registers (`canPassInRegisters`). That rule depends on the ABI
+/// and is not always the rule of the standard (for example, the Microsoft
+/// ABI ignores a non-trivial move constructor). A sound model must allow the
+/// copy in both cases, so print `true` if one of the two rules allows it.
+/// `true` is the conservative value: it adds behaviors.
+static bool passByTemporary(const CXXRecordDecl &decl) {
+    if (decl.isDependentContext() || !decl.isCompleteDefinition())
+        return true;
+    if (decl.canPassInRegisters())
+        return true;
+    auto dtor = decl.getDestructor();
+    bool dtor_ok = decl.hasTrivialDestructor() || (dtor && dtor->isDeleted());
+    // At least one copy or move constructor must not be deleted: otherwise
+    // the object is always constructed in place (guaranteed copy elision).
+    // The implicit constructors are not always declared yet, so ask for them
+    // too.
+    bool has_live_copy_or_move =
+        (decl.needsImplicitCopyConstructor() &&
+         !decl.defaultedCopyConstructorIsDeleted()) ||
+        (decl.needsImplicitMoveConstructor() &&
+         !decl.defaultedMoveConstructorIsDeleted());
+    for (auto ctor : decl.ctors())
+        if (ctor->isCopyOrMoveConstructor() && !ctor->isDeleted())
+            has_live_copy_or_move = true;
+    return dtor_ok && has_live_copy_or_move &&
+           !decl.hasNonTrivialCopyConstructor() &&
+           !decl.hasNonTrivialMoveConstructor();
+}
+
+static fmt::Formatter &printPassByTemporary(CoqPrinter &print,
+                                            const CXXRecordDecl &decl,
+                                            ClangPrinter &cprint) {
+    return print.output() << fmt::BOOL(passByTemporary(decl));
+}
+
 static fmt::Formatter &printLayoutType(CoqPrinter &print,
                                        const CXXRecordDecl &decl,
                                        ClangPrinter &cprint) {
@@ -749,6 +790,7 @@ static fmt::Formatter &printStruct(CoqPrinter &print, const CXXRecordDecl &decl,
     printStructOverrides(print, decl, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::line;
     printLayoutType(print, decl, cprint) << fmt::nbsp;
     printSizeAlign(decl, layout, print, cprint) << fmt::line;
@@ -778,6 +820,7 @@ static fmt::Formatter &printUnion(CoqPrinter &print, const CXXRecordDecl &decl,
     printFields(decl, layout, print, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::line;
     return printSizeAlign(decl, layout, print, cprint);
 }
@@ -808,6 +851,7 @@ static fmt::Formatter &printCStruct(CoqPrinter &print, const RecordDecl &decl,
     print.output() << "nil" << fmt::nbsp;
     print.none() << fmt::nbsp;
     print.boolean(true) << fmt::nbsp;
+    print.boolean(true) << fmt::nbsp;
     print.none() << fmt::line;
     print.output() << "POD" << fmt::nbsp;
     printSizeAlign(decl, layout, print, cprint) << fmt::nbsp;
@@ -836,6 +880,7 @@ static fmt::Formatter &printCUnion(CoqPrinter &print, const RecordDecl &decl,
 
     printFields(decl, layout, print, cprint) << fmt::nbsp;
     print.none() << fmt::nbsp;
+    print.boolean(true) << fmt::nbsp;
     print.boolean(true) << fmt::nbsp;
     print.none() << fmt::line;
     return printSizeAlign(decl, layout, print, cprint);
@@ -1052,6 +1097,7 @@ static bool printOpaqueRecord(CoqPrinter &print, const CXXRecordDecl &decl,
     printSizeAlign(decl, &layout, print, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::nbsp;
     print.str(msg) << fmt::nbsp;
     printBitFields(print, decl, cprint, ctxt);

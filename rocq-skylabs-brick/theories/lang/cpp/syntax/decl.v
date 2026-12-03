@@ -84,6 +84,12 @@ Record Union' : Set := Build_Union
   (* ^ the name of the destructor *)
 ; u_trivially_destructible : bool
   (* ^ whether objects of the union type are trivially destructible. *)
+; u_pass_by_temporary : bool
+  (* ^ whether the implementation may make a temporary copy of an object of
+     this type when a function call passes or returns it by value
+     ([class.temporary]/3), for example to use registers. cpp2v sets it if
+     Clang passes the type in registers or if the type satisfies the
+     condition of [class.temporary]/3; [true] is the conservative value. *)
 ; u_delete : option obj_name
   (* ^ name of [operator delete], if it exists.
      See [s_delete] for more information. *)
@@ -93,7 +99,7 @@ Record Union' : Set := Build_Union
   (* ^ alignment of the union *)
 }.
 Notation Union := Union'.
-#[global] Arguments Build_Union _ _ _ _ _ _ : assert.
+#[global] Arguments Build_Union _ _ _ _ _ _ _ : assert.
 #[global] Instance Union'_eq_dec : EqDecision Union.
 Proof. solve_decision. Defined.
 
@@ -119,6 +125,12 @@ Record Struct' : Set := Build_Struct
    *)
 ; s_trivially_destructible : bool
   (* ^ this is actually computable, and we could compute it *)
+; s_pass_by_temporary : bool
+  (* ^ whether the implementation may make a temporary copy of an object of
+     this type when a function call passes or returns it by value
+     ([class.temporary]/3), for example to use registers. cpp2v sets it if
+     Clang passes the type in registers or if the type satisfies the
+     condition of [class.temporary]/3; [true] is the conservative value. *)
 ; s_delete : option obj_name
   (* ^ the name of an class-specific <<operator delete>> that is used to delete
      the object. Note, we do not need an <<operator delete[]>> because these
@@ -140,7 +152,7 @@ Record Struct' : Set := Build_Struct
      <<dynamic_cast>> needs this to tell public bases apart ([expr.dynamic.cast]/9). *)
 }.
 Notation Struct := Struct'.
-#[global] Arguments Build_Struct _ _ _ _ _ _ _ _ _ _ _ : assert.
+#[global] Arguments Build_Struct _ _ _ _ _ _ _ _ _ _ _ _ : assert.
 #[global] Instance Struct_eq_dec : EqDecision Struct.
 Proof. solve_decision. Defined.
 

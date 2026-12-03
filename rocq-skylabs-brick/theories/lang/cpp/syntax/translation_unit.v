@@ -64,6 +64,8 @@ Record Opaque' : Set := Build_Opaque
   (* ^ the name of the destructor; see [s_dtor] *)
 ; o_trivially_destructible : bool
   (* ^ whether objects of the record type are trivially destructible *)
+; o_pass_by_temporary : bool
+  (* ^ see [s_pass_by_temporary] *)
 ; o_delete : option obj_name
   (* ^ name of [operator delete], if it exists.
      See [s_delete] for more information. *)
@@ -79,7 +81,7 @@ Record Opaque' : Set := Build_Opaque
      enumeration. Accesses to all other bit-fields are stuck. *)
 }.
 Notation Opaque := Opaque'.
-#[global] Arguments Build_Opaque _ _ _ _ _ _ _ : assert.
+#[global] Arguments Build_Opaque _ _ _ _ _ _ _ _ : assert.
 #[global] Instance Opaque_eq_dec : EqDecision Opaque.
 Proof. solve_decision. Defined.
 
