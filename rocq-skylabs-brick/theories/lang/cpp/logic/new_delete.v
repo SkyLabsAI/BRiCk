@@ -248,9 +248,23 @@ Module Type Expr__newdelete.
 
   (** The alignment that a new-expression requires of the storage returned by
       the allocation function [nm], for an allocated type of alignment [al]
-      (<https://eel.is/c++draft/basic.stc.dynamic.allocation#3>). *)
+      (<https://eel.is/c++draft/basic.stc.dynamic.allocation#3>).
+
+      This is the larger of the two alignments. A global allocation function
+      without an alignment parameter can also be called for a type with
+      new-extended alignment, when no overload with an alignment parameter
+      matches (<https://eel.is/c++draft/expr.new#19>), for example a placement
+      form. Such a function only promises
+      <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>>, and the new-expression must not
+      assume more. Thus, the program must show that the storage has alignment
+      [al] (see bk63, auto's [tests/unsound] row 84).
+
+      The condition [al <=? STDCPP_DEFAULT_NEW_ALIGNMENT] reduces only if [al]
+      is a numeral. The rules below get [al] from [align_of aty], which gives a
+      numeral for a concrete type. For a symbolic [al], the [if] stays. *)
   Abbreviation new_storage_alignment tu nm al :=
-    (if requires_default_alignment tu nm then STDCPP_DEFAULT_NEW_ALIGNMENT else al).
+    (if requires_default_alignment tu nm && (al <=? STDCPP_DEFAULT_NEW_ALIGNMENT)%N
+     then STDCPP_DEFAULT_NEW_ALIGNMENT else al).
 
   #[local] Open Scope free_scope.
   (* hide [genv] argument, it's a typeclass anyway *)
