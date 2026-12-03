@@ -46,3 +46,8 @@ Elpi Query lp:{{
   det (pair.as_prod_typecheck (pr 1 -1) badas-nondet int.as_Z T),
   check {{ @pair N Z 1%N (-1)%Z }} T
 }}.
+
+Succeed Elpi Query lp:{{ sigma P\
+  det (pair.of_prod {{ @pair N Z 1%N (-1)%Z }} int.of_N int.of_Z P),
+  check (pr 1 -1) P
+}}.

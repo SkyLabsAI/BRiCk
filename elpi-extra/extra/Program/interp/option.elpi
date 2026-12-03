@@ -17,12 +17,18 @@ namespace option {
   Implementation
   */
 
-  of_term T F O :- std.do! [
+  of_term T F O :- of_term.decode tt T F O.
+
+  % Pass the payload to the callback. Do not make a temporary view.
+  func of_term.decode bool, term, (func term -> A) -> option A.
+  of_term.decode _ {{ lib:core.option.None }} _ O :- !, O = none.
+  of_term.decode _ {{ lib:core.option.Some lp:V }} F O :- !,
+    std.assert! (F V R) "option.of_term", O = some R.
+  of_term.decode tt T F O :- !,
     coq.eval_whd_all T Tred,
-    ( Tred = {{ lib:core.option.None }} , !, O = none
-    ; Tred = {{ lib:core.option.Some lp:V }}, !, std.assert! (F V R) "option.of_term", O = some R
-    ; coq.error "option.of_term: Expected <<option>> constructor:" {coq.term->string Tred} )
-  ].
+    of_term.decode ff Tred F O.
+  of_term.decode ff T _ _ :-
+    coq.error "option.of_term: Expected <<option>> constructor:" {coq.term->string T}.
 
   as_term none Ty _ {{ lib:@core.option.None lp:Ty }} :- !.
   as_term (some V) Ty F T :- std.do! [
