@@ -21,14 +21,22 @@ Import ChargeNotation.
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
 
-  Definition init_validR (ty : type) : Rep :=
-    if zero_sized_array ty then
-      validR
-    else
-      svalidR.
+  (** [init_validR ty] is what loading a program gives at the address of a
+      variable of type [ty]: [reference_to ty], that is, validity (strict
+      validity, except for zero-sized arrays) and alignment to [align_of ty]
+      ([basic.align]).
+
+      For an <<extern>> declaration this trusts the declaration: the program
+      defines the variable with this type, so with this alignment, also when
+      this unit cannot know the alignment (an incomplete or unsupported
+      class). Link-time checks are to verify that the definitions fulfil the
+      declarations; until they exist, findings that depend on a declaration
+      that is fulfilled outside its unit are conditional (auto's
+      <<tests/unsound/gate-rocq.md>>). *)
+  Definition init_validR (ty : type) : Rep := reference_toR ty.
   #[global] Hint Opaque init_validR : sl_opacity.
   #[global] Instance init_validR_persistent : Persistent1 init_validR.
-  Proof. intros; rewrite /init_validR; case_match; apply _. Qed.
+  Proof. intros; rewrite /init_validR; apply _. Qed.
   #[global] Instance init_validR_affine : Affine1 init_validR := _.
 
   Definition denoteSymbol (n : obj_name) (o : ObjValue) : mpred :=
@@ -77,7 +85,8 @@ Section with_cpp.
     denoteSymbol n o |-- strict_valid_ptr (_global n).
   Proof.
     rewrite /denoteSymbol/init_validR/is_strict_valid; destruct o.
-    { rewrite -_at_svalidR. by destruct zero_sized_array. }
+    { rewrite _at_reference_toR reference_to_elim.
+      case: (zero_sized_array t) => //= _. by iIntros "(_ & _ & _ & $)". }
     all: intros _; case_match; last by rewrite _at_svalidR.
     all: rewrite !_at_as_Rep; auto using
       code_at_strict_valid, method_at_strict_valid, ctor_at_strict_valid, dtor_at_strict_valid.
@@ -90,8 +99,14 @@ Section with_cpp.
     { by rewrite denoteSymbol_strict_valid ?Hs // strict_valid_valid. }
     move: Hs.
     rewrite -_at_validR /denoteSymbol /init_validR /is_strict_valid.
-    by destruct o => //= ?; case_match.
+    destruct o => //= ?. rewrite _at_validR _at_reference_toR reference_to_elim.
+    by iIntros "(_ & _ & $ & _)".
   Qed.
+
+  (** The address of a variable satisfies [reference_to] at its type. *)
+  Lemma denoteSymbol_var_reference_to n t e :
+    denoteSymbol n (Ovar t e) |-- reference_to t (_global n).
+  Proof. by rewrite /denoteSymbol /init_validR _at_reference_toR. Qed.
 
   (** TODO incomplete *)
   Definition initSymbol (n : obj_name) (o : ObjValue) : mpred :=
@@ -174,7 +189,11 @@ Section with_cpp.
     intros Hle.
     destruct o as [t e|f|m|c|d], o' as [t' e'|f'|m'|c'|d']; try done.
     { move: Hle => /= /andb_prop [/var_type_le_inv [->|[? [? [-> [-> Hz]]]]] _]; first done.
-      by rewrite /denoteSymbol/init_validR Hz. }
+      rewrite /denoteSymbol/init_validR !_at_reference_toR.
+      iIntros "#R". iDestruct (reference_to_elim with "R") as "(%Ha & _ & #V & S)".
+      rewrite Hz. iApply (reference_to_intro with "S").
+      rewrite has_type_ptr'. iFrame "V". iPureIntro.
+      move: Ha. by rewrite /aligned_ptr_ty align_of_incomplete_array align_of_array. }
     all: rewrite {2}/denoteSymbol; case_match eqn:Hb;
       [|by rewrite _at_svalidR; apply denoteSymbol_strict_valid].
     all: rewrite /denoteSymbol; case_match eqn:Hb';

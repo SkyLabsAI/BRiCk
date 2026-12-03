@@ -720,6 +720,13 @@ Section with_genv.
   Axiom align_of_erase_qualifiers : ∀ t,
       align_of (erase_qualifiers t) = align_of t.
 
+  (** Function types have no size, so the axioms above leave their alignment
+      open. Function addresses need no alignment, so take the minimum. This
+      lets [reference_to] hold for function designators (auto's
+      [wp_f2p_gvar]). It does not make C++ <<alignof>> of a function type
+      well-formed. *)
+  Axiom align_of_function : forall ft, align_of (Tfunction ft) = Some 1%N.
+
   Lemma align_of_char : align_of Tchar = Some 1%N.
   Proof.
     destruct (align_of_size_of' Tchar 1 (size_of_char _)) as [?[->[?Hd]]].
@@ -733,6 +740,11 @@ Section with_genv.
   Lemma align_of_schar : align_of Tschar = Some 1%N.
   Proof.
     destruct (align_of_size_of' Tschar 1 (size_of_int _ _)) as [?[->[?Hd]]].
+    by f_equal; eapply N.divide_1_r.
+  Qed.
+  Lemma align_of_bool : align_of Tbool = Some 1%N.
+  Proof.
+    destruct (align_of_size_of' Tbool 1 size_of_bool) as [?[->[?Hd]]].
     by f_equal; eapply N.divide_1_r.
   Qed.
   Lemma align_of_void : align_of Tvoid = Some 1%N.
@@ -761,6 +773,8 @@ Section with_genv.
   Axiom UNSAFE_align_is_size_int : forall sz sgn, align_of (Tnum sz sgn) = size_of σ (Tnum sz sgn).
   Axiom align_is_size_char : forall c, align_of (Tchar_ c) = size_of σ (Tchar_ c).
   Axiom align_is_size_ptr : forall t, align_of (Tptr t) = size_of σ (Tptr t).
+  (** <<std::nullptr_t>> has the size and alignment of a pointer. *)
+  Axiom align_of_nullptr : align_of Tnullptr = size_of σ Tnullptr.
 
   Lemma align_of_qualified : ∀ t q,
       align_of (Tqualified q t) = align_of t.
