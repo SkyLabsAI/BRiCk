@@ -1423,7 +1423,7 @@ Module Type Expr.
 
     Axiom wp_init_call : forall f es Q (addr : ptr) ty,
         (letI* res, free := wp_call (evaluation_order.order_of (language_version tu) OOCall) (type_of f) f es in
-             Reduce (init_receive addr res $ Q free))
+             Reduce (init_receive tu ty addr res $ Q free))
       |-- wp_init ty addr (Ecall f es) Q.
 
     (** * Member calls *)
@@ -1560,7 +1560,7 @@ Module Type Expr.
         explicit_dtor_ok ct f = true ->
         (let* res, free :=
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
-         init_receive addr res $ Q free)
+         init_receive tu ty addr res $ Q free)
      |-- wp_init ty addr (Emember_call arrow (inl (f, ct, fty)) obj es) Q.
 
     (** * Operator Calls
@@ -1648,7 +1648,7 @@ Module Type Expr.
      |-- wp_xval (Eoperator_call oo oi es) Q.
     Axiom wp_init_operator_call : forall addr oo oi es (ty := type_of $ Eoperator_call oo oi es) Q,
         (letI* res, free := wp_operator_call oo oi es in
-         init_receive addr res $ Q free)
+         init_receive tu ty addr res $ Q free)
      |-- wp_init ty addr (Eoperator_call oo oi es) Q.
 
     (* null *)

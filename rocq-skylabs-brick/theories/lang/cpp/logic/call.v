@@ -11,6 +11,7 @@ Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.heap_pred.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.initializers.
+Require Export skylabs.lang.cpp.logic.trivial_copy.
 Require Import skylabs.prelude.letstar.
 
 (* BEGIN UPSTREAM *)
@@ -256,10 +257,24 @@ mlock Definition operand_receive `{Σ : cpp_logic, σ : genv}
   res |-> tptsto_fuzzyR (erase_qualifiers ty) (cQp.mk (q_const cv) 1) v **
   Q v.
 
-Definition init_receive `{Σ : cpp_logic, σ : genv}
-    (addr res : ptr) (Q : epred) : mpred :=
-  [| addr = res |] -* Q.
-#[global] Arguments init_receive {_ _ _ _} _ _ _ / : assert.
+(** [init_receive tu ty addr res Q] receives the result object [res] of a
+    call that initializes the object [addr] of type [ty] (a prvalue of class
+    type, see [wp_init_call]).
+
+    In C++17 the result object of the call is the object that the caller
+    initializes ([stmt.return], [class.temporary]/3): [addr = res]. If the
+    class allows it ([pass_by_temporary]), the implementation can instead
+    construct the result in a temporary [res] and copy it into [addr]
+    ([class.temporary]/3), for example to return the object in registers.
+    The caller must then handle both cases, thus the conjunction. The copy
+    is [relocate]; [init_receive_relocate] removes the conjunction for a
+    [Relocatable] [Rep]. *)
+Definition init_receive `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
+    (ty : type) (addr res : ptr) (Q : epred) : mpred :=
+  if pass_by_temporary tu ty then
+    ([| addr = res |] -* Q) //\\ relocate (drop_qualifiers ty) res addr Q
+  else [| addr = res |] -* Q.
+#[global] Arguments init_receive {_ _ _ _} _ _ _ _ _ : simpl never, assert.
 
 Section receive.
   Context `{Σ : cpp_logic, σ : genv}.
@@ -282,9 +297,61 @@ Section receive.
     rewrite operand_receive.unlock. iIntros "X Y"; iDestruct "Y" as (x) "[? ?]"; iExists x; iFrame; by iApply "X".
   Qed.
 
-  Lemma init_receive_frame addr res (Q Q' : epred) :
-      Q -* Q' |-- init_receive addr res Q -* init_receive addr res Q'.
+  Lemma init_receive_frame tu ty (addr res : ptr) (Q Q' : epred) :
+      Q -* Q' |-- init_receive tu ty addr res Q -* init_receive tu ty addr res Q'.
   Proof.
-    rewrite /init_receive. iIntros "X Y Z"; iApply "X"; iApply "Y"; done.
+    rewrite /init_receive. case_match.
+    - iIntros "X Y". iSplit.
+      + iDestruct "Y" as "[Y _]". iIntros "Z". iApply "X". by iApply "Y".
+      + iDestruct "Y" as "[_ Y]". iApply (relocate_frame with "X Y").
+    - iIntros "X Y Z"; iApply "X"; iApply "Y"; done.
+  Qed.
+
+  (** If the class does not allow a temporary, the result object is the
+      caller's object. *)
+  Lemma init_receive_direct tu ty (addr res : ptr) (Q : epred) :
+    pass_by_temporary tu ty = false ->
+    init_receive tu ty addr res Q -|- ([| addr = res |] -* Q).
+  Proof. rewrite /init_receive => -> //. Qed.
+
+  (** [init_receive] for a result that a [Relocatable] [Rep] describes: the
+      caller gets [R] at its object [addr] in both cases. This removes the
+      conjunction of [init_receive]: there is one continuation. *)
+  Lemma init_receive_relocate tu ty R `{!Relocatable R (drop_qualifiers ty)}
+      (addr res : ptr) (Q : epred) :
+    res |-> R ** (addr |-> R -* Q) |-- init_receive tu ty addr res Q.
+  Proof.
+    rewrite /init_receive. case_match.
+    - iIntros "[R K]". iSplit.
+      + iIntros (->). by iApply "K".
+      + iApply (relocate_intro (drop_qualifiers ty) R). iFrame.
+    - iIntros "[R K]" (->). by iApply "K".
+  Qed.
+
+  (** [init_receive] from the object taken at [res]: the caller gets the same
+      state at [addr]. *)
+  Lemma init_receive_take tu ty cls (addr res : ptr) q (Q : epred) :
+    drop_qualifiers ty = Tnamed cls ->
+    cQp.frac q = 1%Qp ->
+    take_valR q (Tnamed cls) res (fun ov => addr |-> valR q (Tnamed cls) ov -* Q)
+    |-- init_receive tu ty addr res Q.
+  Proof.
+    move=> Hty Hq. rewrite /take_valR. iIntros "(%ov & V & K)".
+    destruct q as [c f]; simpl in Hq; subst f.
+    iApply (init_receive_relocate tu ty (valR (cQp.mk c 1) (drop_qualifiers ty) ov)).
+    rewrite Hty. iFrame.
+  Qed.
+
+  (** A [Rep] that is not [Relocatable] still lets the caller use the result
+      if the type does not allow a temporary. Otherwise the caller must prove
+      both cases. *)
+  Lemma init_receive_intro tu ty (addr res : ptr) (Q : epred) :
+    ([| addr = res |] -* Q) //\\
+    (if pass_by_temporary tu ty then relocate (drop_qualifiers ty) res addr Q else True)
+    |-- init_receive tu ty addr res Q.
+  Proof.
+    rewrite /init_receive. case_match.
+    - done.
+    - iIntros "[$ _]".
   Qed.
 End receive.
