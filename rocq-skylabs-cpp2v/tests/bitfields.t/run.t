@@ -8,29 +8,35 @@ Compiling the C++ code, use "make Q=" for debugging.
 Compiling the generated Coq files.
   $ dune build
        = Some
-           (Gopaque
+           (Gstruct
               {|
-                o_size := 4;
-                o_alignment := 4;
-                o_dtor := "C::~C()";
-                o_trivially_destructible := true;
-                o_delete := None;
-                o_reason := "bitfields are not supported";
-                o_bitfields :=
-                  [("foo"%pstring,
-                    {|
-                      bf_run := "foo";
-                      bf_width := 3;
-                      bf_signed := Signed;
-                      bf_type := "int"
-                    |});
-                   ("bar"%pstring,
-                    {|
-                      bf_run := "foo";
-                      bf_width := 4;
-                      bf_signed := Signed;
-                      bf_type := "int"
-                    |})]
+                s_bases := [];
+                s_fields :=
+                  [{|
+                     mem_name := Nid "foo";
+                     mem_type := "int";
+                     mem_mutable := false;
+                     mem_init := None;
+                     mem_layout := {| li_offset := 0 |};
+                     mem_bitfield := Some 3%N
+                   |};
+                   {|
+                     mem_name := Nid "bar";
+                     mem_type := "int";
+                     mem_mutable := false;
+                     mem_init := None;
+                     mem_layout := {| li_offset := 3 |};
+                     mem_bitfield := Some 4%N
+                   |}];
+                s_virtuals := [];
+                s_overrides := [];
+                s_dtor := "C::~C()";
+                s_trivially_destructible := true;
+                s_delete := None;
+                s_layout := POD;
+                s_size := 4;
+                s_alignment := 4;
+                s_nonpublic_bases := []
               |})
        : option GlobDecl
        = []

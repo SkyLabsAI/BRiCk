@@ -40,7 +40,8 @@
                    mem_type := "int";
                    mem_mutable := false;
                    mem_init := Some (Eint 0 "int");
-                   mem_layout := {| li_offset := 64 |}
+                   mem_layout := {| li_offset := 64 |};
+                   mem_bitfield := None
                  |}];
               s_virtuals := [("D::~D()"%cpp_name, Some "D::~D()"%cpp_name)];
               s_overrides := [("B::~B()"%cpp_name, "D::~D()"%cpp_name)];
