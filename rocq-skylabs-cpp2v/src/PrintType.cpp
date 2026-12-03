@@ -945,8 +945,8 @@ static uint64_t typeAlign(const ASTContext &ctxt, const QualType &qt,
         if (!ut.isNull())
             ty = ut.getCanonicalType();
     }
-    // [UNSAFE_align_is_size_int], [UNSAFE_align_is_size_char] and
-    // [UNSAFE_align_is_size_ptr] equate the alignment of integers, characters
+    // [UNSAFE_align_is_size_int], [align_is_size_char] and
+    // [align_is_size_ptr] equate the alignment of integers, characters
     // and pointers with their size, which some targets (e.g. i386 for
     // <<long long>>) do not.
     if (auto bt = ty->getAs<BuiltinType>()) {
@@ -974,12 +974,38 @@ fmt::Formatter &ClangPrinter::printVarType(CoqPrinter &print,
                                            const VarDecl &decl) {
     const auto &ctxt = getContext();
     const auto ty = decl.getType();
+    // BRiCk trusts the type of a variable that this unit sees, so with its
+    // alignment ([init_validR]). Refuse the variables where the declared type
+    // can disagree with the object that the program uses.
+    if (decl.hasGlobalStorage() && !ty->isDependentType()) {
+        // Every Itanium-mangled C++ name starts with <<_Z>> (a reserved
+        // identifier), so a C-linkage variable named like that can be
+        // another variable of this unit under its mangled name.
+        if (decl.isExternC() && decl.getIdentifier() &&
+            decl.getName().starts_with("_Z")) {
+            guard::ctor _(print, "Tunsupported", false);
+            print.str("C-linkage variable named in the C++ mangling namespace");
+            return print.output();
+        }
+        // A loader can map a segment at the page alignment only (for
+        // example, Linux before 5.10 for position-independent executables).
+        if (ctxt.toCharUnitsFromBits(ctxt.toBits(ctxt.getDeclAlign(&decl)))
+                .getQuantity() > 4096) {
+            guard::ctor _(print, "Tunsupported", false);
+            print.str("variable aligned above the page size");
+            return print.output();
+        }
+    }
     if (!ty->isDependentType() && !ty->isReferenceType()) {
         const auto canon = ty.getCanonicalType();
         auto elem = canon;
         if (auto array = ctxt.getAsArrayType(elem))
             elem = ctxt.getBaseElementType(array).getCanonicalType();
-        const auto align = ctxt.toBits(ctxt.getDeclAlign(&decl));
+        // A redeclaration can lower the alignment (with a GNU <<aligned>>
+        // attribute); the object then has the lowest one.
+        auto align = ctxt.toBits(ctxt.getDeclAlign(&decl));
+        for (const auto *rd : decl.redecls())
+            align = std::min<uint64_t>(align, ctxt.toBits(ctxt.getDeclAlign(rd)));
         if (!elem->isIncompleteType() && align < modelTypeAlign(ctxt, ty)) {
             // [printRealignedQualType] handles scalars and constant arrays.
             if (elem->isScalarType() && !canon->isIncompleteType() &&
