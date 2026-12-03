@@ -53,6 +53,11 @@
 <br/>
 <span class="id" title="var">Fail</span> <span class="id" title="var">Elpi</span> <span class="id" title="var">Query</span> <span class="id" title="var">lp</span>:{{ <span class="id" title="var">option.as_term</span> (<span class="id" title="var">some</span> 1) {{ <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#N"><span class="id" title="inductive">N</span></a> }} <span class="id" title="var">badas</span>-<span class="id" title="tactic">fail</span> <span class="id" title="var">T</span> }}.<br/>
 <span class="id" title="var">Succeed</span> <span class="id" title="var">Elpi</span> <span class="id" title="var">Query</span> <span class="id" title="var">lp</span>:{{ <span class="id" title="var">det</span> (<span class="id" title="var">option.as_term</span> (<span class="id" title="var">some</span> 42) {{ <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#N"><span class="id" title="inductive">N</span></a> }} <span class="id" title="var">badas</span>-<span class="id" title="var">nondet</span> <span class="id" title="var">T</span>), <span class="id" title="var">check</span> {{ <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> 1 }} <span class="id" title="var">T</span> }}.<br/>
+
+<br/>
+<span class="id" title="var">Succeed</span> <span class="id" title="var">Elpi</span> <span class="id" title="var">Query</span> <span class="id" title="var">lp</span>:{{ <span class="id" title="var">sigma</span> <span class="id" title="var">O</span>\<br/>
+&nbsp;&nbsp;<span class="id" title="var">det</span> (<span class="id" title="var">option.of_term</span> {{ @<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#N"><span class="id" title="inductive">N</span></a> 42 }} <span class="id" title="var">int.of_N</span> <span class="id" title="var">O</span>), <span class="id" title="var">check</span> (<span class="id" title="var">some</span> 42) <span class="id" title="var">O</span><br/>
+}}.<br/>
 </div>
 </div>
 
