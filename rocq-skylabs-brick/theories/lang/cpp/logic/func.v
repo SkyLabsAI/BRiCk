@@ -1183,6 +1183,25 @@ that implies [type_ptr].
         ((Exists q, srcp |-> primR (Tref ty) q (Vref src) ** True) //\\
          wp_union_copy ctor.(c_class) un src thisp
            (|={top}=>?u |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -* Q p)))
+    | thisp :: rest_vals, Some (Gstruct cls) =>
+      (* A struct's defaulted copy or move constructor runs the initializer
+         list that clang makes when it defines the constructor, and an
+         empty body (see [defaulted_copy]). The rest is as for a struct
+         constructor with a body, below. *)
+      match defaulted_copy.inits tu ctor.(c_class) cls ctor.(c_params) with
+      | Some inits =>
+        let ty := Tnamed ctor.(c_class) in
+        thisp |-> tblockR ty 1$m **
+        |>
+        let ρ vap := Remp (Some thisp) vap Tvoid in
+        letI* ρ, cleanup := bind_vars tu ctor.(c_arity) ctor.(c_params) rest_vals ρ in
+        letI* := wp_struct_initializer_list tu cls ρ ctor.(c_class) thisp inits in
+        letI* := wp tu ρ (Sseq []) in
+        letI* := Kcleanup tu cleanup in
+        letI* := Kreturn_void in
+        |={top}=>?u |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -* Q p
+      | None => UNSUPPORTED "wp_ctor: defaulted constructor"
+      end
     | _, _ => UNSUPPORTED "wp_ctor: defaulted constructors"
     end
   | Some (UserDefined ib | CompilerProvided ib) =>
@@ -1264,21 +1283,23 @@ Section wp_ctor.
     iIntros "HQ". rewrite wp_ctor.unlock.
     destruct c as [c_class c_params c_cc c_arity c_exception c_body]; cbn.
     destruct c_body as [[|[inits body]|[inits body]]|]; auto.
-    { destruct args as [|thisp [|srcp [|??]]]; auto.
-      case_match; auto. case_match; auto.
-      iIntros "[$ wp] !>". iDestruct "wp" as (src) "wp". iExists src.
-      iSplit; first by iDestruct "wp" as "[$ _]". iDestruct "wp" as "[_ wp]".
-      iApply (wp_union_copy_frame with "[HQ] wp").
-      iIntros ">wp !> !> %p R". iApply "HQ". by iApply "wp". }
     all: repeat case_match; auto.
-    all: iIntros "($ & wp) !>"; iRevert "wp".
-    all: iApply bind_vars_frame; [done|]; iIntros (??).
-    all: initializer_list_frame.
-    all: iApply wp_frame; [done|]; iIntros (?).
-    all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_void_frame; iIntros ">HR !> !> % ?".
-    all: iApply "HQ".
-    all: by iApply "HR".
+    all: lazymatch goal with
+      | |- context [wp_union_copy] =>
+        iIntros "[$ wp] !>"; iDestruct "wp" as (src) "wp"; iExists src;
+        iSplit; [by iDestruct "wp" as "[$ _]"|]; iDestruct "wp" as "[_ wp]";
+        iApply (wp_union_copy_frame with "[HQ] wp");
+        iIntros ">wp !> !> % R"; iApply "HQ"; by iApply "wp"
+      | _ =>
+        iIntros "($ & wp) !>"; iRevert "wp";
+        iApply bind_vars_frame; [done|]; iIntros (??);
+        initializer_list_frame;
+        iApply wp_frame; [done|]; iIntros (?);
+        iApply Kcleanup_frame; [done|];
+        iApply Kreturn_void_frame; iIntros ">HR !> !> % ?";
+        iApply "HQ";
+        by iApply "HR"
+      end.
   Qed.
 
   (** Unsupported *)
@@ -1293,20 +1314,22 @@ Section wp_ctor.
     rewrite wp_ctor.unlock.
     destruct c as [c_class c_params c_cc c_arity c_exception c_body]; cbn.
     destruct c_body as [[|[inits body]|[inits body]]|]; auto.
-    { destruct args as [|thisp [|srcp [|??]]]; auto.
-      case_match; auto. case_match; auto.
-      iIntros "[$ wp] !>". iDestruct "wp" as (src) "wp". iExists src.
-      iSplit; first by iDestruct "wp" as "[$ _]". iDestruct "wp" as "[_ wp]".
-      iApply (wp_union_copy_frame with "[] wp").
-      iIntros "wp !> !> %p R". by iApply "wp". }
     all: repeat case_match; auto.
-    all: iIntros "($ & wp) !>"; iRevert "wp".
-    all: iApply bind_vars_frame; [done|]; iIntros (??).
-    all: initializer_list_frame.
-    all: iApply wp_frame; [done|]; iIntros (?).
-    all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_void_frame; iIntros "HQ !> !> % ?".
-    all: by iApply "HQ".
+    all: lazymatch goal with
+      | |- context [wp_union_copy] =>
+        iIntros "[$ wp] !>"; iDestruct "wp" as (src) "wp"; iExists src;
+        iSplit; [by iDestruct "wp" as "[$ _]"|]; iDestruct "wp" as "[_ wp]";
+        iApply (wp_union_copy_frame with "[] wp");
+        iIntros "wp !> !> % R"; by iApply "wp"
+      | _ =>
+        iIntros "($ & wp) !>"; iRevert "wp";
+        iApply bind_vars_frame; [done|]; iIntros (??);
+        initializer_list_frame;
+        iApply wp_frame; [done|]; iIntros (?);
+        iApply Kcleanup_frame; [done|];
+        iApply Kreturn_void_frame; iIntros "HQ !> !> % ?";
+        by iApply "HQ"
+      end.
   Qed.
 
   Lemma wp_ctor_elim tu c args Q :

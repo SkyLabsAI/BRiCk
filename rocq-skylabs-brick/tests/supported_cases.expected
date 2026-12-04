@@ -65,9 +65,7 @@
         ("direct_undeclared(const char*, const char*)"%pstring,
          "unsupported"%pstring,
          ["builtin without semantics: __builtin_strcmp"%pstring], [], [], []);
-        ("P::P(const P&)"%pstring, "partial"%pstring, [],
-         ["not elaborated: no verdict (cpp2v did not elaborate this defaulted member)"%pstring],
-         [], []);
+        ("P::P(const P&)"%pstring, "supported"%pstring, [], [], [], []);
         ("long_double_ptr(?Builtin long double*)"%pstring,
          "unsupported"%pstring,
          ["name may denote several entities (it contains an unsupported part): cpp.prog dropped it"%pstring],
@@ -148,19 +146,19 @@
         ("S::S()"%pstring, "partial"%pstring);
         ("VB::VB()"%pstring, "partial"%pstring);
         ("B::B(const B&)"%pstring, "blocked"%pstring);
-        ("D::D(const D&)"%pstring, "partial"%pstring);
+        ("D::D(const D&)"%pstring, "supported"%pstring);
         ("M::M(const M&)"%pstring, "blocked"%pstring);
-        ("NS::NS(const NS&)"%pstring, "partial"%pstring);
-        ("O::O(const O&)"%pstring, "partial"%pstring);
-        ("P::P(const P&)"%pstring, "partial"%pstring);
-        ("S::S(const S&)"%pstring, "partial"%pstring);
-        ("VB::VB(const VB&)"%pstring, "partial"%pstring);
+        ("NS::NS(const NS&)"%pstring, "supported"%pstring);
+        ("O::O(const O&)"%pstring, "supported"%pstring);
+        ("P::P(const P&)"%pstring, "supported"%pstring);
+        ("S::S(const S&)"%pstring, "supported"%pstring);
+        ("VB::VB(const VB&)"%pstring, "supported"%pstring);
         ("B::B(B&&)"%pstring, "blocked"%pstring);
         ("M::M(M&&)"%pstring, "blocked"%pstring);
-        ("NS::NS(NS&&)"%pstring, "partial"%pstring);
-        ("O::O(O&&)"%pstring, "partial"%pstring);
-        ("S::S(S&&)"%pstring, "partial"%pstring);
-        ("VB::VB(VB&&)"%pstring, "partial"%pstring);
+        ("NS::NS(NS&&)"%pstring, "supported"%pstring);
+        ("O::O(O&&)"%pstring, "supported"%pstring);
+        ("S::S(S&&)"%pstring, "supported"%pstring);
+        ("VB::VB(VB&&)"%pstring, "supported"%pstring);
         ("B::~B()"%pstring, "blocked"%pstring);
         ("D::~D()"%pstring, "unsupported"%pstring);
         ("M::~M()"%pstring, "blocked"%pstring);

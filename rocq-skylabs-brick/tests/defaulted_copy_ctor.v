@@ -1,0 +1,305 @@
+(*
+ * Copyright (c) 2026 SkyLabs AI, Inc.
+ * This software is distributed under the terms of the BedRock Open-Source License.
+ * See the LICENSE-BedRock file in the repository root for details.
+ *)
+
+(** A struct's defaulted copy or move constructor that the translation unit
+    does not use has a [Defaulted] body, and [wp_ctor] runs the initializer
+    list [defaulted_copy.inits] (see <<syntax/translation_unit.v>>). With
+    elaboration, clang defines the constructor and cpp2v prints clang's
+    initializer list. The tests below check that the two lists are equal, and
+    that [defaulted_copy.inits] is [None] in the cases it does not support. *)
+
+Require Import skylabs.lang.cpp.parser.
+Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
+
+(** The initializer list that [wp_ctor] runs for the [Defaulted] constructor
+    [n]. *)
+Definition synth (tu : translation_unit) (n : name) : option (list Initializer) :=
+  match tu.(symbols) !! n with
+  | Some (Oconstructor c) =>
+    match c.(c_body), tu.(types) !! c.(c_class) with
+    | Some Defaulted, Some (Gstruct s) => defaulted_copy.inits tu c.(c_class) s c.(c_params)
+    | _, _ => None
+    end
+  | _ => None
+  end.
+
+(** The initializer list of constructor [n], defined by clang. *)
+Definition elaborated (tu : translation_unit) (n : name) : option (list Initializer) :=
+  match tu.(symbols) !! n with
+  | Some (Oconstructor c) =>
+    match c.(c_body) with
+    | Some (CompilerProvided (inits, Sseq [])) => Some inits
+    | _ => None
+    end
+  | _ => None
+  end.
+
+(** [Defaulted] in [tu], with a body in [tu'] *)
+Definition defaulted_and_defined (tu tu' : translation_unit) (n : name) : bool :=
+  match tu.(symbols) !! n, elaborated tu' n with
+  | Some (Oconstructor c), Some _ => if c.(c_body) is Some Defaulted then true else false
+  | _, _ => false
+  end.
+
+(** Agreement: the synthesized list exists and is equal to clang's. *)
+Definition agree (tu tu' : translation_unit) (n : name) : bool :=
+  defaulted_and_defined tu tu' n &&
+  bool_decide (is_Some (synth tu n)) &&
+  bool_decide (synth tu n = elaborated tu' n).
+
+(** Unsupported: the constructor is [Defaulted] and clang defines it, but
+    [defaulted_copy.inits] is [None]. *)
+Definition unsupported (tu tu' : translation_unit) (n : name) : bool :=
+  defaulted_and_defined tu tu' n && bool_decide (synth tu n = None).
+
+(* Both programs must be the same. *)
+#[duplicates(error)]
+cpp.prog noelab flags "-std=c++23" prog cpp:{{
+  int g;
+  enum E { e0, e1 };
+  union U { int i; char c; };
+  struct M { int m; };
+  struct B {
+    int b;
+    B() = default;
+    B(const B&) = default;
+    B(B&&) = default;
+  };
+  struct V { virtual void f() {} int v; };
+  struct X : B, V {
+    int i;
+    const int c = 0;
+    mutable int u;
+    E e;
+    int* p;
+    int M::* mp;
+    int& r = g;
+    M mm;
+    U un;
+  };
+
+  struct AU { union { int x; char y; }; int z; };  // anonymous union member
+
+  struct NP { decltype(nullptr) np; int k; };      // [Cnull2ptr], not [Cl2r]
+
+  struct N { N() = default; N(N&) = default; };
+  struct T { N n; int k; };                   // T::T(T&), no T::T(T&&)
+
+
+  // Unsupported
+  struct A { int a[2]; };                     // array member
+  struct CM { const M cm; };                  // move: M(const M&&) is not declared
+  struct CO { int x; CO() = default; CO(const CO&) = default; ~CO() {} };
+  struct MC { CO co; };                       // move: CO has no move constructor
+  struct MU { mutable M m; };                 // copy: M(M&) is not declared
+  struct VC { VC() = default; VC(const volatile VC&) {} };
+  struct VM { volatile VC m; };               // volatile class member
+  // Constructors with unsatisfied constraints are not viable, and cpp2v
+  // does not print them: the copy of [C<char>] calls the template, and the
+  // move of [C3<char>] calls the copy constructor.
+  template <class Z> struct C {
+    C();
+    C(const C&) requires (sizeof(Z) > 4);
+    template <class U> C(const U&);
+  };
+  struct XC { C<char> c; };
+  struct YC : C<char> {};
+  template <class Z> struct C3 { C3(); C3(C3&&) requires (sizeof(Z) > 4); C3(const C3&); };
+  struct XC3 { C3<char> c; };
+  // Two copy constructors that differ only by their constraints share one
+  // name. C++ calls the more constrained one, so cpp2v gives the name no
+  // body (it does not use the [Defaulted] one).
+  template <class Z> struct Q {
+    Z z;
+    Q() = default;
+    Q(const Q&) = default;
+    Q(const Q&) requires (sizeof(Z) <= 4);
+  };
+  struct HQ { Q<int> q; };
+  inline void copy_q(Q<int>& a) { Q<int> b(a); }
+  // Checking these constraints is an error, so no program can call these
+  // members. cpp2v drops them and reports no error.
+  template <class Z> struct Bad { static_assert(sizeof(Z) == 0); static constexpr bool value = true; };
+  constexpr bool nonconst();
+  template <class Z> struct SE {
+    void he() requires Bad<Z>::value;
+    void nc() requires (Z{} == 0 && nonconst());
+    void nb() requires (Z{});
+  };
+  inline SE<char> se;
+  // Destructors that differ only by their constraints: no body.
+  template <class Z> struct DQ { ~DQ() = default; ~DQ() requires (sizeof(Z) > 0); };
+  static_assert(sizeof(DQ<int>) > 0);
+  // The constraint of the twin cannot be checked here ([W::X] is
+  // incomplete), but other translation units can check it. So the
+  // [Defaulted] constructor gets no body in every translation unit.
+  struct W { struct X; };
+  template <class Z> struct QW {
+    QW() = default;
+    QW(const QW&) = default;
+    QW(const QW&) requires (sizeof(typename Z::X) > 0);
+  };
+  static_assert(sizeof(QW<W>) > 0);
+  // Top-level [const] on a parameter is not part of the name, so these two
+  // [f] are twins. C++ calls the more constrained one, which has no body.
+  template <class Z> concept SC = sizeof(Z) > 0;
+  template <class Z> concept BC = SC<Z> && (sizeof(Z) > 1);
+  template <class Z> struct A3 {
+    int f(int) requires BC<Z>;
+    int f(const int x) requires SC<Z> { return x + 1; }
+  };
+  template struct A3<int>;
+}}.
+
+#[duplicates(error), elaborate]
+cpp.prog elab flags "-std=c++23" prog cpp:{{
+  int g;
+  enum E { e0, e1 };
+  union U { int i; char c; };
+  struct M { int m; };
+  struct B {
+    int b;
+    B() = default;
+    B(const B&) = default;
+    B(B&&) = default;
+  };
+  struct V { virtual void f() {} int v; };
+  struct X : B, V {
+    int i;
+    const int c = 0;
+    mutable int u;
+    E e;
+    int* p;
+    int M::* mp;
+    int& r = g;
+    M mm;
+    U un;
+  };
+
+  struct AU { union { int x; char y; }; int z; };  // anonymous union member
+
+  struct NP { decltype(nullptr) np; int k; };      // [Cnull2ptr], not [Cl2r]
+
+  struct N { N() = default; N(N&) = default; };
+  struct T { N n; int k; };                   // T::T(T&), no T::T(T&&)
+
+
+  // Unsupported
+  struct A { int a[2]; };                     // array member
+  struct CM { const M cm; };                  // move: M(const M&&) is not declared
+  struct CO { int x; CO() = default; CO(const CO&) = default; ~CO() {} };
+  struct MC { CO co; };                       // move: CO has no move constructor
+  struct MU { mutable M m; };                 // copy: M(M&) is not declared
+  struct VC { VC() = default; VC(const volatile VC&) {} };
+  struct VM { volatile VC m; };               // volatile class member
+  // Constructors with unsatisfied constraints are not viable, and cpp2v
+  // does not print them: the copy of [C<char>] calls the template, and the
+  // move of [C3<char>] calls the copy constructor.
+  template <class Z> struct C {
+    C();
+    C(const C&) requires (sizeof(Z) > 4);
+    template <class U> C(const U&);
+  };
+  struct XC { C<char> c; };
+  struct YC : C<char> {};
+  template <class Z> struct C3 { C3(); C3(C3&&) requires (sizeof(Z) > 4); C3(const C3&); };
+  struct XC3 { C3<char> c; };
+  // Two copy constructors that differ only by their constraints share one
+  // name. C++ calls the more constrained one, so cpp2v gives the name no
+  // body (it does not use the [Defaulted] one).
+  template <class Z> struct Q {
+    Z z;
+    Q() = default;
+    Q(const Q&) = default;
+    Q(const Q&) requires (sizeof(Z) <= 4);
+  };
+  struct HQ { Q<int> q; };
+  inline void copy_q(Q<int>& a) { Q<int> b(a); }
+  // Checking these constraints is an error, so no program can call these
+  // members. cpp2v drops them and reports no error.
+  template <class Z> struct Bad { static_assert(sizeof(Z) == 0); static constexpr bool value = true; };
+  constexpr bool nonconst();
+  template <class Z> struct SE {
+    void he() requires Bad<Z>::value;
+    void nc() requires (Z{} == 0 && nonconst());
+    void nb() requires (Z{});
+  };
+  inline SE<char> se;
+  // Destructors that differ only by their constraints: no body.
+  template <class Z> struct DQ { ~DQ() = default; ~DQ() requires (sizeof(Z) > 0); };
+  static_assert(sizeof(DQ<int>) > 0);
+  // The constraint of the twin cannot be checked here ([W::X] is
+  // incomplete), but other translation units can check it. So the
+  // [Defaulted] constructor gets no body in every translation unit.
+  struct W { struct X; };
+  template <class Z> struct QW {
+    QW() = default;
+    QW(const QW&) = default;
+    QW(const QW&) requires (sizeof(typename Z::X) > 0);
+  };
+  static_assert(sizeof(QW<W>) > 0);
+  // Top-level [const] on a parameter is not part of the name, so these two
+  // [f] are twins. C++ calls the more constrained one, which has no body.
+  template <class Z> concept SC = sizeof(Z) > 0;
+  template <class Z> concept BC = SC<Z> && (sizeof(Z) > 1);
+  template <class Z> struct A3 {
+    int f(int) requires BC<Z>;
+    int f(const int x) requires SC<Z> { return x + 1; }
+  };
+  template struct A3<int>;
+}}.
+
+Example agree_all :
+  forallb (agree noelab elab)
+    ["M::M(const M&)"; "M::M(M&&)";
+     "B::B(const B&)"; "B::B(B&&)";
+     "V::V(const V&)"; "V::V(V&&)";
+     "X::X(const X&)"; "X::X(X&&)";
+     "AU::AU(const AU&)"; "AU::AU(AU&&)";
+     "NP::NP(const NP&)"; "NP::NP(NP&&)";
+     "T::T(T&)";
+     "CM::CM(const CM&)";
+     "MC::MC(const MC&)";
+     "MU::MU(MU&&)";
+     "HQ::HQ(const HQ&)"]%cpp_name = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example unsupported_all :
+  forallb (unsupported noelab elab)
+    ["A::A(const A&)"; "A::A(A&&)";
+     "CM::CM(CM&&)";
+     "MC::MC(MC&&)";
+     "MU::MU(const MU&)";
+     "VM::VM(const VM&)";
+     "XC::XC(const XC&)"; "YC::YC(const YC&)"; "XC3::XC3(XC3&&)"]%cpp_name = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example twin_no_body :
+  match noelab.(symbols) !! "Q<int>::Q(const Q<int>&)"%cpp_name,
+        elab.(symbols) !! "Q<int>::Q(const Q<int>&)"%cpp_name with
+  | Some (Oconstructor c), Some (Oconstructor c') => c.(c_body) = None /\ c'.(c_body) = None
+  | _, _ => False
+  end.
+Proof. vm_compute. split; reflexivity. Qed.
+
+Definition no_body (tu : translation_unit) (n : name) : bool :=
+  match tu.(symbols) !! n with
+  | Some (Oconstructor c) => if c.(c_body) is None then true else false
+  | Some (Odestructor d) => if d.(d_body) is None then true else false
+  | Some (Omethod m) => if m.(m_body) is None then true else false
+  | _ => false
+  end.
+
+Example twins_no_body :
+  forallb (no_body noelab)
+    ["DQ<int>::~DQ()"; "QW<W>::QW(const QW<W>&)"; "A3<int>::f(int)"]%cpp_name = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example unsatisfied_not_printed :
+  forallb (fun n => bool_decide (noelab.(symbols) !! n = None))
+    ["C<char>::C(const C<char>&)"; "C3<char>::C3(C3<char>&&)";
+     "SE<char>::he()"; "SE<char>::nc()"; "SE<char>::nb()"]%cpp_name = true.
+Proof. vm_compute. reflexivity. Qed.
