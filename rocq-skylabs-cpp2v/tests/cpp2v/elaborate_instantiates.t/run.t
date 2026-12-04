@@ -47,13 +47,33 @@ program is ill-formed.  cpp2v must reject it, as clang does.
 
   $ check_cpp2v later_use.cpp
   cpp2v -v -check-types -o later_use_17_cpp.v later_use.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $TESTCASE_ROOT/later_use.cpp:3:32: error: static assertion failed due to requirement 'sizeof(int) == 0': W<T>::W(const W&) instantiated
+    W(const W &) { static_assert(sizeof(T) == 0, "W<T>::W(const W&) instantiated"); }
+                                 ^~~~~~~~~~~~~~
+  $TESTCASE_ROOT/later_use.cpp:5:8: note: in instantiation of member function 'W<int>::W' requested here
+  struct X { W<int> w; };
+         ^
+  $TESTCASE_ROOT/later_use.cpp:3:42: note: expression evaluates to '4 == 0'
+    W(const W &) { static_assert(sizeof(T) == 0, "W<T>::W(const W&) instantiated"); }
+                                 ~~~~~~~~~~^~~~
+  1 error generated.
+  Error while processing $TESTCASE_ROOT/later_use.cpp.
   rocq c -w -notation-overridden -w -notation-incompatible-prefix later_use_17_cpp.v
+  Error: Can't find file ./later_use_17_cpp.v
+  [1]
 
 [g] copies [X], so clang instantiates [W<int>]'s copy constructor and warns.
 cpp2v must show the same warning.
 
   $ CRAM_CXXFLAGS=-Wsign-compare check_cpp2v warn_later_use.cpp
   cpp2v -v -check-types -o warn_later_use_17_cpp.v warn_later_use.cpp -- -std=c++17 -Wsign-compare 2>&1 | sed 's/^ *[0-9]* | //'
+  $TESTCASE_ROOT/warn_later_use.cpp:3:53: warning: comparison of integers of different signs: 'int' and 'unsigned int'
+    W(const W &) { T a = -1; unsigned b = 0; (void)(a < b); }
+                                                    ~ ^ ~
+  $TESTCASE_ROOT/warn_later_use.cpp:5:8: note: in instantiation of member function 'W<int>::W' requested here
+  struct X { W<int> w; };
+         ^
+  1 warning generated.
   rocq c -w -notation-overridden -w -notation-incompatible-prefix warn_later_use_17_cpp.v
 
 [Impl] is incomplete at [X], and complete when [f] destroys [X].  The
@@ -63,8 +83,3 @@ program is valid, and [D<Impl>::operator()] must have its body.
   cpp2v -v -check-types -o pimpl_17_cpp.v pimpl.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix pimpl_17_cpp.v
   $ rocq c pimpl_check.v
-  File "./pimpl_check.v", line 17, characters 20-31:
-  Error: Unable to unify "true" with "false".
-  
-  
-  [1]
