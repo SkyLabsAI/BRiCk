@@ -17,12 +17,6 @@ when nothing from the header is used.
   cpp2v -v -check-types -o body_17_cpp.v body.cpp --elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix body_17_cpp.v
   $ rocq c body_check.v
-  File "./body_check.v", line 25, characters 20-31:
-  Error: Unable to unify "Some None" with
-   "Some (Some (UserDefined ([], Sseq [Sdecl []])))".
-  
-  
-  [1]
   $ CRAM_CPP2VFLAGS=--no-elaborate check_cpp2v body.cpp
   cpp2v -v -check-types -o body_17_cpp.v body.cpp --no-elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix body_17_cpp.v
@@ -83,3 +77,15 @@ program is valid, and [D<Impl>::operator()] must have its body.
   cpp2v -v -check-types -o pimpl_17_cpp.v pimpl.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix pimpl_17_cpp.v
   $ rocq c pimpl_check.v
+
+The definition of [X]'s copy constructor fails, so cpp2v forgets
+[G<int>]'s copy constructor, which clang instantiated for it.  [Y]'s copy
+constructor needs it, so clang instantiates it again, with new local
+declarations.  cpp2v must not print the local declarations of the first
+instantiation, but it must keep the closure type of its lambda: [call] has a
+specialization for it.
+
+  $ check_cpp2v reinstantiate.cpp
+  cpp2v -v -check-types -o reinstantiate_17_cpp.v reinstantiate.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix reinstantiate_17_cpp.v
+  $ rocq c reinstantiate_check.v
