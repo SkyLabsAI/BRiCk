@@ -6,6 +6,7 @@
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 Require Import skylabs.lang.cpp.logic.heap_pred.tptsto.
 Require Import skylabs.lang.cpp.logic.heap_pred.uninit.
@@ -408,5 +409,10 @@ Section with_cpp.
         as "[A I]"; first by iPureIntro.
       by iFrame "∗%".
   Qed.
+
+  #[global] Instance initializedR_live_rep ty q v : LiveRep (initializedR ty q v).
+  Proof. rewrite initializedR.unlock. apply _. Qed.
+  #[global] Instance primR_live_rep ty q v : LiveRep (primR ty q v).
+  Proof. rewrite primR.unlock. apply _. Qed.
 
 End with_cpp.

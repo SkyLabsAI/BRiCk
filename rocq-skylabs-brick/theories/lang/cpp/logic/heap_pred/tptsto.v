@@ -5,6 +5,7 @@
  *)
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 
@@ -227,5 +228,11 @@ Section tptstoR.
         as "[A T]"; first by iPureIntro.
       by iFrame "∗%".
   Qed.
+
+  (** Liveness, from [tptsto_live]. *)
+  #[global] Instance tptstoR_live_rep ty q v : LiveRep (tptstoR ty q v).
+  Proof. rewrite tptstoR.unlock. apply as_Rep_live_rep => p. apply tptsto_live. Qed.
+  #[global] Instance tptsto_fuzzyR_live_rep ty q v : LiveRep (tptsto_fuzzyR ty q v).
+  Proof. rewrite tptsto_fuzzyR.unlock. apply _. Qed.
 
 End tptstoR.

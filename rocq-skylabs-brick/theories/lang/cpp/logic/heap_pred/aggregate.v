@@ -6,6 +6,7 @@
 
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 
 #[local] Set Printing Coercions.
@@ -89,4 +90,75 @@ Section aggregate.
          intros; rewrite _at_only_provable !_at_as_Rep. refine _.
   Qed.
 
+  (** Liveness, from [struct_padding_live] and [union_padding_live]. *)
+  #[global] Instance structR_live_rep q : LiveRep (structR cls q).
+  Proof. rewrite structR.unlock. apply as_Rep_live_rep => p. apply struct_padding_live. Qed.
+  #[global] Instance unionR_live_rep q i : LiveRep (unionR cls q i).
+  Proof. rewrite unionR.unlock. apply as_Rep_live_rep => p. apply union_padding_live. Qed.
+
 End aggregate.
+
+(** * Borrowing the padding of a class object
+
+[BorrowStructR cls R] states that [R] holds a fraction of the padding of a
+[cls] object at the same pointer, and gives it back. Padding is held only
+while the object is fully constructed, so this is evidence that the object
+is alive, not only its allocation ([LiveRep]). A rule for a member call can
+ask for [∃ q, p |-> structR cls q ** (p |-> structR cls q -* Q)].
+
+There is no [_offsetR] instance: the padding must be at the object itself,
+not at a subobject. There is no [//\\] instance: a borrow from a
+conjunction cannot give back both sides. [LiveRep] follows by
+[borrow_structR_live_rep]; this is not an instance, because [cls] does not
+occur in [LiveRep R]. *)
+Class BorrowStructR `{Σ : cpp_logic} {σ : genv} (cls : globname) (R : Rep) : Prop :=
+  borrow_structR : R ⊢ ∃ q, structR cls q ** (structR cls q -* R).
+#[global] Hint Mode BorrowStructR - - - - + ! : typeclass_instances.
+#[global] Arguments borrow_structR {_ _ _ _} _ _ {_} : assert.
+
+Section borrow_structR.
+  Context `{Σ : cpp_logic} {σ : genv} (cls : globname).
+
+  #[global] Instance BorrowStructR_proper : Proper ((⊣⊢) ==> iff) (BorrowStructR cls).
+  Proof. intros R1 R2 HR. rewrite /BorrowStructR. by setoid_rewrite HR. Qed.
+
+  #[global] Instance structR_borrow_structR q : BorrowStructR cls (structR cls q).
+  Proof. red. iIntros "S". iExists q. iFrame "S". by iIntros "$". Qed.
+
+  #[global] Instance sepR_borrow_structR_l R1 R2 :
+    BorrowStructR cls R1 -> BorrowStructR cls (R1 ** R2).
+  Proof.
+    intros ?; red. iIntros "[A $]". iDestruct (borrow_structR cls R1 with "A") as (q) "[S W]".
+    iExists q. iFrame "S". iExact "W".
+  Qed.
+
+  #[global] Instance sepR_borrow_structR_r R1 R2 :
+    BorrowStructR cls R2 -> BorrowStructR cls (R1 ** R2).
+  Proof.
+    intros ?; red. iIntros "[$ A]". iDestruct (borrow_structR cls R2 with "A") as (q) "[S W]".
+    iExists q. iFrame "S". iExact "W".
+  Qed.
+
+  #[global] Instance orR_borrow_structR R1 R2 :
+    BorrowStructR cls R1 -> BorrowStructR cls R2 -> BorrowStructR cls (R1 \\// R2).
+  Proof.
+    intros ??; red. iIntros "[A|A]".
+    - iDestruct (borrow_structR cls R1 with "A") as (q) "[S W]".
+      iExists q. iFrame "S". iIntros "S". iLeft. by iApply "W".
+    - iDestruct (borrow_structR cls R2 with "A") as (q) "[S W]".
+      iExists q. iFrame "S". iIntros "S". iRight. by iApply "W".
+  Qed.
+
+  #[global] Instance existsR_borrow_structR {A} (R : A -> Rep) :
+    (∀ x, BorrowStructR cls (R x)) -> BorrowStructR cls (Exists x, R x).
+  Proof.
+    intros ?; red. iIntros "[%x A]". iDestruct (borrow_structR cls (R x) with "A") as (q) "[S W]".
+    iExists q. iFrame "S". iIntros "S". iExists x. by iApply "W".
+  Qed.
+
+  Lemma borrow_structR_live_rep R : BorrowStructR cls R -> LiveRep R.
+  Proof.
+    intros HB p. rewrite HB _at_exists. iIntros "[%q R]".
+    rewrite _at_sep. iDestruct "R" as "[S _]". iApply (live_rep with "S").
+  Qed.
+End borrow_structR.

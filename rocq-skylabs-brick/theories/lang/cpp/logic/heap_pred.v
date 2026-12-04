@@ -112,3 +112,5 @@ Notation blockR := block.blockR.
 Notation primR := prim.primR.
 Notation anyR := any.anyR.
 Notation tblockR := block.tblockR.
+
+Require Export skylabs.lang.cpp.logic.heap_pred.live.

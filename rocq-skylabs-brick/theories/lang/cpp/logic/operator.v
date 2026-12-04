@@ -128,6 +128,13 @@ Section comparable.
      a non-null live pointer have different provenances but can have the same
      address, because the allocator could have reused the address of the
      dangling pointer.
+   - Clause (c) states joint liveness as [<absorb> live_ptr p1 ∧ <absorb>
+     live_ptr p2]. Each conjunct uses all the resources, and [<absorb>] lets
+     it discard what it does not need. Thus the clause follows from one
+     [live_ptr] for both pointers, and also from [live_ptr p1 ∗ live_ptr p2]
+     for two allocations, without affinity (see [linearity]). The form
+     [live_ptr p1 ∧ live_ptr p2] needs affinity in the second case. In an
+     affine logic, the two forms are equivalent.
    - Clause (c) requires strict validity for this reason: a past-the-end
      pointer can have the same address as a pointer into a different
      allocation. Compilers can then return either result. If the other
@@ -155,7 +162,7 @@ Section comparable.
       (_valid_ptr vt1 p1 ∗ _valid_ptr vt2 p2) ∗
       ([| same_alloc p1 p2 |] ∨
         ([| p1 = nullptr |] ∨ [| p2 = nullptr |]) ∨
-        ((live_ptr p1 ∧ live_ptr p2) ∗
+        ((<absorb> live_ptr p1 ∧ <absorb> live_ptr p2) ∗
           [| vt1 = Strict |] ∗ [| vt2 = Strict |])).
   Definition ptr_comparable_aux : seal ptr_comparable_def. Proof. by eexists. Qed.
   Definition ptr_comparable := ptr_comparable_aux.(unseal).
@@ -214,7 +221,7 @@ Section comparable.
     (* To ease rearranging conjuncts or changing connectives, we repeat the
     body (which is easy to update), not the nesting structure. *)
     rewrite !(comm and (is_Some (ptr_vaddr p2)), comm same_address_bool p2, comm _ (_valid_ptr vt2 _),
-      symmetry_iff same_alloc p2, comm _ [| p2 = _ |]%I, comm _ (live_ptr p2), comm _ [| vt2 = _ |]%I).
+      symmetry_iff same_alloc p2, comm _ [| p2 = _ |]%I, comm _ (<absorb> live_ptr p2)%I, comm _ [| vt2 = _ |]%I).
     iStopProof. repeat f_equiv.
   Qed.
 
@@ -254,6 +261,21 @@ Section comparable.
   Proof.
     intros -> Hres. eapply (ptr_comparable_off_off o1 o_id base) => //.
     by rewrite offset_ptr_id.
+  Qed.
+
+  (** Two strictly valid, live pointers are comparable, also into different
+      allocations. The result is [same_address_bool p1 p2], not
+      [bool_decide (p1 = p2)]: distinct pointers can have the same address,
+      such as [p] and a field of [p] at offset 0. *)
+  Lemma ptr_comparable_live p1 p2 :
+    strict_valid_ptr p1 ∗ strict_valid_ptr p2 ∗
+    (<absorb> live_ptr p1 ∧ <absorb> live_ptr p2) ⊢
+    ptr_comparable p1 p2 (same_address_bool p1 p2).
+  Proof.
+    rewrite ptr_comparable_eq /ptr_comparable_def.
+    iIntros "(V1 & V2 & L) _". iExists Strict, Strict.
+    iFrame "V1 V2". iSplit; first done.
+    iRight; iRight. iFrame "L". by iSplit.
   Qed.
 End comparable.
 
