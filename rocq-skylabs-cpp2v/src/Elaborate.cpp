@@ -296,10 +296,35 @@ void ToCoqConsumer::HandleTagDeclDefinition(TagDecl *decl) {
     }
 }
 
+// Make [fn] look as if clang did not instantiate its definition.  If a later
+// definition needs [fn], clang then instantiates it again.
+static void forgetInstantiation(FunctionDecl *fn) {
+    fn->setBody(nullptr);
+    // The instantiation added the local declarations of the body to [fn].  A
+    // new instantiation adds new ones, so remove the old ones: they are not
+    // in the new body.  Keep the parameters, which belong to the declaration.
+    // Also keep the local classes and enumerations (for example the closure
+    // type of a lambda): a specialization that clang made for the body can
+    // use them as template arguments, and it stays.
+    llvm::SmallVector<Decl *, 8> locals;
+    for (auto *d : fn->decls())
+        if (!isa<ParmVarDecl>(d) && !isa<TagDecl>(d) &&
+            d->getDeclContext() == fn)
+            locals.push_back(d);
+    for (auto *d : locals)
+        fn->removeDecl(d);
+    if (auto *info = fn->getTemplateSpecializationInfo())
+        info->setPointOfInstantiation(SourceLocation());
+    else if (auto *info = fn->getMemberSpecializationInfo())
+        info->setPointOfInstantiation(SourceLocation());
+}
+
 // Define [decl], an implicit special member function that the elaborator
 // deferred.  The program does not odr-use [decl], so the definition is
 // speculative.  Thus, if its body is ill-formed, restore the declaration and
-// leave it without a body.
+// leave it without a body.  Also forget the function definitions that clang
+// instantiated for it: the program does not need them, and they can be
+// ill-formed.
 bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
     Sema &sema = compiler_->getSema();
     auto &diagnostics = compiler_->getDiagnostics();
@@ -312,6 +337,8 @@ bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
     const bool will_have_body = decl->willHaveBody();
     const SourceLocation loc = decl->getLocation();
 
+    std::vector<FunctionDecl *> instantiated;
+    speculative_instantiations_ = &instantiated;
     diagnostics.setSuppressAllDiagnostics(true);
     {
 #if CLANG_VERSION_MAJOR >= 21
@@ -338,6 +365,7 @@ bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
         eager_instantiations.perform();
     }
     diagnostics.setSuppressAllDiagnostics(suppress_diagnostics);
+    speculative_instantiations_ = nullptr;
 
     if (!errors.hasErrorOccurred() && !decl->isInvalidDecl() &&
         decl->doesThisDeclarationHaveABody()) {
@@ -351,6 +379,8 @@ bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
     decl->setInvalidDecl(invalid);
     decl->setReferenced(referenced);
     decl->setWillHaveBody(will_have_body);
+    for (auto *fn : instantiated)
+        forgetInstantiation(fn);
     return false;
 }
 
