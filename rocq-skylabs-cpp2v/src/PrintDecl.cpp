@@ -1186,6 +1186,48 @@ static fmt::Formatter &printFunction(CoqPrinter &print,
     }
 }
 
+/// Whether [decl] has a twin: another non-template member function of its
+/// class with the same name, qualifiers and parameter types, where one of
+/// the two has a trailing requires-clause. Such functions differ only by
+/// their constraints (two destructors always do), and BRiCk names do not
+/// record constraints, so cpp2v prints both under one name. Overload
+/// resolution (or destructor selection) chooses between them, so the body
+/// of neither belongs to the name: cpp2v prints no body for either.
+///
+/// The rule does not evaluate the constraints, because their satisfaction
+/// can depend on the translation unit (for example on whether a type is
+/// complete), and translation units that link must agree on the name.
+static bool hasTwin(const CXXMethodDecl &decl) {
+    if (decl.isDependentContext())
+        return false;
+    auto &ctx = decl.getASTContext();
+    auto canon = decl.getCanonicalDecl();
+    bool constrained = bool(decl.getTrailingRequiresClause());
+    for (auto d : decl.getParent()->decls()) {
+        auto m = dyn_cast<CXXMethodDecl>(d);
+        if (not m or m->getCanonicalDecl() == canon or
+            m->getDeclName() != decl.getDeclName() or
+            m->param_size() != decl.param_size() or
+            m->isVariadic() != decl.isVariadic() or
+            m->getMethodQualifiers() != decl.getMethodQualifiers() or
+            m->getRefQualifier() != decl.getRefQualifier())
+            continue;
+        if (not constrained and not m->getTrailingRequiresClause())
+            continue;
+        // Compare canonical parameter types: like BRiCk names, they drop
+        // top-level qualifiers and adjust arrays and functions to pointers.
+        bool same = true;
+        for (unsigned i = 0; i < m->param_size(); ++i)
+            same = same and
+                   ctx.getCanonicalParamType(m->getParamDecl(i)->getType()) ==
+                       ctx.getCanonicalParamType(
+                           decl.getParamDecl(i)->getType());
+        if (same)
+            return true;
+    }
+    return false;
+}
+
 static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
                                    ClangPrinter &cprint, const ASTContext &) {
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
@@ -1204,7 +1246,9 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
     cprint.printAttrs(print, decl) << fmt::nbsp;
-    if (isDefaultedUnionCopyOrMove(decl)) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
     } else if (auto body = decl.getBody()) {
         guard::some some(print);
@@ -1341,7 +1385,9 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    if (isDefaultedUnionCopyOrMove(decl)) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
     } else if (auto body = decl.getBody()) {
         guard::some s(print);
@@ -1384,7 +1430,9 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
     printClassName(print, decl.getParent(), cprint, loc::of(decl)) << fmt::nbsp;
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    if (auto body = decl.getBody()) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (auto body = decl.getBody()) {
         if (decl.isImplicit() || decl.isDefaulted())
             return printCompilerProvidedDtorBody(print, decl, *body, cprint);
         guard::some some(print);
