@@ -9,6 +9,7 @@
 #include <clang/AST/ASTConsumer.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/ASTMutationListener.h>
+#include <llvm/ADT/SetVector.h>
 #include <optional>
 #include <string>
 
@@ -22,11 +23,15 @@ class Module;
 
 namespace clang {
 class CompilerInstance;
+class Scope;
 }
 
 class ToCoqConsumer : public clang::ASTConsumer, clang::ASTMutationListener {
 public:
     using path = std::optional<std::string>;
+    // Implicit special members that elaboration defines at the end of the
+    // translation unit.
+    using DeferredDefaults = llvm::SetVector<clang::FunctionDecl *>;
     explicit ToCoqConsumer(
         clang::CompilerInstance *compiler, const path output_file,
         const path templates_file, const path name_test_file, Trace::Mask trace,
@@ -73,6 +78,8 @@ public:
 private:
     void toCoqModule(clang::ASTContext *ctxt, clang::TranslationUnitDecl *decl);
     void elab(clang::Decl *, bool rec = false);
+    bool defineIfValid(clang::FunctionDecl *);
+    void defineDeferredDefaults();
 
     void writeTemplates(const char *name, Cache &cache, fmt::Formatter &fmt,
                         clang::ASTContext &ctxt, ::Module &mod,
@@ -95,4 +102,7 @@ private:
     const bool typedefs_;
     const std::optional<std::string> interactive_;
     const std::optional<std::string> attributes_;
+    DeferredDefaults deferred_defaults_;
+    // The scope of the translation unit, for [defineDeferredDefaults].
+    clang::Scope *tu_scope_ = nullptr;
 };
