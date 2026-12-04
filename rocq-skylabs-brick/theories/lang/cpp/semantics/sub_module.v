@@ -338,7 +338,8 @@ End DtorBody_ler.
     defined with type [t']. [basic.link] lets array declarations differ in the
     presence of a major array bound, as in <<extern int a[];>> against
     <<int a[3];>>; cpp2v puts cv-qualifiers on the element type. The array must
-    not be zero-sized, since [init_validR] only gives those [validR]. *)
+    not be zero-sized: [reference_to] at a zero-sized array type gives only
+    validity, less than at an incomplete array type. *)
 Definition var_type_le (t t' : type) : bool :=
   match t , t' with
   | Tincomplete_array e , Tarray e' _ => bool_decide (e = e') && negb (zero_sized_array t')
