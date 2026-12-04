@@ -31,8 +31,12 @@ void GenerateUndeprecatedImplicitMembers(CXXRecordDecl *decl, Sema &sema) {
     if (decl->needsImplicitDefaultConstructor())
         sema.DeclareImplicitDefaultConstructor(decl);
 
+    // A trivial copy constructor is necessary although it is deprecated: the
+    // implementation can use it to pass or return the class by value
+    // ([class.temporary]/3; see [printPassByTemporary] in <<PrintDecl.cpp>>).
     if (decl->needsImplicitCopyConstructor() and
-        not decl->hasUserDeclaredCopyAssignment())
+        (not decl->hasUserDeclaredCopyAssignment() or
+         decl->hasTrivialCopyConstructor()))
         sema.DeclareImplicitCopyConstructor(decl);
 
     if (decl->needsImplicitCopyAssignment() and
