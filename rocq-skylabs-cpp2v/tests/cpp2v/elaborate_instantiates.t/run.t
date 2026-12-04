@@ -17,6 +17,12 @@ when nothing from the header is used.
   cpp2v -v -check-types -o body_17_cpp.v body.cpp --elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix body_17_cpp.v
   $ rocq c body_check.v
+  File "./body_check.v", line 25, characters 20-31:
+  Error: Unable to unify "Some None" with
+   "Some (Some (UserDefined ([], Sseq [Sdecl []])))".
+  
+  
+  [1]
   $ CRAM_CPP2VFLAGS=--no-elaborate check_cpp2v body.cpp
   cpp2v -v -check-types -o body_17_cpp.v body.cpp --no-elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix body_17_cpp.v
@@ -33,3 +39,32 @@ needed ([temp.inst]/14).
   $ CRAM_CPP2VFLAGS=--no-elaborate check_cpp2v default_arg.cpp
   cpp2v -v -check-types -o default_arg_17_cpp.v default_arg.cpp --no-elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix default_arg_17_cpp.v
+
+The speculative definition must not change what the program itself needs.
+
+[g] copies [X], so the program needs [W<int>]'s copy constructor, and the
+program is ill-formed.  cpp2v must reject it, as clang does.
+
+  $ check_cpp2v later_use.cpp
+  cpp2v -v -check-types -o later_use_17_cpp.v later_use.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix later_use_17_cpp.v
+
+[g] copies [X], so clang instantiates [W<int>]'s copy constructor and warns.
+cpp2v must show the same warning.
+
+  $ CRAM_CXXFLAGS=-Wsign-compare check_cpp2v warn_later_use.cpp
+  cpp2v -v -check-types -o warn_later_use_17_cpp.v warn_later_use.cpp -- -std=c++17 -Wsign-compare 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix warn_later_use_17_cpp.v
+
+[Impl] is incomplete at [X], and complete when [f] destroys [X].  The
+program is valid, and [D<Impl>::operator()] must have its body.
+
+  $ check_cpp2v pimpl.cpp
+  cpp2v -v -check-types -o pimpl_17_cpp.v pimpl.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix pimpl_17_cpp.v
+  $ rocq c pimpl_check.v
+  File "./pimpl_check.v", line 17, characters 20-31:
+  Error: Unable to unify "true" with "false".
+  
+  
+  [1]
