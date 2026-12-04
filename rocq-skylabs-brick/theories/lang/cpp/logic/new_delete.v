@@ -250,7 +250,12 @@ Module Type Expr__newdelete.
       the allocation function [nm], for an allocated type of alignment [al]
       (<https://eel.is/c++draft/basic.stc.dynamic.allocation#3>).
 
-      This is the larger of the two alignments. A global allocation function
+      For a global allocation function without an alignment parameter
+      ([requires_default_alignment]), this is the larger of
+      <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>> and [al]; for every other
+      allocation function, it is [al]. Alignments are powers of two, so the
+      larger one is a multiple of the smaller one, and storage with the larger
+      alignment has both. A global allocation function
       without an alignment parameter can also be called for a type with
       new-extended alignment, when no overload with an alignment parameter
       matches (<https://eel.is/c++draft/expr.new#19>), for example a placement
@@ -259,9 +264,19 @@ Module Type Expr__newdelete.
       assume more. Thus, the program must show that the storage has alignment
       [al] (see bk63, auto's [tests/unsound] row 84).
 
-      The condition [al <=? STDCPP_DEFAULT_NEW_ALIGNMENT] reduces only if [al]
-      is a numeral. The rules below get [al] from [align_of aty], which gives a
-      numeral for a concrete type. For a symbolic [al], the [if] stays. *)
+      If [requires_default_alignment tu nm] reduces to [false], the value is
+      [al]. If it reduces to [true], the condition
+      [al <=? STDCPP_DEFAULT_NEW_ALIGNMENT] remains, and it reduces only if
+      [al] is a numeral. The rules below get [al] from [align_of aty], which
+      gives a numeral for a concrete type. For a symbolic [al], the [if] stays.
+      An example is a pointer type, whose alignment is [pointer_size σ]
+      ([UNSAFE_align_is_size_ptr]). auto has [pure] hints for this case
+      ([hints/alignment.v]): they prove [pointer_size σ <= 16], and that
+      [if (al <=? STDCPP_DEFAULT_NEW_ALIGNMENT) then STDCPP_DEFAULT_NEW_ALIGNMENT else al]
+      divides 16 if [al <= 16]. Thus they discharge the obligation from
+      [alignedR STDCPP_DEFAULT_NEW_ALIGNMENT] only, and only after
+      [requires_default_alignment] has reduced to [true]. For other symbolic
+      [al], or with other alignment facts, the proof must handle the [if]. *)
   Abbreviation new_storage_alignment tu nm al :=
     (if requires_default_alignment tu nm && (al <=? STDCPP_DEFAULT_NEW_ALIGNMENT)%N
      then STDCPP_DEFAULT_NEW_ALIGNMENT else al).
