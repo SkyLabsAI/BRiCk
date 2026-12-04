@@ -124,6 +124,13 @@ In BRiCk we capture the stack of objects to be destroyed using the type <a class
             optimization makes it the returned object (see [ReturnNRVO]
             and [remove_var]). *)
 | delete_va (va : list (type * ptr)) (p : ptr)
+| release (ty : type) (p : ptr) (q : Qp)
+  (* ^^ = give back the fraction [q] of the potentially non-unique object
+     of type [ty] at [p] (&lt;https://eel.is/c++draft/intro.object#10.4&gt;), as
+     [p |-&gt; anyR ty q$c]. The rule that creates the object gives out [q], so
+     the client cannot keep a part of it.
+     [wp_init_initlist_std_scalar] uses it for the backing array of a
+     &lt;&lt;std::initializer_list&gt;&gt;. *)
 | seq (f g : t) (* = fun x =&gt; f $ g x *)
 | par (f g : t) (* = fun x =&gt; Exists Qf Qg, f Qf ** g Qg ** (Qf -* Qg -* x) *)
 .
@@ -147,6 +154,7 @@ Virtual dispatch is <em>not</em> used when invoking the destructor.
   | FreeTemps.par f g =&gt; |={top}=&gt; Exists Qf Qg, interp tu f Qf ** interp tu g Qg ** (Qf -* Qg -* |={top}=&gt; Q)
   | FreeTemps.delete _ ty addr =&gt; destroy_val tu ty addr Q
   | FreeTemps.delete_va va addr =&gt; |={top}=&gt; addr |-&gt; varargsR va ** Q
+  | FreeTemps.release ty addr q =&gt; |={top}=&gt; addr |-&gt; anyR ty (cQp.c q) ** Q
   end.
 
 mlock Definition interp `{Σ : cpp_logic, σ : genv}

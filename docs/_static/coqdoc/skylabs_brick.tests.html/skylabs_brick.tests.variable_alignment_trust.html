@@ -1,0 +1,113 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.variable_alignment_trust</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.fin_maps.html#"><span class="id" title="library">stdpp.fin_maps</span></a>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab50"></a><h1 class="section">Variables whose declared alignment BRiCk cannot trust</h1>
+
+
+<div class="paragraph"> </div>
+
+<span class="inlinecode"><span class="id" title="var">init_validR</span></span> gives <span class="inlinecode"><span class="id" title="var">reference_to</span></span> at the type that cpp2v prints for a
+variable, so with its alignment. cpp2v prints these variables as
+<span class="inlinecode"><span class="id" title="constructor">Tunsupported</span></span>, or at the lowest alignment of their declarations:
+<ul class="doclist">
+<li> a C-linkage variable named in the C++ mangling namespace: <span class="inlinecode"><span class="id" title="var">_ZN1N1xE</span></span> below is
+  <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#N"><span class="id" title="inductive">N</span></a>::<a class="idref" href="skylabs_brick.tests.free_temps_remove_var.html#x"><span class="id" title="abbreviation">x</span></a></span> under its mangled name, a <span class="inlinecode"><span class="id" title="var">char</span></span> at any address;
+
+</li>
+<li> a variable aligned above the page size: a loader can map its segment at the
+  page alignment only;
+
+</li>
+<li> a variable redeclared with a lower alignment: the object has that alignment.
+
+</li>
+</ul>
+
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">tu</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(256) <span class="id" title="var">A</span> { <span class="id" title="var">char</span> <span class="id" title="var">c</span>; };<br/>
+&nbsp;&nbsp;<span class="id" title="var">namespace</span> <span class="id" title="var">N</span> { <span class="id" title="var">char</span> <span class="id" title="var">pad</span> = 1; <span class="id" title="var">char</span> <span class="id" title="var">x</span> = 2; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">A</span> <span class="id" title="var">_ZN1N1xE</span>;<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">typedef</span> <span class="id" title="var">char</span> <span class="id" title="var">C64K</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(65536)));<br/>
+&nbsp;&nbsp;<span class="id" title="var">C64K</span> <span class="id" title="var">big</span>;<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">long</span> <span class="id" title="var">low</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">long</span> <span class="id" title="var">low</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(1)));<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">long</span> <span class="id" title="var">control</span>;<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.variable_alignment_trust.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "_ZN1N1xE"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.variable_alignment_trust.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "big"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.variable_alignment_trust.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "low"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.variable_alignment_trust.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "control"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

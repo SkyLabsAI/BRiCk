@@ -130,6 +130,20 @@ Tests for the new/delete semantics in <span class="inlinecode"><span class="id" 
 <span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>
+</div>
+
+<div class="doc">
+A global allocation function without an alignment parameter can be
+    called for a type with new-extended alignment (for example, a placement
+    form). Then the storage must have the alignment of the type
+    (bk63, auto's <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.signed_integer_bytes.html#tests"><span class="id" title="section">tests</span></a>/<span class="id" title="var">unsound</span></span> row 84). 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="global_new_overaligned_alignment" class="idref" href="#global_new_overaligned_alignment"><span class="id" title="definition">global_new_overaligned_alignment</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#source"><span class="id" title="definition">source</span></a> "operator new(unsigned long)" 64%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 64%<span class="id" title="var">N</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
 <span class="id" title="keyword">Example</span> <a id="aligned_new_alignment" class="idref" href="#aligned_new_alignment"><span class="id" title="definition">aligned_new_alignment</span></a> :<br/>
 &nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#source"><span class="id" title="definition">source</span></a> "operator new(unsigned long, enum std::align_val_t)" 64%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 64%<span class="id" title="var">N</span>.<br/>
 <span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>

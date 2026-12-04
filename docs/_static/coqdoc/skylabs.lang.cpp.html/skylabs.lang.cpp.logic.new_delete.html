@@ -346,11 +346,42 @@ Only the global allocation functions without an alignment
 <div class="doc">
 The alignment that a new-expression requires of the storage returned by
       the allocation function <span class="inlinecode"><span class="id" title="var">nm</span></span>, for an allocated type of alignment <span class="inlinecode"><span class="id" title="var">al</span></span>
-      (&lt;https://eel.is/c++draft/basic.stc.dynamic.allocation3>). 
+      (&lt;https://eel.is/c++draft/basic.stc.dynamic.allocation3>).
+
+      For a global allocation function without an alignment parameter
+      ([requires_default_alignment]), this is the larger of
+      <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>> and [al]; for every other
+      allocation function, it is [al]. Alignments are powers of two, so the
+      larger one is a multiple of the smaller one, and storage with the larger
+      alignment has both. A global allocation function
+      without an alignment parameter can also be called for a type with
+      new-extended alignment, when no overload with an alignment parameter
+      matches (<https://eel.is/c++draft/expr.new19&gt;), for example a placement
+      form. Such a function only promises
+      <code>__STDCPP_DEFAULT_NEW_ALIGNMENT__</code>, and the new-expression must not
+      assume more. Thus, the program must show that the storage has alignment
+      <span class="inlinecode"><span class="id" title="var">al</span></span> (see bk63, auto's <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.inductive_pointers.html#PTRS_IMPL.tests"><span class="id" title="section">tests</span></a>/<span class="id" title="var">unsound</span></span> row 84).
+
+<div class="paragraph"> </div>
+
+      If <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete.requires_default_alignment"><span class="id" title="definition">requires_default_alignment</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#exprtype.exprtype.tu"><span class="id" title="variable">tu</span></a></span> <span class="inlinecode"><span class="id" title="var">nm</span></span> reduces to <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a></span>, the value is
+      <span class="inlinecode"><span class="id" title="var">al</span></span>. If it reduces to <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a></span>, the condition
+      <span class="inlinecode"><span class="id" title="var">al</span></span> <span class="inlinecode">&lt;=?</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.genv.html#STDCPP_DEFAULT_NEW_ALIGNMENT"><span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span></a></span> remains, and it reduces only if
+      <span class="inlinecode"><span class="id" title="var">al</span></span> is a numeral. The rules below get <span class="inlinecode"><span class="id" title="var">al</span></span> from <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.types.html#align_of"><span class="id" title="axiom">align_of</span></a></span> <span class="inlinecode"><span class="id" title="var">aty</span></span>, which
+      gives a numeral for a concrete type. For a symbolic <span class="inlinecode"><span class="id" title="var">al</span></span>, the <span class="inlinecode"><span class="id" title="keyword">if</span></span> stays.
+      An example is a pointer type, whose alignment is <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.genv.html#pointer_size"><span class="id" title="definition">pointer_size</span></a></span> <span class="inlinecode">σ</span>
+      (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.types.html#UNSAFE_align_is_size_ptr"><span class="id" title="abbreviation">UNSAFE_align_is_size_ptr</span></a></span>). auto has <span class="inlinecode"><span class="id" title="var">pure</span></span> hints for this case
+      (<span class="inlinecode"><span class="id" title="var">hints</span>/<span class="id" title="var">alignment.v</span></span>): they prove <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.genv.html#pointer_size"><span class="id" title="definition">pointer_size</span></a></span> <span class="inlinecode">σ</span> <span class="inlinecode">&lt;=</span> <span class="inlinecode">16</span>, and that
+      <span class="inlinecode"><span class="id" title="keyword">if</span></span> <span class="inlinecode">(<span class="id" title="var">al</span></span> <span class="inlinecode">&lt;=?</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.genv.html#STDCPP_DEFAULT_NEW_ALIGNMENT"><span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span></a>)</span> <span class="inlinecode"><span class="id" title="keyword">then</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.genv.html#STDCPP_DEFAULT_NEW_ALIGNMENT"><span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span></a></span> <span class="inlinecode"><span class="id" title="keyword">else</span></span> <span class="inlinecode"><span class="id" title="var">al</span></span>
+      divides 16 if <span class="inlinecode"><span class="id" title="var">al</span></span> <span class="inlinecode">&lt;=</span> <span class="inlinecode">16</span>. Thus they discharge the obligation from
+      <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.simple.html#alignedR"><span class="id" title="abbreviation">alignedR</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.genv.html#STDCPP_DEFAULT_NEW_ALIGNMENT"><span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span></a></span> only, and only after
+      <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete.requires_default_alignment"><span class="id" title="definition">requires_default_alignment</span></a></span> has reduced to <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a></span>. For other symbolic
+      <span class="inlinecode"><span class="id" title="var">al</span></span>, or with other alignment facts, the proof must handle the <span class="inlinecode"><span class="id" title="keyword">if</span></span>. 
 </div>
 <div class="code">
 &nbsp;&nbsp;<span class="id" title="var">Abbreviation</span> <a id="Expr__newdelete.new_storage_alignment" class="idref" href="#Expr__newdelete.new_storage_alignment"><span class="id" title="abbreviation">new_storage_alignment</span></a> <span class="id" title="var">tu</span> <span class="id" title="var">nm</span> <span class="id" title="var">al</span> :=<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;(<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">if</span></a> <a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete.requires_default_alignment"><span class="id" title="definition">requires_default_alignment</span></a> <span class="id" title="var">tu</span> <span class="id" title="var">nm</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">then</span></a> <a class="idref" href="skylabs.lang.cpp.semantics.genv.html#STDCPP_DEFAULT_NEW_ALIGNMENT"><span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">else</span></a> <span class="id" title="var">al</span>).<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">if</span></a> <a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete.requires_default_alignment"><span class="id" title="definition">requires_default_alignment</span></a> <span class="id" title="var">tu</span> <span class="id" title="var">nm</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">&amp;&amp;</span></a> (<span class="id" title="var">al</span> <span class="id" title="notation">&lt;=?</span> <a class="idref" href="skylabs.lang.cpp.semantics.genv.html#STDCPP_DEFAULT_NEW_ALIGNMENT"><span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span></a>)%<span class="id" title="var">N</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">then</span></a> <a class="idref" href="skylabs.lang.cpp.semantics.genv.html#STDCPP_DEFAULT_NEW_ALIGNMENT"><span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">else</span></a> <span class="id" title="var">al</span>).<br/>
 
 <br/>
 &nbsp;&nbsp;#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Open</span> <span class="id" title="keyword">Scope</span> <span class="id" title="var">free_scope</span>.<br/>
@@ -361,34 +392,34 @@ The alignment that a new-expression requires of the storage returned by
 </div>
 
 <div class="doc">
-<a id="lab68"></a><h1 class="section">Weakest pre-condition for <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete.with_cpp_logic.with_region.new"><span class="id" title="section">new</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#FreeTemps.delete"><span class="id" title="constructor">delete</span></a></span> expressions</h1>
+<a id="lab69"></a><h1 class="section">Weakest pre-condition for <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete.with_cpp_logic.with_region.new"><span class="id" title="section">new</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#FreeTemps.delete"><span class="id" title="constructor">delete</span></a></span> expressions</h1>
 
    *
-<a id="lab69"></a><h1 class="section">The semantics of <code>new</code> and <code>delete</code> expressions (including their array forms)</h1>
+<a id="lab70"></a><h1 class="section">The semantics of <code>new</code> and <code>delete</code> expressions (including their array forms)</h1>
 
-<a id="lab70"></a><h1 class="section">are *very* complex in C++. This is due to a litany of corner cases such as:</h1>
+<a id="lab71"></a><h1 class="section">are *very* complex in C++. This is due to a litany of corner cases such as:</h1>
 
-<a id="lab71"></a><h1 class="section">- the need to pair allocation and de-allocation functions</h1>
+<a id="lab72"></a><h1 class="section">- the need to pair allocation and de-allocation functions</h1>
 
-<a id="lab72"></a><h1 class="section">- the existance of placement <code>new</code></h1>
+<a id="lab73"></a><h1 class="section">- the existance of placement <code>new</code></h1>
 
-<a id="lab73"></a><h1 class="section">- the need to handle alignment as well as size.</h1>
+<a id="lab74"></a><h1 class="section">- the need to handle alignment as well as size.</h1>
 
-<a id="lab74"></a><h1 class="section">- the potential for padding bytes.</h1>
+<a id="lab75"></a><h1 class="section">- the potential for padding bytes.</h1>
 
-<a id="lab75"></a><h1 class="section">- the potential to merge allocations. (BRiCk does not attempt to support this)</h1>
-
-   *
-<a id="lab76"></a><h1 class="section">NOTE It is important that these rules are sound, but less important that</h1>
-
-<a id="lab77"></a><h1 class="section">they are complete. When in doubt, we err on the side of caution and under-specify</h1>
-
-<a id="lab78"></a><h1 class="section">the behavior of various constructs.</h1>
+<a id="lab76"></a><h1 class="section">- the potential to merge allocations. (BRiCk does not attempt to support this)</h1>
 
    *
-<a id="lab79"></a><h1 class="section">If you run into code that requires addditional semantic specification, please file</h1>
+<a id="lab77"></a><h1 class="section">NOTE It is important that these rules are sound, but less important that</h1>
 
-<a id="lab80"></a><h1 class="section">an issue.</h1>
+<a id="lab78"></a><h1 class="section">they are complete. When in doubt, we err on the side of caution and under-specify</h1>
+
+<a id="lab79"></a><h1 class="section">the behavior of various constructs.</h1>
+
+   *
+<a id="lab80"></a><h1 class="section">If you run into code that requires addditional semantic specification, please file</h1>
+
+<a id="lab81"></a><h1 class="section">an issue.</h1>
 
    
 <div class="paragraph"> </div>
@@ -661,14 +692,14 @@ This guarantees that non-array allocations have 0 overhead bytes.
 
 <div class="doc">
 The C++ standard distinguishes placement/non-allocating forms in
-<a id="lab81"></a><h1 class="section">&lt;https://eel.is/c++draft/new.delete.placement1>.</h1>
+<a id="lab82"></a><h1 class="section">&lt;https://eel.is/c++draft/new.delete.placement1>.</h1>
 
          *
-<a id="lab82"></a><h1 class="section">NOTE: placement &lt;new&gt; is more subtle than the rule described here</h1>
+<a id="lab83"></a><h1 class="section">NOTE: placement &lt;new&gt; is more subtle than the rule described here</h1>
 
-<a id="lab83"></a><h1 class="section">because it can be used to construct an object over an existing</h1>
+<a id="lab84"></a><h1 class="section">because it can be used to construct an object over an existing</h1>
 
-<a id="lab84"></a><h1 class="section">object.</h1>
+<a id="lab85"></a><h1 class="section">object.</h1>
 
          
 </div>
@@ -823,7 +854,7 @@ The C++ standard distinguishes placement/non-allocating forms in
 </div>
 
 <div class="doc">
-<a id="lab85"></a><h2 class="section"><code>delete</code> and <code>delete[]</code></h2>
+<a id="lab86"></a><h2 class="section"><code>delete</code> and <code>delete[]</code></h2>
 
 <div class="paragraph"> </div>
 
@@ -1242,9 +1273,9 @@ Invoke the delete operator <code>del_op.1</code> on the pointer <code>p</code> f
 
 <div class="doc">
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete.wp_operand_delete_default"><span class="id" title="lemma">wp_operand_delete_default</span></a></span> specializes <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete.delete.with_region.wp_operand_delete"><span class="id" title="variable">wp_operand_delete</span></a></span> for invocations of
-<a id="lab86"></a><h1 class="section">the form <code>delete p;</code> - where <code>p</code> is a non-null pointer to an object whose</h1>
+<a id="lab87"></a><h1 class="section">the form <code>delete p;</code> - where <code>p</code> is a non-null pointer to an object whose</h1>
 
-<a id="lab87"></a><h1 class="section">most-derived destructor is defined in the current translation unit.</h1>
+<a id="lab88"></a><h1 class="section">most-derived destructor is defined in the current translation unit.</h1>
 
         
 </div>
