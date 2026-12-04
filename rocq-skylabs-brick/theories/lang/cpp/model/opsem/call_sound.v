@@ -222,9 +222,10 @@ Section with_cpp.
     wp.eval eo (pre ++ map (fun '(t, e) => item_m tu ρ (CIarg t e)) (combine ts es))
       (fun ps fs =>
          let '(pre', ps') := split_at (length pre) ps in
-         Q pre' ps'
-           (FreeTemps.seqs_rev (early_destroy tu
-              (zip_with (fun '((ty, _) : type * Expr) (p : ptr) => (ty, p)) (combine ts es) ps'))) fs).
+         pass_copies tu (map fst (combine ts es)) ps' (fun ps' =>
+           Q pre' ps'
+             (FreeTemps.seqs_rev (early_destroy tu
+                (zip_with (fun '((ty, _) : type * Expr) (p : ptr) => (ty, p)) (combine ts es) ps'))) fs)).
   Proof.
     move=> Hlen. rewrite /wp_args /check_arity Hlen Nat.compare_refl /setup_args.
     rewrite split_at_firstn_skipn Hlen firstn_all skipn_all /= app_nil_r.
@@ -335,7 +336,10 @@ Section with_cpp.
     iApply (eval_items_sound with "M H"); [done|exact: order_of_call_not_rl|done| |].
     { rewrite /= map_map. f_equal. apply map_ext => -[t e]. done. }
     iIntros (acc) "H".
-    destruct (acc_insert acc nil) as [|fp ps] eqn:Hres; simpl.
+    destruct (acc_insert acc nil) as [|fp ps] eqn:Hres; simpl;
+      (* The machine passes the argument objects: the case of [pass_copies]
+         without a copy. *)
+      iDestruct (pass_copies_elim with "H") as "H".
     { iExFalso. iApply (UNREACHABLE_elim with "H"). }
     iApply mwp_tau; first by rewrite /= Hres. iNext.
     rewrite wp_fptr_unseal. iApply (wp_fptr_m_elim with "H").
