@@ -1501,15 +1501,34 @@ static fmt::Formatter &printVar(CoqPrinter &print, const VarDecl &decl,
     // <<extern const int x = 1;>> is a definition, handled below.
     if (decl.hasExternalStorage() && !decl.getInit()) {
         return print.output() << "global_init.Extern";
-    } else if (dyn_cast<FunctionDecl>(decl.getDeclContext())) {
+    } else if (decl.getTLSKind() != VarDecl::TLS_None) {
+        // BRiCk has no thread-local storage. Each thread initializes its own
+        // object, so program startup ([wp_program]) must not initialize one
+        // global object. This also applies to a variable without an
+        // initializer, which each thread zero-initializes.
+        guard::ctor _(print, "global_init.Init");
+        guard::ctor _2(print, "Eunsupported", false);
+        print.str("thread_local variable") << fmt::nbsp;
+        return cprint.printQualType(print, decl.getType(), loc::of(decl));
+    } else if (decl.isStaticLocal()) {
+        // Also in a block or a captured statement, whose context is not a
+        // [FunctionDecl].
         return print.output() << "global_init.Delayed";
-    } else if (auto e = decl.getInit()) {
+    } else if (auto e = decl.getAnyInitializer()) {
+        // [getAnyInitializer] also finds the in-class initializer of a static
+        // data member that is defined out of its class (<<const int S::N;>>).
+        // Program startup ([wp_program]) must not zero-initialize it.
         guard::ctor _(print, "global_init.Init");
         return cprint.printExprAt(print, e, decl.getType());
     } else if (decl.getTemplateSpecializationKind() ==
                TemplateSpecializationKind::TSK_ImplicitInstantiation) {
         return print.output() << "global_init.ImplicitInit";
-    } else
+    } else if (decl.isThisDeclarationADefinition() == VarDecl::DeclarationOnly)
+        // For example, a static data member that is declared in its class
+        // and defined in a different translation unit. [global_init.NoInit]
+        // is only for a definition: program startup zero-initializes it.
+        return print.output() << "global_init.Extern";
+    else
         return print.output() << "global_init.NoInit";
 }
 } // namespace
