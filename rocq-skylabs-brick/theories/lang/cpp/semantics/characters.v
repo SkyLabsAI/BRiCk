@@ -94,7 +94,7 @@ Qed.
 
 Definition char_to_Z_for_float (σ : genv) (ct : char_type.t) (n : N) : Z :=
   of_char (char_type.bitsN ct) (signedness_of_char σ ct)
-    (int_rank.bitsN int_rank.I128) Signed n.
+    (int_rank.bitsN (genv_abi σ) int_rank.I128) Signed n.
 
 Definition char_float_bound (σ : genv) (ct : char_type.t) (z : Z) : Prop :=
   let bits := char_type.bitsN ct in
@@ -481,12 +481,12 @@ Qed.
 
 Lemma char_to_Z_for_float_bounded {σ : genv} ct n :
   has_type_prop (Vchar n) (Tchar_ ct) ->
-  bitsize.bound (int_rank.bitsize int_rank.I128) Signed (char_to_Z_for_float σ ct n).
+  bitsize.bound (int_rank.bitsize (genv_abi σ) int_rank.I128) Signed (char_to_Z_for_float σ ct n).
 Proof.
   intros _.
   rewrite /char_to_Z_for_float /bitsize.bound /bitsize.min_val /bitsize.max_val.
   pose proof (of_char_bounded (char_type.bitsN ct) (signedness_of_char σ ct)
-                (int_rank.bitsN int_rank.I128) Signed n) as H.
+                (int_rank.bitsN (genv_abi σ) int_rank.I128) Signed n) as H.
   destruct ct; simpl in *; specialize (H ltac:(lia) ltac:(lia)); lia.
 Qed.
 

@@ -370,7 +370,8 @@ Example float_nan_payload_add_preserved :
 Proof. vm_compute; reflexivity. Qed.
 
 Definition little_float_test_genv : genv :=
-  {| genv_tu := empty_tu (abi.mkT int_rank.Ilong Signed Signed Little lang_version.Cpp20)
+  {| genv_tu := empty_tu (abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
+                            Signed Signed Little lang_version.Cpp20)
    ; member_pointer_bitsize := bitsize.W64 |}.
 
 Example char32_to_float_uses_full_unsigned_range :
@@ -402,24 +403,25 @@ Example raw_float128_intro {σ : genv} :
     (float_raw_bytes σ f128_one).
 Proof. apply raw_bytes_of_val_float_intro. reflexivity. Qed.
 
-Example float16_bits_compatible :
-  float_bits_compatible int_rank.Ishort float_type.Ffloat16.
+Example float16_bits_compatible info :
+  float_bits_compatible info int_rank.Ishort float_type.Ffloat16.
 Proof. split; reflexivity. Qed.
 
-Example float32_bits_compatible :
-  float_bits_compatible int_rank.Iint float_type.Ffloat.
+Example float32_bits_compatible info :
+  float_bits_compatible info int_rank.Iint float_type.Ffloat.
 Proof. split; reflexivity. Qed.
 
+(* The size of [long] comes from the ABI. *)
 Example double_bits_compatible :
-  float_bits_compatible int_rank.Ilong float_type.Fdouble.
+  float_bits_compatible abi.x64_linux int_rank.Ilong float_type.Fdouble.
 Proof. split; reflexivity. Qed.
 
-Example float128_bits_compatible :
-  float_bits_compatible int_rank.I128 float_type.Ffloat128.
+Example float128_bits_compatible info :
+  float_bits_compatible info int_rank.I128 float_type.Ffloat128.
 Proof. split; reflexivity. Qed.
 
 Example longdouble_raw_bits_not_binary128_compatible :
-  ~ float_bits_compatible int_rank.I128 float_type.Flongdouble.
+  ~ float_bits_compatible abi.x64_linux int_rank.I128 float_type.Flongdouble.
 Proof. intros [_ Hwidth]. vm_compute in Hwidth. discriminate. Qed.
 
 Example float_to_bits_has_unsigned_type {σ : genv} :

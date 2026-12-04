@@ -236,7 +236,7 @@ Module Type RAW_BYTES_VAL
       NOTE: We only need this for [sz = W8]
       *)
       raw_bytes_of_val σ (Tnum sz sgn) (Vint z) rs ->
-      int_rank.bound sz sgn z.
+      int_rank.bound (genv_abi σ) sz sgn z.
 
   Axiom raw_bytes_of_val_sizeof : forall {σ ty v rs},
       raw_bytes_of_val σ ty v rs -> size_of σ ty = Some (N.of_nat $ length rs).
@@ -501,7 +501,7 @@ Module Type RAW_BYTES_MIXIN
   (** TODO: Arguably misplaced *)
   Lemma raw_bytes_of_val_uint_length {σ} v rs sz sgn :
     raw_bytes_of_val σ (Tnum sz sgn) v rs ->
-    length rs = int_rank.bytesNat sz.
+    length rs = int_rank.bytesNat (genv_abi σ) sz.
   Proof.
     move => /raw_bytes_of_val_sizeof/=.
     rewrite /int_rank.bytesN /bitsize.bytesN.
@@ -615,7 +615,7 @@ Module Type HAS_TYPE (Import P : PTRS) (Import R : RAW_BYTES) (Import V : VAL_MI
         raw value. *)
     Axiom has_int_type' : forall sz sgn v,
         has_type_prop v (Tnum sz sgn) <->
-          (exists z, v = Vint z /\ bitsize.bound (int_rank.bitsize sz) sgn z) \/
+          (exists z, v = Vint z /\ bitsize.bound (int_rank.bitsize (genv_abi σ) sz) sgn z) \/
           (exists r, v = Vraw r /\ Tnum sz sgn = Tuchar).
 
   End with_genv.
@@ -649,7 +649,7 @@ Module Type HAS_TYPE_MIXIN (Import P : PTRS) (Import R : RAW_BYTES) (Import V : 
     Qed.
 
     Lemma has_int_type : forall sz (sgn : signed) z,
-        bitsize.bound (int_rank.bitsize sz) sgn z <-> has_type_prop (Vint z) (Tnum sz sgn).
+        bitsize.bound (int_rank.bitsize (genv_abi σ) sz) sgn z <-> has_type_prop (Vint z) (Tnum sz sgn).
     Proof. move => *. rewrite has_int_type'. naive_solver. Qed.
 
     Lemma has_type_byte_bound (n : N) :

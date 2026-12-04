@@ -86,13 +86,13 @@ Module delete_operator.
   (** The encoding of <<operator delete(void* )>> *)
   Definition default : t := mk None false false.
 
-  (** The type of the delete operator. *)
-  Definition type_for (d : t) : type :=
+  (** The type of the delete operator in the ABI [info]. *)
+  Definition type_for (info : abi.t) (d : t) : type :=
     let args :=
       if d.(align_arg) is false then [] else [Talign_val_t]
     in
     let args :=
-      if d.(size_arg) is false then args else Tsize_t :: args
+      if d.(size_arg) is false then args else abi.size_t_type info :: args
     in
     let args :=
       if d.(destroying) is Some type_name then Tptr (Tnamed type_name) :: args
@@ -112,10 +112,10 @@ Module delete_operator.
     | _ => None
     end.
   #[local]
-  Definition get_size_t {T} (k : list type -> option T) (args : list type) : option (bool * T) :=
+  Definition get_size_t (info : abi.t) {T} (k : list type -> option T) (args : list type) : option (bool * T) :=
     match args with
     | t :: rest =>
-        let is_size_t t := bool_decide (t = Tsize_t) in
+        let is_size_t t := bool_decide (t = abi.size_t_type info) in
         if is_size_t t then pair true <$> k rest
         else pair false <$> k args
     | _ => pair false <$> k args
@@ -131,12 +131,12 @@ Module delete_operator.
     end.
 
   (** Given the type of an <<operator delete>> (or <<operator delete[]>>) type,
-      determine the information that it needs to be invoked with *)
-  Definition classify (ty : type) : option delete_operator.t :=
+      determine the information that it needs to be invoked with in the ABI [info] *)
+  Definition classify (info : abi.t) (ty : type) : option delete_operator.t :=
     match ty with
     | Tfunction ft =>
         if bool_decide (ft.(ft_return) = "void"%cpp_type) then
-          match get_destroying (get_size_t (get_align_t Some)) ft.(ft_params) with
+          match get_destroying (get_size_t info (get_align_t Some)) ft.(ft_params) with
           | Some (destroy, (sz, (al, []))) => Some $ mk destroy sz al
           | _ => None
           end
@@ -146,7 +146,7 @@ Module delete_operator.
 
   #[local] Definition with_delete (tu : translation_unit) (nm : obj_name)
     : option (obj_name * delete_operator.t) :=
-    pair nm <$> (tu.(symbols) !! nm >>= fun del_fn => delete_operator.classify (type_of_value del_fn)).
+    pair nm <$> (tu.(symbols) !! nm >>= fun del_fn => delete_operator.classify tu.(abi) (type_of_value del_fn)).
 
   (** For a class with a <<virtual>> destructor, [s_delete] is the
       deallocation function selected at the definition of the destructor
@@ -193,7 +193,7 @@ Module delete_operator.
     rewrite /with_delete; intros.
     destruct (symbols tu1 !! nm) eqn:Heq; simpl in *; try congruence.
     destruct H0. edestruct syms_compat. eassumption.
-    destruct H0 as [HH Hle]. rewrite HH /=.
+    destruct H0 as [HH Hle]. rewrite HH -abi_compat /=.
     destruct (type_of_value_ObjValue_ler _ _ Hle) as [<-|(? & ? & Ha & _)]; first done.
     by rewrite Ha in H.
   Qed.
@@ -474,9 +474,9 @@ Module Type Expr__newdelete.
         Definition new_implicits (pass_align : bool) (sz al : N) : list Expr :=
           (* the evaluation of these expressions implicitly check that the
              values are representable in their respective types *)
-          [Eint sz Tsize_t] ++
+          [Eint sz (abi.size_t_type tu.(abi))] ++
             if pass_align
-            then [Ecast (Cintegral Talign_val_t) (Eint al Tsize_t)]
+            then [Ecast (Cintegral Talign_val_t) (Eint al (abi.size_t_type tu.(abi)))]
             else [].
 
         Axiom wp_operand_new :
@@ -529,13 +529,13 @@ Module Type Expr__newdelete.
           forall (oinit : option Expr)
             new_fn storage_expr aty Q
             (nfty := normalize_type new_fn.2)
-            (_ : args_for <$> as_function nfty = Some ([Tsize_t; Tptr Tvoid], Ar_Definite)),
+            (_ : args_for <$> as_function nfty = Some ([abi.size_t_type tu.(abi); Tptr Tvoid], Ar_Definite)),
             (Exists alloc_sz alloc_al,
                [| size_of aty = Some alloc_sz |] **
                [| align_of aty = Some alloc_al |] ** (** <-- TODO FM-975 *)
              letI* _, vs, ifree, free :=
-               wp_args evaluation_order.nd [] ([Tsize_t;Tptr Tvoid], Ar_Definite)
-                 [Eint alloc_sz Tsize_t; storage_expr] in
+               wp_args evaluation_order.nd [] ([abi.size_t_type tu.(abi);Tptr Tvoid], Ar_Definite)
+                 [Eint alloc_sz (abi.size_t_type tu.(abi)); storage_expr] in
              Exists storage_ptr,
                (Exists size_loc storage_loc,
                  [| vs = [size_loc; storage_loc] |] **
@@ -610,11 +610,11 @@ Module Type Expr__newdelete.
                           support exceptions).
                           See <https://eel.is/c++draft/expr.new#8.6>.
                   *)
-                [| has_type_prop alloc_sz Tsize_t |] **
+                [| has_type_prop alloc_sz (abi.size_t_type (genv_abi σ)) |] **
                 (([| (SIZE_MAX < alloc_sz)%N |] -* Q (Vptr nullptr) free) //\\
                  (* ^^ handles when the overhead exceeds the size *)
                 Forall overhead_sz : N,
-                  [| has_type_prop (overhead_sz + alloc_sz)%N Tsize_t |] -*
+                  [| has_type_prop (overhead_sz + alloc_sz)%N (abi.size_t_type (genv_abi σ)) |] -*
                   let implicit_args :=
                       new_implicits pass_align (overhead_sz + alloc_sz) alloc_al in
                   letI* _, vs, ifree, free' :=
@@ -777,7 +777,7 @@ Module Type Expr__newdelete.
     letI* args , free := fun (Q : list ptr -> FreeTemps.t -> mpred) =>
       (* Add the size, if required *)
       if del_op.2.(delete_operator.size_arg) then
-         let ty := Tsize_t in
+         let ty := abi.size_t_type (genv_abi σ) in
          Forall pp : ptr, pp |-> primR ty (cQp.m 1) (Vn allocation_size) -*
          Q (pp :: args) (free >*> FreeTemps.delete None ty pp)
       else Q args free
@@ -806,7 +806,7 @@ Module Type Expr__newdelete.
         Q (pp :: args) (free >*> FreeTemps.delete None ty pp)
     in
     |> letI* p :=
-      let del_ty := delete_operator.type_for del_op.2 in
+      let del_ty := delete_operator.type_for (genv_abi σ) del_op.2 in
       wp_fptr del_ty (_global del_op.1) args in
     letI* := interp (genv_tu σ) free in
     letI* _ := operand_receive "void" p in

@@ -23,7 +23,8 @@ Proof.
 Qed.
 
 #[local] Definition char_env (sgn : signed) : genv :=
-  {| genv_tu := empty_tu (abi.mkT int_rank.Ilong sgn Signed Little lang_version.Cpp23)
+  {| genv_tu := empty_tu (abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
+                            sgn Signed Little lang_version.Cpp23)
    ; member_pointer_bitsize := bitsize.W64 |}.
 
 Example signed_char_widen16 :

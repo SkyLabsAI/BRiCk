@@ -387,7 +387,8 @@ Section with_Σ.
   Definition atomic_eval (sz : int_rank) (sgn : signed)
       (op : Z -> Z -> Z) (n1 n2 : Z) : Z :=
     let r := op n1 n2 in
-    if sgn is Signed then to_signed (int_rank.bitsize sz) r else to_unsigned (int_rank.bitsize sz) r.
+    if sgn is Signed then to_signed (int_rank.bitsize (genv_abi resolve) sz) r
+    else to_unsigned (int_rank.bitsize (genv_abi resolve) sz) r.
 
   #[local] Notation at_eval sz sgn op n1 n2 :=
     (Unfold atomic_eval (atomic_eval sz sgn op n1 n2)) (only parsing).
