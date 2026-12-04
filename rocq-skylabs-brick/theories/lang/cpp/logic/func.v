@@ -783,9 +783,11 @@ Definition ctor_fun_type (tu : translation_unit) (cnd : obj_name) (cls : globnam
 (**
 [wp_base_ctor_call tu ρ cls this e Q] runs the constructor call [e]
 on the non-virtual part of an object of class [cls] (with virtual
-bases) at [this]. Compare [wp_init_constructor] in [expr.v].
+bases) at [this]. Compare [wp_init_constructor] in [expr.v]. It is
+locked: [wp_base_ctor_call_Econstructor] unfolds it with the class
+found in [tu].
 *)
-Definition wp_base_ctor_call `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ρ : region)
+mlock Definition wp_base_ctor_call `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ρ : region)
     (cls : globname) (this : ptr) :=
   fix wp_base_ctor_call (e : Expr) (Q : FreeTemps -> epred) : mpred :=
   match e with
@@ -812,9 +814,10 @@ Definition wp_base_ctor_call `{Σ : cpp_logic, σ : genv} (tu : translation_unit
 (**
 [vbase_facts_down cls base this vbases Q] derives the locations of the
 virtual bases [vbases] of the [base] subobject of the object of class
-[cls] at [this] from those of [cls]: they are the same.
+[cls] at [this] from those of [cls]: they are the same. It is locked: automation takes each [pvb] from
+the [vbase_ptr] fact of [cls] in the context.
 *)
-Definition vbase_facts_down `{Σ : cpp_logic, σ : genv} (cls base : globname) (this : ptr) :=
+mlock Definition vbase_facts_down `{Σ : cpp_logic, σ : genv} (cls base : globname) (this : ptr) :=
   fix vbase_facts_down (vbases : list globname) (Q : mpred) : mpred :=
   match vbases with
   | nil => Q
@@ -952,6 +955,17 @@ Definition wpi_vbases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
   end.
 
 (**
+[wp_vbase_locations vbs K] is [K vps] for any locations of the virtual
+bases [vbs]: [vps] pairs each virtual base with its location. It is
+locked: [wp_vbase_locations_cons] takes one location at a time.
+*)
+mlock Definition wp_vbase_locations `{Σ : cpp_logic}
+    (vbs : list globname) (K : list (globname * ptr) -> mpred) : mpred :=
+  Forall pvbs : list ptr,
+  [| length pvbs = length vbs |] -*
+  K (zip vbs pvbs).
+
+(**
 [wp_init_complete_vstruct tu ρ cls vs cv this cnd es Q] constructs a
 _complete_ object of class [cls] (with virtual bases) at [this], by
 calling the constructor [cnd] on the arguments [es].
@@ -985,9 +999,7 @@ Definition wp_init_complete_vstruct `{Σ : cpp_logic, σ : genv} (tu : translati
         UNSUPPORTED ("delegating constructor for a complete object with virtual bases", cnd)
       else
         (letI* _, argps, ifree, free := wp_args tu ρ evaluation_order.nd nil arg_types es in
-        |> Forall pvbs : list ptr,
-        [| length pvbs = length vs.(vs_vbases) |] -*
-        let vps := zip (List.map fst vs.(vs_vbases)) pvbs in
+        |> letI* vps := wp_vbase_locations (List.map fst vs.(vs_vbases)) in
         vbase_facts tu cls this vps -*
         let ρ' vap := Remp (Some this) vap Tvoid in
         letI* ρ', consts := bind_vars tu ctor.(c_arity) ctor.(c_params) argps ρ' in
@@ -1017,6 +1029,7 @@ Section with_cpp.
     (Forall free, Q free -* Q' free)
     |-- wp_base_ctor_call tu ρ cls this e Q -* wp_base_ctor_call tu ρ cls this e Q'.
   Proof.
+    rewrite wp_base_ctor_call.unlock.
     move: Q Q'. induction e => Q Q'; cbn; try by iIntros "_ $".
     - case_match; last by iIntros "_ $". case_match.
       destruct (glob_def σ cls) as [[]|]; try by iIntros "_ $".
@@ -1028,13 +1041,73 @@ Section with_cpp.
     - iIntros "HQ". iApply IHe. iIntros (?). iApply interp_frame. iApply "HQ".
   Qed.
 
+  Lemma wp_base_ctor_call_Eandclean tu ρ cls this e (Q : FreeTemps -> epred) :
+    wp_base_ctor_call tu ρ cls this (Eandclean e) Q -|-
+    wp_base_ctor_call tu ρ cls this e (fun frees => interp tu frees $ Q FreeTemps.id).
+  Proof. by rewrite wp_base_ctor_call.unlock. Qed.
+
+  (** The constructor call on the non-virtual part, with the class found
+      in [tu]. *)
+  Lemma wp_base_ctor_call_Econstructor {tu} {Hσ : tu ⊧ σ} ρ cls this cnd es t vs
+      ctor_type arg_types (Q : FreeTemps -> epred) :
+    ctor_fun_type tu cnd cls = Some (ctor_type, arg_types) ->
+    tu.(types) !! cls = Some (Gvstruct vs) ->
+    vstruct_nv_ok vs = true ->
+    wp_base_ctor_call tu ρ cls this (Econstructor cnd es t) Q -|-
+    (letI* _, argps, ifree, free := wp_args tu ρ evaluation_order.nd nil arg_types es in
+     |> (this |-> nv_tblockR cls 1$m -*
+         letI* resultp := wp_fptr ctor_type (_global cnd) (this :: argps) in
+         letI* := interp tu ifree in
+         resultp |-> primR Tvoid 1$m Vvoid **
+         Q free)).
+  Proof.
+    intros Hct Hg Hnv. rewrite wp_base_ctor_call.unlock /= Hct.
+    by rewrite (glob_def_genv_compat_vstruct (Hσ:=Hσ) _ Hg) Hnv.
+  Qed.
+
+  Lemma wp_vbase_locations_frame vbs (K K' : list (globname * ptr) -> mpred) :
+    (Forall vps, K vps -* K' vps)
+    |-- wp_vbase_locations vbs K -* wp_vbase_locations vbs K'.
+  Proof.
+    rewrite wp_vbase_locations.unlock.
+    iIntros "HK wp" (pvbs Hl). iApply "HK". by iApply "wp".
+  Qed.
+
+  Lemma wp_vbase_locations_nil (K : list (globname * ptr) -> mpred) :
+    wp_vbase_locations [] K -|- K [].
+  Proof.
+    rewrite wp_vbase_locations.unlock. iSplit.
+    - iIntros "H". by iApply ("H" $! []).
+    - iIntros "H" ([|??] Hl); done.
+  Qed.
+
+  Lemma wp_vbase_locations_cons vb vbs (K : list (globname * ptr) -> mpred) :
+    wp_vbase_locations (vb :: vbs) K -|-
+    Forall pvb, wp_vbase_locations vbs (fun vps => K ((vb, pvb) :: vps)).
+  Proof.
+    rewrite wp_vbase_locations.unlock. iSplit.
+    - iIntros "H" (pvb pvbs Hl). iApply ("H" $! (pvb :: pvbs)). by rewrite /= Hl.
+    - iIntros "H" ([|pvb pvbs] Hl); first done. iApply "H". by injection Hl.
+  Qed.
+
   Lemma vbase_facts_down_frame cls base this vbases (Q Q' : mpred) :
     Q -* Q'
     |-- vbase_facts_down cls base this vbases Q -* vbase_facts_down cls base this vbases Q'.
   Proof.
+    rewrite vbase_facts_down.unlock.
     elim: vbases => [|vb vbases IH] /=; first by iIntros "$".
     iIntros "HQ (%pvb & $ & wp) V". iApply (IH with "HQ"). by iApply "wp".
   Qed.
+
+  Lemma vbase_facts_down_nil cls base this Q :
+    vbase_facts_down cls base this [] Q -|- Q.
+  Proof. by rewrite vbase_facts_down.unlock. Qed.
+
+  Lemma vbase_facts_down_cons cls base this vb vbases Q :
+    vbase_facts_down cls base this (vb :: vbases) Q -|-
+    Exists pvb, vbase_ptr cls vb this pvb **
+    (vbase_ptr base vb (this ,, _base cls base) pvb -* vbase_facts_down cls base this vbases Q).
+  Proof. by rewrite vbase_facts_down.unlock. Qed.
 
   Lemma wpi_nv_bases_frame tu ρ cls p inits bases Q Q' :
     Q -* Q'
