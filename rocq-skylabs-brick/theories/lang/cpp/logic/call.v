@@ -140,17 +140,26 @@ Section with_resolve.
       let '(tes, va_info) := setup_args ts ar es in
       letI* ps, fs := eval eo (pre ++ map (fun '(t, e) => wp_arg t e) tes) in
         let (pre, ps) := split_at (length pre) ps in
-        let early_destroy :=
+        let early_destroy ps :=
           FreeTemps.seqs_rev $ early_destroy $ zip_with (fun '(ty, _) p => (ty, p)) tes ps in
+        (* [class.temporary]/3: the implementation can copy each argument
+           object to the parameter object, at the call ([pass_copies]).
+           Only the parameters are copied, not the variadic arguments: the
+           callee can read a variadic argument only with <<va_arg>>, so the
+           address of the argument object is not observable. BRiCk has no
+           rule for <<va_arg>> yet; a rule for it must give a copy of the
+           argument object, not the argument object. *)
         match va_info with
         | Some non_va =>
             let (real, vargs) := split_at non_va ps in
             let types := map fst $ skipn non_va tes in
             let va_info := zip types vargs in
             Forall p, p |-> varargsR va_info -*
-                        Q pre (real ++ [p]) (FreeTemps.delete_va va_info p >*> early_destroy)%free fs
+              letI* real := pass_copies tu (map fst tes) real in
+              Q pre (real ++ [p]) (FreeTemps.delete_va va_info p >*> early_destroy (real ++ vargs))%free fs
         | None =>
-            Q pre ps early_destroy fs
+            letI* ps := pass_copies tu (map fst tes) ps in
+            Q pre ps (early_destroy ps) fs
         end
     else
       False)%I.
@@ -182,15 +191,15 @@ Section with_resolve.
         revert H0.
         rewrite length_app length_map length_app length_map length_combine length_firstn length_skipn.
         intros. destruct f.
-        { iApply "X"; iPureIntro.
-          rewrite length_firstn. lia.
-          rewrite length_skipn. lia. }
+        { iApply pass_copies_frame_strong; first reflexivity.
+          iIntros (ps' Hlen). iApply "X"; iPureIntro.
+          all: rewrite ?length_app ?length_firstn ?length_skipn /= ?Hlen ?length_firstn ?length_skipn; lia. }
         { rewrite split_at_firstn_skipn.
           iIntros "H" (p) "V".
           iSpecialize ("H" with "V").
-          iRevert "H". iApply "X"; iPureIntro.
-          - rewrite length_firstn. lia.
-          - rewrite length_app length_firstn length_skipn /=. lia. } } }
+          iRevert "H". iApply pass_copies_frame_strong; first reflexivity.
+          iIntros (ps' Hlen). iApply "X"; iPureIntro.
+          all: rewrite ?length_app ?length_firstn ?length_skipn /= ?Hlen ?length_firstn ?length_skipn; lia. } } }
     { case_bool_decide; try iIntros "[]".
       rewrite split_at_firstn_skipn.
       iApply (eval_frame_strong with "[PRS]").
@@ -206,10 +215,10 @@ Section with_resolve.
         iSpecialize ("H" with "A").
         revert HH.
         rewrite length_app length_map length_app length_map length_combine length_firstn length_skipn.
-        intro.
-        iRevert "H"; iApply "X"; iPureIntro.
-        - rewrite length_firstn. lia.
-        - rewrite length_app length_firstn length_skipn /=. lia. } }
+        intros.
+        iRevert "H". iApply pass_copies_frame_strong; first reflexivity.
+        iIntros (ps' Hlen). iApply "X"; iPureIntro.
+        all: rewrite ?length_app ?length_firstn ?length_skipn /= ?Hlen ?length_firstn ?length_skipn; lia. } }
   Qed.
 
   Lemma wp_args_frame : forall eo pres ts_ar es Q Q',

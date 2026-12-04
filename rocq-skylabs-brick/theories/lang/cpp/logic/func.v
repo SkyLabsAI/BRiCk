@@ -48,94 +48,6 @@ matching the fraction [cQp.mk (q_const cv) 1] that callers receive.
 Normal completion of a non-void function is undefined behavior. The frontend
 makes the implicit <<return 0;>> at the end of <<main>> explicit.
 *)
-(** ** Copies of a returned object ([return_copy])
-
-For a class that [temp_copy_ctor] marks, [class.temporary]/3 lets the
-implementation create a temporary to hold the result object of a call: the
-temporary is constructed from the return value, and the result object is
-initialized from it "as if by using the eligible trivial constructor to copy
-the temporary". Clang does so when it returns the class in registers.
-
-The copy is after all code of the callee (its local variables are destroyed)
-and before any code of the caller, so we put it at the end of the callee: in
-[Kreturn], which runs after [Kcleanup]. [return_copy tu ty x Q] is the
-conjunction of the two cases:
-- no copy: [x], the object that the callee initialized, is the result object;
-- copy: the implementation initializes a result object [y] (its choice) from
-  [x] with the eligible constructor, then destroys [x] (its destructor is
-  trivial, or deleted and never called).
-The copy runs the program's own constructor (as in [wp_return_nrvo]), so its
-specification applies. The source is [x], named [return_temp] in a fresh
-region.
-
-[s_pass_by_temporary] names the constructor: the move constructor if there is
-one, else the copy constructor. [temp_ctor_arg] gives the argument: for a move
-constructor and for a copy constructor from <<const T&>> it is the argument of
-[wp_return_nrvo]'s move, so that an [NrvoMove] instance of the class applies
-here too. If the translation unit does not define the class, the copy case is
-[ERROR]; a larger translation unit can only make it more precise
-([temp_copy_ctor_mono]). *)
-
-Definition return_temp : localname := "#return_temp"%pstring.
-
-Definition temp_ctor_arg (cls : globname) (ctor : obj_name) : Expr :=
-  let ty := Tnamed cls in
-  let x := Evar return_temp ty in
-  match ctor with
-  | Nscoped _ (Nctor [Trv_ref _]) => Ecast (Cnoop (Trv_ref ty)) x
-  | Nscoped _ (Nctor [Tref (Tqualified tq _)]) =>
-      if q_const tq then Ecast (Cnoop (Trv_ref (Tconst ty))) x else x
-  | _ => x
-  end.
-
-Definition return_copy `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
-    (rty : type) (x : ptr) (Q : ptr -> mpred) : mpred :=
-  match temp_copy_ctor tu rty with
-  | NoTempCopy => Q x
-  | TempCopyUnknown => Q x //\\ ERROR "return_copy: the class is not defined"
-  | TempCopy ctor =>
-      Q x //\\
-      match drop_qualifiers rty with
-      | Tnamed cls =>
-          Forall y : ptr,
-            let ρ := Rbind return_temp x (Remp None None Tvoid) in
-            wp_initialize tu ρ rty y (Econstructor ctor [temp_ctor_arg cls ctor] (Tnamed cls))
-              (fun free => interp tu free (destroy_val tu rty x (Q y)))
-      | _ => ERROR "return_copy: not a class"
-      end
-  end.
-#[global] Arguments return_copy {_ _ _ _} _ _ _ _ : simpl never, assert.
-
-Lemma temp_copy_ctor_mono tu tu' ty :
-  sub_module tu tu' ->
-  temp_copy_ctor tu ty = TempCopyUnknown \/ temp_copy_ctor tu' ty = temp_copy_ctor tu ty.
-Proof.
-  intros Hsub. rewrite /temp_copy_ctor. case_match; try by right.
-  destruct (types tu !! _) as [gd|] eqn:E; last by left.
-  destruct gd; try by left.
-  all: right; first [ by rewrite (sub_module_preserves_gstruct _ _ _ _ Hsub E)
-                    | by rewrite (sub_module_preserves_gunion _ _ _ _ Hsub E)
-                    | by rewrite (sub_module_preserves_gopaque _ _ _ _ Hsub E) ].
-Qed.
-
-Lemma return_copy_frame `{Σ : cpp_logic, σ : genv} tu tu' rty x (Q Q' : ptr -> mpred) :
-  sub_module tu tu' ->
-  (Forall p, Q p -* Q' p) |-- return_copy tu rty x Q -* return_copy tu' rty x Q'.
-Proof.
-  intros Hsub. rewrite /return_copy. iIntros "K R".
-  destruct (temp_copy_ctor_mono tu tu' rty Hsub) as [Hu|<-].
-  { rewrite Hu. iDestruct "R" as "[_ R]". by iDestruct (ERROR_elim with "R") as "[]". }
-  case_match; first by iApply "K".
-  - iSplit.
-    + iDestruct "R" as "[R _]". by iApply "K".
-    + iDestruct "R" as "[_ R]". case_match; try done.
-      iIntros (y). iSpecialize ("R" $! y). iRevert "R".
-      iApply wp_initialize_frame; first done.
-      iIntros (free). iApply interp_frame_strong; first done.
-      iApply destroy_val_frame; first done. iApply "K".
-  - iSplit; [iDestruct "R" as "[R _]"; by iApply "K"|by iDestruct "R" as "[_ R]"].
-Qed.
-
 Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ty : type) (Q : ptr -> mpred) (rt : ReturnType) : mpred :=
   match rt with
   | Normal | ReturnVoid =>
@@ -143,7 +55,8 @@ Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (t
     | Tvoid => Forall p : ptr, p |-> primR Tvoid (cQp.mk (q_const (take_qualifiers ty)) 1) Vvoid -* Q p
     | _ => ERROR "Kreturn: normal completion of a non-void function"
     end
-  | ReturnVal p => return_copy tu ty p Q
+  (* [pass_copy]: the result object can be a copy ([temp_copy], [class.temporary]/3). *)
+  | ReturnVal p => pass_copy tu ty p Q
   (* [ReturnNRVO] must have been turned into [ReturnVal] by the [Kfree] of the
      scope declaring the variable: reaching the function boundary means the
      returned name was not an automatic variable of this function. *)
@@ -167,8 +80,8 @@ Section Kreturn.
     Forall p, Q p -* Q' p
                 |-- Kreturn tu ty Q rt -* Kreturn tu' ty Q' rt.
   Proof.
-    intros Hsub. iIntros "HQ". destruct rt; cbn; try case_match; auto.
-    all: try by iApply (return_copy_frame with "HQ").
+    intros Hsub. iIntros "HQ". destruct rt; cbn -[pass_copy]; try case_match; auto.
+    all: try by iApply (pass_copy_frame with "HQ").
     all: iIntros "HR" (?) "R"; iApply "HQ"; by iApply "HR".
   Qed.
 End Kreturn.
