@@ -19,7 +19,7 @@ Require Import skylabs.lang.cpp.semantics.
     mention [GlobDecl_le]: they are pairs that such an order would relate. *)
 
 Definition opaque (reason : PrimString.string) : Opaque :=
-  Build_Opaque 4 4 "C::~C()" true None reason [].
+  Build_Opaque 4 4 "C::~C()" true None None reason [].
 
 (** A struct with the metadata of [opaque _], and a member whose type is not
     declared. Type tables are not checked for completeness
@@ -28,7 +28,7 @@ Definition opaque (reason : PrimString.string) : Opaque :=
 Definition body : Struct :=
   Build_Struct []
     [mkMember (Nid "m") (Tnamed "Missing") false None {| li_offset := 0 |}]
-    [] [] "C::~C()" true None POD 4 4 [].
+    [] [] "C::~C()" true None None POD 4 4 [].
 
 Definition opaque_table : type_table := {[ "C"%cpp_name := Gopaque (opaque "r") ]}.
 Definition body_table : type_table := {[ "C"%cpp_name := Gstruct body ]}.

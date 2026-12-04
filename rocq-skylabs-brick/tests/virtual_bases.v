@@ -458,6 +458,7 @@ Example bad_alignment_no :
                          s_virtuals := vs.(vs_struct).(s_virtuals); s_overrides := vs.(vs_struct).(s_overrides);
                          s_dtor := vs.(vs_struct).(s_dtor);
                          s_trivially_destructible := vs.(vs_struct).(s_trivially_destructible);
+                         s_pass_by_temporary := vs.(vs_struct).(s_pass_by_temporary);
                          s_delete := vs.(vs_struct).(s_delete); s_layout := vs.(vs_struct).(s_layout);
                          s_size := vs.(vs_struct).(s_size); s_alignment := 0;
                          s_nonpublic_bases := vs.(vs_struct).(s_nonpublic_bases) |};
@@ -521,7 +522,7 @@ Definition misaligned_D (c v : Z) (size : N) : VStruct := {|
   vs_struct := {|
     s_bases := [("P"%cpp_name, {| li_offset := 0 |}); ("C"%cpp_name, {| li_offset := c |})];
     s_fields := []; s_virtuals := []; s_overrides := [];
-    s_dtor := "D::~D()"; s_trivially_destructible := true; s_delete := None;
+    s_dtor := "D::~D()"; s_trivially_destructible := true; s_pass_by_temporary := None; s_delete := None;
     s_layout := Unspecified; s_size := size; s_alignment := 16;
     s_nonpublic_bases := [] |};
   vs_vbases := [("V"%cpp_name, {| li_offset := v |})];
@@ -569,7 +570,7 @@ Definition extent_D (size : N) : VStruct := {|
   vs_struct := {|
     s_bases := [("P"%cpp_name, {| li_offset := 0 |}); ("C"%cpp_name, {| li_offset := 128 |})];
     s_fields := []; s_virtuals := []; s_overrides := [];
-    s_dtor := "D::~D()"; s_trivially_destructible := true; s_delete := None;
+    s_dtor := "D::~D()"; s_trivially_destructible := true; s_pass_by_temporary := None; s_delete := None;
     s_layout := Unspecified; s_size := size; s_alignment := 8;
     s_nonpublic_bases := [] |};
   vs_vbases := [("F"%cpp_name, {| li_offset := 0 |}); ("E"%cpp_name, {| li_offset := 0 |})];
