@@ -1033,6 +1033,169 @@ Section wp_initialize.
   Proof. intros * Q1 Q2 HQ. by split'; apply wpi_mono; rewrite HQ. Qed.
 End wp_initialize.
 
+(** ** Copies through a temporary ([temp_copy])
+
+[class.temporary]/3: when an object of a class type [X] is passed to or
+returned from a function call, and [X] has at least one eligible copy or move
+constructor, each of them trivial, and a trivial or deleted destructor
+([temp_copy_ctor] gives [TempCopy ctor]), the implementation can create
+temporary objects to hold the function parameter or the result object. The
+first temporary is constructed from the argument or the return value; the
+parameter or result object is initialized from the last temporary "by using an
+eligible trivial constructor". Clang does this when it passes or returns the
+class in registers. A chain of temporaries is one copy here: the result of the
+copy is quantified universally. ([class.temporary]/3 also covers scalars;
+there the copy is not observable, so [temp_copy_ctor] gives [NoTempCopy].)
+
+[temp_copy tu ty x Q] is the conjunction of the two cases:
+- no copy: [x], the object that the program initialized, is the parameter or
+  result object;
+- copy: the implementation initializes an object [y] (its choice) from [x]
+  with the eligible constructor, then destroys [x].
+The copy runs the program's own constructor, as the move of NRVO does
+([wp_return_nrvo]), so its specification applies. The source is [x], named
+[copy_temp] in a fresh region.
+
+[x] is destroyed right after the copy. By [class.temporary]/4 a temporary
+lives to the end of its full-expression, so this gives up [x] earlier than an
+implementation must: sound, but a program that uses [x] after the copy can not
+be verified.
+
+[s_pass_by_temporary] names the constructor: the move constructor if there is
+one, else the copy constructor. [temp_ctor_arg] gives the argument: for a move
+constructor and for a copy constructor from <<const T&>> it is the argument of
+[wp_return_nrvo]'s move, so that an [NrvoMove] instance of the class applies
+here too. If the translation unit does not define the class, the copy case is
+[ERROR]; a larger translation unit can only make it more precise
+([temp_copy_ctor_mono]).
+
+Users: [Kreturn] (the result object, at the callee's exit) and [wp_args] (the
+parameters, at the call, after all arguments are evaluated). Both go through
+[pass_copy], which skips [temp_copy] for a type that is not a class, so that
+[simpl] removes it for a scalar. *)
+
+Definition copy_temp : localname := "#copy_temp"%pstring.
+
+Definition temp_ctor_arg (cls : globname) (ctor : obj_name) : Expr :=
+  let ty := Tnamed cls in
+  let x := Evar copy_temp ty in
+  match ctor with
+  | Nscoped _ (Nctor [Trv_ref _]) => Ecast (Cnoop (Trv_ref ty)) x
+  | Nscoped _ (Nctor [Tref (Tqualified tq _)]) =>
+      if q_const tq then Ecast (Cnoop (Trv_ref (Tconst ty))) x else x
+  | _ => x
+  end.
+
+Definition temp_copy `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
+    (ty : type) (x : ptr) (Q : ptr -> mpred) : mpred :=
+  match temp_copy_ctor tu ty with
+  | NoTempCopy => Q x
+  | TempCopyUnknown => Q x //\\ ERROR "temp_copy: the class is not defined"
+  | TempCopy ctor =>
+      Q x //\\
+      match drop_qualifiers ty with
+      | Tnamed cls =>
+          Forall y : ptr,
+            let ρ := Rbind copy_temp x (Remp None None Tvoid) in
+            wp_initialize tu ρ ty y (Econstructor ctor [temp_ctor_arg cls ctor] (Tnamed cls))
+              (fun free => interp tu free (destroy_val tu ty x (Q y)))
+      | _ => ERROR "temp_copy: not a class"
+      end
+  end.
+#[global] Arguments temp_copy {_ _ _ _} _ _ _ _ : simpl never, assert.
+
+(** [pass_copy] is [temp_copy] ([pass_copy_temp_copy]), but reduces with
+    [simpl] for a type that is not a class. *)
+Definition pass_copy `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
+    (ty : type) (x : ptr) (Q : ptr -> mpred) : mpred :=
+  match drop_qualifiers ty with
+  | Tnamed _ => temp_copy tu ty x Q
+  | _ => Q x
+  end.
+#[global] Arguments pass_copy {_ _ _ _} _ !_ _ _ /.
+
+(** [pass_copies tu tys ps Q] applies [pass_copy] to each pointer of [ps]
+    with the type at the same position in [tys]. *)
+Fixpoint pass_copies `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
+    (tys : list type) (ps : list ptr) (Q : list ptr -> mpred) : mpred :=
+  match tys, ps with
+  | ty :: tys, p :: ps => pass_copy tu ty p (fun p' => pass_copies tu tys ps (fun ps' => Q (p' :: ps')))
+  | _, _ => Q ps
+  end.
+#[global] Arguments pass_copies {_ _ _ _} _ !_ !_ _ /.
+
+Lemma temp_copy_ctor_mono tu tu' ty :
+  sub_module tu tu' ->
+  temp_copy_ctor tu ty = TempCopyUnknown \/ temp_copy_ctor tu' ty = temp_copy_ctor tu ty.
+Proof.
+  intros Hsub. rewrite /temp_copy_ctor. case_match; try by right.
+  destruct (types tu !! _) as [gd|] eqn:E; last by left.
+  destruct gd; try by left.
+  all: right; first [ by rewrite (sub_module_preserves_gstruct _ _ _ _ Hsub E)
+                    | by rewrite (sub_module_preserves_gunion _ _ _ _ Hsub E)
+                    | by rewrite (sub_module_preserves_gopaque _ _ _ _ Hsub E) ].
+Qed.
+
+Section temp_copy.
+  Context `{Σ : cpp_logic, σ : genv}.
+
+  Lemma temp_copy_frame tu tu' ty x (Q Q' : ptr -> mpred) :
+    sub_module tu tu' ->
+    (Forall p, Q p -* Q' p) |-- temp_copy tu ty x Q -* temp_copy tu' ty x Q'.
+  Proof.
+    intros Hsub. rewrite /temp_copy. iIntros "K R".
+    destruct (temp_copy_ctor_mono tu tu' ty Hsub) as [Hu|<-].
+    { rewrite Hu. iDestruct "R" as "[_ R]". by iDestruct (ERROR_elim with "R") as "[]". }
+    case_match; first by iApply "K".
+    - iSplit.
+      + iDestruct "R" as "[R _]". by iApply "K".
+      + iDestruct "R" as "[_ R]". case_match; try done.
+        iIntros (y). iSpecialize ("R" $! y). iRevert "R".
+        iApply wp_initialize_frame; first done.
+        iIntros (free). iApply interp_frame_strong; first done.
+        iApply destroy_val_frame; first done. iApply "K".
+    - iSplit; [iDestruct "R" as "[R _]"; by iApply "K"|by iDestruct "R" as "[_ R]"].
+  Qed.
+
+  (** The copy is a choice of the implementation: [temp_copy] is stronger
+      than the case without a copy. *)
+  Lemma temp_copy_elim tu ty x (Q : ptr -> mpred) : temp_copy tu ty x Q |-- Q x.
+  Proof. rewrite /temp_copy. case_match; [done|iIntros "[$ _]"..]. Qed.
+
+  Lemma pass_copy_temp_copy tu ty x (Q : ptr -> mpred) :
+    pass_copy tu ty x Q -|- temp_copy tu ty x Q.
+  Proof.
+    rewrite /pass_copy. destruct (drop_qualifiers ty) eqn:E; try done.
+    all: by rewrite /temp_copy /temp_copy_ctor E.
+  Qed.
+
+  Lemma pass_copy_frame tu tu' ty x (Q Q' : ptr -> mpred) :
+    sub_module tu tu' ->
+    (Forall p, Q p -* Q' p) |-- pass_copy tu ty x Q -* pass_copy tu' ty x Q'.
+  Proof. intros. rewrite !pass_copy_temp_copy. by apply temp_copy_frame. Qed.
+
+  Lemma pass_copy_elim tu ty x (Q : ptr -> mpred) : pass_copy tu ty x Q |-- Q x.
+  Proof. rewrite pass_copy_temp_copy. apply temp_copy_elim. Qed.
+
+  Lemma pass_copies_frame_strong tu tu' tys ps (Q Q' : list ptr -> mpred) :
+    sub_module tu tu' ->
+    (Forall ps', [| length ps' = length ps |] -* Q ps' -* Q' ps')
+    |-- pass_copies tu tys ps Q -* pass_copies tu' tys ps Q'.
+  Proof.
+    intros Hsub. revert ps Q Q'. induction tys as [|ty tys IH]; intros [|p ps] Q Q'; simpl.
+    all: try by iIntros "K"; iApply "K".
+    iIntros "K". iApply pass_copy_frame; first done.
+    iIntros (p'). iApply IH. iIntros (ps' Hlen). iApply "K". by rewrite /= Hlen.
+  Qed.
+
+  Lemma pass_copies_elim tu tys ps (Q : list ptr -> mpred) : pass_copies tu tys ps Q |-- Q ps.
+  Proof.
+    revert ps Q. induction tys as [|ty tys IH]; intros [|p ps] Q; cbn -[pass_copy]; try done.
+    iIntros "H". iDestruct (pass_copy_elim with "H") as "H".
+    by iApply (IH ps (fun ps' => Q (p :: ps'))).
+  Qed.
+End temp_copy.
+
 End INITIALIZERS_F.
 
 (** The instance for BRiCk. [Include] of a module type declares its

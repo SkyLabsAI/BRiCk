@@ -181,7 +181,8 @@ Section with_cpp.
     { destruct (ft_params ts) as [|t0 ts0]; last by destruct es.
       by destruct es. }
     { rewrite /= map_map. by apply map_ext => -[t e]. }
-    { iIntros (acc) "H". iDestruct ("W" with "H") as "H".
+    (* The machine passes the argument objects: [pass_copies] without a copy. *)
+    { iIntros (acc) "H". iDestruct (pass_copies_elim with "H") as "H". iDestruct ("W" with "H") as "H".
       iApply mwp_tau; first done. iNext.
       rewrite wp_fptr_unseal. iApply (wp_fptr_m_elim with "H").
       iIntros (r) "H". wp_tau.
