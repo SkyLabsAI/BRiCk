@@ -64,6 +64,8 @@ Record Opaque' : Set := Build_Opaque
   (* ^ the name of the destructor; see [s_dtor] *)
 ; o_trivially_destructible : bool
   (* ^ whether objects of the record type are trivially destructible *)
+; o_pass_by_temporary : option obj_name
+  (* ^ see [s_pass_by_temporary] *)
 ; o_delete : option obj_name
   (* ^ name of [operator delete], if it exists.
      See [s_delete] for more information. *)
@@ -79,7 +81,7 @@ Record Opaque' : Set := Build_Opaque
      enumeration. Accesses to all other bit-fields are stuck. *)
 }.
 Notation Opaque := Opaque'.
-#[global] Arguments Build_Opaque _ _ _ _ _ _ _ : assert.
+#[global] Arguments Build_Opaque _ _ _ _ _ _ _ _ : assert.
 #[global] Instance Opaque_eq_dec : EqDecision Opaque.
 Proof. solve_decision. Defined.
 
@@ -710,6 +712,31 @@ Fixpoint is_trivially_destructible (tu : translation_unit) (ty : type) {struct t
                | Trealigned _ ety => is_trivially_destructible tu ety
                | _ => false
                end) ty.
+
+(** [temp_copy_ctor tu ty] says whether the implementation can make a
+    temporary copy of an object of type [ty] when a function call returns it
+    or passes it by value ([class.temporary]/3), and with which constructor
+    (see [s_pass_by_temporary]). Only class types can be copied this way: a
+    scalar result has no address that the program can see before the copy.
+    A class that [tu] does not define gives [TempCopyUnknown]; a larger
+    translation unit can only make the answer more precise. *)
+Variant temp_copy : Set :=
+| NoTempCopy
+| TempCopy (ctor : obj_name)
+| TempCopyUnknown.
+
+Definition temp_copy_ctor (tu : translation_unit) (ty : type) : temp_copy :=
+  let of_flag f := match f with None => NoTempCopy | Some c => TempCopy c end in
+  match drop_qualifiers ty with
+  | Tnamed cls =>
+      match tu.(types) !! cls with
+      | Some (Gstruct s) => of_flag s.(s_pass_by_temporary)
+      | Some (Gunion u) => of_flag u.(u_pass_by_temporary)
+      | Some (Gopaque o) => of_flag o.(o_pass_by_temporary)
+      | _ => TempCopyUnknown
+      end
+  | _ => NoTempCopy
+  end.
 
 (**
 TODO: The following work on complete types seems misplaced.
