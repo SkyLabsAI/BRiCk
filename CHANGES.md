@@ -10,6 +10,12 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.04: cpp2v adds the version attribute (`target`, `target_version`,
+`target_clones`, `cpu_specific`, `cpu_dispatch`) to the link name of a
+multiversioned function. The versions have one mangled name, so the parser
+merged the declaration of one version with the definition of another. Now the
+name has two link names and the parser drops it.
+
 2026.12.04: cpp2v prints `Dtype_link n key` for each record and enum type
 `n`: `key` is its Itanium mangled name. A type name with two different keys in
 one unit denotes two types (for example `Tag<int**>` and

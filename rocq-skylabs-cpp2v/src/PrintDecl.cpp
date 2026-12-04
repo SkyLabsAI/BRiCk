@@ -205,6 +205,20 @@ static void printLinkOf(CoqPrinter &print, const D &decl, GlobalDecl gd,
         mangled = true;
     } else
         os << decl.getName();
+    // Function multiversioning (a Clang extension: <<target>>,
+    // <<target_version>>, <<target_clones>>, <<cpu_specific>>,
+    // <<cpu_dispatch>>) gives all versions one mangled name. CodeGen adds a
+    // suffix for each version, and a resolver selects a version at run time.
+    // Add the version attribute to the link name, so that two versions of a
+    // function have two link names. [mangled] does not change: the suffix is
+    // not part of the Itanium mangled name.
+    if (auto fd = dyn_cast<FunctionDecl>(&decl); fd && fd->isMultiVersion())
+        for (auto *a : fd->attrs())
+            if (isa<TargetAttr, TargetVersionAttr, TargetClonesAttr,
+                    CPUSpecificAttr, CPUDispatchAttr>(a)) {
+                os << ".";
+                a->printPretty(os, cprint.getContext().getPrintingPolicy());
+            }
 
     guard::ctor _(print, "Dlink");
     cprint.printNameAsKey(print, decl) << fmt::nbsp;
