@@ -237,14 +237,14 @@ Section with_cpp.
 
   (** At the function boundary [Goto] is [False]: an unfound label leaves
       only [▷ False] to prove. *)
-  Lemma Kreturn_goto cv (P : ptr -> mpred) l : Kreturn cv P (Goto l) = False%I.
+  Lemma Kreturn_goto cv (P : ptr -> mpred) l : Kreturn tu cv P (Goto l) = False%I.
   Proof. done. Qed.
   Lemma Kreturn_void_goto (P : mpred) l : Kreturn_void P (Goto l) = False%I.
   Proof. done. Qed.
 
   (** A <<goto>> to a label that no enclosing block has reached. *)
   Lemma wp_block_goto_unreached ρ l cv P :
-    ▷ False |-- wp_block ρ [Sgoto l] (Kreturn cv P).
+    ▷ False |-- wp_block ρ [Sgoto l] (Kreturn tu cv P).
   Proof. iIntros "H". by iApply wp_block_goto_unfound. Qed.
 
   (** ** Backward jumps
