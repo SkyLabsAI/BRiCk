@@ -5,21 +5,30 @@ Require Import skylabs.lang.cpp.syntax.supported.
 Require test.test_cpp.
 Require test.base_cpp.
 
-(** The supported bit-fields of each record, with their run. *)
-Definition bitfields_of (n : globname) : option (list (ident * BitfieldInfo)) :=
+(** The bit-fields of each class, with their run, if it is a [Gstruct];
+    the reason it is opaque otherwise. *)
+Definition bitfields_of_in (tu : translation_unit) (n : globname)
+    : option (list (ident * BitfieldInfo)) + option PrimString.string :=
+  match types tu !! n with
+  | Some (Gstruct s) => inl (Some (struct_bitfields s))
+  | Some (Gopaque o) => inr (Some o.(o_reason))
+  | _ => inl None
+  end.
+Abbreviation bitfields_of := (bitfields_of_in test_cpp.source).
+
+(** The members of a [Gstruct], with their widths. *)
+Definition members_of (n : globname) : option (list (field_name * option N)) :=
   match types test_cpp.source !! n with
-  | Some (Gopaque o) => Some o.(o_bitfields)
+  | Some (Gstruct s) => Some ((fun m => (m.(mem_name), m.(mem_bitfield))) <$> s.(s_fields))
   | _ => None
   end.
 
+Eval vm_compute in members_of "S".
 Eval vm_compute in bitfields_of "S".
 Eval vm_compute in bitfields_of "Bad".
 Eval vm_compute in bitfields_of "Kinds".
-Eval vm_compute in
-  match types base_cpp.source !! "D"%cpp_name with
-  | Some (Gopaque o) => Some o.(o_bitfields)
-  | _ => None
-  end.
+Eval vm_compute in bitfields_of_in base_cpp.source "D".
+Eval vm_compute in bitfields_of "Aligned".
 Eval vm_compute in bitfields_of "U".
 
 (** The body of a function. *)

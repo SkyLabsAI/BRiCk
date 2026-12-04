@@ -117,12 +117,21 @@ Section defs.
                               wp_const from to (addr ,, _base cls b) (Tnamed b) Q)
                     (s_bases st) $
                     fold_left (fun Q m =>
-                                if m.(mem_mutable)
+                                if m.(mem_mutable) || negb (mem_is_object m)
                                 then Q
                                 else wp_const from to
                                         (addr ,, _field (Field cls m.(mem_name)))
                                         m.(mem_type) Q)
-                    (s_fields st)
+                    (s_fields st) $
+                    (* Bit-fields: the <<const>>-ness of each run is that of
+                       its fraction (see [bitfieldsR]). Supported runs have
+                       no <<mutable>> bit-field (see [bitfield_signed]). *)
+                    fold_left (fun Q r =>
+                                if run_name r is Some run then
+                                  Exists m, addr |-> bitfieldsR cls run from (run_fs r) m **
+                                    (addr |-> bitfieldsR cls run to (run_fs r) m -* Q)
+                                else Q)
+                    (bitfield_runs (s_fields st))
                     (addr |-> structR cls from ** (addr |-> structR cls to -* do_identity Q))
               | Gtype
               | Genum _ _ _
@@ -284,10 +293,15 @@ Section defs.
         iIntros ">X !>". iRevert "X".
         iApply (fold_left_frame with "[F]").
         { iApply (fold_left_frame with "[F]").
-          { case_match; iIntros "[$ X] Y".
-            { iDestruct ("X" with "Y") as (path) "X"; iExists path; iDestruct "X" as "[$ X]"; iIntros "Y"; iApply "F".
-              iApply "X"; eauto. }
-            { iApply "F". iApply "X"; eauto. } }
+          { iApply (fold_left_frame with "[F]").
+            { case_match; iIntros "[$ X] Y".
+              { iDestruct ("X" with "Y") as (path) "X"; iExists path; iDestruct "X" as "[$ X]"; iIntros "Y"; iApply "F".
+                iApply "X"; eauto. }
+              { iApply "F". iApply "X"; eauto. } }
+            { iModIntro.
+              iIntros (Q1 Q1' r) "F". case_match; last iExact "F".
+              iIntros "(%m & R & W)". iExists m. iFrame "R".
+              iIntros "R". iApply "F". by iApply "W". } }
           { iModIntro.
             iIntros (???) "F". case_match; eauto.
             iApply "C"; eauto. } }

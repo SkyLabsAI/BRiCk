@@ -1,5 +1,6 @@
-// Bit-field metadata of opaque records ([o_bitfields]) and bit-field
-// accesses ([Ebitfield]).
+// Bit-fields as members of classes ([mem_bitfield], [bitfield_runs]) and
+// bit-field accesses ([Ebitfield]). A class with a bit-field that BRiCk does
+// not support is opaque ([Gopaque]), and none of its bit-fields is described.
 
 struct S {
     int a : 3;      // run "a" = {a, b, u}
@@ -20,7 +21,7 @@ struct Bad {
     mutable int m : 2;  // run "m" = {m, k}: unsupported, m is mutable
     int k : 2;
     char sep2;
-    unsigned ok : 4;    // run "ok" = {ok}: supported
+    unsigned ok : 4;    // run "ok" = {ok}: supported, but the class is opaque
 };
 
 struct Kinds {
@@ -31,6 +32,13 @@ struct Kinds {
     char ch : 3;          // run "ch": unsupported, BRiCk's plain char is not [Vint]
     int sep2;
     int w : 40;           // run "w": unsupported, wider than its type
+};
+
+// An aligned typedef prints as [Trealigned]: the class stays opaque.
+typedef int AI __attribute__((aligned(8)));
+struct Aligned {
+    AI a : 3;
+    int b;
 };
 
 union U {               // bit-fields of unions are unsupported

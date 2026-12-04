@@ -96,15 +96,16 @@ Section access.
     | (p, None) =>
         Exists v, (Exists q, p |-> initializedR ty q v ** True) //\\ Q v
     | (p, Some d) =>
-        Exists q cs m v,
-          (p |-> bitfieldsR d.(bfd_cls) d.(bfd_info).(bf_run) q cs m **
+        Exists q fs m v,
+          (p |-> bitfieldsR d.(bfd_cls) d.(bfd_info).(bf_run) q fs m **
            [| m !! d.(bfd_field) = Some v |] ** True) //\\
           Q (Vint v)
     end.
 
   (** [bf_write ty r rv Q] stores [rv] into [r], of erased type [ty], then
       continues as [Q]. For an ordinary object this is the body of
-      [wp_lval_assign]. A bit-field needs its whole memory location, and
+      [wp_lval_assign]. A bit-field needs its whole memory location, as a
+      mutable fraction, and a declared type that is not <<const>>, and
       stores the value reduced to its width. *)
   Definition bf_write (ty : type) (r : ptr * option bf_designator) (rv : val) (Q : mpred) : mpred :=
     match r with
@@ -114,10 +115,10 @@ Section access.
         let cls := d.(bfd_cls) in
         let run := d.(bfd_info).(bf_run) in
         let f := d.(bfd_field) in
-        Exists z cs m,
-          [| rv = Vint z |] ** [| cs !! f = Some false |] **
-          p |-> bitfieldsR cls run 1 cs m **
-          (p |-> bitfieldsR cls run 1 cs
+        Exists z fs m,
+          [| rv = Vint z |] ** [| f ∈ fs |] ** [| bitfield.writable d.(bfd_info) |] **
+          p |-> bitfieldsR cls run 1$m fs m **
+          (p |-> bitfieldsR cls run 1$m fs
                    (<[f := bitfield.trunc d.(bfd_info).(bf_signed) d.(bfd_info).(bf_width) z]> m)
            -* Q)
     end.
@@ -139,12 +140,12 @@ Section access.
         let cls := d.(bfd_cls) in
         let run := d.(bfd_info).(bf_run) in
         let f := d.(bfd_field) in
-        Exists z z' cs m,
+        Exists z z' fs m,
           [| bitfield_expr.promoted_type tu d.(bfd_info) = promote_integral tu pty |] **
           [| v = Vint z |] ** [| v' = Vint z' |] **
-          [| m !! f = Some z |] ** [| cs !! f = Some false |] **
-          p |-> bitfieldsR cls run 1 cs m **
-          (p |-> bitfieldsR cls run 1 cs
+          [| m !! f = Some z |] ** [| bitfield.writable d.(bfd_info) |] **
+          p |-> bitfieldsR cls run 1$m fs m **
+          (p |-> bitfieldsR cls run 1$m fs
                    (<[f := bitfield.trunc d.(bfd_info).(bf_signed) d.(bfd_info).(bf_width) z']> m)
            -* Q)
     end.
