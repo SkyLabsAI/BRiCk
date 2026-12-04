@@ -12,6 +12,7 @@
 #include <llvm/ADT/SetVector.h>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace clang {
 class TranslationUnitDecl;
@@ -75,6 +76,13 @@ public:
         elab(const_cast<clang::ClassTemplateSpecializationDecl *>(D), true);
     }
 
+    virtual void
+    FunctionDefinitionInstantiated(const clang::FunctionDecl *D) override {
+        if (speculative_instantiations_)
+            speculative_instantiations_->push_back(
+                const_cast<clang::FunctionDecl *>(D));
+    }
+
 private:
     void toCoqModule(clang::ASTContext *ctxt, clang::TranslationUnitDecl *decl);
     void elab(clang::Decl *, bool rec = false);
@@ -105,4 +113,7 @@ private:
     DeferredDefaults deferred_defaults_;
     // The scope of the translation unit, for [defineDeferredDefaults].
     clang::Scope *tu_scope_ = nullptr;
+    // The function definitions that clang instantiates while
+    // [defineIfValid] runs.
+    std::vector<clang::FunctionDecl *> *speculative_instantiations_ = nullptr;
 };
