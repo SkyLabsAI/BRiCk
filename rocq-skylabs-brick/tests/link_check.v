@@ -416,9 +416,26 @@ cpp.prog clone_label flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   extern "C" __attribute__((weak)) int clone_g() { return 1; }
 }}.
 
+(** cpp2v adds the version attribute to the link name of a multiversioned
+    function, so the link name of [clone_f] is not a plain symbol name. *)
+Definition clone_f_error : link_error :=
+  Lunsupported_link_name "clone_f" "clone_f.__attribute__((target_clones(""avx2"", ""default"")))".
+
 Example clone_label_unsupported :
   link_check [clones_unit; clone_label] =
-    [Lunsupported_link_name "clone_g" "clone_f.default.1"].
+    [clone_f_error; Lunsupported_link_name "clone_g" "clone_f.default.1"].
+Proof. vm_compute. reflexivity. Qed.
+
+(** With the version attribute, the link names of [clone_f] and [clone_h] are
+    different, although both define the symbol <<clone_f>>. The error for
+    [clone_f] rejects this program. *)
+cpp.prog clone_base_label flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
+  extern "C" int clone_h() __asm__("clone_f");
+  extern "C" __attribute__((weak)) int clone_h() { return 1; }
+}}.
+
+Example clone_base_label_unsupported :
+  link_check [clones_unit; clone_base_label] = [clone_f_error].
 Proof. vm_compute. reflexivity. Qed.
 
 (** clang gives the label of a destructor to its deleting variant too, so

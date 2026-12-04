@@ -43,6 +43,14 @@ consequence, if the source of `b` includes the source of `a`, then
 `sub_module a b` only holds when `b` uses everything in `a`. The former output is
 available with `--no-pruning`. Inline `cpp.prog` programs are pruned as well.
 
+2026.12.13: cpp2v adds the version attribute (`target`, `target_version`,
+`target_clones`, `cpu_specific`, `cpu_dispatch`) to the link name of a
+multiversioned function. The versions have one mangled name, so the parser
+merged the declaration of one version with the definition of another. Now the
+name has two link names and the parser drops it.
+`link_check` reports a multiversioned function without a mangled name (for
+example `extern "C"`) as `Lunsupported_link_name`.
+
 2026.12.13: cpp2v prints `Dtype_link n key` for each record and enum type
 `n`: `key` is its Itanium mangled name. A type name with two different keys in
 one unit denotes two types (for example `Tag<int**>` and
