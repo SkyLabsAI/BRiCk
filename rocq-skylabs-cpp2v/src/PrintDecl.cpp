@@ -227,10 +227,35 @@ static void printLinkOf(CoqPrinter &print, const D &decl, GlobalDecl gd,
     print.none();
 }
 
+// BRiCk names a record or enum type by its structured name, which can lose
+// parts of the C++ name. For example, the template arguments <<int**>> and
+// <<int* __restrict*>> give the same structured name. [Dtype_link] records
+// the Itanium mangled name of the type, which identifies it. If one
+// structured name has two mangled names in a unit, the parser makes the type
+// unsupported.
+static void printTypeLink(CoqPrinter &print, const TagDecl &decl,
+                          ClangPrinter &cprint) {
+    auto &ctxt = cprint.getContext();
+#if CLANG_VERSION_MAJOR >= 22
+    QualType type = ctxt.getCanonicalTagType(&decl);
+#else
+    QualType type = ctxt.getCanonicalType(QualType(decl.getTypeForDecl(), 0));
+#endif
+    std::string key;
+    llvm::raw_string_ostream os{key};
+    cprint.getMangleContext().mangleCXXRTTIName(type, os);
+
+    guard::ctor _(print, "Dtype_link");
+    cprint.printNameAsKey(print, decl) << fmt::nbsp;
+    print.str(key);
+}
+
 static void printLink(CoqPrinter &print, const Decl &decl,
                       ClangPrinter &cprint) {
     auto &ctxt = cprint.getContext();
-    if (auto vd = dyn_cast<VarDecl>(&decl)) {
+    if (auto td = dyn_cast<TagDecl>(&decl)) {
+        printTypeLink(print, *td, cprint);
+    } else if (auto vd = dyn_cast<VarDecl>(&decl)) {
         if (vd->hasGlobalStorage())
             printLinkOf(print, *vd, GlobalDecl(vd),
                         ctxt.GetGVALinkageForVariable(vd), cprint);
