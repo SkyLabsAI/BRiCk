@@ -853,6 +853,227 @@ static fmt::Formatter &printTriviallyDestructible(CoqPrinter &print,
     return print.output() << fmt::BOOL(decl.hasTrivialDestructor());
 }
 
+/// Whether overload resolution can use the copy or move constructor [ctor]:
+/// it is not deleted, and it is eligible ([special]/6: its constraints hold,
+/// and no other constructor of the same kind is more constrained).
+static bool eligibleCopyOrMove(const CXXConstructorDecl &ctor) {
+    return ctor.isCopyOrMoveConstructor() && !ctor.isDeleted() &&
+           !ctor.isIneligibleOrNotSelected();
+}
+
+/// Whether the implementation can make a temporary copy of an object of this
+/// class when a function call passes or returns it by value, by
+/// [class.temporary]/3: the class has at least one eligible copy or move
+/// constructor, each such constructor is trivial, and the destructor is
+/// trivial or deleted. Clang does this when it passes the class in registers
+/// (`canPassInRegisters`); see `trivialForCallsOnly` for the classes that only
+/// Clang's rule includes.
+static bool standardPassByTemporary(const CXXRecordDecl &decl) {
+    // This is Clang's `canPassInRegisters` for the Itanium C++ ABI, with
+    // "trivial" in place of "trivial for calls". The implicit members are not
+    // always declared yet, so ask for them too.
+    bool has_eligible = false;
+    if (decl.needsImplicitCopyConstructor() &&
+        !decl.defaultedCopyConstructorIsDeleted()) {
+        if (!decl.hasTrivialCopyConstructor())
+            return false;
+        has_eligible = true;
+    }
+    if (decl.needsImplicitMoveConstructor() &&
+        !decl.defaultedMoveConstructorIsDeleted()) {
+        if (!decl.hasTrivialMoveConstructor())
+            return false;
+        has_eligible = true;
+    }
+    for (auto ctor : decl.ctors())
+        if (eligibleCopyOrMove(*ctor)) {
+            if (!ctor->isTrivial())
+                return false;
+            has_eligible = true;
+        }
+    // If all copy and move constructors are deleted, the object is always
+    // constructed in place (guaranteed copy elision).
+    auto dtor = decl.getDestructor();
+    return has_eligible &&
+           (decl.hasTrivialDestructor() || (dtor && dtor->isDeleted()));
+}
+
+/// Whether GCC is sure to construct an object of this class in place because
+/// of a copy or move that is not trivial: the class or a subobject has a
+/// virtual function, a virtual base, or an eligible copy or move constructor
+/// that the program declares and that is not trivial. An implicit constructor
+/// does not count: GCC does not always look at it.
+static bool gccNonTrivialCopy(const CXXRecordDecl &decl) {
+    if (decl.isDynamicClass())
+        return true;
+    for (auto ctor : decl.ctors())
+        if (eligibleCopyOrMove(*ctor) && !ctor->isImplicit() &&
+            !ctor->isTrivial())
+            return true;
+    auto subobject = [](QualType type) {
+        auto rec = type->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
+        rec = rec ? rec->getDefinition() : nullptr;
+        return rec && gccNonTrivialCopy(*rec);
+    };
+    for (auto &base : decl.bases())
+        if (subobject(base.getType()))
+            return true;
+    for (auto field : decl.fields())
+        if (subobject(field->getType()))
+            return true;
+    return false;
+}
+
+/// Whether GCC can make a temporary copy of this class
+/// (SkyLabsAI/BRiCk#822). GCC copies more classes than [class.temporary]/3
+/// allows, because it does not see that an implicit copy or move constructor is
+/// deleted or not trivial, or that a constructor is not eligible. An example is
+/// a class with a base or member that has a deleted copy constructor. This can
+/// also be true for a class that GCC does not copy.
+static bool gccPassByTemporary(const CXXRecordDecl &decl) {
+    auto dtor = decl.getDestructor();
+    if (gccNonTrivialCopy(decl) ||
+        !(decl.hasTrivialDestructor() || (dtor && dtor->isDeleted())))
+        return false;
+    // GCC sees that the implicit copy constructor is deleted only if the class
+    // declares a move constructor or a move assignment operator.
+    if (!decl.hasUserDeclaredCopyConstructor() &&
+        !decl.hasUserDeclaredMoveConstructor() &&
+        !decl.hasUserDeclaredMoveAssignment())
+        return true;
+    for (auto ctor : decl.ctors())
+        if (ctor->isCopyOrMoveConstructor() && !ctor->isImplicit() &&
+            !ctor->isDeleted())
+            return true;
+    return false;
+}
+
+/// Whether an implementation that we support can make a temporary copy of an
+/// object of this class when a function call passes or returns it by value.
+static bool passByTemporary(const CXXRecordDecl &decl) {
+    return decl.isDependentContext() || !decl.isCompleteDefinition() ||
+           standardPassByTemporary(decl) || gccPassByTemporary(decl);
+}
+
+/// Whether Clang passes this class in registers although [class.temporary]/3
+/// does not allow a temporary copy. `[[clang::trivial_abi]]` causes this, on
+/// the class or on the class of a subobject: Clang then ignores the
+/// constructors and the destructor that are not trivial, copies the bytes,
+/// and destroys a by-value parameter in the callee.
+static bool trivialForCallsOnly(const CXXRecordDecl &decl) {
+    return decl.isCompleteDefinition() && !decl.isDependentContext() &&
+           decl.canPassInRegisters() && !standardPassByTemporary(decl);
+}
+
+/// The constructor that copies a temporary: a constructor that Clang has
+/// declared, or an implicit constructor that Clang has not declared.
+struct TempCopyCtor {
+    enum { None, Declared, ImplicitMove, ImplicitCopy } kind = None;
+    const CXXConstructorDecl *ctor = nullptr;
+};
+
+/// The constructor that copies a class with `passByTemporary` ("an eligible
+/// trivial constructor", [class.temporary]/3). The logic copies with it. All
+/// eligible trivial constructors give the members of the copy the same values,
+/// so any of them is correct. A constructor that the translation unit declares
+/// comes first, because a proof can use its specification: the move
+/// constructor, as for NRVO, then the copy constructor. Then come the implicit
+/// constructors; the translation unit has them as `Oimplicit_move_ctor` or
+/// `Oimplicit_copy_ctor`.
+///
+/// If no constructor is eligible and trivial, GCC copies the bytes of the class
+/// (see `gccPassByTemporary`), and no constructor describes this. The result
+/// is then a constructor that is deleted or not eligible. The translation unit
+/// has no body for it, so a proof cannot copy the class. If there is no such
+/// constructor either, the result is `None`, and cpp2v does not support the
+/// class (`supportedCXXRecord`).
+///
+/// For a dependent class, Clang does not know which constructors are trivial,
+/// eligible or implicitly deleted. The result is then only a candidate; each
+/// specialization gets its own.
+static TempCopyCtor tempCopyCtor(const CXXRecordDecl &decl) {
+    const bool dependent = decl.isDependentContext();
+    // The first match in the order of preference.
+    const CXXConstructorDecl *good[2] = {}, *blocked = nullptr;
+    for (auto c : decl.ctors()) {
+        if (!c->isCopyOrMoveConstructor())
+            continue;
+        if (eligibleCopyOrMove(*c)) {
+            auto &slot = good[c->isMoveConstructor() ? 0 : 1];
+            if (!slot && (dependent || c->isTrivial()))
+                slot = c;
+        } else if (!blocked)
+            blocked = c;
+    }
+    for (auto c : good)
+        if (c)
+            return {TempCopyCtor::Declared, c};
+    // Clang computes these properties only for a class that is not dependent.
+    if (decl.needsImplicitMoveConstructor() &&
+        (dependent || (!decl.defaultedMoveConstructorIsDeleted() &&
+                       decl.hasTrivialMoveConstructor())))
+        return {TempCopyCtor::ImplicitMove};
+    if (decl.needsImplicitCopyConstructor() &&
+        (dependent || (!decl.defaultedCopyConstructorIsDeleted() &&
+                       decl.hasTrivialCopyConstructor())))
+        return {TempCopyCtor::ImplicitCopy};
+    if (blocked)
+        return {TempCopyCtor::Declared, blocked};
+    if (decl.needsImplicitCopyConstructor() &&
+        decl.defaultedCopyConstructorIsDeleted())
+        return {TempCopyCtor::ImplicitCopy};
+    return {};
+}
+
+/// Whether GCC copies the bytes of this class although each copy or move
+/// constructor is eligible and not trivial. An example is a class with a
+/// `volatile` member whose class has a constructor template that a copy of the
+/// member selects.
+static bool copiedWithoutConstructor(const CXXRecordDecl &decl) {
+    return decl.isCompleteDefinition() && !decl.isDependentContext() &&
+           passByTemporary(decl) &&
+           tempCopyCtor(decl).kind == TempCopyCtor::None;
+}
+
+/// Print `None` if the class cannot be passed by temporary, else `Some` of
+/// the name of the constructor that copies the temporary (`tempCopyCtor`).
+///
+/// The classes that Clang passes in registers without a trivial constructor
+/// (`trivialForCallsOnly`), and the classes that GCC copies without a
+/// constructor that we can name (`copiedWithoutConstructor`), are not supported
+/// (`supportedCXXRecord`).
+static fmt::Formatter &printPassByTemporary(CoqPrinter &print,
+                                            const CXXRecordDecl &decl,
+                                            ClangPrinter &cprint,
+                                            const ASTContext &ctxt) {
+    if (!passByTemporary(decl))
+        return print.none();
+    const auto copy = tempCopyCtor(decl);
+    always_assert(copy.kind != TempCopyCtor::None &&
+                  "class passed by temporary without a constructor");
+    guard::some some(print);
+    if (copy.kind == TempCopyCtor::Declared)
+        return cprint.printName(print, *copy.ctor);
+#if CLANG_VERSION_MAJOR >= 22
+    QualType rec =
+        ctxt.getTagType(ElaboratedTypeKeyword::None, std::nullopt, &decl, false);
+#else
+    QualType rec = QualType(decl.getTypeForDecl(), 0);
+#endif
+    const QualType param =
+        copy.kind == TempCopyCtor::ImplicitMove
+            ? ctxt.getRValueReferenceType(rec)
+            : ctxt.getLValueReferenceType(
+                  decl.implicitCopyConstructorHasConstParam() ? rec.withConst()
+                                                              : rec);
+    guard::ctor _(print, "Nscoped", false);
+    cprint.printName(print, decl) << fmt::nbsp;
+    guard::ctor n(print, "Nctor", false);
+    print.output() << "(";
+    cprint.printQualType(print, param, loc::of(decl));
+    return print.output() << " :: nil)";
+}
+
 static fmt::Formatter &printLayoutType(CoqPrinter &print,
                                        const CXXRecordDecl &decl,
                                        ClangPrinter &cprint) {
@@ -910,6 +1131,7 @@ static fmt::Formatter &printStruct(CoqPrinter &print, const CXXRecordDecl &decl,
     printStructOverrides(print, decl, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint, ctxt) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::line;
     printLayoutType(print, decl, cprint) << fmt::nbsp;
     printSizeAlign(decl, layout, print, cprint) << fmt::line;
@@ -987,6 +1209,12 @@ static fmt::Formatter &printVStruct(CoqPrinter &print,
         printStructOverrides(print, decl, cprint) << fmt::nbsp;
         cprint.printDtorName(print, decl) << fmt::nbsp;
         printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+        // A class with a virtual base has no trivial copy or move
+        // constructor ([class.copy.ctor]/11), so this prints `None`.
+        // `temp_copy_ctor` reads `None` as `NoTempCopy`, so check it.
+        always_assert(!passByTemporary(decl) &&
+                      "class with virtual bases passed by temporary");
+        printPassByTemporary(print, decl, cprint, ctxt) << fmt::nbsp;
         printDeleteName(print, decl, cprint) << fmt::line;
         printLayoutType(print, decl, cprint) << fmt::nbsp;
         printSizeAlign(decl, layout, print, cprint) << fmt::line;
@@ -1043,6 +1271,7 @@ static fmt::Formatter &printUnion(CoqPrinter &print, const CXXRecordDecl &decl,
     printFields(decl, layout, print, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint, ctxt) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::line;
     return printSizeAlign(decl, layout, print, cprint);
 }
@@ -1073,6 +1302,9 @@ static fmt::Formatter &printCStruct(CoqPrinter &print, const RecordDecl &decl,
     print.output() << "nil" << fmt::nbsp;
     print.none() << fmt::nbsp;
     print.boolean(true) << fmt::nbsp;
+    // C has no constructors, and a C program cannot see the address of the
+    // result object of a call.
+    print.none() << fmt::nbsp;
     print.none() << fmt::line;
     print.output() << "POD" << fmt::nbsp;
     printSizeAlign(decl, layout, print, cprint) << fmt::nbsp;
@@ -1102,6 +1334,9 @@ static fmt::Formatter &printCUnion(CoqPrinter &print, const RecordDecl &decl,
     printFields(decl, layout, print, cprint) << fmt::nbsp;
     print.none() << fmt::nbsp;
     print.boolean(true) << fmt::nbsp;
+    // C has no constructors, and a C program cannot see the address of the
+    // result object of a call.
+    print.none() << fmt::nbsp;
     print.none() << fmt::line;
     return printSizeAlign(decl, layout, print, cprint);
 }
@@ -1155,6 +1390,12 @@ static const char *supportedCXXRecord(const CXXRecordDecl &decl,
     // and destroys it at the end of the caller's full-expression.
     if (decl.hasAttr<TrivialABIAttr>())
         return "trivial_abi classes are not supported";
+    // The same, if the attribute is on the class of a subobject.
+    if (trivialForCallsOnly(decl))
+        return "classes with a trivial_abi subobject are not supported";
+    if (copiedWithoutConstructor(decl))
+        return "classes that GCC copies without a trivial constructor are not "
+               "supported";
     if (auto msg = supportedRecord(static_cast<const RecordDecl &>(decl), ctxt))
         return msg;
     if (!decl.isCompleteDefinition() || decl.isDependentContext())
@@ -1201,7 +1442,8 @@ static const char *supportedVRecord(const CXXRecordDecl &decl,
 /// facts about their bodies out of the logic, and an opaque record must not
 /// bring any back. It qualifies only if the metadata we print is honest
 /// without the body: here, a complete, non-dependent, well-formed record
-/// that has a bit-field, no virtual base, and no <<trivial_abi>> attribute.
+/// that has a bit-field, no virtual base, and no <<trivial_abi>> attribute
+/// (also not on the class of a subobject).
 /// Records with virtual bases stay unsupported: their size as a base-class
 /// subobject differs from their <<sizeof>>. <<trivial_abi>> stays unsupported
 /// because it changes argument lifetime even when the body is hidden (see
@@ -1210,7 +1452,8 @@ static const char *supportedVRecord(const CXXRecordDecl &decl,
 static bool opaqueRecord(const CXXRecordDecl &decl) {
     if (!decl.isCompleteDefinition() || decl.isDependentContext() ||
         decl.isInvalidDecl() || decl.getNumVBases() != 0 ||
-        decl.hasAttr<TrivialABIAttr>())
+        decl.hasAttr<TrivialABIAttr>() || trivialForCallsOnly(decl) ||
+        copiedWithoutConstructor(decl))
         return false;
     bool bitfield = false;
     for (auto f : decl.fields()) {
@@ -1348,6 +1591,7 @@ static bool printOpaqueRecord(CoqPrinter &print, const CXXRecordDecl &decl,
     printSizeAlign(decl, &layout, print, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint, ctxt) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::nbsp;
     print.str(msg) << fmt::nbsp;
     printBitFields(print, decl, cprint, ctxt);
@@ -2369,7 +2613,8 @@ public:
             cprint.printName(print, decl);
         }
         if (!copy_ctor && decl.needsImplicitCopyConstructor() &&
-            !decl.hasUserDeclaredCopyAssignment() &&
+            (!decl.hasUserDeclaredCopyAssignment() ||
+             decl.hasTrivialCopyConstructor()) &&
             !decl.defaultedCopyConstructorIsDeleted()) {
             nextImplicit();
             guard::ctor _{print, "Oimplicit_copy_ctor"};
