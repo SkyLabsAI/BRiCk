@@ -1059,6 +1059,7 @@ emp] is not provable unless [Q] is affine.
   | FreeTemps.par f g => |={top}=> Exists Qf Qg, interp tu f Qf ** interp tu g Qg ** (Qf -* Qg -* |={top}=> Q)
   | FreeTemps.delete _ ty addr => destroy_val tu ty addr Q
   | FreeTemps.delete_va va addr => |={top}=> addr |-> varargsR va ** Q
+  | FreeTemps.release ty addr q => |={top}=> addr |-> anyR ty (cQp.c q) ** Q
   end.
 
 mlock Definition interp `{Σ : cpp_logic, σ : genv}
@@ -1097,6 +1098,7 @@ Section temps.
     | FreeTemps.par f g => Exists Qf Qg, interp tu f Qf ** interp tu g Qg ** (Qf -* Qg -* Q)
     | FreeTemps.delete _ ty addr => destroy_val tu ty addr Q
     | FreeTemps.delete_va va addr => addr |-> varargsR va ** Q
+    | FreeTemps.release ty addr q => addr |-> anyR ty (cQp.c q) ** Q
     end
     |-- interp tu free Q.
   Proof.
@@ -1128,6 +1130,11 @@ Section temps.
     |-- interp tu (FreeTemps.delete_va va addr) Q.
   Proof. by rewrite -interp_intro. Qed.
 
+  Lemma interp_intro_release tu ty (addr : ptr) q Q :
+    addr |-> anyR ty (cQp.c q) ** Q
+    |-- interp tu (FreeTemps.release ty addr q) Q.
+  Proof. by rewrite -interp_intro. Qed.
+
   (** Elimination rules *)
 
   Lemma interp_elim free tu Q :
@@ -1156,6 +1163,11 @@ Section temps.
     |-- |={top}=> addr |-> varargsR va ** Q.
   Proof. apply interp_elim. Qed.
 
+  Lemma interp_elim_release tu ty addr q Q :
+    interp tu (FreeTemps.release ty addr q) Q
+    |-- |={top}=> addr |-> anyR ty (cQp.c q) ** Q.
+  Proof. apply interp_elim. Qed.
+
   (** Structural rules *)
 
   Lemma interp_frame_strong tu tu' free Q Q' :
@@ -1165,6 +1177,7 @@ Section temps.
     intros. move: Q Q'. induction free=>Q Q'; interp_unfold; iIntros "HQ".
     - iIntros ">Q". by iApply "HQ".
     - by iApply destroy_val_frame.
+    - iIntros ">($ & Q)". by iApply "HQ".
     - iIntros ">($ & Q)". by iApply "HQ".
     - iApply IHfree1. by iApply IHfree2.
     - iIntros ">(%Qf & %Qg & (Qf & Qg & Hfg))". iExists Qf, Qg.
@@ -1189,6 +1202,7 @@ Section temps.
     move: Q. induction free=>Q; interp_unfold.
     - by iIntros ">>>Q".
     - iApply destroy_val_shift.
+    - iIntros ">>($ & $)".
     - iIntros ">>($ & $)".
     - iIntros "HQ". iApply (IHfree1 with "[HQ]"). iApply (interp_wand with "HQ").
       iIntros "HQ". by iApply (IHfree2 with "[HQ]").

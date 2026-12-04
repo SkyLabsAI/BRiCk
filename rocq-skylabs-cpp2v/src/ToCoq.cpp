@@ -182,7 +182,7 @@ static const char *toCoqLangVersion(const clang::LangOptions &lang) {
 }
 
 // BRiCk fixes the size of each integer rank (e.g. [Tlong] is 64 bits) and,
-// through [UNSAFE_align_is_size_int] and [UNSAFE_align_is_size_ptr], equates
+// through [UNSAFE_align_is_size_int] and [align_is_size_ptr], equates
 // the alignment of integers and pointers with their size. Record layouts and
 // alignments that cpp2v takes from Clang are only consistent with BRiCk on
 // targets that agree (e.g. x86_64 and aarch64 Linux, but not i386 or

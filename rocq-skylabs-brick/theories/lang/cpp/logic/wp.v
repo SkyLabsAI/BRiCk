@@ -46,6 +46,13 @@ Module FreeTemps.
               optimization makes it the returned object (see [ReturnNRVO]
               and [remove_var]). *)
   | delete_va (va : list (type * ptr)) (p : ptr)
+  | release (ty : type) (p : ptr) (q : Qp)
+    (* ^^ = give back the fraction [q] of the potentially non-unique object
+       of type [ty] at [p] (<https://eel.is/c++draft/intro.object#10.4>), as
+       [p |-> anyR ty q$c]. The rule that creates the object gives out [q], so
+       the client cannot keep a part of it.
+       [wp_init_initlist_std_scalar] uses it for the backing array of a
+       <<std::initializer_list>>. *)
   | seq (f g : t) (* = fun x => f $ g x *)
   | par (f g : t) (* = fun x => Exists Qf Qg, f Qf ** g Qg ** (Qf -* Qg -* x) *)
   .
@@ -128,7 +135,7 @@ Module FreeTemps.
     match free with
     | id => true
     | seq f g | par f g => trivial f && trivial g
-    | delete _ _ _ | delete_va _ _ => false
+    | delete _ _ _ | delete_va _ _ | release _ _ _ => false
     end.
 
   Lemma trivial_equiv free : trivial free = true -> free ≡ 1.
@@ -172,7 +179,7 @@ Module FreeTemps.
         | Some f => Some (par f g)
         | None => par f <$> remove_var x g
         end
-    | id | delete None _ _ | delete_va _ _ => None
+    | id | delete None _ _ | delete_va _ _ | release _ _ _ => None
     end.
 End FreeTemps.
 Export FreeTemps.notations.

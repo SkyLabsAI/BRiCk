@@ -720,6 +720,13 @@ Section with_genv.
   Axiom align_of_erase_qualifiers : ∀ t,
       align_of (erase_qualifiers t) = align_of t.
 
+  (** Function types have no size, so the axioms above leave their alignment
+      open. Function addresses need no alignment, so take the minimum. This
+      lets [reference_to] hold for function designators (auto's
+      [wp_f2p_gvar]). It does not make C++ <<alignof>> of a function type
+      well-formed. *)
+  Axiom align_of_function : forall ft, align_of (Tfunction ft) = Some 1%N.
+
   Lemma align_of_char : align_of Tchar = Some 1%N.
   Proof.
     destruct (align_of_size_of' Tchar 1 (size_of_char _)) as [?[->[?Hd]]].
@@ -735,19 +742,39 @@ Section with_genv.
     destruct (align_of_size_of' Tschar 1 (size_of_int _ _)) as [?[->[?Hd]]].
     by f_equal; eapply N.divide_1_r.
   Qed.
+  Lemma align_of_bool : align_of Tbool = Some 1%N.
+  Proof.
+    destruct (align_of_size_of' Tbool 1 size_of_bool) as [?[->[?Hd]]].
+    by f_equal; eapply N.divide_1_r.
+  Qed.
   Lemma align_of_void : align_of Tvoid = Some 1%N.
   Proof.
     destruct (align_of_size_of' Tvoid 1 size_of_void) as [?[->[?Hd]]].
     by f_equal; eapply N.divide_1_r.
   Qed.
 
-  (* NOTE: the following three axioms equate the size and alignment of
-     certain fundamental types. This does not seem to be sanctioned by
-     the standard, but does seem to be true in practice.
+  (* NOTE: the following axioms equate the size and alignment of
+     certain fundamental types. The standard does not require this, and
+     some ABIs break it:
+     - [UNSAFE_align_is_size_int]:
+       - i386 SysV (in scope): <<long long>> and <<unsigned long long>> have
+         size 8 and alignment 4;
+       - m68k (out of scope): <<int>> and <<long>> have size 4 and
+         alignment 2.
+     - [align_is_size_char]:
+       - m68k (out of scope): <<char16_t>>, <<char32_t>> and <<wchar_t>>
+         have alignment 2.
+       It holds on x86-64, AArch64 and i386.
+     - [align_is_size_ptr]:
+       - m68k (out of scope): pointers have size 4 and alignment 2;
+       - AVR (out of scope): pointers have size 2 and alignment 1.
+       It holds on x86-64, AArch64 and i386.
    *)
   Axiom UNSAFE_align_is_size_int : forall sz sgn, align_of (Tnum sz sgn) = size_of σ (Tnum sz sgn).
-  Axiom UNSAFE_align_is_size_char : forall c, align_of (Tchar_ c) = size_of σ (Tchar_ c).
-  Axiom UNSAFE_align_is_size_ptr : forall t, align_of (Tptr t) = size_of σ (Tptr t).
+  Axiom align_is_size_char : forall c, align_of (Tchar_ c) = size_of σ (Tchar_ c).
+  Axiom align_is_size_ptr : forall t, align_of (Tptr t) = size_of σ (Tptr t).
+  (** <<std::nullptr_t>> has the size and alignment of a pointer. *)
+  Axiom align_of_nullptr : align_of Tnullptr = size_of σ Tnullptr.
 
   Lemma align_of_qualified : ∀ t q,
       align_of (Tqualified q t) = align_of t.
@@ -792,6 +819,11 @@ Section with_genv.
     by inversion 1; naive_solver.
   Qed.
 End with_genv.
+
+#[deprecated(since="2026-12-02", note="Use align_is_size_char.")]
+Notation UNSAFE_align_is_size_char := align_is_size_char (only parsing).
+#[deprecated(since="2026-12-02", note="Use align_is_size_ptr.")]
+Notation UNSAFE_align_is_size_ptr := align_is_size_ptr (only parsing).
 
 (** Sufficient metadata for projecting complete-object pointer typing to a base.
     This concerns pointer extent and alignment, not ownership of base bytes. *)

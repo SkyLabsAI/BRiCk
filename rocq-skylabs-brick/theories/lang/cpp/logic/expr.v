@@ -201,9 +201,21 @@ Module Type Expr.
 
        For character literals, Clang inserts an explicit cast, i.e. [Cintegral ..],
        but for string literals that cast is implicit.
+
+       The character type [lit_ct] of the literal and the element type [ct]
+       of the array must be equal up to qualifiers. cpp2v does not always
+       print the qualifiers of the array in the literal:
+       <<const char a[] = "x";>> gives [Estring "x" Tchar], but
+       <<typedef const char cc; cc a[] = "x";>> gives
+       [Estring "x" (Qconst Tchar)].
+       Thus the rule takes the qualifiers from the array.
+       Volatile elements are not supported.
      *)
-    Axiom wp_init_string : forall (into : ptr) len chars ct Q,
+    Axiom wp_init_string : forall (into : ptr) len chars ct lit_ct Q,
+          erase_qualifiers lit_ct = erase_qualifiers ct ->
           (let (cv,ct) := decompose_type ct in
+           if q_volatile cv then UNSUPPORTED "string literal initializes volatile array"
+           else
            match fit_to_array len $ literal_string.to_list_N chars , char_literal ct with
            | Some values , Some to_val =>
                let q := cQp.mk (q_const cv) 1 in
@@ -213,7 +225,7 @@ Module Type Expr.
                Q FreeTemps.id
            | _ , _ => False
            end)
-      |-- wp_init (Tarray ct len) into (Estring chars ct) Q.
+      |-- wp_init (Tarray ct len) into (Estring chars lit_ct) Q.
 
     (* `this` is a prvalue *)
     Axiom wp_operand_this : forall ty Q,
@@ -2197,6 +2209,13 @@ Module Type Expr.
         [decltype.of_expr] premise typechecks the node we produce; it is weak
         today, but it is the hook for a stricter check.
 
+        This rule applies only when the elements are not of scalar type. For
+        scalar elements, the backing array is a potentially non-unique object
+        and [wp_init_initlist_std_scalar] below applies instead. This rule
+        materializes [backing] as an ordinary temporary, with full ownership,
+        and that is correct only for an object that no other object can share
+        an address with.
+
         NOTE this covers only backing arrays whose lifetime ends with the
         enclosing full-expression. The lifetime-extended case, e.g.
         <<std::initializer_list<int> il = {1,2,3};>>, additionally requires
@@ -2205,12 +2224,38 @@ Module Type Expr.
     Axiom wp_init_initlist_std : forall cls (base : ptr) cv ty backing aety (n : N) Q,
         decompose_type ty = (cv, Tnamed cls) ->
         drop_qualifiers (drop_reference (type_of backing)) = Tarray aety n ->
+        is_scalar_type aety = false ->
         std_initlist_ctor_available tu cls aety = true ->
         (let e := Econstructor (std_initlist_ctor cls aety)
                     [Ecast Carray2ptr backing; Eint (Z.of_N n) Tsize_t] ty in
          [| decltype.of_expr e = Some ty |] ∗
          wp_init ty base e Q)
       |-- wp_init ty base (Einitlist_std backing ty) Q.
+
+    (** [wp_operands es Q] evaluates the operands [es] from left to right and
+        gives [Q] their values and their temporaries. The temporaries of a
+        later operand are destroyed first.
+
+        The elements of a braced-init-list are sequenced in this order
+        (<https://eel.is/c++draft/dcl.init.list#4>), and their temporaries live
+        until the end of the full-expression, as in [wp_array_init]. *)
+    Fixpoint wp_operands (es : list Expr) (Q : list val -> FreeTemps -> mpred) : mpred :=
+      match es with
+      | nil => Q nil FreeTemps.id
+      | e :: es =>
+          letI* v, free := wp_operand e in
+          wp_operands es (fun vs free' => Q (v :: vs) (free' >*> free))
+      end.
+
+    Lemma wp_operands_frame es : forall Q Q',
+      (Forall vs f, Q vs f -* Q' vs f)
+      |-- wp_operands es Q -* wp_operands es Q'.
+    Proof.
+      induction es; simpl; intros; iIntros "X".
+      { iIntros "A"; iApply "X"; iApply "A". }
+      { iApply wp_operand_frame; [done|]. iIntros (??).
+        iApply IHes. iIntros (??). iApply "X". }
+    Qed.
 
   End with_resolve.
 
@@ -2380,6 +2425,62 @@ Module Type Expr.
              then wp_init tu ρ' ty p th (fun free' => Q (free' >*> free))
              else wp_init tu ρ' ty p el (fun free' => Q (free' >*> free))))
         |-- wp_init tu ρ ty p (Eif2 n common tst th el ty) Q.
+
+    (** ** Backing arrays of scalars
+
+        <<f({1, 2, 3}, {1, 2, 3})>> creates two backing arrays of type
+        <<const int[3]>>. A backing array is a potentially non-unique object
+        (<https://eel.is/c++draft/intro.object#10.4>, P2752): when its elements
+        are constant, the implementation can put it in read-only storage and
+        give it the same address as another such array or a string literal.
+        GCC 14 at <<-O2>> gives the two arrays above the same address. Thus the
+        program must never get full ownership of such an array.
+
+        This rule applies to every backing array of scalar elements, constant
+        or not. It evaluates the elements [es] from left to right as operands,
+        as [wp_initialize] does for one scalar. Then the abstract machine
+        chooses the address [p] and a fraction [q], and gives [q] of a
+        <<const>> array that holds the values, and [reference_to] for the
+        array, which the constructor argument needs. The machine does not
+        promise a fresh object, so two arrays with the same values can share
+        [p]. If the elements are not constant, the array is a unique temporary,
+        and a fraction of it is weaker than what the program owns.
+
+        The lifetime of the backing array ends at the end of the
+        full-expression (<https://eel.is/c++draft/dcl.init.list#6>), also when
+        the implementation puts it in static storage. Thus the rule passes
+        [FreeTemps.release (Tarray ety n) p q] to [Q]: at the end of the
+        full-expression, [interp] takes back exactly [q], as [anyR].
+
+        The constructor gets [p] through [Eopaque_ref 0], which refers to [p]
+        in the region (as for [Earrayloop_init]). [Eopaque_ref 0] can hide an
+        outer binding of the same name, but only inside the two arguments
+        below, which do not refer to it.
+
+        The typing premise checks the expression that [wp_init_initlist_std]
+        evaluates, with [backing] in place of [Eopaque_ref 0]. *)
+    Axiom wp_init_initlist_std_scalar :
+      forall ρ cls (base : ptr) cv ty es aty vc aety (n : N) Q,
+        let backing := Ematerialize_temp (Einitlist es None aty) vc in
+        decompose_type ty = (cv, Tnamed cls) ->
+        drop_qualifiers (drop_reference (type_of backing)) = Tarray aety n ->
+        is_scalar_type aety = true ->
+        lengthN es = n ->
+        std_initlist_ctor_available tu cls aety = true ->
+        (let ety := erase_qualifiers aety in
+         let ctor_args arr := [Ecast Carray2ptr arr; Eint (Z.of_N n) Tsize_t] in
+         [| decltype.of_expr
+              (Econstructor (std_initlist_ctor cls aety) (ctor_args backing) ty) = Some ty |] **
+         wp_operands tu ρ es (fun vs free =>
+           Forall (p : ptr) (q : Qp),
+             reference_to (Tarray ety n) p -*
+             p |-> arrayR ety (fun v => tptsto_fuzzyR ety (cQp.c q) v) vs -*
+             wp_init tu (Rbind (localname.opaque 0) p ρ) ty base
+               (Econstructor (std_initlist_ctor cls aety)
+                  (ctor_args (Eopaque_ref 0 (Tref (Tarray aety n)))) ty)
+               (fun free' =>
+                  Q (free' >*> FreeTemps.release (Tarray ety n) p q >*> free))))
+      |-- wp_init tu ρ ty base (Einitlist_std backing ty) Q.
 
   End with_resolve__arrayloop.
 End Expr.

@@ -1,0 +1,11 @@
+     = (Some
+          (Ovar
+             (Tunsupported
+                "C-linkage variable named in the C++ mangling namespace")
+             global_init.NoInit),
+        Some
+          (Ovar (Tunsupported "variable aligned above the page size")
+             global_init.NoInit),
+        Some (Ovar (Trealigned 1 "long") global_init.Extern),
+        Some (Ovar "long" global_init.NoInit))
+     : option ObjValue * option ObjValue * option ObjValue * option ObjValue
