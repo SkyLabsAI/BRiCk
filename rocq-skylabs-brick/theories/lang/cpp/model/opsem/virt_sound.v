@@ -85,7 +85,8 @@ Section with_cpp.
     1,2: iApply (eval_items_sound with "M H"); [done|done|done| |].
     all: try by rewrite /= map_map; f_equal; apply map_ext => -[t e].
     all: iIntros (acc) "H".
-    all: destruct (acc_insert acc nil) as [|this ps] eqn:Hres; simpl;
+    (* The machine passes the argument objects: [pass_copies] without a copy. *)
+    all: destruct (acc_insert acc nil) as [|this ps] eqn:Hres; simpl; iDestruct (pass_copies_elim with "H") as "H";
       first by iDestruct "H" as "[]".
     all: by iApply ("HK" $! ft acc this ps with "[%] [//] [//] H").
   Qed.
