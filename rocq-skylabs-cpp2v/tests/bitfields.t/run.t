@@ -14,6 +14,7 @@ Compiling the generated Coq files.
                 o_alignment := 4;
                 o_dtor := "C::~C()";
                 o_trivially_destructible := true;
+                o_pass_by_temporary := Some "C::C(C&&)"%cpp_name;
                 o_delete := None;
                 o_reason := "bitfields are not supported";
                 o_bitfields :=
