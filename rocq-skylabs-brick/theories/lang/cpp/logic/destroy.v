@@ -359,9 +359,11 @@ of the complete object of class [cls] at [this], in list order.
 
 The location of each virtual base comes from [vbase_ptr]. A virtual
 base that itself has virtual bases is destroyed as a base-class
-subobject: its own virtual bases are in [vbases] too.
+subobject: its own virtual bases are in [vbases] too. It is locked:
+automation takes each [pvb] from the [vbase_ptr] fact in the context
+([wpd_vbases_cons]).
 *)
-Definition wpd_vbases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
+mlock Definition wpd_vbases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     (cls : globname) (this : ptr) :=
   fix wpd_vbases (vbases : list globname) (Q : epred) : mpred :=
   match vbases with
@@ -433,7 +435,8 @@ Section vstruct.
     sub_module tu tu' ->
     Q -* Q' |-- wpd_vbases tu cls this vbases Q -* wpd_vbases tu' cls this vbases Q'.
   Proof.
-    intros Htu. elim: vbases Q Q' => [|vb vbases IH] Q Q' /=; first by iIntros "$".
+    intros Htu. rewrite wpd_vbases.unlock.
+    elim: vbases Q Q' => [|vb vbases IH] Q Q' /=; first by iIntros "$".
     iIntros "HQ (%pvb & V & wp)". iExists pvb. iFrame "V".
     destruct (tu.(types) !! vb) as [[]|] eqn:Hvb.
     all: try by iDestruct (ERROR_elim with "wp") as "[]".
@@ -449,6 +452,7 @@ Section vstruct.
     wpd_vbases tu cls this vbases (|={top}=> Q)
     |-- |={top}=> wpd_vbases tu cls this vbases Q.
   Proof.
+    rewrite wpd_vbases.unlock.
     elim: vbases => [|vb vbases IH] /=; first done.
     iIntros "(%pvb & V & wp) !>". iExists pvb. iFrame "V".
     destruct (tu.(types) !! vb) as [[]|].
@@ -459,6 +463,24 @@ Section vstruct.
     - iApply (wp_settle_identity_all_frame with "[] wp"); first done.
       iIntros "wp". iApply (wp_base_destructor_frame_fupd with "[] wp"). iApply IH.
   Qed.
+
+  Lemma wpd_vbases_nil tu cls this Q :
+    wpd_vbases tu cls this [] Q -|- Q.
+  Proof. by rewrite wpd_vbases.unlock. Qed.
+
+  Lemma wpd_vbases_cons tu cls this vb vbases Q :
+    wpd_vbases tu cls this (vb :: vbases) Q -|-
+    Exists pvb, vbase_ptr cls vb this pvb **
+    match tu.(types) !! vb with
+    | Some (Gstruct s) =>
+      wp_settle_identity_all pvb tu vb
+        (wp_destructor tu (Tnamed vb) (_global s.(s_dtor)) pvb (wpd_vbases tu cls this vbases Q))
+    | Some (Gvstruct vs) =>
+      wp_settle_identity_all pvb tu vb
+        (wp_base_destructor vb (_global vs.(vs_struct).(s_dtor)) pvb (wpd_vbases tu cls this vbases Q))
+    | _ => ERROR ("wpd_vbases: virtual base is not a class", vb)
+    end.
+  Proof. by rewrite wpd_vbases.unlock. Qed.
 
   Lemma wp_destroy_vstruct_frame tu tu' cls vs this Q Q' :
     sub_module tu tu' ->
@@ -620,6 +642,19 @@ Section named.
     wp_destructor tu (Tnamed cls) (_global o.(o_dtor)) this Q
     |-- wp_destroy_named tu cls this Q.
   Proof. by rewrite -wp_destroy_named_intro=>->. Qed.
+
+  (** [wp_destroy_named] of a class with virtual bases whose layout is
+      supported. *)
+  Lemma wp_destroy_named_intro_vstruct_ok tu cls vs (this : ptr) Q :
+    tu.(types) !! cls = Some (Gvstruct vs) ->
+    vstruct_layout_ok tu cls vs = true ->
+    (|={top}=> this |-> completeR cls 1$m **
+     letI* := wp_base_destructor cls (_global vs.(vs_struct).(s_dtor)) this in
+     wpd_vbases tu cls this (rev (fst <$> vs.(vs_vbases))) Q)
+    |-- wp_destroy_named tu cls this Q.
+  Proof.
+    intros Hg Hok. by rewrite -wp_destroy_named_intro Hg /wp_destroy_vstruct Hok.
+  Qed.
 
   Lemma wp_destroy_named_elim tu cls this Q :
     wp_destroy_named tu cls this Q

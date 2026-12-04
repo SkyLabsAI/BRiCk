@@ -125,13 +125,14 @@ Section with_cpp.
     intros [= <-]. iIntros "(#SL & #SR & B & VB & HQ)".
     iApply wp_ctor_intro. cbn.
     iFrame "B". iModIntro.
-    rewrite /wp_vstruct_initializer_list.
+    rewrite /wp_vstruct_initializer_list ?vbase_facts_down.unlock ?wp_base_ctor_call.unlock.
     repeat (case_bool_decide; try congruence).
     iIntros "_".
     iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
     (* [L]: its virtual base is the one of [G]. *)
+    rewrite /wpi_nv_bases /= ?vbase_facts_down.unlock ?wp_base_ctor_call.unlock /=.
     iExists pvb. iFrame "V". iIntros "#VL".
-    rewrite /wp_base_ctor_call /ctor_fun_type /=.
+    rewrite /ctor_fun_type /=.
     do 2 (erewrite glob_def_genv_compat_vstruct; last by vm_compute). cbn.
     rewrite /wp_args /= /nd_seqs /= /wp.Mret.
     iIntros "!> BL". iApply "SL". iFrame "BL".
@@ -221,6 +222,7 @@ Section with_cpp.
     rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
     iSplitR; first done. iIntros "_".
     (* [R], then [L]: each is settled, then borrows the virtual base of [G]. *)
+    rewrite ?vbase_facts_down.unlock /=.
     iExists pvb. iFrame "V". iIntros "#VR".
     rewrite /wp_settle_identity_all /wp_settle_identity unsettled_R ids_R.
     iFrame "UR". iIntros "TRd".
@@ -267,7 +269,7 @@ Section with_cpp.
     iIntros "(#SVB & #SG & HQ)".
     iApply wp_init_constructor; first done.
     erewrite glob_def_genv_compat_vstruct; last by vm_compute.
-    rewrite /wp_init_complete_vstruct /ctor_fun_type /=.
+    rewrite /wp_init_complete_vstruct ?wp_vbase_locations.unlock ?vbase_facts_down.unlock ?wp_base_ctor_call.unlock /ctor_fun_type /=.
     rewrite /wp_args /= /nd_seqs /= /wp.Mret.
     iIntros "!>" (pvbs Hlen) "F".
     destruct pvbs as [|pvb [|??]]; try done. cbn.
@@ -312,7 +314,7 @@ Section with_cpp.
   Proof using Hσ.
     iIntros "(#SVB & #SG & G & C & Q)".
     iApply wp_destroy_named_intro. cbn.
-    rewrite /wp_destroy_vstruct /wp_base_destructor /wp_mfptr /=.
+    rewrite /wp_destroy_vstruct ?wpd_vbases.unlock /wp_base_destructor /wp_mfptr /=.
     iModIntro. iFrame "C".
     iApply "SG". iFrame "G".
     iIntros (p) "Hp BG VB". iExists Vvoid. iFrame "Hp BG".
@@ -358,7 +360,7 @@ Section stuck.
     stuck.(types) !! "Decl"%cpp_name = Some (Gvstruct vs) ->
     wp_init_complete_vstruct stuck ρ "Decl" vs QM p "Decl::Decl()" [] Q |-- False.
   Proof.
-    intros [= <-]. rewrite /wp_init_complete_vstruct /ctor_fun_type /=.
+    intros [= <-]. rewrite /wp_init_complete_vstruct ?wp_vbase_locations.unlock ?vbase_facts_down.unlock ?wp_base_ctor_call.unlock /ctor_fun_type /=.
     apply UNSUPPORTED_elim.
   Qed.
 End stuck.
@@ -594,7 +596,7 @@ Section overlap.
     iIntros "(#SE & #SEm & HQ)".
     iApply wp_init_constructor; first done.
     erewrite glob_def_genv_compat_vstruct; last by vm_compute.
-    rewrite /wp_init_complete_vstruct /ctor_fun_type /=.
+    rewrite /wp_init_complete_vstruct ?wp_vbase_locations.unlock ?vbase_facts_down.unlock ?wp_base_ctor_call.unlock /ctor_fun_type /=.
     rewrite /wp_args /= /nd_seqs /= /wp.Mret.
     iIntros "!>" (pvbs Hlen) "F".
     destruct pvbs as [|pvb [|??]]; try done. cbn.
@@ -637,7 +639,7 @@ Section overlap.
   Proof using Hσ.
     iIntros "(#SE & #SEm & Em & C & Q)".
     iApply wp_destroy_named_intro. cbn.
-    rewrite /wp_destroy_vstruct /wp_base_destructor /wp_mfptr /=.
+    rewrite /wp_destroy_vstruct ?wpd_vbases.unlock /wp_base_destructor /wp_mfptr /=.
     iModIntro. iFrame "C".
     iApply "SEm". iFrame "Em".
     iIntros (p) "Hp BEm E". iExists Vvoid. iFrame "Hp BEm".

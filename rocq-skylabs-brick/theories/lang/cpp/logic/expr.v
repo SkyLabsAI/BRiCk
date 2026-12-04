@@ -2904,6 +2904,20 @@ Section derived_ctor_rules.
   #[local] Notation wp_args := (wp_args tu ρ).
   #[local] Notation is_plain_class := (is_plain_class tu).
 
+  (** [wp_init_constructor] for a class with virtual bases, with the class
+      found in [tu]. *)
+  Lemma wp_init_constructor_vstruct : forall cls ty cv (this : ptr) cnd es Q vs,
+    decompose_type ty = (cv, Tnamed cls) ->
+    tu.(types) !! cls = Some (Gvstruct vs) ->
+    wp_init_complete_vstruct tu ρ cls vs cv this cnd es Q
+    |-- wp_init ty this (Econstructor cnd es ty) Q.
+  Proof.
+    intros * Hty Hg. rewrite -wp_init_models. iIntros "P #M".
+    iDestruct (observe [| tu ⊧ resolve |] with "M") as %Hσ.
+    iApply wp_init_constructor; first done.
+    by rewrite (glob_def_genv_compat_vstruct (Hσ:=Hσ) _ Hg).
+  Qed.
+
   Lemma wp_init_constructor_plain : forall cls ty cv (this : ptr) cnd es Q,
     decompose_type ty = (cv, Tnamed cls) ->
     is_plain_class cls = true ->
