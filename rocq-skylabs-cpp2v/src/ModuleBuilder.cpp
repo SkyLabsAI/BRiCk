@@ -13,6 +13,7 @@
 #include "Location.hpp"
 #include "Logging.hpp"
 #include "SpecCollector.hpp"
+#include <vector>
 #include "clang/Basic/Version.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Sema/Sema.h"
@@ -61,8 +62,33 @@ bool EvaluateRequiresClause(const clang::FunctionDecl *FD,
             return with_template_args(FTSI->TemplateArguments->asArray());
         }
     }
-    // You might need to build template arguments from context
-    // This is more complex and depends on your situation
+    // A non-template member of a class template specialization can have a
+    // trailing requires-clause that depends on the class's template
+    // arguments. Overload resolution ignores the member when the clause is
+    // not satisfied ([over.match.viable]/3), so the logic must not see it:
+    // for example, [defaulted_copy] in BRiCk takes the copy constructor of a
+    // member's class if the translation unit declares it.
+    //
+    // The program does not need to check these constraints, so checking them
+    // must not report errors: when the check fails (for example, it
+    // instantiates a class whose static_assert fails), the program cannot
+    // call the member either, so cpp2v drops it.
+    if (FD->getTrailingRequiresClause() and not FD->isDependentContext()) {
+        auto &Diags = SemaRef.getDiagnostics();
+        bool PrevSuppress = Diags.getSuppressAllDiagnostics();
+        Diags.setSuppressAllDiagnostics(true);
+        bool Satisfied;
+        {
+            Sema::SFINAETrap Trap(SemaRef);
+            ConstraintSatisfaction Satisfaction;
+            bool Failed = SemaRef.CheckFunctionConstraints(
+                FD, Satisfaction, FD->getLocation());
+            Satisfied = not Failed and not Trap.hasErrorOccurred() and
+                        Satisfaction.IsSatisfied;
+        }
+        Diags.setSuppressAllDiagnostics(PrevSuppress);
+        return Satisfied;
+    }
     return true;
 }
 
@@ -255,7 +281,11 @@ public:
         if (templates_)
             Visit(decl->getTemplatedDecl(), flags.set_template());
 
-        for (auto i : decl->specializations()) {
+        // Copy the list first: checking constraints (see
+        // [EvaluateRequiresClause]) can add specializations.
+        std::vector<const Decl *> specs(decl->specializations().begin(),
+                                        decl->specializations().end());
+        for (auto i : specs) {
             this->Visit(i, flags.set_specialization());
         }
     }
@@ -338,7 +368,11 @@ public:
         if (templates_)
             this->Visit(decl->getTemplatedDecl(), flags.set_template());
 
-        for (auto i : decl->specializations()) {
+        // Copy the list first: checking constraints (see
+        // [EvaluateRequiresClause]) can add specializations.
+        std::vector<const Decl *> specs(decl->specializations().begin(),
+                                        decl->specializations().end());
+        for (auto i : specs) {
             this->Visit(i, flags.set_specialization());
         }
     }
@@ -363,7 +397,11 @@ public:
         if (templates_)
             Visit(decl->getTemplatedDecl(), flags.set_template());
 
-        for (auto i : decl->specializations()) {
+        // Copy the list first: checking constraints (see
+        // [EvaluateRequiresClause]) can add specializations.
+        std::vector<const Decl *> specs(decl->specializations().begin(),
+                                        decl->specializations().end());
+        for (auto i : specs) {
             this->Visit(i, flags.set_specialization());
         }
     }
