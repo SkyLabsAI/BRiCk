@@ -353,6 +353,9 @@ Section with_Σ.
       arrayR Tbyte (fun c => primR Tbyte q (Vint c)) (Z.of_N <$> l).
   Proof. apply decode_int_primR. Qed.
 
+  #[global] Instance rawR_live_rep q r : LiveRep (rawR q r).
+  Proof. rewrite rawR.unlock. apply _. Qed.
+
 End with_Σ.
 
 Module Endian.

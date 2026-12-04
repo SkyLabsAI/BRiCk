@@ -356,6 +356,24 @@ Module Type CPP_LOGIC
     Axiom tptsto_live : forall {σ} ty (q : cQp.t) p v,
       tptsto ty q p v |-- live_ptr p ** True.
 
+    (** Two [tptsto] facts at the same address own the same bytes, so their
+        fractions add up to at most 1.
+        - [tptsto] is for scalar objects. They have a non-zero size and are
+          not bit-fields, and a scalar is not nested within another scalar.
+          Two such objects whose lifetimes overlap occupy disjoint bytes
+          (https://eel.is/c++draft/intro.object#10).
+        - Potentially non-unique objects (10.4) can share storage: elements of
+          string literals and of <<std::initializer_list>> backing arrays.
+          Their rules must give fractions from a pool, as [wp_lval_string]
+          does, so that two of them at one address also have fractions that
+          add up to at most 1.
+        - Placement [new] consumes the ownership of the storage, so the
+          storage and the new object do not both have [tptsto]. *)
+    Axiom tptsto_same_address_frac : forall {σ} ty1 ty2 q1 q2 p1 p2 v1 v2,
+      same_address p1 p2 ->
+      Observe2 [| (cQp.frac q1 + cQp.frac q2 ≤ 1)%Qp |]
+        (tptsto ty1 q1 p1 v1) (tptsto ty2 q2 p2 v2).
+
   End with_cpp_logic.
 
     (** [mdc_path σ this mdc q p] state that [p] is a pointer to a (live)
@@ -823,6 +841,12 @@ Module Type CPP_LOGIC
     #[global] Declare Instance struct_padding_type_ptr_observe : forall p cls q,
         Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
 
+    (** The padding of an object is owned memory, so the allocation of the
+        object is live. Like [tptsto_live], this gives liveness only in an
+        absorbing context, because [live_ptr] is not persistent. *)
+    Axiom struct_padding_live : forall p cls q,
+      struct_padding p cls q |-- live_ptr p ** True.
+
   End with_cpp_logic.
 
   (** [union_padding cls q active_member] is [q] ownership of
@@ -845,6 +869,10 @@ Module Type CPP_LOGIC
         Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
     #[global] Declare Instance union_padding_agree : forall p cls q q' i i',
         Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
+
+    (** See [struct_padding_live]. *)
+    Axiom union_padding_live : forall p cls q i,
+      union_padding p cls q i |-- live_ptr p ** True.
 
   End with_cpp_logic.
 
@@ -1368,6 +1396,29 @@ Section with_cpp.
     iDestruct (tptsto_agree with "T1 T2") as %->.
     iCombine "T1 T2" as "T".
     by iDestruct (cfrac_valid_2 with "T") as %?%Qp.not_add_le_l.
+  Qed.
+
+  (** Full ownership of a scalar excludes other ownership at the same address
+      ([tptsto_same_address_frac]). *)
+  Lemma tptsto_same_address_excl ty1 ty2 q p1 p2 v1 v2 :
+    same_address p1 p2 ->
+    tptsto ty1 1$m p1 v1 ** tptsto ty2 q p2 v2 |-- False.
+  Proof.
+    iIntros (Hsa) "[T1 T2]".
+    have ? := tptsto_same_address_frac ty1 ty2 1$m q p1 p2 v1 v2 Hsa.
+    by iDestruct (observe_2 [| _ |] with "T1 T2") as %?%Qp.not_add_le_l.
+  Qed.
+
+  (** Equal offsets keep equal addresses. *)
+  Lemma same_address_offset p1 p2 o z :
+    same_address p1 p2 -> eval_offset σ o = Some z ->
+    valid_ptr (p1 ,, o) ** valid_ptr (p2 ,, o) |--
+    [| same_address (p1 ,, o) (p2 ,, o) |].
+  Proof.
+    intros (va & Hva1 & Hva2)%same_address_iff Ho. iIntros "[V1 V2]".
+    iDestruct (offset_pinned_ptr_pure Ho Hva1 with "V1") as %[_ H1].
+    iDestruct (offset_pinned_ptr_pure Ho Hva2 with "V2") as %[_ H2].
+    iPureIntro. exact: same_address_intro.
   Qed.
 
   Lemma offset_ptr_congP (p : ptr) o1 o2 :

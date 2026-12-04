@@ -1793,6 +1793,15 @@ Module SimpleCPP.
     Axiom tptsto_live : forall ty (q : cQp.t) p v,
       tptsto ty q p v |-- live_ptr p ** True.
 
+    (* TODO: an axiom of this model. Ghost cells ([mem_inj_own p None]) are
+    keyed by allocation and offset, not by address, so two allocations at the
+    same address have separate cells. A model that keys the cells of pointers
+    with an address by that address proves it. *)
+    Axiom tptsto_same_address_frac : forall ty1 ty2 q1 q2 p1 p2 v1 v2,
+      same_address p1 p2 ->
+      Observe2 [| (cQp.frac q1 + cQp.frac q2 ≤ 1)%Qp |]
+        (tptsto ty1 q1 p1 v1) (tptsto ty2 q2 p2 v2).
+
     #[global] Instance tptsto_nonnull_obs ty q a :
       Observe False (tptsto ty q nullptr a).
     Proof. iDestruct 1 as (Hne) "_". naive_solver. Qed.
@@ -2288,6 +2297,9 @@ Module SimpleCPP.
     #[global] Declare Instance struct_padding_frac_valid :  forall {σ : genv} p cls, CFracValid0 (struct_padding p cls).
 
     #[global] Declare Instance struct_padding_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
+    (* Like [tptsto_live], an axiom of this model. *)
+    Axiom struct_padding_live : forall {σ : genv} p cls q,
+      struct_padding p cls q |-- live_ptr p ** True.
 
   End with_cpp.
 
@@ -2305,6 +2317,8 @@ Module SimpleCPP.
         Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
     #[global] Declare Instance union_padding_agree : forall {σ : genv} p cls q q' i i',
         Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
+    Axiom union_padding_live : forall {σ : genv} p cls q i,
+      union_padding p cls q i |-- live_ptr p ** True.
 
   End with_cpp.
 
