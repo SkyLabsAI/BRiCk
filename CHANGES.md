@@ -43,6 +43,12 @@ consequence, if the source of `b` includes the source of `a`, then
 `sub_module a b` only holds when `b` uses everything in `a`. The former output is
 available with `--no-pruning`. Inline `cpp.prog` programs are pruned as well.
 
+2026.12.13: cpp2v prints `Dtype_link n key` for each record and enum type
+`n`: `key` is its Itanium mangled name. A type name with two different keys in
+one unit denotes two types (for example `Tag<int**>` and
+`Tag<int* __restrict*>`), so the parser makes the type `Gunsupported`, also
+when the two definitions are equal.
+
 2026.12.10: `CPP_LOGIC` has the `Rep`s `func_atR`, `method_atR`, `ctor_atR`
 and `dtor_atR` in place of the `mpred`s `code_at`, `method_at`, `ctor_at` and
 `dtor_at`. Write `p |-> func_atR f` where `code_at f p` was. The laws are on
