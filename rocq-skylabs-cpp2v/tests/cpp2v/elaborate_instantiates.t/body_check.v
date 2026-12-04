@@ -1,0 +1,17 @@
+From stdpp Require Import fin_maps.
+Require Import skylabs.lang.cpp.syntax.
+Require body_17_cpp.
+
+Definition X_name : name := Nglobal (Nid "X").
+Definition X_copy : obj_name :=
+  Nscoped X_name (Nctor ((Tref (Tconst (Tnamed X_name))) :: nil)).
+
+Definition ctor_body (tu : translation_unit) (n : obj_name) :=
+  match tu.(symbols) !! n with
+  | Some (Oconstructor c) => Some c.(c_body)
+  | _ => None
+  end.
+
+Example X_copy_is_not_generated :
+  ctor_body body_17_cpp.source X_copy = Some (Some Defaulted) :=
+  ltac:(vm_compute; reflexivity).

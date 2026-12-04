@@ -14,6 +14,8 @@
 #include "SpecCollector.hpp"
 #include "ToCoq.hpp"
 #include "clang/Basic/Builtins.h"
+#include "clang/Basic/Diagnostic.h"
+#include "clang/Basic/Version.inc"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Sema/Sema.h"
 #include <set>
@@ -41,6 +43,50 @@ private:
     bool recursive_;
 
     const ASTContext &getContext() const { return ci_->getASTContext(); }
+
+    template <typename Define>
+    bool defineIfValid(FunctionDecl *decl, Define define) {
+        auto &diagnostics = ci_->getDiagnostics();
+        DiagnosticErrorTrap errors(diagnostics);
+        const bool suppress_diagnostics =
+            diagnostics.getSuppressAllDiagnostics();
+        auto *const defaulted_info = decl->getDefaultedOrDeletedInfo();
+        const QualType type = decl->getType();
+        const bool invalid = decl->isInvalidDecl();
+        const bool referenced = decl->isThisDeclarationReferenced();
+        const bool will_have_body = decl->willHaveBody();
+
+        diagnostics.setSuppressAllDiagnostics(true);
+        {
+#if CLANG_VERSION_MAJOR >= 21
+            Sema::GlobalEagerInstantiationScope eager_instantiations(
+                ci_->getSema(), true, false);
+#else
+            Sema::GlobalEagerInstantiationScope eager_instantiations(
+                ci_->getSema(), true);
+#endif
+            define();
+            eager_instantiations.perform();
+        }
+        diagnostics.setSuppressAllDiagnostics(suppress_diagnostics);
+
+        if (!errors.hasErrorOccurred() && !decl->isInvalidDecl() &&
+            decl->doesThisDeclarationHaveABody()) {
+            return true;
+        }
+
+        // Defining an unused defaulted function is speculative.  If its body
+        // is ill-formed, restore the declaration to the state it had before
+        // elaboration and leave it without a generated body.
+        decl->setBody(nullptr);
+        if (defaulted_info)
+            decl->setDefaultedOrDeletedInfo(defaulted_info);
+        decl->setType(type);
+        decl->setInvalidDecl(invalid);
+        decl->setReferenced(referenced);
+        decl->setWillHaveBody(will_have_body);
+        return false;
+    }
 
     void warning(const Decl *decl, StringRef msg) {
         ::warning(loc::of(decl), getContext(), msg);
@@ -159,15 +205,19 @@ public:
                 if (trace_)
                     trace("move assignment", *decl);
 
-                ci_->getSema().DefineImplicitMoveAssignment(decl->getLocation(),
-                                                            decl);
+                defineIfValid(decl, [&] {
+                    ci_->getSema().DefineImplicitMoveAssignment(
+                        decl->getLocation(), decl);
+                });
 
             } else if (decl->isCopyAssignmentOperator()) {
                 if (trace_)
                     trace("copy assignment", *decl);
 
-                ci_->getSema().DefineImplicitCopyAssignment(decl->getLocation(),
-                                                            decl);
+                defineIfValid(decl, [&] {
+                    ci_->getSema().DefineImplicitCopyAssignment(
+                        decl->getLocation(), decl);
+                });
             } else {
                 warning(decl, "cannot generate body for defaulted method");
             }
@@ -200,18 +250,24 @@ public:
             if (decl->isDefaultConstructor()) {
                 if (trace_)
                     trace("constructor", *decl);
-                ci_->getSema().DefineImplicitDefaultConstructor(
-                    decl->getLocation(), decl);
+                defineIfValid(decl, [&] {
+                    ci_->getSema().DefineImplicitDefaultConstructor(
+                        decl->getLocation(), decl);
+                });
             } else if (decl->isCopyConstructor()) {
                 if (trace_)
                     trace("copy constructor", *decl);
-                ci_->getSema().DefineImplicitCopyConstructor(
-                    decl->getLocation(), decl);
+                defineIfValid(decl, [&] {
+                    ci_->getSema().DefineImplicitCopyConstructor(
+                        decl->getLocation(), decl);
+                });
             } else if (decl->isMoveConstructor()) {
                 if (trace_)
                     trace("move constructor", *decl);
-                ci_->getSema().DefineImplicitMoveConstructor(
-                    decl->getLocation(), decl);
+                defineIfValid(decl, [&] {
+                    ci_->getSema().DefineImplicitMoveConstructor(
+                        decl->getLocation(), decl);
+                });
             } else {
                 warning(decl, "unknown defaulted constructor");
             }
@@ -225,7 +281,10 @@ public:
         if (not decl->hasBody() && decl->isDefaulted()) {
             if (trace_)
                 trace("destructor", *decl);
-            ci_->getSema().DefineImplicitDestructor(decl->getLocation(), decl);
+            defineIfValid(decl, [&] {
+                ci_->getSema().DefineImplicitDestructor(decl->getLocation(),
+                                                        decl);
+            });
         }
     }
 

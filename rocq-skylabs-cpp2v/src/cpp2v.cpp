@@ -67,7 +67,8 @@ static cl::opt<bool> NoElaborate(
 
 static cl::opt<bool> Elaborate(
     "elaborate",
-    cl::desc("Elaborate templates and un-forced definitions. This is unsafe in general and can cause segfaults."),
+    cl::desc("Force generation of unused defaulted member functions when "
+             "valid."),
     cl::Optional, cl::cat(Cpp2V));
 
 static cl::opt<bool> Version("cpp2v-version",
@@ -153,20 +154,18 @@ public:
         if (Compiler.getDiagnostics().getNumErrors() > 0) {
             return nullptr;
         }
-        bool should_elaborate = true; // TODO: change the default to false!
+        bool should_elaborate = true;
         if (Elaborate) {
             should_elaborate = true;
         }
         if (NoElaborate) {
             should_elaborate = false;
         }
-        auto *result =
-            new ToCoqConsumer(&Compiler, to_opt(VFileOutput),
-                              to_opt(Templates), to_opt(NameTest),
-                              Trace::fromBits(TraceBits.getBits()), Comment,
-                              !NoSharing, CheckTypes, !NoTemplates,
-                              should_elaborate, !NoAliases, to_opt(Interactive),
-                              to_opt(Attributes));
+        auto *result = new ToCoqConsumer(
+            &Compiler, to_opt(VFileOutput), to_opt(Templates), to_opt(NameTest),
+            Trace::fromBits(TraceBits.getBits()), Comment, !NoSharing,
+            CheckTypes, !NoTemplates, should_elaborate, !NoAliases,
+            to_opt(Interactive), to_opt(Attributes));
         return std::unique_ptr<clang::ASTConsumer>(result);
     }
 
