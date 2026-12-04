@@ -31,6 +31,9 @@ cpp.prog tu flags "-std=c++20" prog cpp:{{
   template <class T> long r(T) { return 2; }
   int (*pr)(int) = &r<int>;
   long (*qr)(int) = &r<int>;
+
+  __attribute__((target("sse2"))) int mv();
+  __attribute__((target("default"))) int mv() { return 2; }
 }}.
 
 #[local] Definition fnptr : type :=
@@ -84,3 +87,17 @@ Proof. vm_compute. reflexivity. Qed.
 Example other_type_kept :
   if tu.(types) !! Tag Tint is Some (Gstruct _) then True else False.
 Proof. vm_compute. exact I. Qed.
+
+(** ** Function multiversioning
+
+The <<target>> versions of [mv()] (a Clang extension) have one mangled name.
+CodeGen gives each version its own symbol, and a resolver selects a version at
+run time. The parser merges the declaration of the <<sse2>> version with the
+definition of the <<default>> version, so without a check [mv()] gets the body
+of the <<default>> version. cpp2v adds the version attribute to the link name,
+so the name has two link names and [mv()] is dropped. *)
+#[local] Definition mv : name := Nglobal (Nfunction function_qualifiers.N "mv" []).
+
+Example multiversion_dropped :
+  tu.(symbols) !! mv = None /\ bool_decide (mv ∈ tu.(dropped_symbols)) = true.
+Proof. split; vm_compute; reflexivity. Qed.
