@@ -79,6 +79,9 @@ Section with_cpp.
       WPm (Fret Rdone, KFcallee (m_return m) (ReturnVal pr) :: K) Φ)%I with "[HK]" as "Hret".
     { iIntros (pr) ">Q". wp_tau. by iApply "HK". }
     destruct rt; simpl; try done; try by iApply "Hret".
+    (* The machine does not copy the result object: the case of
+       [return_copy] without a copy. *)
+    all: try by iApply "Hret"; iApply (return_copy_elim with "Q").
     all: destruct (drop_qualifiers (m_return m)) eqn:Hret;
       try by iDestruct (ERROR_elim with "Q") as "[]".
     all: destruct (q_const (take_qualifiers (m_return m))) eqn:Hc;

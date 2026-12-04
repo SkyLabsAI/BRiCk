@@ -41,50 +41,31 @@ Proof. iIntros "Q W R". iApply ("Q" with "(W R)"). Qed.
 
 #[local] Remove Hints Ar_Definite CC_C : typeclass_instances.
 
-(**
-[Kreturn ty Q] is the continuation of the body of a function or method
-whose declared return type is [ty].
+(** The source and the argument of the copy in [return_copy] (in [FUNC_F]).
+    They do not use the weakest preconditions. *)
+Definition return_temp : localname := "#return_temp"%pstring.
 
-A function returning cv <<void>> may <<return;>> or fall off the end
-([stmt.return]); the result object then carries the constness of [cv],
-matching the fraction [cQp.mk (q_const cv) 1] that callers receive.
-Normal completion of a non-void function is undefined behavior. The frontend
-makes the implicit <<return 0;>> at the end of <<main>> explicit.
-*)
-Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (ty : type) (Q : ptr -> mpred) (rt : ReturnType) : mpred :=
-  match rt with
-  | Normal | ReturnVoid =>
-    match drop_qualifiers ty with
-    | Tvoid => Forall p : ptr, p |-> primR Tvoid (cQp.mk (q_const (take_qualifiers ty)) 1) Vvoid -* Q p
-    | _ => ERROR "Kreturn: normal completion of a non-void function"
-    end
-  | ReturnVal p => Q p
-  (* [ReturnNRVO] must have been turned into [ReturnVal] by the [Kfree] of the
-     scope declaring the variable: reaching the function boundary means the
-     returned name was not an automatic variable of this function. *)
-  | Break | Continue | ReturnNRVO _ _ => False
-  (* A [goto] whose label no enclosing block found (see [Kblock] and
-     [Klabels]): into a nested statement, forward past a declaration, or
-     back in a <<switch>> body to before the <<case>> that was entered. *)
-  | Goto _ => False
+Definition temp_ctor_arg (cls : globname) (ctor : obj_name) : Expr :=
+  let ty := Tnamed cls in
+  let x := Evar return_temp ty in
+  match ctor with
+  | Nscoped _ (Nctor [Trv_ref _]) => Ecast (Cnoop (Trv_ref ty)) x
+  | Nscoped _ (Nctor [Tref (Tqualified tq _)]) =>
+      if q_const tq then Ecast (Cnoop (Trv_ref (Tconst ty))) x else x
+  | _ => x
   end.
-#[global] Arguments Kreturn_inner _ _ _ _ _ _ !rt /.
 
-Definition Kreturn `{Σ : cpp_logic, σ : genv} (ty : type) (Q : ptr -> mpred) : Kpred :=
-  KP $ Kreturn_inner ty Q.
-#[global] Hint Opaque Kreturn : typeclass_instances.
-
-Section Kreturn.
-  Context `{Σ : cpp_logic, σ : genv}.
-
-  Lemma Kreturn_frame ty (Q Q' : ptr -> mpred) (rt : ReturnType) :
-    Forall p, Q p -* Q' p
-                |-- Kreturn ty Q rt -* Kreturn ty Q' rt.
-  Proof.
-    iIntros "HQ". destruct rt; cbn; try case_match; auto.
-    all: iIntros "HR" (?) "R"; iApply "HQ"; by iApply "HR".
-  Qed.
-End Kreturn.
+Lemma temp_copy_ctor_mono tu tu' ty :
+  sub_module tu tu' ->
+  temp_copy_ctor tu ty = TempCopyUnknown \/ temp_copy_ctor tu' ty = temp_copy_ctor tu ty.
+Proof.
+  intros Hsub. rewrite /temp_copy_ctor. case_match; try by right.
+  destruct (types tu !! _) as [gd|] eqn:E; last by left.
+  destruct gd; try by left.
+  all: right; first [ by rewrite (sub_module_preserves_gstruct _ _ _ _ Hsub E)
+                    | by rewrite (sub_module_preserves_gunion _ _ _ _ Hsub E)
+                    | by rewrite (sub_module_preserves_gopaque _ _ _ _ Hsub E) ].
+Qed.
 
 (** ** Weakest precondition of a constructor: Initial construction step. *)
 (**
@@ -475,6 +456,123 @@ Module Type FUNC_F
 
 #[local] Arguments wpi : simpl never.
 
+(** ** Copies of a returned object ([return_copy])
+
+For a class that [temp_copy_ctor] marks, [class.temporary]/3 lets the
+implementation create a temporary to hold the result object of a call: the
+temporary is constructed from the return value, and the result object is
+initialized from it "as if by using the eligible trivial constructor to copy
+the temporary". Clang does so when it returns the class in registers.
+
+The copy is after all code of the callee (its local variables are destroyed)
+and before any code of the caller, so we put it at the end of the callee: in
+[Kreturn], which runs after [Kcleanup]. [return_copy tu ty x Q] is the
+conjunction of the two cases:
+- no copy: [x], the object that the callee initialized, is the result object;
+- copy: the implementation initializes a result object [y] (its choice) from
+  [x] with the eligible constructor, then destroys [x] (its destructor is
+  trivial, or deleted and never called).
+The copy runs the program's own constructor (as in [wp_return_nrvo]), so its
+specification applies. The source is [x], named [return_temp] in a fresh
+region.
+
+[s_pass_by_temporary] names the constructor: the move constructor if there is
+one, else the copy constructor. [temp_ctor_arg] gives the argument: for a move
+constructor and for a copy constructor from <<const T&>> it is the argument of
+[wp_return_nrvo]'s move, so that an [NrvoMove] instance of the class applies
+here too. If the translation unit does not define the class, the copy case is
+[ERROR]; a larger translation unit can only make it more precise
+([temp_copy_ctor_mono]). *)
+
+
+Definition return_copy `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
+    (rty : type) (x : ptr) (Q : ptr -> mpred) : mpred :=
+  match temp_copy_ctor tu rty with
+  | NoTempCopy => Q x
+  | TempCopyUnknown => Q x //\\ ERROR "return_copy: the class is not defined"
+  | TempCopy ctor =>
+      Q x //\\
+      match drop_qualifiers rty with
+      | Tnamed cls =>
+          Forall y : ptr,
+            let ρ := Rbind return_temp x (Remp None None Tvoid) in
+            wp_initialize tu ρ rty y (Econstructor ctor [temp_ctor_arg cls ctor] (Tnamed cls))
+              (fun free => interp tu free (destroy_val tu rty x (Q y)))
+      | _ => ERROR "return_copy: not a class"
+      end
+  end.
+#[global] Arguments return_copy {_ _ _ _} _ _ _ _ : simpl never, assert.
+
+Lemma return_copy_frame `{Σ : cpp_logic, σ : genv} tu tu' rty x (Q Q' : ptr -> mpred) :
+  sub_module tu tu' ->
+  (Forall p, Q p -* Q' p) |-- return_copy tu rty x Q -* return_copy tu' rty x Q'.
+Proof.
+  intros Hsub. rewrite /return_copy. iIntros "K R".
+  destruct (temp_copy_ctor_mono tu tu' rty Hsub) as [Hu|<-].
+  { rewrite Hu. iDestruct "R" as "[_ R]". by iDestruct (ERROR_elim with "R") as "[]". }
+  case_match; first by iApply "K".
+  - iSplit.
+    + iDestruct "R" as "[R _]". by iApply "K".
+    + iDestruct "R" as "[_ R]". case_match; try done.
+      iIntros (y). iSpecialize ("R" $! y). iRevert "R".
+      iApply wp_initialize_frame; first done.
+      iIntros (free). iApply interp_frame_strong; first done.
+      iApply destroy_val_frame; first done. iApply "K".
+  - iSplit; [iDestruct "R" as "[R _]"; by iApply "K"|by iDestruct "R" as "[_ R]"].
+Qed.
+
+(** The case without a copy. *)
+Lemma return_copy_elim `{Σ : cpp_logic, σ : genv} tu rty x (Q : ptr -> mpred) :
+  return_copy tu rty x Q |-- Q x.
+Proof. rewrite /return_copy. case_match; first done; by iIntros "[$ _]". Qed.
+
+(**
+[Kreturn tu ty Q] is the continuation of the body of a function or method
+whose declared return type is [ty].
+
+A function returning cv <<void>> may <<return;>> or fall off the end
+([stmt.return]); the result object then carries the constness of [cv],
+matching the fraction [cQp.mk (q_const cv) 1] that callers receive.
+Normal completion of a non-void function is undefined behavior. The frontend
+makes the implicit <<return 0;>> at the end of <<main>> explicit.
+*)
+Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ty : type) (Q : ptr -> mpred) (rt : ReturnType) : mpred :=
+  match rt with
+  | Normal | ReturnVoid =>
+    match drop_qualifiers ty with
+    | Tvoid => Forall p : ptr, p |-> primR Tvoid (cQp.mk (q_const (take_qualifiers ty)) 1) Vvoid -* Q p
+    | _ => ERROR "Kreturn: normal completion of a non-void function"
+    end
+  | ReturnVal p => return_copy tu ty p Q
+  (* [ReturnNRVO] must have been turned into [ReturnVal] by the [Kfree] of the
+     scope declaring the variable: reaching the function boundary means the
+     returned name was not an automatic variable of this function. *)
+  | Break | Continue | ReturnNRVO _ _ => False
+  (* A [goto] whose label no enclosing block found (see [Kblock] and
+     [Klabels]): into a nested statement, forward past a declaration, or
+     back in a <<switch>> body to before the <<case>> that was entered. *)
+  | Goto _ => False
+  end.
+#[global] Arguments Kreturn_inner _ _ _ _ _ _ _ !rt /.
+
+Definition Kreturn `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ty : type) (Q : ptr -> mpred) : Kpred :=
+  KP $ Kreturn_inner tu ty Q.
+#[global] Hint Opaque Kreturn : typeclass_instances.
+
+Section Kreturn.
+  Context `{Σ : cpp_logic, σ : genv}.
+
+  Lemma Kreturn_frame tu tu' ty (Q Q' : ptr -> mpred) (rt : ReturnType) :
+    sub_module tu tu' ->
+    Forall p, Q p -* Q' p
+                |-- Kreturn tu ty Q rt -* Kreturn tu' ty Q' rt.
+  Proof.
+    intros Hsub. iIntros "HQ". destruct rt; cbn; try case_match; auto.
+    all: try by iApply (return_copy_frame with "HQ").
+    all: iIntros "HR" (?) "R"; iApply "HQ"; by iApply "HR".
+  Qed.
+End Kreturn.
+
 (** ** Binding parameters *)
 
 Definition wp_make_mutables `{Σ : cpp_logic, σ : genv} (tu : translation_unit) :=
@@ -597,7 +695,7 @@ place to support `XX_shift` lemmas. This could be fixed.
     | Impl body =>
       let ρ vap := Remp None vap f.(f_return) in
       letI* ρ, cleanup := bind_vars tu f.(f_arity) f.(f_params) args ρ in
-      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn f.(f_return) $ fun x => |={top}=>?u |> Q x)
+      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn tu f.(f_return) $ fun x => |={top}=>?u |> Q x)
     | Builtin builtin =>
       let ts := List.map snd f.(f_params) in
       wp_builtin_func builtin (Tfunction $ @FunctionType _ f.(f_cc) f.(f_arity) f.(f_return) ts) args Q
@@ -627,7 +725,7 @@ Section wp_func.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; iIntros (?) "Q".
+    all: iApply Kreturn_frame; [done|]; iIntros (?) "Q".
     all: iApply ("HQ" with "Q").
   Qed.
 
@@ -644,7 +742,7 @@ Section wp_func.
     iApply bind_vars_frame; [done|]. iIntros (??) "wp !>"; iRevert "wp".
     iApply wp_frame; [done|]. iIntros (?).
     iApply Kcleanup_frame; [done|].
-    iApply Kreturn_frame. auto.
+    iApply Kreturn_frame; [done|]. auto.
   Qed.
 
   Lemma wp_func_elim tu f args Q :
@@ -781,7 +879,7 @@ parameters.
     | thisp :: rest_vals =>
       let ρ va := Remp (Some thisp) va m.(m_return) in
       letI* ρ, cleanup := bind_vars tu m.(m_arity) m.(m_params) rest_vals ρ in
-      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn m.(m_return) $ fun x => |={top}=>?u |> Q x)
+      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn tu m.(m_return) $ fun x => |={top}=>?u |> Q x)
     | _ => ERROR "wp_method: no arguments"
     end
   | Some Defaulted =>
@@ -844,7 +942,7 @@ Section wp_method.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; iIntros (?) "Q".
+    all: iApply Kreturn_frame; [done|]; iIntros (?) "Q".
     all: iApply ("HQ" with "Q").
   Qed.
 
@@ -875,7 +973,7 @@ Section wp_method.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; auto.
+    all: iApply Kreturn_frame; [done|auto].
   Qed.
 
   Lemma wp_method_elim tu m args Q :
