@@ -20,6 +20,11 @@ struct Virt : virtual VBase {};
 struct HasBits { Bits b; };
 struct Node { Node *next; Bits *bits; };
 union U { int i; char c; };
+struct P { int b; };
+union N { P a; int arr[4]; };
+struct W { int k; U u; };
+struct W2 { int k; N n; };
+struct AnonU { union { int x; char y; }; };
 struct Anon { union { int x; char y; }; Anon() : x(1) {} };
 struct Base { virtual ~Base(); };
 struct Derived : Base {};
@@ -33,6 +38,23 @@ int static_local() { static int x = 0; return x; }
 int calls_static_local() { return static_local(); }
 int use_union(U u) { u.c = 1; return u.i; }
 int arrow_union(U *u) { u->c = 1; return 0; }
+int read_union(U *u) { return u->i; }
+int nested_write(N *n, int x) { n->a.b = x; return 0; }
+int array_write(N *n, int i) { n->arr[i] = 1; return 0; }
+int preinc_union(U *u) { ++u->i; return 0; }
+int compound_union(U *u) { u->i += 2; return 0; }
+int address_union(U *u) { int *p = &u->i; return p == nullptr; }
+int write_through(U *u) { int *p = &u->i; *p = 1; return 0; }
+int nested_read(N *n) { return n->a.b + n->arr[0]; }
+int member_union_write(W *w) { w->u.c = 1; return 0; }
+int member_union_read(W *w) { return w->u.c; }
+int struct_member_assign(N *n, P p) { n->a = p; return 0; }
+int nested_struct_assign(W2 *w, P p) { w->n.a = p; return 0; }
+int explicit_assign(N *n, P p) { n->a.operator=(p); return 0; }
+int whole_union_assign(U *u1, U *u2) { *u1 = *u2; return 0; }
+int member_union_assign(W *w, U v) { w->u = v; return 0; }
+int anon_write(AnonU *a) { a->x = 1; return 0; }
+int anon_read(AnonU *a) { return a->x; }
 int arrow_bits(Bits *b) { return b->a; }
 int plain_member(Mixed *m) { return m->p; }
 int take_bits(Bits b) { return b.a; }
@@ -61,7 +83,13 @@ int case_after_decl(int x) { switch (x) { case 0: int y; y = 1; return y; case 1
 
 Eval vm_compute in supported.report.run source
   [ "by_value(Bits)"; "by_value_virt(Virt)"; "by_pointer(Bits*)"; "through_field(HasBits*)"; "linked(Node)"
-  ; "static_local()"; "calls_static_local()"; "use_union(U)"; "arrow_union(U*)"; "arrow_bits(Bits*)"; "plain_member(Mixed*)"; "address_only()"; "call_through(Bits*)"; "read_volatile(volatile int*)"
+  ; "static_local()"; "calls_static_local()"; "use_union(U)"; "arrow_union(U*)"
+  ; "read_union(U*)"; "nested_write(N*, int)"; "array_write(N*, int)"; "preinc_union(U*)"
+  ; "compound_union(U*)"; "address_union(U*)"; "write_through(U*)"; "nested_read(N*)"
+  ; "member_union_write(W*)"; "member_union_read(W*)"; "anon_write(AnonU*)"; "anon_read(AnonU*)"
+  ; "struct_member_assign(N*, P)"; "nested_struct_assign(W2*, P)"; "explicit_assign(N*, P)"
+  ; "whole_union_assign(U*, U*)"; "member_union_assign(W*, U)"
+  ; "arrow_bits(Bits*)"; "plain_member(Mixed*)"; "address_only()"; "call_through(Bits*)"; "read_volatile(volatile int*)"
   ; "volatile_local()"; "dyn(Base*)"; "same_type(Base&, Base&)"; "inline_asm()"; "cas_ptr(int**, int**, int*)"
   ; "cas_int(int*, int*, int)"; "overloaded(int)"; "overloaded(long)"
   ; "unknown_builtin(unsigned int)"; "known_builtin(long)"; "flat_switch(int)"
