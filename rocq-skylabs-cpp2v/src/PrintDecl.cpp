@@ -13,6 +13,8 @@
 #include "config.hpp"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/GlobalDecl.h"
+#include "clang/AST/Mangle.h"
 #include "clang/AST/RecordLayout.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Frontend/CompilerInstance.h"
@@ -173,6 +175,76 @@ printSpecialization(CoqPrinter &print, const Decl &decl, ClangPrinter &cprint) {
     }
 }
 
+// BRiCk names a symbol by its C++ name, and the linker by its link name.
+// [Dlink] records for each variable and function what the link-time checks
+// ([link_check]) need:
+// - the link name: the asm label, or else the mangled name (Itanium ABI; the
+//   name itself for a name that is not mangled, such as <<extern "C">>);
+// - whether the symbol has internal linkage (<<static>>, unnamed namespace);
+// - whether it is weak (<<weak>>, <<weakref>>, <<weak_import>>);
+// - an <<alias>>, <<weakref>> or <<ifunc>> target, which gives the storage
+//   or code of another symbol.
+// Clang puts <<alias>> and <<ifunc>> only on the definition, so look at
+// every redeclaration.
+template <typename D>
+static void printLinkOf(CoqPrinter &print, const D &decl, GlobalDecl gd,
+                        GVALinkage linkage, ClangPrinter &cprint) {
+    std::string sym;
+    llvm::raw_string_ostream os{sym};
+    const AsmLabelAttr *label = nullptr;
+    for (auto *r : decl.redecls())
+        if (auto *a = r->template getAttr<AsmLabelAttr>())
+            label = a;
+    auto &mangle = cprint.getMangleContext();
+    if (label)
+        os << label->getLabel();
+    else if (mangle.shouldMangleDeclName(&decl))
+        mangle.mangleName(gd, os);
+    else
+        os << decl.getName();
+
+    guard::ctor _(print, "Dlink");
+    cprint.printNameAsKey(print, decl) << fmt::nbsp;
+    print.str(sym) << fmt::nbsp;
+    print.boolean(linkage == GVA_Internal) << fmt::nbsp;
+    print.boolean(llvm::any_of(decl.redecls(),
+                               [](const D *r) { return r->isWeak(); }))
+        << fmt::nbsp;
+    auto target = [&](StringRef ctor, StringRef s) {
+        guard::ctor _s(print, "Some", false);
+        guard::ctor _t(print, ctor, false);
+        print.str(s);
+    };
+    for (auto *r : decl.redecls()) {
+        if (auto *a = r->template getAttr<AliasAttr>())
+            return target("LTalias", a->getAliasee());
+        if (auto *a = r->template getAttr<WeakRefAttr>();
+            a && !a->getAliasee().empty())
+            return target("LTalias", a->getAliasee());
+        if (auto *a = r->template getAttr<IFuncAttr>())
+            return target("LTifunc", a->getResolver());
+    }
+    print.none();
+}
+
+static void printLink(CoqPrinter &print, const Decl &decl,
+                      ClangPrinter &cprint) {
+    auto &ctxt = cprint.getContext();
+    if (auto vd = dyn_cast<VarDecl>(&decl)) {
+        if (vd->hasGlobalStorage())
+            printLinkOf(print, *vd, GlobalDecl(vd),
+                        ctxt.GetGVALinkageForVariable(vd), cprint);
+    } else if (auto fd = dyn_cast<FunctionDecl>(&decl)) {
+        GlobalDecl gd(fd);
+        if (auto cd = dyn_cast<CXXConstructorDecl>(fd))
+            gd = GlobalDecl(cd, Ctor_Complete);
+        else if (auto dd = dyn_cast<CXXDestructorDecl>(fd))
+            gd = GlobalDecl(dd, Dtor_Complete);
+        printLinkOf(print, *fd, gd, ctxt.GetGVALinkageForFunction(fd),
+                    cprint);
+    }
+}
+
 /// Print an untemplated declaration
 template <typename T>
 using Printer = fmt::Formatter &(*)(CoqPrinter &, const T &, ClangPrinter &,
@@ -239,10 +311,13 @@ template <typename T> struct DeclPrinter {
                 print_body(print, box, cprint, ctxt);
                 return true;
             } else {
-                guard::ctor _(print, ctor);
-                cprint.printNameComment(print, decl) << fmt::nbsp;
-                cprint.printNameAsKey(print, decl) << fmt::nbsp;
-                print_body(print, box, cprint, ctxt);
+                {
+                    guard::ctor _(print, ctor);
+                    cprint.printNameComment(print, decl) << fmt::nbsp;
+                    cprint.printNameAsKey(print, decl) << fmt::nbsp;
+                    print_body(print, box, cprint, ctxt);
+                }
+                printLink(print, decl, cprint);
                 return true;
             }
         };

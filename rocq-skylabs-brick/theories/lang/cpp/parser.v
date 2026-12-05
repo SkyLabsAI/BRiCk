@@ -84,14 +84,21 @@ Module Import translation_unit.
   Definition raw_symbol_table : Type := NM.Raw.t ObjValue.
   Definition raw_type_table : Type := NM.Raw.t GlobDecl.
   Definition raw_alias_table : Type := NM.Raw.t (list name).
+  (** [decls] builds the link table as a raw tree: inserting into [NM.t]
+      would build AVL proofs, which [vm_compute] would keep in the term. *)
+  Definition raw_link_table : Type := NM.Raw.t link_info.
 
   #[global] Instance raw_structured_insert : forall {T}, Insert globname T (NM.Raw.t T) := _.
 
   Definition dup_info := list (name * (GlobDecl + ObjValue)).
-  (** The accumulator of [t]: duplicates as in [dup_info], and [(n, None)] for
-      a symbol [n] that [_symbols] dropped. Sharing one accumulator keeps [t]
-      as cheap as before when nothing is dropped. *)
-  Definition dup_acc := list (name * option (GlobDecl + ObjValue)).
+  (** An entry of the accumulator of [t]. *)
+  Variant acc_entry : Set :=
+  | Adup (_ : GlobDecl + ObjValue)  (** a duplicate, as in [dup_info] *)
+  | Adropped  (** a symbol that [_symbols] dropped *)
+  | Alink (_ : link_info)  (** the [link_info] of the symbol *).
+  (** The accumulator of [t]. Sharing one accumulator keeps [t] as cheap as
+      before when there are no duplicates, dropped symbols or link targets. *)
+  Definition dup_acc := list (name * acc_entry).
   (** This representation is isomorphic to [translation_unit * list name] as shown by [decls]. *)
   Definition t : Type :=
     raw_symbol_table -> raw_type_table -> list name -> raw_alias_table -> list StaticAssert -> dup_acc ->
@@ -110,12 +117,12 @@ Module Import translation_unit.
       one address. [decls] records it in [dropped_symbols]. *)
   Definition _symbols (n : name) (v : ObjValue) : t :=
     fun s t ga a asserts dups k =>
-      if has_unsupportedN n then k s t ga a asserts ((n, None) :: dups) else
+      if has_unsupportedN n then k s t ga a asserts ((n, Adropped) :: dups) else
       match s !! n with
       | None => k (<[n := v]> s) t ga a asserts dups
       | Some v' => match merge_obj_value v v' with
                   | Some v => k (<[n:=v]> s) t ga a asserts dups
-                  | None => k s t ga a asserts ((n, Some (inr v)) :: (n, Some (inr v')) :: dups)
+                  | None => k s t ga a asserts ((n, Adup (inr v)) :: (n, Adup (inr v')) :: dups)
                   end
       end.
   Definition merge_glob_decl (a b : GlobDecl) : option GlobDecl :=
@@ -147,7 +154,7 @@ Module Import translation_unit.
         | None => k s (<[n := v]> t) ga a asserts dups
         | Some v' => match merge_glob_decl v v' with
                     | Some v => k s (<[n:=v]> t) ga a asserts dups
-                    | None => k s t ga a asserts ((n, Some (inl v)) :: (n, Some (inl v')) :: dups)
+                    | None => k s t ga a asserts ((n, Adup (inl v)) :: (n, Adup (inl v')) :: dups)
                     end
         end.
 
@@ -163,6 +170,10 @@ Module Import translation_unit.
 
   Definition _global_alias (canon : name) : t :=
     fun s t ga a asserts dups k => k s t (canon :: ga) a asserts dups.
+
+  (** Records the [link_info] [li] of the symbol [n]. *)
+  Definition _link (n : name) (li : link_info) : t :=
+    fun s t ga a asserts dups k => k s t ga a asserts ((n, Alink li) :: dups).
 
   Definition _static_assert (msg : option PrimString.string) (e : Expr) : t :=
     let msg := match msg with
@@ -212,13 +223,25 @@ Module Import translation_unit.
   Definition decls (ds : PArray.array t) (info : abi.t) : translation_unit * dup_info :=
     decls' ds ∅ ∅ [] ∅ [] [] $ fun s t ga a asserts acc =>
         let dups : dup_info :=
-          List.fold_right (fun '(n, d) r => if d is Some d then (n, d) :: r else r) [] acc in
+          List.fold_right (fun '(n, d) r => if d is Adup d then (n, d) :: r else r) [] acc in
         let dropped :=
-          List.fold_right (fun '(n, d) r => if d is None then n :: r else r) [] acc in
+          List.fold_right (fun '(n, d) r => if d is Adropped then n :: r else r) [] acc in
+        (* A name with two different link names denotes two entities that
+           cpp2v gave the same structured name: drop the symbol, as for
+           [has_unsupportedN] names. *)
+        let '(links, clashes) :=
+          List.fold_right (fun '(n, d) '(r, cs) =>
+            if d is Alink li then
+              match r !! n with
+              | Some li' => if bool_decide (li.(li_symbol) = li'.(li_symbol)) then (r, cs) else (r, n :: cs)
+              | None => (<[n:=li]> r, cs)
+              end
+            else (r, cs)) (∅ : raw_link_table, []) acc in
         pair {|
             (* Discard the accumulated AVL insertion proofs before VM
                reification; canonicalization preserves the underlying tree. *)
             symbols := NM.map_canon $
+              List.fold_left (fun t n => delete n t) clashes $
               List.fold_left (fun t '(n, _) => <[n:=conflict n]> t) dups (NM.from_raw s);
             types := List.fold_left (fun t '(n, d) =>
                        if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
@@ -230,7 +253,8 @@ Module Import translation_unit.
             mtypes := ∅;
             maliases := ∅;
             minstances := ∅;
-            dropped_symbols := sort.sort dropped
+            dropped_symbols := sort.sort (clashes ++ dropped);
+            symbol_links := NM.from_raw links
           |} dups.
 
   Definition list_decls (ls : list translation_unit.t) :=
@@ -327,6 +351,11 @@ Definition Dusing_namespace (alias : name) (canonical : name) : K :=
 
 Definition Dglobal_using_namespace (alias : name) : K :=
   _global_alias alias.
+
+(** The [link_info] of the symbol [n]. *)
+Definition Dlink (n : obj_name) (sym : PrimString.string) (internal weak : bool)
+    (target : option link_target) : K :=
+  _link n (Build_link_info sym internal weak target).
 
 Definition Dstatic_assert (msg : option PrimString.string) (e : Expr) : K :=
   _static_assert msg e.
