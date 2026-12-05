@@ -28,6 +28,7 @@ Require Import skylabs.lang.cpp.logic.translation_unit.
 Require Import skylabs.lang.cpp.logic.dispatch.
 Require Import skylabs.lang.cpp.logic.dynamic_cast.
 Require Import skylabs.lang.cpp.logic.func.
+Require Import skylabs.lang.cpp.logic.layout.
 Require Import skylabs.iris.extra.bi.errors.
 
 #[local] Arguments ERROR {_ _} _%_bs.
@@ -710,70 +711,6 @@ Module Type Expr.
       | _ => is_scalar_type t
       end.
 
-    (** [union_member_aligned cls ty]: the alignment of [ty] divides the
-    alignment of the union [cls]. Then a member of type [ty] at offset [0] of
-    an object of type [cls] is aligned. *)
-    Definition union_member_aligned (cls : globname) (ty : type) : Prop :=
-      exists am au : N,
-        align_of ty = Some am /\ align_of (Tnamed cls) = Some au /\ (am | au)%N.
-
-    (** [wp_union_start cls i m base check Q] is the start of the lifetime of
-    member [i] (declared as [m]) of the union object of type [cls] at [base],
-    as [class.union.general]/5 gives it for an assignment.
-
-    - If member [i] is alive, nothing occurs. Then the caller already has
-      the storage of member [i], and [Q] uses it (first branch). [check] is
-      the [reference_to] check of the address of the member, which the
-      evaluation of the left operand did not do.
-    - Otherwise the union object must have no active member: [unionR cls 1$m
-      None] has all the bytes of the union object. The rule takes these bytes
-      and gives [unionR cls 1$m (Some i)] and an object of the type of member
-      [i] with no value ([anyR]) in its storage. If a different member was
-      active, the caller first ends it and uses [union_forget_member]. For a
-      member of a scalar type, [implicit_destruct_int] and the like give the
-      [tblockR] that [union_forget_member] needs. The step gives [anyR] of
-      the type of the member at its address, which gives [type_ptr] and so
-      [reference_to] for that type. [wp_lval_union_lhs] checks that this type
-      is the type of the member expression (up to qualifiers), so [check] is
-      not needed in this branch.
-
-    The second branch is the reverse of [union_forget_member], together with
-    the creation of the object of the member. It is an operational step: it
-    occurs only in an assignment, and no other rule gives this storage to a
-    member that is not alive. It needs:
-    - full ownership ([1$m]): the step changes the active member, and
-      [unionR_agree] ties the active member of all fractions of a union;
-    - the alignment of the member to divide the alignment of the union
-      ([union_member_aligned]), because [anyR] at the member says that the
-      member is aligned. cpp2v gives the members of a packed union a
-      [Trealigned] type with the alignment that the layout guarantees, so this
-      holds for the unions that cpp2v prints;
-    - the layout that cpp2v prints: the member is at offset [0], and its
-      storage is inside the storage of the union (see [union_forget_member]).
-
-    The fancy update before the second branch lets the caller end the
-    previous active member and use [union_forget_member] at this point. It
-    adds nothing to the rule: the continuation of an evaluation allows a
-    fancy update ([wp_lval_shift], [wp_operand_shift]). *)
-    Definition wp_union_start (cls : globname) (i : nat) (m : Member) (base : ptr)
-        (check Q : epred) : mpred :=
-      (check ** Q) \\//
-      (let mty := erase_qualifiers m.(mem_type) in
-       |={top}=>
-       [| union_member_aligned cls mty |] **
-       base |-> unionR cls 1$m None **
-       (base |-> unionR cls 1$m (Some i) -*
-        base ,, _field (Field cls m.(mem_name)) |-> anyR mty 1$m -* Q)).
-
-    Lemma wp_union_start_frame cls i m base check Q Q' :
-      (Q -* Q') |-- wp_union_start cls i m base check Q -* wp_union_start cls i m base check Q'.
-    Proof.
-      rewrite /wp_union_start. iIntros "K [[C Q]|W]".
-      - iLeft. iFrame "C". by iApply "K".
-      - iRight. iMod "W" as "(% & U & W)". iModIntro. iFrame "U". iSplit; first done.
-        iIntros "U M". iApply "K". iApply ("W" with "U M").
-    Qed.
-
     (** [union_assign_member cls f] is the index and the declaration of member
     [f] of the union [cls], if [wp_lval_assign_union] can start it. *)
     Definition union_assign_member (cls : globname) (f : field_name) : option (nat * Member) :=
@@ -812,7 +749,8 @@ Module Type Expr.
                     letI* base, free := read_arrow arrow a in
                     let p := base ,, _field (Field cls f) in
                     Q p (fun K => wp_union_start cls i m base
-                                    (reference_to (erase_qualifiers ty) p) K) free
+                                    (reference_to (erase_qualifiers ty) p)
+                                    (anyR (erase_qualifiers m.(mem_type)) 1$m) K) free
                   else False
               | None => False
               end

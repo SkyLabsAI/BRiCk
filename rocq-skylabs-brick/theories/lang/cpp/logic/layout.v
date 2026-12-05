@@ -135,13 +135,21 @@ Section with_Σ.
   union. [wp_union_copy] does not apply to a union with such a member, see
   there.
 
-  The reverse of [union_forget_member] is not a rule here: it is part of the
-  assignment that starts the lifetime of a member, [wp_union_start] and
-  [wp_lval_assign_union] in [logic/expr.v]. That step also creates the object
-  of the member, and it needs one more condition: the alignment of the member
-  must divide the alignment of the union ([union_member_aligned]). A ghost
-  rule for the reverse direction alone would give the storage of a member
-  that has no object, outside of an operation that creates one. *)
+  The reverse of [union_forget_member] is not a rule here: it is
+  [wp_union_start] (below), a part of the two operations that create the
+  object of a member that is not alive: the assignment that starts the
+  lifetime of a member ([wp_lval_assign_union] in [logic/expr.v]) and a
+  non-allocating new-expression in the storage of a member
+  ([wp_new_union_member] in [logic/new_delete.v], for example
+  <<new (&u.m) T(args)>>). The step needs one more condition: the alignment
+  of the member must divide the alignment of the union
+  ([union_member_aligned]). A ghost rule for the reverse direction alone
+  would give the storage of a member that has no object, outside of an
+  operation that creates one.
+
+  [type_ptr_o_field_union] gives [type_ptr] (an address fact, not an object)
+  of a member from [type_ptr] of the union, with the same alignment
+  condition. The evaluation of <<&u.m>> needs it when [m] is not alive. *)
   Axiom union_forget_member : forall (cls : globname) (un : decl.Union) (i : nat) (m : Member),
     glob_def σ cls = Some (Gunion un) ->
     un.(u_fields) !! i = Some m ->
@@ -204,6 +212,95 @@ Section with_Σ.
     intros Hg Hall. apply (anyR_union_forget cls un Hg).
     intros i m Hf. apply union_member_prim_destroy.
     eapply Forall_lookup_1 in Hall; eauto.
+  Qed.
+
+  (** [union_member_aligned cls ty]: the alignment of [ty] divides the
+  alignment of the union [cls]. Then a member of type [ty] at offset [0] of
+  an object of type [cls] is aligned. *)
+  Definition union_member_aligned (cls : globname) (ty : type) : Prop :=
+    exists am au : N,
+      align_of ty = Some am /\ align_of (Tnamed cls) = Some au /\ (am | au)%N.
+
+  (** [type_ptr] of a member of a union follows from [type_ptr] of the union,
+  as [type_ptr_o_field_type_ptr] gives it for a field of a structure.
+  [type_ptr] is about the address only: the member can have no object (see
+  [type_ptr]). The rule needs the conditions that make the address of the
+  member a correct address for its type: the type has a size, and its
+  alignment divides the alignment of the union ([union_member_aligned]). The
+  member is at offset [0], and its storage is inside the storage of the union
+  (the layout that cpp2v prints, see [union_forget_member]). As for
+  structures, [m] is the first member with the name [f].
+
+  Caution: this gives [type_ptr] at all members of a union at the same time,
+  also at members that are not active. Today no rule relates the addresses
+  of two members of a union ([eval_o_field] is stated for structures only),
+  so the raw bytes of one member cannot be moved to another member with
+  [ptr_congP]. A rule that gives [eval_o_field] for union members would make
+  such a move possible (a read of an inactive member through its bytes), so
+  it must not be added without a check of this axiom. *)
+  Axiom type_ptr_o_field_union : forall (p : ptr) (cls : globname) (un : decl.Union)
+      (f : field_name) (m : Member),
+    glob_def σ cls = Some (Gunion un) ->
+    snd <$> list_find (fun m' => m'.(mem_name) = f) un.(u_fields) = Some m ->
+    is_Some (size_of σ m.(mem_type)) ->
+    union_member_aligned cls m.(mem_type) ->
+    type_ptr (Tnamed cls) p |-- type_ptr m.(mem_type) (p ,, _field (Field cls f)).
+
+  (** [wp_union_start cls i m base check R Q] is the start of the lifetime of
+  member [i] (declared as [m]) of the union object of type [cls] at [base].
+  An operation that can make member [i] the active member uses it: the
+  assignment of [class.union.general]/5 ([wp_lval_assign_union] in
+  [logic/expr.v]) with [R] equal to [anyR] of the type of the member, and a
+  new-expression that creates an object in the storage of the member
+  ([wp_new_union_member] in [logic/new_delete.v]) with [R] equal to
+  [tblockR] of the type of the member.
+
+  - If the caller already has the resource of member [i] that [Q] needs
+    (the member is alive, or for a new-expression, its object has ended and
+    the caller has its storage), the union object does not change (first
+    branch). [check] is a check that the operation did not do before
+    ([emp] for a new-expression, which did the checks when it evaluated its
+    operand).
+  - Otherwise the union object must have no active member: [unionR cls 1$m
+    None] has all the bytes of the union object. The step takes these bytes
+    and gives [unionR cls 1$m (Some i)] and [R] at the address of member [i].
+    If a different member was active, the caller first ends it and uses
+    [union_forget_member].
+
+  The second branch is the reverse of [union_forget_member], with [R] in
+  place of [tblockR]. It is not a rule alone: it occurs only as a part of an
+  operation that creates the object of the member, and no other rule gives
+  this storage to a member that is not alive. It needs:
+  - full ownership ([1$m]): the step changes the active member, and
+    [unionR_agree] ties the active member of all fractions of a union;
+  - the alignment of the member to divide the alignment of the union
+    ([union_member_aligned]), because [anyR] and [tblockR] at the member say
+    that the member is aligned. cpp2v gives the members of a packed union a
+    [Trealigned] type with the alignment that the layout guarantees, so this
+    holds for the unions that cpp2v prints;
+  - the layout that cpp2v prints: the member is at offset [0], and its
+    storage is inside the storage of the union (see [union_forget_member]).
+
+  The fancy update before the second branch lets the caller end the
+  previous active member and use [union_forget_member] at this point. It
+  adds nothing to the rule: the continuation of an evaluation allows a fancy
+  update ([wp_lval_shift], [wp_operand_shift]). *)
+  Definition wp_union_start (cls : globname) (i : nat) (m : Member) (base : ptr)
+      (check : mpred) (R : Rep) (Q : mpred) : mpred :=
+    (check ** Q) \\//
+    (|={⊤}=>
+     [| union_member_aligned cls (erase_qualifiers m.(mem_type)) |] **
+     base |-> unionR cls 1$m None **
+     (base |-> unionR cls 1$m (Some i) -*
+      base ,, _field (Field cls m.(mem_name)) |-> R -* Q)).
+
+  Lemma wp_union_start_frame cls i m base check R Q Q' :
+    (Q -* Q') |-- wp_union_start cls i m base check R Q -* wp_union_start cls i m base check R Q'.
+  Proof.
+    rewrite /wp_union_start. iIntros "K [[C Q]|W]".
+    - iLeft. iFrame "C". by iApply "K".
+    - iRight. iMod "W" as "(% & U & W)". iModIntro. iFrame "U". iSplit; first done.
+      iIntros "U M". iApply "K". iApply ("W" with "U M").
   Qed.
 
   (** Empty arrays still carry their element type's alignment. Requiring a
