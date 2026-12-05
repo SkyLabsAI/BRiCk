@@ -10,6 +10,17 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.03: `translation_unit` has a new last field
+`symbol_links : NM.t link_info`, so code that calls `makeTranslationUnit`
+needs one more argument (`∅`). cpp2v prints
+`Dlink n sym mangled internal weak target` for each variable and function `n`:
+its link name (the asm label, else the mangled name), whether that is the
+mangled name, whether it has internal linkage, whether it is weak, and its
+`alias`, `weakref` or `ifunc` target. cpp2v used to drop asm labels and these
+attributes. A name with two different link names in one unit denotes two
+entities, so the parser drops it (`dropped_symbols`). The type check
+(`check_tu`) accepts a reference to a dropped symbol at its annotated type.
+
 2026.12.02: `CPP_LOGIC` has a new axiom, `tptsto_same_address_frac`: two
 `tptsto` facts at the same address have fractions that add up to at most 1.
 Models of `CPP_LOGIC` must supply it. The lemma `tptsto_same_address_excl`

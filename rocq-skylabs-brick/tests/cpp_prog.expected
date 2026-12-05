@@ -68,6 +68,13 @@ module =
       TM.this := NM.Raw.Leaf mcore.tpreinst;
       TM.is_bst := internal.NameMap.Raw.Proofs.empty_bst mcore.tpreinst
     |};
-  dropped_symbols := []
+  dropped_symbols := [];
+  symbol_links :=
+    {|
+      TM.this := NM.Raw.Leaf link_info;
+      TM.is_bst :=
+        internal.NameMap.check_canon_ok (internal.NameMap.Raw.Leaf link_info)
+          I
+    |}
 |}
      : translation_unit
