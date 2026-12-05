@@ -35,6 +35,7 @@ Definition Bits_opaque : Opaque :=
    ; o_alignment := 8
    ; o_dtor := "Bits::~Bits()"
    ; o_trivially_destructible := true
+   ; o_pass_by_temporary := Some "Bits::Bits(Bits&&)"%cpp_name
    ; o_delete := None
    ; o_reason := "bitfields are not supported"
    ; o_bitfields :=
@@ -115,5 +116,5 @@ End with_Sigma.
     compatible with a struct carrying the same metadata (see [GlobDecl_le]). *)
 Example opaque_record_not_below_struct :
   GlobDecl_le (Gopaque Bits_opaque)
-    (Gstruct (Build_Struct [] [] [] [] "Bits::~Bits()" true None POD 8 8 [])) = false.
+    (Gstruct (Build_Struct [] [] [] [] "Bits::~Bits()" true None None POD 8 8 [])) = false.
 Proof. reflexivity. Qed.

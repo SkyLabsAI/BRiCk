@@ -39,7 +39,7 @@ Proof. iIntros "Q W R". iApply ("Q" with "(W R)"). Qed.
 #[local] Remove Hints Ar_Definite CC_C : typeclass_instances.
 
 (**
-[Kreturn ty Q] is the continuation of the body of a function or method
+[Kreturn tu ty Q] is the continuation of the body of a function or method
 whose declared return type is [ty].
 
 A function returning cv <<void>> may <<return;>> or fall off the end
@@ -48,14 +48,15 @@ matching the fraction [cQp.mk (q_const cv) 1] that callers receive.
 Normal completion of a non-void function is undefined behavior. The frontend
 makes the implicit <<return 0;>> at the end of <<main>> explicit.
 *)
-Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (ty : type) (Q : ptr -> mpred) (rt : ReturnType) : mpred :=
+Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ty : type) (Q : ptr -> mpred) (rt : ReturnType) : mpred :=
   match rt with
   | Normal | ReturnVoid =>
     match drop_qualifiers ty with
     | Tvoid => Forall p : ptr, p |-> primR Tvoid (cQp.mk (q_const (take_qualifiers ty)) 1) Vvoid -* Q p
     | _ => ERROR "Kreturn: normal completion of a non-void function"
     end
-  | ReturnVal p => Q p
+  (* [pass_copy]: the result object can be a copy ([temp_copy], [class.temporary]/3). *)
+  | ReturnVal p => pass_copy tu ty p Q
   (* [ReturnNRVO] must have been turned into [ReturnVal] by the [Kfree] of the
      scope declaring the variable: reaching the function boundary means the
      returned name was not an automatic variable of this function. *)
@@ -65,20 +66,22 @@ Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (ty : type) (Q : ptr -> mp
      back in a <<switch>> body to before the <<case>> that was entered. *)
   | Goto _ => False
   end.
-#[global] Arguments Kreturn_inner _ _ _ _ _ _ !rt /.
+#[global] Arguments Kreturn_inner _ _ _ _ _ _ _ !rt /.
 
-Definition Kreturn `{Σ : cpp_logic, σ : genv} (ty : type) (Q : ptr -> mpred) : Kpred :=
-  KP $ Kreturn_inner ty Q.
+Definition Kreturn `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ty : type) (Q : ptr -> mpred) : Kpred :=
+  KP $ Kreturn_inner tu ty Q.
 #[global] Hint Opaque Kreturn : typeclass_instances.
 
 Section Kreturn.
   Context `{Σ : cpp_logic, σ : genv}.
 
-  Lemma Kreturn_frame ty (Q Q' : ptr -> mpred) (rt : ReturnType) :
+  Lemma Kreturn_frame tu tu' ty (Q Q' : ptr -> mpred) (rt : ReturnType) :
+    sub_module tu tu' ->
     Forall p, Q p -* Q' p
-                |-- Kreturn ty Q rt -* Kreturn ty Q' rt.
+                |-- Kreturn tu ty Q rt -* Kreturn tu' ty Q' rt.
   Proof.
-    iIntros "HQ". destruct rt; cbn; try case_match; auto.
+    intros Hsub. iIntros "HQ". destruct rt; cbn -[pass_copy]; try case_match; auto.
+    all: try by iApply (pass_copy_frame with "HQ").
     all: iIntros "HR" (?) "R"; iApply "HQ"; by iApply "HR".
   Qed.
 End Kreturn.
@@ -585,7 +588,7 @@ place to support `XX_shift` lemmas. This could be fixed.
     | Impl body =>
       let ρ vap := Remp None vap f.(f_return) in
       letI* ρ, cleanup := bind_vars tu f.(f_arity) f.(f_params) args ρ in
-      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn f.(f_return) $ fun x => |={top}=>?u |> Q x)
+      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn tu f.(f_return) $ fun x => |={top}=>?u |> Q x)
     | Builtin builtin =>
       let ts := List.map snd f.(f_params) in
       wp_builtin_func builtin (Tfunction $ @FunctionType _ f.(f_cc) f.(f_arity) f.(f_return) ts) args Q
@@ -615,7 +618,7 @@ Section wp_func.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; iIntros (?) "Q".
+    all: iApply Kreturn_frame; [done|]; iIntros (?) "Q".
     all: iApply ("HQ" with "Q").
   Qed.
 
@@ -632,7 +635,7 @@ Section wp_func.
     iApply bind_vars_frame; [done|]. iIntros (??) "wp !>"; iRevert "wp".
     iApply wp_frame; [done|]. iIntros (?).
     iApply Kcleanup_frame; [done|].
-    iApply Kreturn_frame. auto.
+    iApply Kreturn_frame; [done|]. auto.
   Qed.
 
   Lemma wp_func_elim tu f args Q :
@@ -769,7 +772,7 @@ parameters.
     | thisp :: rest_vals =>
       let ρ va := Remp (Some thisp) va m.(m_return) in
       letI* ρ, cleanup := bind_vars tu m.(m_arity) m.(m_params) rest_vals ρ in
-      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn m.(m_return) $ fun x => |={top}=>?u |> Q x)
+      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn tu m.(m_return) $ fun x => |={top}=>?u |> Q x)
     | _ => ERROR "wp_method: no arguments"
     end
   | Some Defaulted =>
@@ -832,7 +835,7 @@ Section wp_method.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; iIntros (?) "Q".
+    all: iApply Kreturn_frame; [done|]; iIntros (?) "Q".
     all: iApply ("HQ" with "Q").
   Qed.
 
@@ -863,7 +866,7 @@ Section wp_method.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; auto.
+    all: iApply Kreturn_frame; [done|auto].
   Qed.
 
   Lemma wp_method_elim tu m args Q :
