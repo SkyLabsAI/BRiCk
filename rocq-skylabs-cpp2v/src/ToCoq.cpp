@@ -224,7 +224,10 @@ static fmt::Formatter &printAbi(fmt::Formatter &out,
                << toCoqSigned(
                       clang::TargetInfo::isTypeSigned(target.getWCharType()))
                << fmt::nbsp << toCoqEndian(target) << fmt::nbsp
-               << toCoqLangVersion(ctxt.getLangOpts()) << ")";
+               << toCoqLangVersion(ctxt.getLangOpts()) << fmt::nbsp
+               << fmt::BOOL(ctxt.getLangOpts().SizedDeallocation) << fmt::nbsp
+               << fmt::BOOL(ctxt.getLangOpts().AlignedAllocation) << fmt::nbsp
+               << target.getNewAlign() / target.getCharWidth() << ")";
 }
 
 void printCache(::Module &mod, Cache &cache, CoqPrinter &print,

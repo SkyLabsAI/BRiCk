@@ -32,6 +32,20 @@ NES.Begin abi.
   ; byte_order : endian
   ; lang_version : lang_version.t
     (* ^ the C++ language version used to compile the translation unit *)
+  ; sized_deallocation : bool
+    (* ^ whether the usual deallocation functions with a size parameter are
+       used (<<-fsized-deallocation>>). This changes the <<operator delete>>
+       that a <<delete>> expression or a virtual destructor selects
+       (<https://eel.is/c++draft/expr.delete#9>), so the translation units of a
+       program must agree on it. *)
+  ; aligned_allocation : bool
+    (* ^ whether the allocation and deallocation functions with an
+       <<std::align_val_t>> parameter are used (<<-faligned-allocation>>). *)
+  ; new_alignment : N
+    (* ^ <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>> in bytes (<<-fnew-alignment>>):
+       a type with a greater alignment is over-aligned
+       (<https://eel.is/c++draft/basic.align#3>), and its allocation and
+       deallocation use the aligned functions. *)
   }.
   #[only(lens,eq_dec)] derive t.
 
@@ -81,9 +95,9 @@ NES.Begin abi.
   (** Common Linux ABIs. Just for testing. *)
 
   Definition x64_linux : t :=
-    mkT int_rank.Ilong Signed Signed Little lang_version.Cpp17.
+    mkT int_rank.Ilong Signed Signed Little lang_version.Cpp17 true true 16.
   Definition armle64_linux : t :=
-    mkT int_rank.Ilong Unsigned Unsigned Little lang_version.Cpp17.
+    mkT int_rank.Ilong Unsigned Unsigned Little lang_version.Cpp17 true true 16.
 
   Definition abi_default : t := x64_linux.
 NES.End abi.

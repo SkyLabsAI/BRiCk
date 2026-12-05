@@ -47,6 +47,8 @@ Module walk.
   | Gap (g : gap) (msg : PrimString.string)
   | Ref (n : name)    (** needs the definition of [n] (type, function, variable) *)
   | Access (n : name) (** accesses a member of an object of class [n] *)
+  | Assigns (n : name)
+    (** assigns to a member of an object of class [n], or to a part of that member *)
   | Bcall (n : name)  (** calls builtin [n] directly ([Cbuiltin2fun]) *).
 
 Section with_monad.
@@ -163,6 +165,40 @@ Section with_monad.
     match e with
     | Ecast _ e | Eexplicit_cast _ _ e | Eimplicit e => strip_casts e
     | _ => e
+    end.
+
+  (** The class of the object that [Emember arrow e _ _ _] or
+      [Ebitfield arrow e _ _] accesses. With [arrow], [e] is a pointer. *)
+  Definition member_class (arrow : bool) (e : Expr) : option name :=
+    let obj := drop_qualifiers (type_of e) in
+    let obj := if arrow then (if obj is Tptr t then drop_qualifiers t else obj) else obj in
+    if obj is Tnamed cls then Some cls else None.
+
+  (** The classes that the lvalue [e] accesses a member of, including the
+      classes of the objects that contain [e]. For example, [u.s.x] gives the
+      classes of [s] and of [u]. The path goes through array elements, and
+      stops at a pointer. *)
+  Fixpoint member_path (e : Expr) : list name :=
+    match e with
+    | Emember arrow e' _ _ _ =>
+        from_option (fun cls => [cls]) [] (member_class arrow e')
+        ++ if arrow then [] else member_path e'
+    | Esubscript e' _ _ | Ecast Carray2ptr e' => member_path e'
+    | _ => []
+    end.
+
+  (** Assigning to the lvalue [e]. Only an assignment to a union member can
+      change the active member ([class.union.general]/6). The built-in
+      assignments, the increment and decrement operators, and the calls of
+      [operator=] count. A call of a user-defined [operator=] does not change
+      the active member, but this is not told apart from a trivial one. *)
+  Definition assigns (e : Expr) : M := List.map Assigns (member_path e).
+
+  (** The name of an [operator=] member function. *)
+  Definition is_assign_op (n : name) : bool :=
+    match n with
+    | Nscoped _ (Nop _ OOEqual _) => true
+    | _ => false
     end.
 
   (** Every rule needs [__ATOMIC_SEQ_CST] (5). A non-literal order (e.g. a
@@ -401,16 +437,17 @@ Section with_monad.
         | inl t => type t
         end <+> type t
     | Eoffsetof t1 _ t2 => FAIL "offsetof" <+> type t1 <+> type t2
-    | Eassign e1 e2 t | Ebf_assign e1 e2 t => expr e1 <+> expr e2 <+> type t
-    | Eassign_op op e1 e2 t | Ebf_assign_op op e1 e2 t => expr e1 <+> expr e2 <+> type t <+> check_binop op (type_of e1) (type_of e2) t
+    | Eassign e1 e2 t | Ebf_assign e1 e2 t => assigns e1 <+> expr e1 <+> expr e2 <+> type t
+    | Eassign_op op e1 e2 t | Ebf_assign_op op e1 e2 t => assigns e1 <+> expr e1 <+> expr e2 <+> type t <+> check_binop op (type_of e1) (type_of e2) t
     | Epreinc e t | Epostinc e t | Epredec e t | Epostdec e t
     | Ebf_preinc e t | Ebf_postinc e t | Ebf_predec e t | Ebf_postdec e t =>
-        expr e <+> type t <+>
+        assigns e <+> expr e <+> type t <+>
         if is_float_type (type_of e) || is_float_type t then FAIL "unsupported floating increment/decrement" else OK
     | Eseqand e1 e2 | Eseqor e1 e2 | Ecomma e1 e2 | Ebf_comma e1 e2 => expr e1 <+> expr e2
     | Ecall f es => prvalue_class e <+> expr f <+> lst expr es
-    | Eoperator_call _ impl es =>
+    | Eoperator_call op impl es =>
         prvalue_class e <+>
+        (if op is OOEqual then opt assigns (head es) else OK) <+>
         match impl with
         | operator_impl.Func n _ | operator_impl.MFunc n _ _ => REF n
         end <+> lst expr es
@@ -418,11 +455,13 @@ Section with_monad.
     | Einitlist es oe t => lst expr es <+> opt expr oe <+> type t
     | Einitlist_union _ oe t => opt expr oe <+> type t
     | Einitlist_std e t => expr e <+> type t
-    | Emember_call _ mr obj es =>
+    | Emember_call arrow mr obj es =>
         prvalue_class e <+>
         match mr with
         | inr f => FAIL "call through a pointer to member function" <+> expr f
-        | inl (n, _, _) => REF n
+        | inl (n, _, _) =>
+            (* With [arrow], [obj] is a pointer. *)
+            REF n <+> if is_assign_op n && negb arrow then assigns obj else OK
         end <+> expr obj <+> lst expr es
     | Enew (n, t) es _ t1 oe1 oe2 =>
         REF n <+> name n <+> type t <+> lst expr es <+> type t1 <+> opt expr oe1 <+> opt expr oe2
@@ -433,17 +472,13 @@ Section with_monad.
         <+> cast c <+> expr e <+> check_float_cast_expr c (type_of e)
     | Emember arrow e an _ t =>
         (* With [arrow], [e] is a pointer; either way, the class must be defined. *)
-        let obj := drop_qualifiers (type_of e) in
-        let obj := if arrow then (if obj is Tptr t then drop_qualifiers t else obj) else obj in
-        (if obj is Tnamed cls then [Access cls; Ref cls] else OK)
+        (if member_class arrow e is Some cls then [Access cls; Ref cls] else OK)
         <+> expr e <+> atomic_name type an <+> type t
     | Ebitfield arrow e _ t =>
         (* Only the bit-fields that cpp2v lists in [o_bitfields] have a
            semantics; accesses to the others are stuck. The record is opaque,
            so this is not an [Access] (see [opaque_members]). *)
-        let obj := drop_qualifiers (type_of e) in
-        let obj := if arrow then (if obj is Tptr t then drop_qualifiers t else obj) else obj in
-        (if obj is Tnamed cls then REF cls else OK)
+        (if member_class arrow e is Some cls then REF cls else OK)
         <+> PARTIAL "bit-field access: only integer bit-fields of classes are modelled"
         <+> expr e <+> type t
     | Estmt s t => FAIL "statement expression" <+> stmt s <+> type t
@@ -751,10 +786,10 @@ Module report.
 
   (** [walk.no_refs] discards needs, never gaps. *)
   Lemma fails_no_refs m : check.fails (walk.no_refs m) = check.fails m.
-  Proof. elim: m => [//|[[] ?|?|?|?] m IH] /=; by rewrite IH. Qed.
+  Proof. elim: m => [//|[[] ?|?|?|?|?] m IH] /=; by rewrite IH. Qed.
 
   Lemma partials_no_refs m : partials (walk.no_refs m) = partials m.
-  Proof. elim: m => [//|[[] ?|?|?|?] m IH] /=; by rewrite IH. Qed.
+  Proof. elim: m => [//|[[] ?|?|?|?|?] m IH] /=; by rewrite IH. Qed.
 
   (** [n] with its [Unsupported] gaps, if any. *)
   Definition named (n : name) (m : walk.M) : list (PrimString.string * list PrimString.string) :=
@@ -846,12 +881,14 @@ Module report.
       List.filter (fun n => bool_decide (is_Some (tu.(types) !! n))) (refs m).
 
     (** Unions only record their active member, but changing it is not
-        supported (see [union_change] in [logic/layout.v]). *)
+        supported (see [union_change] in [logic/layout.v]). Only an
+        assignment to a union member can change it. A read, or taking the
+        address of a member, cannot. *)
     Definition union_members (m : walk.M) : list PrimString.string :=
       List.flat_map (fun i =>
-        if i is walk.Access n then
+        if i is walk.Assigns n then
           if tu.(types) !! n is Some (Gunion _)
-          then ["union member access: changing the active member is not supported"%pstring]
+          then ["assignment to a union member: changing the active member is not supported"%pstring]
           else []
         else []) m.
 
