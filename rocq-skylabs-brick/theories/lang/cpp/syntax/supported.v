@@ -850,10 +850,11 @@ Module report.
   (** ** Dropped symbols
 
       [cpp.prog] drops every symbol whose name may denote several entities
-      ([has_unsupportedN]), and records its name in [dropped_symbols]. Each
+      ([has_unsupportedN], or a name with two link names), and records its
+      name in [dropped_symbols]. Each
       gets the verdict "unsupported", since no fact about it is available. *)
   Definition dropped_gap : PrimString.string :=
-    "name may denote several entities (it contains an unsupported part): cpp.prog dropped it".
+    "name may denote several entities: cpp.prog dropped it".
 
   Definition dropped_entry (input : PrimString.string) (n : name) : entry :=
     mk_entry input (print n) "unsupported" [dropped_gap] [] [] [].

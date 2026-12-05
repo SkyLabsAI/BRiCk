@@ -298,6 +298,45 @@ Record StaticAssert : Set := Build_StaticAssert
 #[global] Instance StaticAssert_eq : EqDecision StaticAssert.
 Proof. solve_decision. Defined.
 
+(** ** Link information *)
+
+(** An <<alias>>, <<weakref>> or <<ifunc>> attribute gives a symbol the
+    storage or code of another symbol. *)
+Variant link_target : Set :=
+| LTalias (sym : PrimString.string)
+  (** <<alias("sym")>> or <<weakref("sym")>>: the storage or code is that of
+      the symbol [sym]. *)
+| LTifunc (resolver : PrimString.string)
+  (** <<ifunc("resolver")>>: the function [resolver] selects the code at load
+      time. *).
+#[global] Instance link_target_eq_dec : EqDecision link_target.
+Proof. solve_decision. Defined.
+
+(** BRiCk names a symbol by its C++ name, while the linker binds a symbol by
+    its link name. [link_info] records what the link-time checks
+    ([link_check]) need to know about a symbol. *)
+Record link_info : Set := Build_link_info
+  { li_symbol : PrimString.string
+    (** the link name: the asm label (<<__asm__("sym")>>) if there is one,
+        else the mangled name *)
+  ; li_mangled : bool
+    (** If true, [li_symbol] is the mangled name of the symbol (Itanium ABI), not an
+        asm label or a name that is not mangled (<<extern "C">>). The
+        compiler gives the entities of C++ that it makes (other constructor
+        and destructor variants, vtables, guard variables, thunks) link names
+        that start with <<_Z>>, and the units do not record them. *)
+  ; li_internal : bool
+    (** If true, the symbol has internal linkage (<<static>>, unnamed namespace), so
+        another unit can have an entity of the same name *)
+  ; li_weak : bool
+    (** If true, the symbol is weak: the linker can replace a weak definition with
+        another one, and resolves a weak declaration that no unit defines
+        to address 0 *)
+  ; li_target : option link_target
+  }.
+#[global] Instance link_info_eq_dec : EqDecision link_info.
+Proof. solve_decision. Defined.
+
 (** ** Aliases *)
 
 (** These support
@@ -401,6 +440,21 @@ Is then a translation unit a "singleton" value in this monoid?
 *)
 
 Record translation_unit : Type := makeTranslationUnit {
+  (** The [link_info] of the variables and functions, for [link_check], in
+      the reverse order of cpp2v's output. [sub_module] ignores this field.
+      - A name in [dropped_symbols] can have several entries.
+      - A name can have an entry here and none in [symbols]: the symbol is
+        dropped, or cpp2v does not support it.
+      - A symbol can have no entry: a special member function that the parser
+        adds ([Oimplicit_default_ctor] and others).
+      This is a list, because a name map would keep a proof of its
+      well-formedness that is as large as the table.
+      Keep this field first. Conversion, which unification uses for terms without
+      evars, compares constructor arguments from the last to the first, and lists
+      from their ends. As the last field, this list made each failed comparison
+      of two units (for example of two [denoteModule] facts) go through it all. *)
+  symbol_links      : list (obj_name * link_info);
+
   symbols           : symbol_table;
   types             : type_table;
   namespace_aliases : alias_table.t;
@@ -414,7 +468,8 @@ Record translation_unit : Type := makeTranslationUnit {
   minstances : Minstance_table;
 
   (** The symbols that [cpp.prog] dropped because their names may denote
-      several entities ([has_unsupportedN]): no fact about them is available,
+      several entities ([has_unsupportedN], or two different link names in
+      [symbol_links]): no fact about them is available,
       and [supported.report] lists them as unsupported. [sub_module] ignores
       this field, which is empty for most translation units. *)
   dropped_symbols : list name
@@ -456,7 +511,7 @@ Definition defines_symbol (tu : translation_unit) (o : obj_name) : bool :=
 
 (** Just for testing *)
 Definition empty_tu (info : abi.t) : translation_unit :=
-  makeTranslationUnit ∅ ∅ ∅ [] [] info ∅ ∅ ∅ ∅ [].
+  makeTranslationUnit [] ∅ ∅ ∅ [] [] info ∅ ∅ ∅ ∅ [].
 #[global] Instance : Empty translation_unit :=
   empty_tu abi.abi_default.
 

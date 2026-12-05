@@ -385,7 +385,7 @@ Example diamond_layout_ok : layout_ok source "G" = true := eq_refl.
     the underlying type of an enumeration. *)
 Example layout_long_sizes :
   let sizes info :=
-    let tu := makeTranslationUnit ∅ (<["E"%cpp_name := Genum Tlong [] None]> ∅)
+    let tu := makeTranslationUnit [] ∅ (<["E"%cpp_name := Genum Tlong [] None]> ∅)
                 ∅ [] [] info ∅ ∅ ∅ ∅ [] in
     [tu_size_of tu Tlong; tu_size_of tu (Tenum "E")] in
   [sizes abi.arm32_linux; sizes abi.x64_linux] =
@@ -530,7 +530,7 @@ Definition misaligned_D (c v : Z) (size : N) : VStruct := {|
   vs_mixed_access_vbases := [] |}.
 
 Definition with_D (vs : VStruct) : translation_unit :=
-  makeTranslationUnit misaligned.(symbols) (<["D"%cpp_name := Gvstruct vs]> misaligned.(types))
+  makeTranslationUnit misaligned.(symbol_links) misaligned.(symbols) (<["D"%cpp_name := Gvstruct vs]> misaligned.(types))
     misaligned.(namespace_aliases) misaligned.(initializer) misaligned.(asserts) misaligned.(abi)
     misaligned.(msymbols) misaligned.(mtypes) misaligned.(maliases) misaligned.(minstances)
     misaligned.(dropped_symbols).
@@ -578,7 +578,7 @@ Definition extent_D (size : N) : VStruct := {|
   vs_mixed_access_vbases := [] |}.
 
 Definition extent_with_D (vs : VStruct) : translation_unit :=
-  makeTranslationUnit extent.(symbols) (<["D"%cpp_name := Gvstruct vs]> extent.(types))
+  makeTranslationUnit extent.(symbol_links) extent.(symbols) (<["D"%cpp_name := Gvstruct vs]> extent.(types))
     extent.(namespace_aliases) extent.(initializer) extent.(asserts) extent.(abi)
     extent.(msymbols) extent.(mtypes) extent.(maliases) extent.(minstances)
     extent.(dropped_symbols).

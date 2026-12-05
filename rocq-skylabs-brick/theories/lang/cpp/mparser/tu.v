@@ -15,6 +15,7 @@ Require Export skylabs.lang.cpp.syntax.decl.
 
 Definition with_templates (tu : translation_unit) (mtu : Mtranslation_unit) : translation_unit :=
   {|
+    translation_unit.symbol_links := tu.(translation_unit.symbol_links);
     translation_unit.symbols := tu.(translation_unit.symbols);
     translation_unit.types := tu.(translation_unit.types);
     translation_unit.namespace_aliases := tu.(translation_unit.namespace_aliases);

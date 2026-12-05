@@ -134,7 +134,9 @@ Module decltype.
     Record ext_tu : Set :=
     { ext_symbols : name -> option decltype
     ; ext_types : name -> option GlobDecl
-    ; ext_abi : abi.t }.
+    ; ext_abi : abi.t
+    ; ext_dropped : name -> bool
+      (** the symbols that [cpp.prog] dropped ([dropped_symbols]) *) }.
 
     #[local] Definition M : Set -> Type :=
       readerT.M (ext_tu * decltype * option exprtype * list (localname * decltype)) (trace.M Error.t).
@@ -662,11 +664,20 @@ Module decltype.
         | None => throw ("failed to find field "%bs, fld)
         end.
 
-      Definition type_of_global_or_field (n : name) : M decltype :=
+      (** Whether [cpp.prog] dropped the symbol [n] ([dropped_symbols]). *)
+      Definition is_dropped (n : name) : M bool :=
+        readerT.asks (fun '(tu, _, _, _) => tu.(ext_dropped) n).
+
+      (** The type of the global or field [n]. A reference to a dropped symbol
+          at the type [ty] is unsupported, not ill-typed: no fact about the
+          symbol is available, so its type is [ty]. *)
+      Definition type_of_global_or_field (n : name) (ty : decltype) : M decltype :=
         let* osym := readerT.asks (fun '(tu, _, _, _) => tu.(ext_symbols) n) in
         match osym with
         | Some sym => mret sym
         | None =>
+            let* dropped := is_dropped n in
+            if (dropped : bool) then mret ty else
             match n with
             | Nscoped cls fld =>
                 let* gd := global cls in
@@ -733,7 +744,7 @@ Module decltype.
             let* _ := require_eq (Tenum n) ct in
             mret $ Tenum n
         | Eglobal nm ty =>
-            let* from_env := type_of_global_or_field nm in
+            let* from_env := type_of_global_or_field nm (normalize_type ty) in
             trace ("from_env = "%bs, from_env) $
             (* A redeclaration may name the variable at a type that differs
                only by its alignment ([same_but_alignment]). *)
@@ -1358,7 +1369,8 @@ Module decltype.
   Definition tu_to_ext (tu : translation_unit) : internal.ext_tu :=
     {| internal.ext_symbols nm := fmap (M:=fun t => option t) type_of_value $ tu.(symbols) !! nm
     ; internal.ext_types nm := types tu !! nm
-    ; internal.ext_abi := tu.(abi) |}.
+    ; internal.ext_abi := tu.(abi)
+    ; internal.ext_dropped nm := List.existsb (fun n => bool_decide (n = nm)) tu.(dropped_symbols) |}.
 
   Definition of_expr (tu : translation_unit) (e : Expr) : trace.M Error.t decltype :=
      readerT.run (internal.of_expr e) (tu_to_ext tu, Tvoid, None, []).

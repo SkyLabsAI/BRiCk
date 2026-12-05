@@ -12,7 +12,7 @@ Definition symbols_reverse : symbol_table :=
   <["two::value"%cpp_name := boolean_global]>
     (<["one::value"%cpp_name := integer_global]> ∅).
 Definition source (syms : symbol_table) : translation_unit :=
-  makeTranslationUnit syms (<["one::Record"%cpp_name := Gtype]> ∅)
+  makeTranslationUnit [] syms (<["one::Record"%cpp_name := Gtype]> ∅)
     ∅ [] [] abi.abi_default ∅ ∅ ∅ ∅ [].
 
 Lemma canonical_namespaces_distinct :
