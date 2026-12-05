@@ -10,6 +10,26 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.05: the constructor of a union with no member initializer now gives
+`this |-> unionR cls 1$m None` after it took `this |-> tblockR`
+(`wp_union_initializer_list` was `Q` for the empty list, so the union object
+had no resource), and the destructor of a union now takes
+`this |-> unionR cls 1$m None` and returns `this |-> tblockR`, like the
+destructor of a structure takes `structR` (`wp_dtor` took `tblockR` and returned
+it, so a union destructor could not be verified from any state that a
+constructor gives). A proof of a constructor of a union (or of a structure that
+default-initializes a union member) now has the resource `unionR cls 1$m None`
+in its context. Where the logic is not affine (`Import linearity`), the
+specification must mention it or the proof must consume it. A specification
+of a union destructor that has `this |-> tblockR` as precondition no longer
+verifies: it must say how the union is destroyed, with `unionR cls 1$m None` or
+`anyR (Tnamed cls) 1$m`. The new axiom `union_forget_member` (in
+`logic/layout.v`) gives `unionR cls 1$m None` from `unionR cls 1$m (Some i)` and
+the `tblockR` of member `i`. The derived lemmas `anyR_union_forget` and
+`anyR_union_forget_prim` give it from `anyR`. They replace the commented-out
+`implicit_destruct_union`. No proof in BRiCk, auto, brick-libcpp,
+brick-libgtest, bhv or NOVA depends on the old behavior.
+
 2026.12.02: `CPP_LOGIC` has a new axiom, `tptsto_same_address_frac`: two
 `tptsto` facts at the same address have fractions that add up to at most 1.
 Models of `CPP_LOGIC` must supply it. The lemma `tptsto_same_address_excl`

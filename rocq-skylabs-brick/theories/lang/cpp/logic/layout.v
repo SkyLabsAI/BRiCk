@@ -77,7 +77,7 @@ Section with_Σ.
       now because we can not decompose [tptsto ty q Vundef] (which is what we
       get from [anyR]). *)
 
-  (** implicit destruction of an aggregate.
+  (** implicit destruction of a struct.
   XXX: Incompatible with [eval_o_base]. *)
   (* Axiom implicit_destruct_struct
   : forall cls st q,
@@ -86,41 +86,122 @@ Section with_Σ.
       cQp.frac q = 1%Qp ->
           type_ptrR (Tnamed cls)
       |-- (Reduce (struct_defR tblockR cls st q)) -*
-          |={↑pred_ns}=> tblockR (Tnamed cls) q.
+          |={↑pred_ns}=> tblockR (Tnamed cls) q. *)
 
-  (** implicit destruction of a union. *)
-  Axiom implicit_destruct_union : forall (cls : globname) un q,
-      glob_def σ cls = Some (Gunion un) ->
-      un.(u_trivially_destructible) ->
-      cQp.frac q = 1%Qp ->
-          type_ptrR (Tnamed cls)
-      |-- (Reduce (union_defR tblockR cls un q)) -* |={↑pred_ns}=> tblockR (Tnamed cls) q. *)
+  (** ** The storage of a union
 
-(*
-  (* the following rule would allow you to change the active entity in a union
-     using only ghost code. The C++ semantics does not permit this, rather
-     it requires this to happen in code, so we will need to fuse this rule into
-     the assignment rule.
+  [unionR cls q o] owns the bytes of the union object that are not the
+  storage of the active member [o]. If there is no active member ([o] is
+  [None]), it owns all the bytes of the union object. This is the reading
+  that [wp_union_copy] and [wp_union_self_copy] use, and it is the way
+  [structR] owns the padding between the fields of a structure.
+  [tblockR (Tnamed cls) 1$m] is the same bytes without an object on them.
 
-     NOTE the axiom requires that the union element has been destructed
-          (which will often be done implicitly), and the result gives you
-          uninitialized memory ([tblockR]).
+  The constructor of a union with no initializer gives [unionR cls 1$m None]
+  for the block that it takes (see [wp_union_initializer_list]). The
+  destructor takes it back and returns the block (see [wp_dtor]). The
+  destructor is the only step that ends the lifetime of the union object, as
+  for a structure, where the destructor takes [structR]. There is no rule that
+  turns [unionR] into [tblockR] outside the destructor: such a rule would
+  give the block to a union that is alive, and then the destructor, which only
+  takes [unionR], could not be called once only.
 
-     NOTE C++ would permit this rule to be slightly stronger than stated here, because C++ guarantees
-          that if two fields have common prefixes, that those values are preserved
-          across this operation.
-   *)
-  Axiom union_change
-  : forall (cls : globname) un,
-      glob_def resolve cls = Some (Gunion un) ->
-(*      un.(u_trivially_destructible) -> *)
-      type_ptrR (Tnamed cls)
-      |-- (union_def (fun ty => tblockR ty 1$m) cls un)
-      -* [∧ list] idx ↦ it ∈ un.(u_fields),
-          let f := _field {| f_name := it.(mem_name) ; f_type := cls |} in
-          |={↑pred_ns}=> f |-> tblockR (erase_qualifiers it.(mem_type)) 1$m **
-               unionR cls 1$m (Some idx).
-*)
+  [union_forget_member] moves the storage of the active member to [unionR],
+  after the lifetime of the member has ended. It only groups bytes again: no
+  object starts or ends. The caller gets [tblockR] for the member from the
+  destructor of the member, from [implicit_destruct_int] and the like, or
+  from the destructor call that ends the lifetime of a member of a class type.
+
+  The rule needs full ownership ([1$m]). Only the sole owner can regroup the
+  bytes, and [unionR_agree] ties the active member of all fractions of a union
+  together. A member that is still alive is not covered: the rule needs its
+  storage as [tblockR] and not as [anyR]. The conversion from [anyR] to
+  [tblockR] depends on the type of the member, see [anyR_union_forget]. In
+  particular there is no rule for a member of a class type, because
+  [implicit_destruct_struct] is not sound (see above).
+
+  The rule does not need the destructor of the union to be trivial: it does
+  not end any lifetime.
+
+  The rule relies on the layout that cpp2v prints: every member of the union
+  is at offset 0, and its storage is inside the storage of the union. Unions
+  with bit-fields are not [Gunion]s (see [o_bitfields]).
+
+  "The bytes of the union object" and "the storage of member [i]" mean the
+  storage at the place of the object, as for [tblockR]: a union or a member
+  that is a <<[[no_unique_address]]>> subobject has only its data size. The
+  storage of a member of class type is inside the data size of the union,
+  because clang uses the data size of such a member for the data size of the
+  union. [wp_union_copy] does not apply to a union with such a member, see
+  there.
+
+  The reverse of [union_forget_member] is not a rule here. Assignment that
+  changes the active member, and placement new into a member, need it. It has
+  one more condition: the alignment of the member must divide the alignment
+  of the union, which is not true for a packed union. *)
+  Axiom union_forget_member : forall (cls : globname) (un : decl.Union) (i : nat) (m : Member),
+    glob_def σ cls = Some (Gunion un) ->
+    un.(u_fields) !! i = Some m ->
+        unionR cls 1$m (Some i) **
+        _field (Field cls m.(mem_name)) |-> tblockR (erase_qualifiers m.(mem_type)) 1$m
+    |-- unionR cls 1$m None.
+
+  (** A union object with every member at [anyR], whose members can be
+  destroyed to [tblockR], is a union object with no active member.
+  [anyR_union] gives the active member. The caller shows the premise for each
+  member, e.g. with [implicit_destruct_int]. A [const] member is not covered,
+  because [implicit_destruct_ty] needs a mutable [anyR]. *)
+  Lemma anyR_union_forget cls un :
+    glob_def σ cls = Some (Gunion un) ->
+    (forall i m, un.(u_fields) !! i = Some m ->
+       (mut_type m 1$m).1 = (1$m)%cQp /\
+       anyR (mut_type m 1$m).2 1$m |-- |={↑pred_ns}=> tblockR (erase_qualifiers m.(mem_type)) 1$m) ->
+    anyR (Tnamed cls) 1$m |-- |={↑pred_ns}=> unionR cls 1$m None.
+  Proof.
+    intros Hg Hm. rewrite (anyR_union cls un 1$m Hg) /union_defR.
+    iDestruct 1 as (o) "[U M]". destruct o as [i|].
+    - iDestruct "M" as (m Hf) "M". destruct (Hm _ _ Hf) as [Hq Hd].
+      rewrite /= Hq.
+      iAssert (_field (Field cls m.(mem_name)) |->
+        (|={↑pred_ns}=> tblockR (erase_qualifiers m.(mem_type)) 1$m))%I with "[M]" as "M".
+      { by iApply (_offsetR_mono with "M"). }
+      rewrite _offsetR_fupd. iMod "M".
+      iModIntro. iApply union_forget_member; [done|exact Hf|]. iFrame.
+    - iModIntro. iFrame.
+  Qed.
+
+  (** [union_member_prim m] holds if [m] has an unqualified scalar type for
+  which [implicit_destruct_int] and the like give [anyR] to [tblockR]. It is
+  a check that a computation can decide for the members of a union. *)
+  Definition union_member_prim (m : Member) : bool :=
+    match m.(mem_type) with
+    | Tnum _ _ | Tbool | Tnullptr | Tptr _ | Tmember_pointer _ _ => true
+    | _ => false
+    end.
+
+  Lemma union_member_prim_destroy m :
+    union_member_prim m = true ->
+    (mut_type m 1$m).1 = (1$m)%cQp /\
+    anyR (mut_type m 1$m).2 1$m |-- |={↑pred_ns}=> tblockR (erase_qualifiers m.(mem_type)) 1$m.
+  Proof.
+    rewrite /union_member_prim. destruct m as [nm ty mu ini lay]; simpl.
+    destruct ty; try done; intros _; split; try done;
+      first [exact (implicit_destruct_int _ _) | exact implicit_destruct_bool
+            | exact implicit_destruct_nullptr | exact (implicit_destruct_ptr _)
+            | exact (implicit_destruct_member_pointer _ _)].
+  Qed.
+
+  (** A union whose members all have a scalar type, as [union_member_prim],
+  is a union object with no active member, whichever member is active. *)
+  Lemma anyR_union_forget_prim cls un :
+    glob_def σ cls = Some (Gunion un) ->
+    List.Forall (fun m => union_member_prim m = true) un.(u_fields) ->
+    anyR (Tnamed cls) 1$m |-- |={↑pred_ns}=> unionR cls 1$m None.
+  Proof.
+    intros Hg Hall. apply (anyR_union_forget cls un Hg).
+    intros i m Hf. apply union_member_prim_destroy.
+    eapply Forall_lookup_1 in Hall; eauto.
+  Qed.
 
   (** Empty arrays still carry their element type's alignment. Requiring a
       defined element size also rules out arrays of unsized types. *)
