@@ -10,7 +10,7 @@ Set Default Proof Using "Type*".
 #[local] Open Scope Z_scope.
 
 Definition shift_tu (ver : lang_version.t) : translation_unit :=
-  empty_tu (abi.mkT int_rank.Ilong Signed Signed Little ver).
+  empty_tu (abi.mkT int_rank.Ilong Signed Signed Little ver true true 16).
 
 Section with_genv.
   Context {σ : genv}.

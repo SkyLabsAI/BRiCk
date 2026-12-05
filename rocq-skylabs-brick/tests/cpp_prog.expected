@@ -40,7 +40,10 @@ module =
       abi.char_signed := Signed;
       abi.wchar_signed := Signed;
       abi.byte_order := Little;
-      abi.lang_version := lang_version.Cpp17
+      abi.lang_version := lang_version.Cpp17;
+      abi.sized_deallocation := true;
+      abi.aligned_allocation := true;
+      abi.new_alignment := 16
     |};
   msymbols :=
     {|
