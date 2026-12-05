@@ -198,6 +198,10 @@ represented, we define a Gallina record to denote the mathematical model of what
       storage [tblockR]. Once the member [i] has been destroyed (its storage is
       [tblockR]), [union_forget_member] in [logic/layout.v] gives [unionR cls
       1$m None] from [unionR cls 1$m (Some i)] and that storage.
+      An assignment to a member of a scalar type, or to an element of a
+      member of an array type, starts the lifetime of that member when the
+      union has no active member: [wp_lval_assign_union] in [logic/expr.v]
+      takes [unionR cls 1$m None] and gives [unionR cls 1$m (Some i)].
    *)
 
   (**

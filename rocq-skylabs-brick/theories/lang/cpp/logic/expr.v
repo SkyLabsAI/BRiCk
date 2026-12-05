@@ -663,6 +663,212 @@ Module Type Expr.
            (la |-> tptstoR (erase_qualifiers ty) 1$m rv -* Q la free))
         |-- wp_lval (Eassign l r ty) Q.
 
+    (** *** Assignment that starts the lifetime of a union member
+
+    [class.union.general]/5 (https://eel.is/c++draft/class.union.general#5)
+    gives a set [S(E1)] of union members for the left operand [E1] of an
+    assignment [E1 = E2]. [S(A.B)] contains [S(A)], and also [A.B] if [B] is a
+    union member of a non-class, non-array type, of a class type with a
+    trivial default constructor that is not deleted, or of an array of such
+    types. [S(A[B])] is [S(A)] if [A] is an array, and [S(E)] is empty for
+    the other forms of [E] (for example [S( *p)] is empty, so [p->f] gives
+    [S(p->f)] = {[p->f]}). For a built-in assignment, if the lifetime of a
+    member [X] in [S(E1)] has not started, an object of the type of [X] is
+    created in its storage, with no initialization. This occurs after the
+    value computation of both operands and before the store. This ends the
+    lifetime of the member that was active before (Note 4).
+
+    [wp_lval_assign_union] is this rule for the members in [S(E1)] of a
+    scalar type or of an array of scalar types ([union_assign_start_type]).
+    The left operand is [a.f] or [a->f], where [f] is such a member of a
+    union, with zero or more built-in subscripts of arrays after it:
+    <<u.i = 1>>, <<p->i = 1>>, <<s.u.i = 1>>, <<u.arr[k] = 1>>. A member of a
+    class type is not covered. If [a] is itself a member of a union, the rule
+    needs that member to be alive: it does not start it. So an assignment
+    that would start more than one member, or a member of class type, stays
+    unprovable. For example, Example 2 of [class.union.general] (<<c.b.a.y[3]
+    = 4>>, which starts [c.b] and [c.b.a.y]) is not covered. The rule needs
+    [unionR cls 1$m]: a [mutable] member of a [const] union object is not
+    covered either.
+
+    [wp_union_start] is the step that starts the member. *)
+
+    (** [union_assign_start_type t] holds for the member types that
+    [wp_lval_assign_union] can start: unqualified scalar types, a scalar
+    type with a changed alignment ([Trealigned], for example the members of a
+    packed union) and arrays of these. [union_member_aligned] checks the
+    alignment separately. *)
+    Fixpoint union_assign_start_type (t : type) : bool :=
+      match t with
+      | Tarray ety _ => union_assign_start_type ety
+      | Tqualified _ _ => false
+      | Trealigned _ ety =>
+          match ety with
+          | Tqualified _ _ => false
+          | _ => is_scalar_type ety
+          end
+      | _ => is_scalar_type t
+      end.
+
+    (** [union_member_aligned cls ty]: the alignment of [ty] divides the
+    alignment of the union [cls]. Then a member of type [ty] at offset [0] of
+    an object of type [cls] is aligned. *)
+    Definition union_member_aligned (cls : globname) (ty : type) : Prop :=
+      exists am au : N,
+        align_of ty = Some am /\ align_of (Tnamed cls) = Some au /\ (am | au)%N.
+
+    (** [wp_union_start cls i m base check Q] is the start of the lifetime of
+    member [i] (declared as [m]) of the union object of type [cls] at [base],
+    as [class.union.general]/5 gives it for an assignment.
+
+    - If member [i] is alive, nothing occurs. Then the caller already has
+      the storage of member [i], and [Q] uses it (first branch). [check] is
+      the [reference_to] check of the address of the member, which the
+      evaluation of the left operand did not do.
+    - Otherwise the union object must have no active member: [unionR cls 1$m
+      None] has all the bytes of the union object. The rule takes these bytes
+      and gives [unionR cls 1$m (Some i)] and an object of the type of member
+      [i] with no value ([anyR]) in its storage. If a different member was
+      active, the caller first ends it and uses [union_forget_member]. For a
+      member of a scalar type, [implicit_destruct_int] and the like give the
+      [tblockR] that [union_forget_member] needs. The step gives [anyR] of
+      the type of the member at its address, which gives [type_ptr] and so
+      [reference_to] for that type. [wp_lval_union_lhs] checks that this type
+      is the type of the member expression (up to qualifiers), so [check] is
+      not needed in this branch.
+
+    The second branch is the reverse of [union_forget_member], together with
+    the creation of the object of the member. It is an operational step: it
+    occurs only in an assignment, and no other rule gives this storage to a
+    member that is not alive. It needs:
+    - full ownership ([1$m]): the step changes the active member, and
+      [unionR_agree] ties the active member of all fractions of a union;
+    - the alignment of the member to divide the alignment of the union
+      ([union_member_aligned]), because [anyR] at the member says that the
+      member is aligned. cpp2v gives the members of a packed union a
+      [Trealigned] type with the alignment that the layout guarantees, so this
+      holds for the unions that cpp2v prints;
+    - the layout that cpp2v prints: the member is at offset [0], and its
+      storage is inside the storage of the union (see [union_forget_member]).
+
+    The fancy update before the second branch lets the caller end the
+    previous active member and use [union_forget_member] at this point. It
+    adds nothing to the rule: the continuation of an evaluation allows a
+    fancy update ([wp_lval_shift], [wp_operand_shift]). *)
+    Definition wp_union_start (cls : globname) (i : nat) (m : Member) (base : ptr)
+        (check Q : epred) : mpred :=
+      (check ** Q) \\//
+      (let mty := erase_qualifiers m.(mem_type) in
+       |={top}=>
+       [| union_member_aligned cls mty |] **
+       base |-> unionR cls 1$m None **
+       (base |-> unionR cls 1$m (Some i) -*
+        base ,, _field (Field cls m.(mem_name)) |-> anyR mty 1$m -* Q)).
+
+    Lemma wp_union_start_frame cls i m base check Q Q' :
+      (Q -* Q') |-- wp_union_start cls i m base check Q -* wp_union_start cls i m base check Q'.
+    Proof.
+      rewrite /wp_union_start. iIntros "K [[C Q]|W]".
+      - iLeft. iFrame "C". by iApply "K".
+      - iRight. iMod "W" as "(% & U & W)". iModIntro. iFrame "U". iSplit; first done.
+        iIntros "U M". iApply "K". iApply ("W" with "U M").
+    Qed.
+
+    (** [union_assign_member cls f] is the index and the declaration of member
+    [f] of the union [cls], if [wp_lval_assign_union] can start it. *)
+    Definition union_assign_member (cls : globname) (f : field_name) : option (nat * Member) :=
+      match tu.(types) !! cls with
+      | Some (Gunion un) =>
+          match list_find (fun m => m.(mem_name) = f) un.(u_fields) with
+          | Some (i, m) => if union_assign_start_type m.(mem_type) then Some (i, m) else None
+          | None => None
+          end
+      | _ => None
+      end.
+
+    (** [wp_lval_union_lhs e Q] evaluates the left operand [e] of an assignment
+    that can start the lifetime of a union member. [Q] gets the address of [e]
+    and the step [start] that the assignment does after the evaluation of
+    both operands.
+
+    The evaluation is that of [wp_lval_member] (for [a.f] and [a->f]) and
+    [wp_lval_subscript] (for a subscript of an array lvalue), in the same
+    order, with one difference: the [reference_to] checks for the member and
+    for the subscripts after it occur in [start]. Before that step, the
+    member can have no object, and [reference_to] cannot be shown. The check
+    of the member is the [check] argument of [wp_union_start], and the checks
+    of the subscripts occur after [wp_union_start]. These checks are knowledge
+    about the address, which the evaluation does not change. The evaluation of [a] and of the indices is
+    not changed, and their checks occur at the same point. *)
+    Fixpoint wp_lval_union_lhs (e : Expr)
+        (Q : ptr -> (epred -> mpred) -> FreeTemps.t -> epred) {struct e} : mpred :=
+      match e with
+      | Emember arrow a f _ ty =>
+          match arrow_aggregate_type arrow (decltype_of_expr a) with
+          | Some (_, _, cls) =>
+              match union_assign_member cls f with
+              | Some (i, m) =>
+                  if bool_decide (erase_qualifiers ty = erase_qualifiers m.(mem_type)) then
+                    letI* base, free := read_arrow arrow a in
+                    let p := base ,, _field (Field cls f) in
+                    Q p (fun K => wp_union_start cls i m base
+                                    (reference_to (erase_qualifiers ty) p) K) free
+                  else False
+              | None => False
+              end
+          | None => False
+          end
+      | Esubscript e1 e2 t =>
+          let ooe := evaluation_order.order_of (language_version tu) OOSubscript in
+          match subscript_scheme e1 e2 with
+          | Some (true, Lvalue, t') =>
+              if bool_decide (t' = t) then
+                letI* '((base, start), idx), free := eval2 ooe
+                  (fun K => wp_lval_union_lhs e1 (fun p start free => K (p, start) free)) (wp_int e2) in
+                let p := base .[ erase_qualifiers t ! idx ] in
+                Q p (fun K => start (reference_to t p ** K)) free
+              else False
+          | Some (false, Lvalue, t') =>
+              if bool_decide (t' = t) then
+                letI* '(idx, (base, start)), free := eval2 ooe (wp_int e1)
+                  (fun K => wp_lval_union_lhs e2 (fun p start free => K (p, start) free)) in
+                let p := base .[ erase_qualifiers t ! idx ] in
+                Q p (fun K => start (reference_to t p ** K)) free
+              else False
+          | _ => False
+          end
+      | _ => False
+      end%I.
+
+    Lemma wp_lval_union_lhs_frame : forall e Q Q',
+      (Forall p start free, Q p start free -* Q' p start free)
+      |-- wp_lval_union_lhs e Q -* wp_lval_union_lhs e Q'.
+    Proof.
+      fix IH 1. intros e Q Q'. destruct e; simpl; try by iIntros "_ []".
+      - repeat case_match; try by iIntros "_ []".
+        iIntros "K". iApply read_arrow_frame. iIntros (??). iApply "K".
+      - repeat case_match; try by iIntros "_ []".
+        all: iIntros "K"; iApply (eval2_frame with "[] [] [K]");
+          rewrite /wp.WPE.Mframe.
+        all: try (iIntros (K K') "HK"; iApply IH; iIntros (???); iApply "HK").
+        all: try (iIntros (K K') "HK"; iApply wp_int_frame; iApply "HK").
+        all: iIntros (x ?); repeat match goal with x : _ * _ |- _ => destruct x end;
+          iApply "K".
+    Qed.
+
+    (** The assignment to a union member that can start its lifetime. This is
+    [wp_lval_assign], with [wp_lval_union_lhs] for the left operand, and with
+    the [start] step after the evaluation of both operands and before the
+    store. *)
+    Axiom wp_lval_assign_union : forall ty l r Q,
+        (letI* '((la, start), rv), free :=
+           eval2 (evaluation_order.order_of (language_version tu) OOEqual)
+             (fun K => wp_lval_union_lhs l (fun la start free => K (la, start) free))
+             (wp_operand r) in
+         start (la |-> anyR (erase_qualifiers ty) 1$m **
+                (la |-> tptstoR (erase_qualifiers ty) 1$m rv -* Q la free)))
+        |-- wp_lval (Eassign l r ty) Q.
+
     (** The computation of a compound assignment to an under-aligned object
         ([Trealigned n t]) happens at its underlying type [t] ([unrealign_head]);
         the object is accessed at its own type. *)
