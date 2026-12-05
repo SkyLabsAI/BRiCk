@@ -465,13 +465,86 @@ End with_cpp.
 
 (** ** Binding parameters *)
 
+(**
+[wp_make_mutables tu args Q] makes mutable again, at the exit of the
+callee, the [const] parameters [args] that are trivially destructible.
+
+The caller destroys a parameter ([wp_arg]): a trivially destructible
+parameter immediately after the return, with no program step between,
+and another parameter at the end of the full-expression. The callee
+must thus keep a parameter of the second kind [const] ([1$c]) at its
+exit: the parameter object is still alive and [const] until the caller
+destroys it ([dcl.type.cv]/4), and with [1$m] the caller could write to
+it through an alias. The caller makes it mutable when it destroys it
+([FreeTemps.delete_arg]).
+
+For a trivially destructible parameter, the prover can also keep it at
+[1$c] ([wp_make_mutable_opt]). This choice only removes ownership from
+the caller, and it makes [wp_make_mutables] monotone in [tu]: a larger
+[tu] can show that more types are trivially destructible
+([is_trivially_destructible_sub_module]).
+*)
+Definition wp_make_mutable_opt `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
+    (p : ptr) (ty : decltype) (Q : epred) : mpred :=
+  wp_make_mutable tu p ty Q \\// Q.
+#[global] Hint Opaque wp_make_mutable_opt : typeclass_instances.
+
 Definition wp_make_mutables `{Σ : cpp_logic, σ : genv} (tu : translation_unit) :=
   fix wp_make_mutables (args : list (ptr * decltype)) (Q : epred) : mpred :=
   match args with
   | nil => Q
-  | p :: args => wp_make_mutables args $ wp_make_mutable tu p.1 p.2 Q
+  | p :: args =>
+    wp_make_mutables args $
+      if is_trivially_destructible tu p.2 then wp_make_mutable_opt tu p.1 p.2 Q else Q
   end.
 #[global] Hint Opaque wp_make_mutables : typeclass_instances.
+
+Section is_trivially_destructible.
+  #[local] Definition itd_body (tu : translation_unit) (t : type) : bool :=
+    match t with
+    | Tref _ | Trv_ref _
+    | Tnum _ _ | Tchar_ _
+    | Tvoid | Tbool | Tptr _
+    | Tenum _
+    | Tmember_pointer _ _
+    | Tfloat_ _
+    | Tnullptr => true
+    | Tnamed nm =>
+        match tu.(types) !! nm with
+        | Some (Gunion u) => u.(u_trivially_destructible)
+        | Some (Gstruct s) => s.(s_trivially_destructible)
+        | Some (Gopaque o) => o.(o_trivially_destructible)
+        | _ => false
+        end
+    | Tarray ety _ => is_trivially_destructible tu ety
+    | Trealigned _ ety => is_trivially_destructible tu ety
+    | _ => false
+    end.
+
+  #[local] Lemma itd_unfold tu ty :
+    is_trivially_destructible tu ty = qual_norm (fun _ => itd_body tu) ty.
+  Proof. by destruct ty. Qed.
+
+  Lemma is_trivially_destructible_qualified tu q ty :
+    is_trivially_destructible tu (Tqualified q ty) = is_trivially_destructible tu ty.
+  Proof.
+    rewrite !itd_unfold /qual_norm qual_norm'_Tqualified.
+    apply (qual_norm'_only_type (itd_body tu)).
+  Qed.
+
+  Lemma is_trivially_destructible_sub_module tu tu' ty :
+    sub_module tu tu' ->
+    is_trivially_destructible tu ty = true -> is_trivially_destructible tu' ty = true.
+  Proof.
+    intros Hsub. induction ty; try done.
+    { (* Tnamed *)
+      cbn. destruct (types tu !! _) as [gd|] eqn:Hgd; last done.
+      destruct (sub_module_preserves_globdecl Hsub Hgd) as (gd' & Hgd' & Hle).
+      move: Hle. cbn. rewrite Hgd'.
+      destruct gd, gd'; cbn; try done; case_bool_decide; by subst. }
+    { (* Tqualified *) by rewrite !is_trivially_destructible_qualified. }
+  Qed.
+End is_trivially_destructible.
 
 Section with_cpp.
   Context `{Σ : cpp_logic, σ : genv}.
@@ -481,9 +554,17 @@ Section with_cpp.
     sub_module tu tu' ->
     Q -* Q' |-- wp_make_mutables tu args Q -* wp_make_mutables tu' args Q'.
   Proof.
-    intros ?%types_compat.
+    intros Hsub. move: (Hsub) => /types_compat Htt.
     move: Q Q'. induction args; intros; first done. cbn. iIntros "HQ".
-    iApply (IHargs with "[HQ]"). by iApply wp_const_frame.
+    iApply (IHargs with "[HQ]").
+    rewrite /wp_make_mutable_opt.
+    destruct (is_trivially_destructible tu a.2) eqn:Ht.
+    - rewrite (is_trivially_destructible_sub_module _ _ _ Hsub Ht).
+      iIntros "[W|W]"; [iLeft|iRight]; last by iApply "HQ".
+      by iApply (wp_const_frame with "HQ W").
+    - case_match.
+      + iIntros "W". iRight. by iApply "HQ".
+      + done.
   Qed.
 End with_cpp.
 
@@ -509,8 +590,9 @@ End with_cpp.
 [bind_vars tu ar ts args ρ Q] initializes a function's arguments
 [args] according to its arity [ar] and declared parameter types [ts].
 
-NOTE. We make arguments [const] here if necessary and then make them
-mutable again in the second argument to [Q].
+NOTE. We make arguments [const] here if necessary and pass them in
+the second argument to [Q]; [Kcleanup] makes the trivially destructible
+ones mutable again (see [wp_make_mutables]).
 *)
 Definition bind_vars `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ar : function_arity) :=
   fix bind_vars (ts : list (ident * decltype)) (args : list ptr)
