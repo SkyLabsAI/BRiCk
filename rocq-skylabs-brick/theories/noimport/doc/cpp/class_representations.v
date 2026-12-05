@@ -202,6 +202,10 @@ represented, we define a Gallina record to denote the mathematical model of what
       member of an array type, starts the lifetime of that member when the
       union has no active member: [wp_lval_assign_union] in [logic/expr.v]
       takes [unionR cls 1$m None] and gives [unionR cls 1$m (Some i)].
+      A non-allocating new-expression in the storage of a member
+      (<<new (&u.m) T(args)>>, for a member of a scalar or class type)
+      creates that member and makes it active in the same way
+      ([wp_new_union_member] in [logic/new_delete.v]).
    *)
 
   (**

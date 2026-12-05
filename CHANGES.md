@@ -10,6 +10,32 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.05: a non-allocating new-expression in the storage of a member of a
+union (`new (&u.m) T(args)`, `new (&p->m) T`, or a pointer variable that holds
+the address of the member) can now create that member and make it the active
+member, as [intro.object]/2 and [class.union.general]/6 give it. The axiom
+`wp_operand_non_allocating_new` (in `logic/new_delete.v`) has a second case
+after the call of the allocation function: `wp_new_union_member`. It applies
+when the result of the allocation function is `base ,, _field (Field cls f)`,
+`f` is a member of the union `cls` of an unqualified scalar type or of a class
+type (`union_new_type`), and the type of the new-expression is the type of the
+member. It uses `wp_union_start` with `tblockR` of the member type: if no member
+is active, it takes `unionR cls 1$m None` and gives `unionR cls 1$m (Some i)`;
+then the new-expression takes `tblockR` of the member and initializes the object
+at the address of the member. The result is that address, and no `new_token.R`
+is given. Members of array type, `const` members and members of packed unions
+(`Trealigned`) are not covered. A member with `[[no_unique_address]]` is
+potentially overlapping, so [intro.object]/2.3 does not make the new object
+the member; cpp2v does not print this attribute, and the rule does not exclude
+such a member. The first case of the axiom is not changed. `wp_union_start` and
+`union_member_aligned` moved from `logic/expr.v` to `logic/layout.v`, and
+`wp_union_start` has a new argument `R : Rep`, the resource that the start gives
+at the member (`anyR` for the assignment of `wp_lval_assign_union`, `tblockR`
+for a new-expression). The new axiom `type_ptr_o_field_union` (in
+`logic/layout.v`) gives `type_ptr` of a member of a union from `type_ptr` of the
+union if the member type has a size and `union_member_aligned` holds, like
+`type_ptr_o_field_type_ptr` for a structure.
+
 2026.12.05: an assignment `E1 = E2` whose left operand is a member of a union
 can now start the lifetime of that member, as [class.union.general]/5 gives it.
 The new axiom `wp_lval_assign_union` (in `logic/expr.v`) applies when `E1` is

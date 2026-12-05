@@ -19,6 +19,7 @@ Require Import skylabs.lang.cpp.logic.dispatch.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.call.
 Require Import skylabs.lang.cpp.logic.translation_unit.
+Require Import skylabs.lang.cpp.logic.layout.
 
 Require Import skylabs.lang.cpp.logic.const.
 
@@ -518,6 +519,102 @@ Module Type Expr__newdelete.
                         Q (Vptr obj_ptr) (free' >*> free)))
         |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty None oinit) Q.
 
+        (** *** A new-expression that creates a member of a union
+
+        A new-expression can create an object in the storage of a member of a
+        union, for example <<new (&u.m) T(args)>>. If the union object is
+        alive, the storage of the new object is exactly the storage of the
+        member, the member is not a potentially-overlapping subobject, and
+        the new object has the type of the member (up to qualifiers), then
+        the new object is the member itself ([intro.object]/2,
+        https://eel.is/c++draft/intro.object#2). Then the member is active
+        ([class.union.general]/2). Note 5 and Example 3 of
+        [class.union.general]/6 use this form to change the active member
+        (<<u.m.~M(); new (&u.n) N;>>). If a different member was active, the
+        creation of the new object in its storage ends its lifetime
+        ([basic.life]/2.5).
+
+        [wp_new_union_member aty p Q] is this case for the result [p] of the
+        allocation function: [p] is the address of member [f] of a union of
+        type [cls] at [base], [aty] is the type of the member, and the member
+        type is in [union_new_type]. [wp_union_start] (with [R] equal to
+        [tblockR aty 1$m]) starts the member if no member is active. The
+        new-expression then takes the storage of the member ([tblockR], which
+        the caller has if the member was alive and its object has ended, or
+        which [wp_union_start] gives), and it initializes the object at [p].
+        The result of the new-expression is [p]. No [new_token.R] is given:
+        a union member cannot be deleted with a delete-expression.
+
+        The rule does not check that the union object is alive. In the first
+        case of [wp_union_start] it needs only [tblockR aty 1$m] at the
+        member. The logic gives [tblockR] at the address of a member of a
+        union only while the union object is alive: [wp_union_start] gives
+        it from [unionR cls 1$m None], the destructor of the member gives it
+        back from the object of the member, and the union object cannot end
+        before [union_forget_member] takes it back (the destructor of the
+        union needs [unionR cls 1$m None]). [tblockR] of the union has no
+        rule that splits it into its members. The second case takes
+        [unionR cls 1$m None], so the union object is alive. One exception
+        is the body of a constructor of the union: it has
+        [unionR cls 1$m None] before the initialization of the union object
+        is complete, so the rule accepts <<V() { new (&m) M(); }>>. A strict
+        reading of [intro.object]/2.1 does not make the new object the member
+        there; the rule follows the usual reading of this common form.
+
+        [union_new_type] holds for unqualified scalar types and class types.
+        For a class type, the constructor takes [tblockR] at [p], as for the
+        other new-expressions ([wp_init_constructor]). A member of array type
+        is not covered: BRiCk has no rule for the array form of a
+        non-allocating new-expression. A [const] member or a const-qualified
+        [aty] is not covered. A member with a changed alignment
+        ([Trealigned], for example a member of a packed union) is not
+        covered, because the type of a new-expression is never [Trealigned].
+
+        Limitation: cpp2v does not print the attribute
+        <<[[no_unique_address]]>> of a member. A member of a union with this
+        attribute is a potentially-overlapping subobject, and then
+        [intro.object]/2.3 does not make the new object the member. The rule
+        does not exclude such a member. *)
+        Definition union_new_type (t : type) : bool :=
+          match t with
+          | Tnamed _ => true
+          | Tqualified _ _ | Tarray _ _ | Tincomplete_array _
+          | Tvariable_array _ _ | Trealigned _ _ => false
+          | _ => is_scalar_type t
+          end.
+
+        (** [union_new_member cls f] is the index and the declaration of
+        member [f] of the union [cls], if its type is in [union_new_type]. *)
+        Definition union_new_member (cls : globname) (f : field_name) : option (nat * Member) :=
+          match tu.(types) !! cls with
+          | Some (Gunion un) =>
+              match list_find (fun m => m.(mem_name) = f) un.(u_fields) with
+              | Some (i, m) => if union_new_type m.(mem_type) then Some (i, m) else None
+              | None => None
+              end
+          | _ => None
+          end.
+
+        Definition wp_new_union_member (aty : type) (p : ptr) (Q : epred) : mpred :=
+          Exists (base : ptr) (cls : globname) (f : field_name),
+            [| p = base ,, _field (Field cls f) |] **
+            match union_new_member cls f with
+            | Some (i, m) =>
+                [| aty = m.(mem_type) |] **
+                wp_union_start cls i m base emp (tblockR aty 1$m)
+                  (p |-> tblockR aty 1$m ** Q)
+            | None => False
+            end.
+
+        Lemma wp_new_union_member_frame aty p Q Q' :
+          (Q -* Q') |-- wp_new_union_member aty p Q -* wp_new_union_member aty p Q'.
+        Proof.
+          rewrite /wp_new_union_member. iIntros "K (%base & %cls & %f & % & W)".
+          iExists base, cls, f. iSplit; first done.
+          case: (union_new_member cls f) => [[i m]|] //. iDestruct "W" as "[$ W]".
+          iApply (wp_union_start_frame with "[K] W"). iIntros "[$ Q]". by iApply "K".
+        Qed.
+
         (** The C++ standard distinguishes placement/non-allocating forms in
          *  <https://eel.is/c++draft/new.delete.placement#1>.
          *
@@ -549,9 +646,9 @@ Module Type Expr__newdelete.
                   *)
                   [| storage_ptr <> nullptr |] **
                   (* ^^ mostly redundant with next line except for 0-sized objects *)
-                  storage_ptr |-> blockR alloc_sz 1$m **
-                  storage_ptr |-> alignedR alloc_al **
-                  (Forall (obj_ptr : ptr),
+                  ((storage_ptr |-> blockR alloc_sz 1$m **
+                    storage_ptr |-> alignedR alloc_al **
+                    (Forall (obj_ptr : ptr),
                       (* This also ensures these pointers share their
                         address (see [provides_storage_same_address]) *)
                       provides_storage storage_ptr obj_ptr aty -*
@@ -562,7 +659,12 @@ Module Type Expr__newdelete.
                           `const`ness of the type.
                         *)
                         obj_ptr |-> new_token.R 1 (new_token.mk aty storage_ptr 0) -*
-                        Q (Vptr obj_ptr) (free' >*> free))))
+                        Q (Vptr obj_ptr) (free' >*> free))) \\//
+                   (* The storage is a member of a union: the new object is
+                      the member (see [wp_new_union_member]). *)
+                   wp_new_union_member aty storage_ptr
+                     (letI* free' := wp_opt_initialize oinit aty storage_ptr in
+                      Q (Vptr storage_ptr) (free' >*> free)))))
         |-- wp_operand (Enew new_fn [storage_expr] new_form.NonAllocating aty None oinit) Q.
 
         (* A size such that if the requested allocation size is less than this, the C++
