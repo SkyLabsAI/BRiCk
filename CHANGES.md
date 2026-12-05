@@ -104,6 +104,21 @@ instances for the axiomatic pointers are the exported modules `rep_defs.REP`
 and `rep.RT`. Short names do not change. Qualified names gain the module name:
 `rep_defs.INTERNAL` is `rep_defs.REP.INTERNAL`.
 
+2026.12.03: `semantics/link_check.v` defines the link-time checks
+`link_check : list translation_unit -> list link_error` for the units of a
+whole program. They report declarations without a definition (and undefined
+weak symbols), entries and exception specifications that do not agree between
+units, different ABIs, `alias`/`ifunc` targets, a C++ name with two link names,
+two C++ names with one link name (asm labels, `extern "C"` names; in one unit,
+also names with internal linkage), names with internal linkage in more than one
+unit, unsupported symbols that another unit also has, asm labels or unmangled
+names that start with `_Z` (the compiler gives such names to entities that the
+units do not record, such as base-object constructors and vtables), and asm
+labels on constructors and destructors or with special characters. If
+they report nothing except missing definitions (`link_compatible`),
+`denoteModule_link_check` (`logic/link_check.v`) gives a declaration in one unit
+the facts of the unit that defines it.
+
 2026.12.03: `translation_unit` has a new first field
 `symbol_links : list (obj_name * link_info)`, so code that calls
 `makeTranslationUnit` needs one more argument (`[]`) before the others. cpp2v prints
