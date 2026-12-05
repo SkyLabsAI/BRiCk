@@ -297,6 +297,45 @@ Record StaticAssert : Set := Build_StaticAssert
 #[global] Instance StaticAssert_eq : EqDecision StaticAssert.
 Proof. solve_decision. Defined.
 
+(** ** Link information *)
+
+(** An <<alias>>, <<weakref>> or <<ifunc>> attribute gives a symbol the
+    storage or code of another symbol. *)
+Variant link_target : Set :=
+| LTalias (sym : PrimString.string)
+  (** <<alias("sym")>> or <<weakref("sym")>>: the storage or code is that of
+      the symbol [sym]. *)
+| LTifunc (resolver : PrimString.string)
+  (** <<ifunc("resolver")>>: the function [resolver] selects the code at load
+      time. *).
+#[global] Instance link_target_eq_dec : EqDecision link_target.
+Proof. solve_decision. Defined.
+
+(** BRiCk names a symbol by its C++ name, while the linker binds a symbol by
+    its link name. [link_info] records what the link-time checks
+    ([link_check]) need to know about a symbol. *)
+Record link_info : Set := Build_link_info
+  { li_symbol : PrimString.string
+    (** the link name: the asm label (<<__asm__("sym")>>) if there is one,
+        else the mangled name *)
+  ; li_mangled : bool
+    (** [li_symbol] is the mangled name of the symbol (Itanium ABI), not an
+        asm label or a name that is not mangled (<<extern "C">>). The
+        compiler gives the entities of C++ that it makes (other constructor
+        and destructor variants, vtables, guard variables, thunks) link names
+        that start with <<_Z>>, and the units do not record them. *)
+  ; li_internal : bool
+    (** the symbol has internal linkage (<<static>>, unnamed namespace), so
+        another unit can have an entity of the same name *)
+  ; li_weak : bool
+    (** the symbol is weak: the linker can replace a weak definition with
+        another one, and resolves a weak declaration that no unit defines
+        to address 0 *)
+  ; li_target : option link_target
+  }.
+#[global] Instance link_info_eq_dec : EqDecision link_info.
+Proof. solve_decision. Defined.
+
 (** ** Aliases *)
 
 (** These support
@@ -416,7 +455,13 @@ Record translation_unit : Type := makeTranslationUnit {
       several entities ([has_unsupportedN]): no fact about them is available,
       and [supported.report] lists them as unsupported. [sub_module] ignores
       this field, which is empty for most translation units. *)
-  dropped_symbols : list name
+  dropped_symbols : list name;
+
+  (** The [link_info] of the symbols. [sub_module] ignores this field. A
+      symbol without an entry (for example a member function that the
+      compiler declares implicitly) has external linkage and the link name
+      that its C++ name gives. *)
+  symbol_links : NM.t link_info
 }.
 #[only(lens)] derive translation_unit.
 
@@ -455,7 +500,7 @@ Definition defines_symbol (tu : translation_unit) (o : obj_name) : bool :=
 
 (** Just for testing *)
 Definition empty_tu (info : abi.t) : translation_unit :=
-  makeTranslationUnit ∅ ∅ ∅ [] [] info ∅ ∅ ∅ ∅ [].
+  makeTranslationUnit ∅ ∅ ∅ [] [] info ∅ ∅ ∅ ∅ [] ∅.
 #[global] Instance : Empty translation_unit :=
   empty_tu abi.abi_default.
 

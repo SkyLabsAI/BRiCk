@@ -37,6 +37,7 @@ Definition tu_to_ext (tu : translation_unit) : typed.decltype.internal.ext_tu :=
       | None => None
       end
   ; typed.decltype.internal.ext_abi := tu.(abi)
+  ; typed.decltype.internal.ext_dropped _ := false
   |}.
 
 #[local] Open Scope monad_scope.
