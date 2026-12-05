@@ -135,10 +135,13 @@ Section with_Σ.
   union. [wp_union_copy] does not apply to a union with such a member, see
   there.
 
-  The reverse of [union_forget_member] is not a rule here. Assignment that
-  changes the active member, and placement new into a member, need it. It has
-  one more condition: the alignment of the member must divide the alignment
-  of the union, which is not true for a packed union. *)
+  The reverse of [union_forget_member] is not a rule here: it is part of the
+  assignment that starts the lifetime of a member, [wp_union_start] and
+  [wp_lval_assign_union] in [logic/expr.v]. That step also creates the object
+  of the member, and it needs one more condition: the alignment of the member
+  must divide the alignment of the union ([union_member_aligned]). A ghost
+  rule for the reverse direction alone would give the storage of a member
+  that has no object, outside of an operation that creates one. *)
   Axiom union_forget_member : forall (cls : globname) (un : decl.Union) (i : nat) (m : Member),
     glob_def σ cls = Some (Gunion un) ->
     un.(u_fields) !! i = Some m ->

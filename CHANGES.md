@@ -10,6 +10,23 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.05: an assignment `E1 = E2` whose left operand is a member of a union
+can now start the lifetime of that member, as [class.union.general]/5 gives it.
+The new axiom `wp_lval_assign_union` (in `logic/expr.v`) applies when `E1` is
+`a.f` or `a->f`, where `f` is a member of a union of an unqualified scalar type
+or of an array of such types (`union_assign_start_type`), with zero or more
+subscripts of the array after it (`u.i = 1`, `p->i = 1`, `u.arr[k] = 1`). It
+evaluates the left operand with `wp_lval_union_lhs`, which is the evaluation of
+`wp_lval_member` and `wp_lval_subscript` with the `reference_to` checks of the
+member moved after the start. After the evaluation of both operands,
+`wp_union_start` either does nothing (the member is alive), or takes
+`unionR cls 1$m None` and gives `unionR cls 1$m (Some i)` and `anyR` for the
+member. The second case needs the alignment of the member to divide the
+alignment of the union (`union_member_aligned`). Members of class type are not
+covered, and an assignment that would start more than one member (Example 2 of
+[class.union.general]) is not covered. The existing rule `wp_lval_assign` is not
+changed.
+
 2026.12.05: the constructor of a union with no member initializer now gives
 `this |-> unionR cls 1$m None` after it took `this |-> tblockR`
 (`wp_union_initializer_list` was `Q` for the empty list, so the union object
