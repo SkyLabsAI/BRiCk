@@ -65,13 +65,15 @@ Definition setup_args (ts : list decltype) (ar : function_arity) (es : list Expr
 (**
   BEGIN destruction-of-function-arguments
   Destruction of function arguments is left implementation defined
-  in C++. See <https://eel.is/c++draft/expr.call#6> which states:
+  in C++. See <https://eel.is/c++draft/expr.call#7> which states:
 
-  > It is implementation-defined whether the lifetime of a parameter
-  > ends when the function in which it is defined returns or at the
-  > end of the enclosing full-expression. The initialization and
-  > destruction of each parameter occurs within the context of the
-  > calling function.
+  > It is implementation-defined whether a parameter is destroyed when
+  > the function in which it is defined exits ([stmt.return],
+  > [except.ctor], [expr.await]) or at the end of the enclosing
+  > full-expression; parameters are always destroyed in the reverse
+  > order of their construction. The initialization and destruction of
+  > each parameter occurs within the context of the full-expression
+  > ([intro.execution]) where the function call appears.
 
   In the BRiCk semantics, we follow the Itanium ABI which destroys
   trivially destructible objects immediately and otherwise destroys
