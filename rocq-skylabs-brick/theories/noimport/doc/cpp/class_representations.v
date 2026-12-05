@@ -189,6 +189,15 @@ represented, we define a Gallina record to denote the mathematical model of what
       To convert from one representation to another by writing, you can first
       convert the representation back to [uninitR "OrBytes" 1], and then
       re-initialize the desired union member.
+
+      The logic tracks the active member of a union object with [unionR cls q
+      (Some i)], which owns the bytes of the union that are not the storage of
+      member [i], and [unionR cls q None] when there is no active member.
+      A constructor with no member initializer gives [unionR cls 1$m None]. The
+      destructor of the union takes [unionR cls 1$m None] and returns the
+      storage [tblockR]. Once the member [i] has been destroyed (its storage is
+      [tblockR]), [union_forget_member] in [logic/layout.v] gives [unionR cls
+      1$m None] from [unionR cls 1$m (Some i)] and that storage.
    *)
 
   (**

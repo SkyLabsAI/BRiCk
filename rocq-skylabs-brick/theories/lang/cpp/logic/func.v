@@ -1061,11 +1061,20 @@ Section with_cpp.
   Qed.
 End with_cpp.
 
+(**
+[wp_union_initializer_list tu u ρ cls this inits Q] is the initialization of
+a union by its constructor, after the constructor took [this |-> tblockR].
+
+With no initializer, the union has no active member. Like the other case, the
+rule gives the padding of the union object: [unionR cls 1$m None] owns all the
+bytes of the object, which are the bytes of the block that the constructor
+took. The union destructor takes it back (see [wp_dtor]).
+*)
 Definition wp_union_initializer_list `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     (u : decl.Union) (ρ : region) (cls : globname) (this : ptr)
     (inits : list Initializer) (Q : epred) : mpred :=
   match inits with
-  | [] => Q
+  | [] => this |-> unionR cls 1$m None -* Q
   | [{| init_path := InitField f ; init_init := e |} as init] =>
     match list_find (fun m => f = m.(mem_name)) u.(u_fields) with
     | None => ERROR "wp_union_initializer_list: field not found"
@@ -1085,6 +1094,7 @@ Section with_cpp.
     |-- wp_union_initializer_list tu u ρ cls p inits Q -* wp_union_initializer_list tu' u ρ cls p inits Q'.
   Proof.
     intros. rewrite/wp_union_initializer_list.
+    destruct inits as [|init inits']; first by iApply wand_frame.
     repeat case_match; auto. iIntros "?".
     iApply wpi_frame; [done|].
     by iApply wand_frame.
@@ -1420,17 +1430,21 @@ this resource will be consumed immediately.
         Q p
       | Some (Gunion u) =>
         (*
-        The function epilog of a union destructor doesn't actually
-        destroy anything because it isn't clear what to destroy (this
-        is dictated by the C++ standard). Instead, the epilog provides
-        a fancy update to destroy things (baked into [wp_body]).
+        The function epilog of a union destructor doesn't destroy the
+        members because it isn't clear what to destroy (this is dictated by the
+        C++ standard). Like [structR] for a structure, the epilog takes the
+        union object in the state with no active member, [unionR cls 1$m
+        None], and returns the storage of the object. The epilog provides a
+        fancy update to bring the union to this state (baked into [wp_body]).
 
         In practice, this means that programs can only destroy unions
         automatically where they can prove the active entry has a
-        trivial destructor or is already destroyed.
+        trivial destructor or is already destroyed. The proof of the
+        obligation below uses [union_forget_member] or [anyR_union_forget]
+        (in [layout.v]).
         *)
         letI* := wp_body in
-        thisp |-> tblockR ty 1$m **
+        thisp |-> unionR dtor.(d_class) 1$m None **
         (
           thisp |-> tblockR ty 1$m -*
           |={top}=>?upd |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -*
