@@ -104,10 +104,12 @@ Locate union_change.
 Section stuck.
   Context `{Σ : cpp_logic} {σ : genv} (tu : translation_unit).
 
-  (** [Defaulted] bodies: methods and constructors of non-union classes, not
-      destructors. They are unused, as clang defines used ones, so [report]
-      gives them no verdict ("not elaborated"). A union's defaulted copy/move
-      operations have [wp_union_copy] semantics instead. *)
+  (** [Defaulted] bodies: methods of non-union classes, and constructors of
+      non-union classes other than the copy and move constructors that
+      [defaulted_copy.inits] supports, not destructors. They are unused, as
+      clang defines used ones, so [report] gives them no verdict ("not
+      elaborated"). A union's defaulted copy/move operations have
+      [wp_union_copy] semantics instead. *)
   Example defaulted_method (m : Method) st args Q :
     m.(m_body) = Some Defaulted ->
     tu.(types) !! m.(m_class) = Some (Gstruct st) ->
@@ -117,13 +119,14 @@ Section stuck.
     by case: args => [|? [|? [|??]]].
   Qed.
 
-  Example defaulted_ctor (c : Ctor) st args Q :
+  Example defaulted_ctor (c : Ctor) st thisp args Q :
     c.(c_body) = Some Defaulted ->
     tu.(types) !! c.(c_class) = Some (Gstruct st) ->
-    wp_ctor tu c args Q = UNSUPPORTED "wp_ctor: defaulted constructors"%bs.
+    defaulted_copy.inits tu c.(c_class) st c.(c_params) = None ->
+    wp_ctor tu c (thisp :: args) Q = UNSUPPORTED "wp_ctor: defaulted constructor"%bs.
   Proof.
-    rewrite wp_ctor.unlock /= => -> ->.
-    by case: args => [|? [|? [|??]]].
+    rewrite wp_ctor.unlock /= => -> -> ->.
+    by case: args => [|? [|??]].
   Qed.
 
   (** Indirect member initialization (members of anonymous structs/unions). *)

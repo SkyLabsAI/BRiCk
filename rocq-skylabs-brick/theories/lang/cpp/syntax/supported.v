@@ -866,13 +866,19 @@ Module report.
 
     (** [wp_method] and [wp_ctor] are stuck on [Defaulted] bodies, except
         for a union's defaulted copy/move operations, which copy the object
-        representation (see [wp_union_copy] in [logic/func.v]). A
+        representation (see [wp_union_copy] in [logic/func.v]), and for a
+        struct's defaulted copy/move constructors, which run the initializer
+        list of [defaulted_copy.inits]. A
         [Defaulted] body is one cpp2v did not elaborate: clang defines the
         members a translation unit uses (see [walk.or_default]), so its
         definition and verdict are those of a translation unit that uses it. *)
     Definition union_copy_or_move (cls : name) (params : list (ident * type)) : bool :=
       bool_decide (length params = 1) &&
       if tu.(types) !! cls is Some (Gunion _) then true else false.
+    Definition defaulted_struct_copy (c : Ctor) : option (list Initializer) :=
+      if tu.(types) !! c.(c_class) is Some (Gstruct s)
+      then defaulted_copy.inits tu c.(c_class) s c.(c_params)
+      else None.
     Definition not_elaborated : walk.M :=
       walk.PARTIAL "not elaborated: no verdict (cpp2v did not elaborate this defaulted member)".
     Definition defaulted (o : ObjValue) : walk.M :=
@@ -883,7 +889,14 @@ Module report.
         else []
       | Oconstructor c =>
         if c.(c_body) is Some Defaulted then
-          if union_copy_or_move c.(c_class) c.(c_params) then [] else not_elaborated
+          if union_copy_or_move c.(c_class) c.(c_params) then [] else
+          match defaulted_struct_copy c with
+          | Some inits =>
+            (* The initializer list that [wp_ctor] runs (see
+               [defaulted_copy]). *)
+            List.concat (List.map (walk.initializer ext) inits)
+          | None => not_elaborated
+          end
         else []
       | _ => []
       end.
