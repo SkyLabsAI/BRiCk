@@ -1,0 +1,144 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.abi_alloc_flags</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+</div>
+
+<div class="doc">
+Test: the ABI record contains the flags that change the selection of the
+    allocation and deallocation functions.
+
+<div class="paragraph"> </div>
+
+    With <code>-fsized-deallocation</code>, the virtual destructor of <span class="inlinecode"><span class="id" title="var">B</span></span> selects the
+    sized global <code>operator delete</code>; without it, the unsized one. Two translation units compiled with different
+    flags must not link: <span class="inlinecode"><span class="id" title="library">sub_module</span></span> requires equal ABI records, so the
+    difference is an ABI mismatch. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.semantics</span>.<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">sized</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu -fsized-deallocation" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">B</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">B</span>(); };<br/>
+<span class="id" title="var">B</span>::~<span class="id" title="var">B</span>() {}<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unsized</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu -fno-sized-deallocation" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">B</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">B</span>(); };<br/>
+<span class="id" title="var">B</span>::~<span class="id" title="var">B</span>() {}<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">overaligned</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu -fno-aligned-allocation -fnew-alignment=8" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">B</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">B</span>(); };<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="sized_abi" class="idref" href="#sized_abi"><span class="id" title="definition">sized_abi</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#sized"><span class="id" title="definition">sized</span></a>.(<span class="id" title="projection">abi</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="constructor">abi.mkT</span> <span class="id" title="constructor">int_rank.Ilong</span> <span class="id" title="constructor">Signed</span> <span class="id" title="constructor">Signed</span> <span class="id" title="constructor">Little</span> <span class="id" title="constructor">lang_version.Cpp23</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> 16.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="unsized_abi" class="idref" href="#unsized_abi"><span class="id" title="definition">unsized_abi</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#unsized"><span class="id" title="definition">unsized</span></a>.(<span class="id" title="projection">abi</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="constructor">abi.mkT</span> <span class="id" title="constructor">int_rank.Ilong</span> <span class="id" title="constructor">Signed</span> <span class="id" title="constructor">Signed</span> <span class="id" title="constructor">Little</span> <span class="id" title="constructor">lang_version.Cpp23</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> 16.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="overaligned_abi" class="idref" href="#overaligned_abi"><span class="id" title="definition">overaligned_abi</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#overaligned"><span class="id" title="definition">overaligned</span></a>.(<span class="id" title="projection">abi</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="constructor">abi.mkT</span> <span class="id" title="constructor">int_rank.Ilong</span> <span class="id" title="constructor">Signed</span> <span class="id" title="constructor">Signed</span> <span class="id" title="constructor">Little</span> <span class="id" title="constructor">lang_version.Cpp23</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> 8.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The two units select different functions for <span class="inlinecode"><span class="id" title="var">B</span></span>... 
+</div>
+<div class="code">
+#[<span class="id" title="var">local</span><a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#__cpp_prog"><span class="id" title="section">]</span></a> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#__cpp_prog"><span class="id" title="section">Definition</span></a> <a id="delete_of" class="idref" href="#delete_of"><span class="id" title="definition">delete_of</span></a> (<a id="tu:1" class="idref" href="#tu:1"><span class="id" title="binder">tu</span></a> : <span class="id" title="record">translation_unit</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="definition">obj_name</span>) :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#tu:1"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "B"%<span class="id" title="var">cpp_name</span> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Gstruct</span> <span class="id" title="var">s</span>) =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">s</span>.(<span class="id" title="projection">s_delete</span>)<br/>
+&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="delete_differs" class="idref" href="#delete_differs"><span class="id" title="definition">delete_differs</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#delete_of"><span class="id" title="definition">delete_of</span></a> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#sized"><span class="id" title="definition">sized</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#delete_of"><span class="id" title="definition">delete_of</span></a> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#unsized"><span class="id" title="definition">unsized</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "operator delete(void*, unsigned long)"%<span class="id" title="var">cpp_name</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+... and <span class="inlinecode"><span class="id" title="library">sub_module</span></span> reports the ABI mismatch, in each direction. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="abi_mismatch" class="idref" href="#abi_mismatch"><span class="id" title="definition">abi_mismatch</span></a> :<br/>
+&nbsp;&nbsp;(<span class="id" title="definition">sub_module_mismatch.compute</span> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#unsized"><span class="id" title="definition">unsized</span></a> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#sized"><span class="id" title="definition">sized</span></a>).(<span class="id" title="projection">sub_module_mismatch.abi_mismatch</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;(<span class="id" title="definition">sub_module_mismatch.compute</span> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#sized"><span class="id" title="definition">sized</span></a> <a class="idref" href="skylabs_brick.tests.abi_alloc_flags.html#unsized"><span class="id" title="definition">unsized</span></a>).(<span class="id" title="projection">sub_module_mismatch.abi_mismatch</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">split</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

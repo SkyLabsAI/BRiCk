@@ -95,7 +95,7 @@ A translation unit has no mismatch with itself, and that is enough for
 </div>
 <div class="code">
 <span class="id" title="keyword">Example</span> <a id="left_mismatch_left" class="idref" href="#left_mismatch_left"><span class="id" title="definition">left_mismatch_left</span></a> : <span class="id" title="definition">sub_module_mismatch.compute</span> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#left"><span class="id" title="definition">left</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#left"><span class="id" title="definition">left</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="definition">sub_module_mismatch.empty</span>.<br/>
-<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">Proof</span></a>. <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">vm_compute</span></a>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>
 <span class="id" title="keyword">Example</span> <a id="left_sub_module_left" class="idref" href="#left_sub_module_left"><span class="id" title="definition">left_sub_module_left</span></a> : <span class="id" title="record">sub_module</span> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#left"><span class="id" title="definition">left</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#left"><span class="id" title="definition">left</span></a>.<br/>
@@ -123,7 +123,7 @@ A translation unit has no mismatch with itself, and that is enough for
 
 <br/>
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
-<span class="id" title="var">cpp.prog</span> <span class="id" title="var">arm</span> <span class="id" title="var">flags</span> "-target aarch64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">arm</span> <span class="id" title="var">flags</span> "-target aarch64-linux-gnu" <span class="id" title="var">prog</span> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">cpp</span></a><a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">:{{</span></a><br/>
 &nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">g</span>();<br/>
 }}.<br/>
 
@@ -149,8 +149,8 @@ A translation unit has no mismatch with itself, and that is enough for
 <div class="code">
 
 <br/>
-<a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">#[</span></a><a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">duplicates</span></a>(<span class="id" title="var">error</span>)]<br/>
-<span class="id" title="var">cpp.prog</span> <span class="id" title="var">without_assert</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+#[<span class="id" title="var">duplicates</span><a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">(</span></a><a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">error</span></a><a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">)]</span></a><br/>
+<a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">cpp.prog</span></a> <span class="id" title="var">without_assert</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">g</span>();<br/>
 }}.<br/>
 
