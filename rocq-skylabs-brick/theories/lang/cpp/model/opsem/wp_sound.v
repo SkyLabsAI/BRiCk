@@ -153,4 +153,16 @@ Section with_cpp.
 
   Lemma fupd_spec_sound : RULE (@fupd_spec).
   Proof. intros. rewrite wp_fptr_unseal. apply wp_fptr_m_fupd_spec. Qed.
+  (** The statements of the lemmas above agree with the axioms of BRiCk. *)
+  Goal RULE (@wp_lval_frame). Proof. exact: wp_lval_frame_sound. Qed.
+  Goal RULE (@wp_xval_frame). Proof. exact: wp_xval_frame_sound. Qed.
+  Goal RULE (@wp_bitfield_glval_frame). Proof. exact: wp_bitfield_glval_frame_sound. Qed.
+  Goal RULE (@wp_init_frame). Proof. exact: wp_init_frame_sound. Qed.
+  Goal RULE (@wp_init_type_equiv). Proof. exact: wp_init_type_equiv_sound. Qed.
+  Goal RULE (@wp_operand_frame). Proof. exact: wp_operand_frame_sound. Qed.
+  Goal RULE (@wp_ne). Proof. exact: wp_ne_sound. Qed.
+  Goal RULE (@wp_shift). Proof. exact: wp_shift_sound. Qed.
+  Goal RULE (@wp_models). Proof. exact: wp_models_sound. Qed.
+  Goal RULE (@wp_fptr_ne). Proof. exact: wp_fptr_ne_sound. Qed.
+
 End with_cpp.

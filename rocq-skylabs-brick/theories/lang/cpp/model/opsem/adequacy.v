@@ -9,8 +9,27 @@
 A proof in the program logic of BRiCk shows that the abstract machine of
 [machine.v] cannot get stuck, and that each result satisfies the
 postcondition. Undefined behavior is a stuck configuration of the machine.
-Thus a verified program has no undefined behavior, for the forms that the
-machine supports.
+Thus a verified program has no undefined behavior that the machine detects.
+
+The limits of this statement are:
+
+- A form that the machine does not support is a silent loop ([Aloop]). A
+  loop is safe, thus the theorems say nothing about a run that gets to such
+  a form. The plan functions of [machine.v] show the supported forms.
+- The arithmetic operators are the relations [eval_unop] and
+  [eval_binop_pure] of BRiCk and the relation [mem_binop] of the memory. An
+  operation without a result is stuck. Thus arithmetic undefined behavior
+  (for example, signed overflow) is detected only as far as these relations
+  have no result for it. These relations are in the trusted base.
+- The machine does not detect unsequenced side effects on one memory
+  location ([intro.execution]/10 of the C++ draft). The machine runs the
+  operands of an operator in each order, and [nd_seq] of BRiCk asks for a
+  proof for each order, but neither one rejects <<(x = 1) + (x = 2)>>.
+- A load of an indeterminate value is stuck only at the types of
+  [init_checked]. At an enumeration type or a member pointer type, BRiCk
+  cannot show that a well-typed value is not [Vundef].
+- The memory is abstract ([MachineMem]). The laws of [StateInterp] connect
+  it to the logic. This file has no instance of [StateInterp].
 
 This is the port of [model_adequacy] and [call_adequacy] from
 [BRiCk/Model/Adequacy.lean] of brick-lean.
