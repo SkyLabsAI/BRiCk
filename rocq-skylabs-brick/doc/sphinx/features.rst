@@ -177,8 +177,10 @@ Unsupported Features
        `BRiCk#512 <https://github.com/SkyLabsAI/BRiCk/issues/512>`_
    * - Function-local :cpp:`static` variables
      - Partial
-     - The rules for the initialization guard exist, but nothing provides the
-       initial ``static_initialized`` ownership, so first use gets stuck.
+     - ``wp_program`` (``logic/program.v``) gives the initial
+       ``static_initialized`` ownership of each static local of the program.
+       The specification of a function that uses one takes the token as a
+       precondition. :cpp:`thread_local` static locals are not supported.
    * - Changing the active member of a :cpp:`union`
      - Partial
      - The ``union_change`` rule is disabled pending a sound formulation as
@@ -239,7 +241,10 @@ The following are known ways in which a proof can be weaker than it appears.
 * **Names with internal linkage** do not include their translation unit. If
   two units each define :cpp:`static int n;`, the linked program has one
   ``n``, so ``wp_program`` initializes and owns one object where the real
-  program has two.
+  program has two. The same applies to the static locals of identical
+  :cpp:`static` functions in two units, and to their ``static_initialized``
+  tokens. ``wp_program`` trusts that ``genv_tu σ`` is the output of one
+  translation unit that is the whole program.
 
 Other known soundness bugs, and the pull requests that fix them, carry the
 `soundness label <https://github.com/SkyLabsAI/BRiCk/issues?q=is%3Aopen+label%3Asoundness>`_.
