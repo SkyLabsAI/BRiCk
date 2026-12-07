@@ -49,6 +49,14 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     [| exists m', mem_free σ m ty p m' |] ∗
     (∀ m', [| mem_free σ m ty p m' |] ==∗ ⎡mem_interp m'⎤)
 
+  (** The change of the constness of an object needs the full ownership of
+      the object. *)
+; mem_interp_retag : forall m ty c c' p v,
+    ⎡mem_interp m⎤ -∗ tptsto ty (cQp.mk c 1) p v -∗
+    [| exists m', mem_retag σ m ty c c' p m' |] ∗
+    (∀ m', [| mem_retag σ m ty c c' p m' |] ==∗
+       ⎡mem_interp m'⎤ ∗ tptsto ty (cQp.mk c' 1) p v)
+
   (** The operators that depend on the memory. *)
 ; mem_interp_binop : forall m tu tu' o t1 t2 t v1 v2 v',
     sub_module tu tu' ->

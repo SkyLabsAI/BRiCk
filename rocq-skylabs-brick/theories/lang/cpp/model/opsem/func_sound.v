@@ -16,6 +16,7 @@ Require Import skylabs.iris.extra.bi.errors.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.compile.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
+Require Import skylabs.lang.cpp.model.opsem.const_sound.
 
 #[local] Set Printing Coercions.
 
@@ -31,7 +32,7 @@ Section with_cpp.
   Lemma mwp_call ft fp args o K Φ :
     ft = type_of_value o ->
     (∀ m, ⎡mem_interp m⎤ -∗ [| mem_code σ fp o |]) ∧
-    ▷ (denoteModule (genv_tu σ) -∗ WPm (enter_code σ o args K) Φ)
+    ▷ (denoteModule (genv_tu σ) -∗ WPm (enter_code o args K) Φ)
     ⊢ WPm (Fcall ft fp args, K) Φ.
   Proof using MD.
     iIntros (Hft) "H". iApply mwp_lift_nomem; first done.
@@ -48,20 +49,44 @@ Section with_cpp.
     iDestruct "H" as "[_ H]". iFrame "Hm". by iApply "H".
   Qed.
 
-  Lemma bind_vars_sound tu ts args (ρ : option ptr -> region)
-      (Q : region -> list (ptr * decltype) -> epred) :
-    params_ok ts ->
-    bind_vars tu Ar_Definite ts args ρ Q
-    ⊢ ∃ ρ', [| bind_params ts args (ρ None) = Some ρ' |] ∗ Q ρ' [].
-  Proof using Type.
-    elim: ts args ρ Q => [|[x ty] ts IH] [|p args] ρ Q /=.
-    - iIntros (_) "Q". iExists _. by iFrame.
-    - iIntros (_) "Q". by iDestruct (ERROR_elim with "Q") as "[]".
-    - iIntros (_) "Q". by iDestruct (ERROR_elim with "Q") as "[]".
-    - move=> /andb_prop_elim [Hc Hts].
-      destruct (q_const (decompose_type ty).1) eqn:Hq; first done.
-      by rewrite IH.
+  (** The binding of the parameters. The machine makes each <<const>>
+      parameter constant, in the order of [bind_vars]. *)
+  Lemma bind_sound tu ts args (ρ : option ptr -> region) racc body ret
+      (Q : region -> list (ptr * decltype) -> epred) K Φ :
+    bind_vars tu Ar_Definite ts args ρ Q -∗
+    (∀ ρ' consts, Q ρ' consts -∗
+       WPm (Fbind nil nil ρ' (rev consts ++ racc) body ret, K) Φ) -∗
+    WPm (Fbind ts args (ρ None) racc body ret, K) Φ.
+  Proof using WM.
+    elim: ts args ρ racc Q => [|[x ty] ts IH] [|p args] ρ racc Q /=.
+    - iIntros "Q HK". by iApply ("HK" $! _ nil with "Q").
+    - iIntros "Q". by iDestruct (ERROR_elim with "Q") as "[]".
+    - iIntros "Q". by iDestruct (ERROR_elim with "Q") as "[]".
+    - destruct (q_const (decompose_type ty).1) eqn:Hq.
+      + iIntros "W HK". rewrite wp_const_unfold.
+        iApply mwp_tau; first by rewrite /= Hq. iNext.
+        iApply "W". iIntros "W". wp_tau.
+        iApply (IH with "W"). iIntros (ρ' consts) "Q".
+        iSpecialize ("HK" $! ρ' ((p, _) :: consts) with "Q").
+        by rewrite /= -app_assoc.
+      + iIntros "W HK". iApply mwp_tau; first by rewrite /= Hq. iNext.
+        iApply (IH with "W HK").
   Qed.
+
+  (** [wp_make_mutables] makes the parameters mutable in the reverse order
+      of the list. *)
+  Lemma mutables_sound tu consts suffix (Q : epred) K Φ :
+    wp_make_mutables tu consts Q -∗
+    (Q -∗ WPm (Fmutables suffix, K) Φ) -∗
+    WPm (Fmutables (rev consts ++ suffix), K) Φ.
+  Proof using WM.
+    elim: consts suffix Q => [|[p ty] consts IH] suffix Q /=.
+    - iIntros "Q HK". by iApply "HK".
+    - iIntros "W HK". rewrite -app_assoc /=. iApply (IH with "W"). iIntros "W".
+      rewrite wp_const_unfold. wp_tau. iApply "W". iIntros "Q". wp_tau.
+      by iApply "HK".
+  Qed.
+
 
   Lemma code_at_ok_sound tu :
     tu ⊧ σ -> forall (f : Func) (p : ptr),
@@ -81,14 +106,15 @@ Section with_cpp.
     iSplit; first by iIntros (m) "Hm"; iApply (mem_interp_code_at with "Hm C"); rewrite Hbody.
     rewrite /enter_code Hbody.
     destruct (f_arity f) eqn:Har; last by iIntros "!> _"; iApply mwp_loop.
-    destruct (params_ok (f_params f)) eqn:Hok; last by iIntros "!> _"; iApply mwp_loop.
-    rewrite bind_vars_sound; last by rewrite Hok.
-    iDestruct "W" as (ρ) "[%Hρ W]". rewrite Hρ. iIntros "!> #M".
-    rewrite wp_unseal.
+    iIntros "!> #M".
+    iApply (bind_sound with "W"). iIntros (ρ consts) "W". rewrite app_nil_r.
+    wp_tau. rewrite wp_unseal.
     iApply ("W" $! (genv_tu σ) with "[%] M"); first exact: genv_compat_submodule.
-    iIntros (rt _) "Q". rewrite /Kcleanup /Kat_exit /Kreturn /=.
+    iIntros (rt _) "Q". rewrite /Kcleanup /Kat_exit /=. wp_tau.
+    rewrite -(app_nil_r (rev consts)). iApply (mutables_sound with "Q").
+    iIntros "Q". wp_tau. rewrite /Kreturn /=.
     iAssert (∀ pr, (|={⊤}=> ▷ Q pr) -∗
-      WPm (Fret (Rstmt (ReturnVal pr)), KFcall (f_return f) :: K) Φ)%I with "[HK]" as "Hret".
+      WPm (Fret Rdone, KFcallee (f_return f) (ReturnVal pr) :: K) Φ)%I with "[HK]" as "Hret".
     { iIntros (pr) ">Q". wp_tau. by iApply "HK". }
     destruct rt; simpl; try done; try by iApply "Hret".
     all: destruct (drop_qualifiers (f_return f)) eqn:Hret;

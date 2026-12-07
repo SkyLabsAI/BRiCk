@@ -234,6 +234,22 @@ Section with_cpp.
     iModIntro. by iApply "H".
   Qed.
 
+  Lemma mwp_retag c ty b b' p c' v Φ :
+    plan σ c = Aretag ty b b' p c' ->
+    tptsto ty (cQp.mk b 1) p v -∗
+    ▷ (tptsto ty (cQp.mk b' 1) p v -∗ WPm c' Φ) -∗
+    WPm c Φ.
+  Proof.
+    iIntros (Hp) "Hp H". iApply mwp_lift; first by rewrite Hp.
+    iIntros (m) "Hm".
+    iDestruct (mem_interp_retag _ _ b b' with "Hm Hp") as "[%Hred Hretag]".
+    iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
+    iSplit. { iPureIntro. destruct Hred as [m' ?]. exists c', m'. by rewrite /mstep Hp. }
+    iIntros "!>" (c1 m'). rewrite /mstep Hp /=. iIntros ([Hs ->]).
+    iMod "Hclose" as "_". iMod ("Hretag" $! m' with "[//]") as "[$ Hp]".
+    iModIntro. by iApply "H".
+  Qed.
+
   Lemma mwp_alloc c ty k Φ :
     plan σ c = Aalloc ty k ->
     ▷ (∀ p, tptsto ty (cQp.mut 1) p Vundef -∗ WPm (k p) Φ) ⊢ WPm c Φ.
@@ -333,6 +349,12 @@ Section with_cpp.
     |={⊤}=>
     ([| exists cc ar tret targs, ft = Tfunction (@FunctionType _ cc ar tret targs) |] ∧
      ∀ K Φ, (∀ r, Q r -∗ WPm (Fret (Robj r), K) Φ) -∗ WPm (Fcall ft fp args, K) Φ).
+
+  (** The model of [wp_const] ([logic/const.v]). It does not depend on the
+      translation unit: the machine supports the scalar types only. *)
+  Definition wp_const_m (tu : translation_unit) (from to : cQp.t) (p : ptr)
+      (ty : decltype) (Q : epred) : mpred :=
+    ∀ K Φ, (Q -∗ WPm (Fret Rdone, K) Φ) -∗ WPm (Fconst from to p ty, K) Φ.
 
   (** ** The structural rules *)
 
@@ -558,4 +580,5 @@ Class WpModel `{!cpp_logic thread_info Σ} {σ : genv} {MM : MachineMem}
 ; wp_bitfield_glval_unseal : @wp_bitfield_glval _ _ _ σ = wp_bitfield_glval_m
 ; wp_init_unseal : @wp_init _ _ _ σ = wp_init_m
 ; wp_unseal : @wp _ _ _ σ = wp_m
-; wp_fptr_unseal : @wp_fptr _ _ _ σ = wp_fptr_m }.
+; wp_fptr_unseal : @wp_fptr _ _ _ σ = wp_fptr_m
+; wp_const_unseal : (fun tu => @wp_const _ _ _ tu σ) = wp_const_m }.
