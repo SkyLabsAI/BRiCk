@@ -60,10 +60,9 @@ statement attributes that are only hints stay [Sattr].
                             :: "unsupported statement: OMPParallelSectionsDirective"%pstring
                                :: "unsupported statement: OMPSimdDirective"%pstring
                                   :: "unsupported statement: OMPTaskDirective"%pstring
-                                     :: "static local variable"%pstring
-                                        :: "unsupported local declaration: OMPThreadPrivate"%pstring
-                                           :: "thread_local variable"%pstring
-                                              :: nil)%list
+                                     :: "unsupported local declaration: OMPThreadPrivate"%pstring
+                                        :: "thread_local variable"%pstring
+                                           :: nil)%list
        : check.M
        = ("builtin whose arguments are not evaluated: __builtin_constant_p"%pstring
           :: "builtin whose arguments are not evaluated: __assume"%pstring

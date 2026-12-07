@@ -91,7 +91,8 @@ Search Sasm -"_ind" -"_rec" -"_rect" -"_sind".
 Search Clvaluebitcast -"_ind" -"_rec" -"_rect" -"_sind".
 Search Cunsupported -"_ind" -"_rec" -"_rect" -"_sind".
 
-(** Nothing establishes [static_initialized], which static locals need. *)
+(** Static locals need [static_initialized]: [wp_program] gives it
+    ([static_locals_uninit]), and [static_initialized_commit] uses it. *)
 Search static_initialized.
 
 (** Compare-exchange has rules for integers and booleans only. *)
