@@ -164,6 +164,19 @@ Section with_cpp.
     - iApply mwp_tau; first done.
       iApply (Hr (fun a b => Q (a, b)) with "P H HK").
   Qed.
+
+  (** The conversion of an operand to [bool] ([wp_test] and [truth]). *)
+  Lemma truth_sound {MD : MachineDet} ty v w b c k Φ :
+    plan σ c = truth σ ty w k ->
+    val_related ty v w -> is_true v = Some b ->
+    ▷ WPm (k b) Φ ⊢ WPm c Φ.
+  Proof.
+    move=> Hp Hw Hb. apply: mwp_pure_det; first done.
+    - exists b. split; last done. by exists v.
+    - move=> c' [b' [Hb' ->]].
+      suff -> : b' = b by done.
+      apply: m_truth_det; first exact: Hb'. by exists v.
+  Qed.
 End with_cpp.
 
 (** ** Tactics *)
