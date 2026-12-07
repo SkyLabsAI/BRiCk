@@ -166,7 +166,7 @@ Inductive frame : Type :=
 | KFaddfree (free1 : FreeTemps.t)
 | KFdiscard
 | KFaddrof
-| KFderef
+| KFderef (ty : type)
 | KFcond (vc : vcat) (ty : type) (tu : translation_unit) (ρ : region) (th el : Expr)
 | KFclean (tu : translation_unit)
 | KFint2bool (ty : type)
@@ -827,7 +827,7 @@ Section with_mem.
               end
           | None => Aloop
           end
-      | Ederef e _ => Atau (Feval VCo tu ρ e, KFderef :: K)
+      | Ederef e ty => Atau (Feval VCo tu ρ e, KFderef (erase_qualifiers ty) :: K)
       | Eassign l r ty =>
           (* A well-typed assignment stores a value of the type of the object. *)
           if bool_decide (erase_qualifiers (type_of r) = erase_qualifiers ty) then
@@ -1102,7 +1102,11 @@ Section with_mem.
       | KFdiscard , Rval _ free => Atau (Fret (Rtemps free), K)
       | KFdiscard , Rloc _ free => Atau (Fret (Rtemps free), K)
       | KFaddrof , Rloc p free => Atau (Fret (Rval (Vptr p) free), K)
-      | KFderef , Rval (Vptr p) free => Atau (Fret (Rloc p free), K)
+      (* [expr.unary.op]/1: the indirection through a pointer that does not
+         point to an object is undefined behavior (no step), also without
+         an access. *)
+      | KFderef ty , Rval (Vptr p) free =>
+          Amem (fun m c' => mem_ref σ m ty p /\ c' = (Fret (Rloc p free), K))
       | KFcond vc ty tu ρ th el , Rval w free =>
           truth σ ty w (fun b =>
             (Feval vc tu ρ (if b then th else el), KFaddfree free :: K))

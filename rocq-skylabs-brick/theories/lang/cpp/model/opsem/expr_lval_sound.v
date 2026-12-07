@@ -122,8 +122,12 @@ Section with_cpp.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ H". iIntros (w Hw).
     destruct v; try by iDestruct "H" as "[]".
-    rewrite (val_related_ptr _ _ _ Hw). iDestruct "H" as "[R Q]".
-    wp_tau. iApply ("HK" with "[R] Q").
+    rewrite (val_related_ptr _ _ _ Hw). iDestruct "H" as "[#R Q]".
+    iApply mwp_mem; first done.
+    iSplit.
+    { iIntros (m) "Hm". iDestruct (mem_interp_ref with "Hm R") as %Hr.
+      iPureIntro. split; [by split|]. by move=> c' [_ ->]. }
+    iNext. iApply ("HK" with "[R] Q").
     change (type_of (Ederef e ty)) with ty. by iApply reference_to_erase.
   Qed.
 
