@@ -81,7 +81,22 @@ Section with_cpp.
         Forall p, wp_initialize tu ρ ty p e (fun free =>
           Q p (if is_trivially_destructible tu ty then free
                else (FreeTemps.delete None ty p >*> free)%free))
+    | CIobj arrow e => read_arrow tu ρ arrow e Q
     end.
+
+  (** The check of the object pointer of a member call ([KFthis]). *)
+  Lemma this_ref_sound ty p r free K Φ :
+    (r = Rloc p free \/ exists w, r = Rval w free /\ w = Vptr p) ->
+    reference_to ty p ⊢ ▷ WPm (Fret (Rloc p free), K) Φ -∗
+    WPm (Fret r, KFthis ty :: K) Φ.
+  Proof.
+    iIntros (Hr) "#R H".
+    iApply (mwp_mem _ _ (Fret (Rloc p free), K)).
+    { by destruct Hr as [-> | [w [-> ->]]]. }
+    iSplit; last done. iIntros (m) "Hm".
+    iDestruct (mem_interp_ref with "Hm R") as %Hm.
+    iPureIntro. split; first done. by move=> c' [_ ->].
+  Qed.
 
   Lemma item_sound tu tu' ρ it Q K Φ :
     sub_module tu tu' ->
@@ -89,7 +104,7 @@ Section with_cpp.
     (∀ p free, Q p free -∗ WPm (Fret (Rloc p free), K) Φ) -∗
     WPm (Farg tu' ρ it, K) Φ.
   Proof.
-    iIntros (Hsub) "#M H HK". destruct it as [e|ty e]; simpl.
+    iIntros (Hsub) "#M H HK". destruct it as [e|ty e|arrow e]; simpl.
     - wp_tau. rewrite wp_operand_unseal.
       iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ Q". iIntros (w Hw).
       iDestruct "Q" as (fp) "[-> Q]". rewrite (call_val_related_ptr _ _ _ Hw).
@@ -102,6 +117,23 @@ Section with_cpp.
       { iIntros (ty'' c' Hs'). rewrite Hs in Hs'. by case: Hs' => <- _. }
       iIntros (free) "Q". wp_tau.
       rewrite (scalar_type_trivially_destructible _ _ _ Hs). by iApply "HK".
+    - rewrite /read_arrow. destruct arrow.
+      + destruct (unptr (drop_qualifiers (type_of e))) as [t|] eqn:Ht;
+          last by iDestruct "H" as "[]".
+        iApply mwp_tau; first by rewrite /= Ht. iNext.
+        rewrite wp_operand_unseal. iApply ("H" $! tu' with "[//] M").
+        iIntros (v free) "_ H". iIntros (w Hw).
+        destruct v; try by iDestruct "H" as "[]".
+        rewrite (call_val_related_ptr _ _ _ Hw). iDestruct "H" as "[R H]".
+        iApply (this_ref_sound with "R"); first by right; eauto.
+        iIntros "!>". by iApply "HK".
+      + rewrite /wp_glval. destruct (valcat_of e) eqn:Hvc.
+        2: by iApply mwp_loop; rewrite /= /glval_cat Hvc.
+        all: iApply mwp_tau; first by rewrite /= /glval_cat Hvc.
+        all: iNext; rewrite ?wp_lval_unseal ?wp_xval_unseal.
+        all: iApply ("H" $! tu' with "[//] M"); iIntros (p free) "R H".
+        all: iApply (this_ref_sound with "[R]"); [by left|by rewrite -reference_to_erase|].
+        all: iIntros "!>"; by iApply "HK".
   Qed.
 
   (** The evaluation of the items in the order [nd] ([nd_seqs']). The

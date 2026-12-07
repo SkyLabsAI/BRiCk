@@ -60,6 +60,12 @@ has no step.
   [m]. The computation of the address of a member or of an array element
   needs it: in C++, an invalid address is undefined behavior even without an
   access.
+- [mem_alloc_array σ m ty n p m']: [m'] is [m] with a new array of [n]
+  uninitialized elements of the scalar type [ty] at [p]. The machine keeps
+  the elements: the program does not own them yet.
+- [mem_claim_array σ m ty n p m']: [m'] is [m] after the machine gives the
+  uninitialized elements of the array at [p], which it keeps, to the
+  program. The initialization of a local array starts with this step.
 *)
 Class MachineMem : Type :=
 { mem : Type
@@ -71,7 +77,9 @@ Class MachineMem : Type :=
 ; mem_binop : genv -> mem -> translation_unit -> BinOp ->
     type -> type -> type -> val -> val -> val -> Prop
 ; mem_code : genv -> ptr -> ObjValue -> Prop
-; mem_ref : genv -> mem -> type -> ptr -> Prop }.
+; mem_ref : genv -> mem -> type -> ptr -> Prop
+; mem_alloc_array : genv -> mem -> Rtype -> N -> ptr -> mem -> Prop
+; mem_claim_array : genv -> mem -> Rtype -> N -> ptr -> mem -> Prop }.
 
 (** ** Configurations *)
 
@@ -103,6 +111,9 @@ Variant op2 : Type :=
   (* ^^ a compound assignment: the object has the type [sty]. The value of
      the object converts from [from] to [tl], the operation gives a value of
      type [resT], and that value converts to [to]. *)
+| Oassign_ptr (tu : translation_unit) (o : BinOp) (sty t1 t2 : type)
+  (* ^^ a compound assignment to a pointer object of type [sty]: the operation
+     has the types [t1], [t2] and the result type [t1] *)
 | Osubscript (side : bool) (ity t : type).
   (* ^^ an array subscript with elements of type [t] and an index of type
      [ity]. [side]: the left result is the base, else the index. *)
@@ -111,13 +122,19 @@ Variant op2 : Type :=
     operand, or an argument with the type of its parameter. *)
 Variant call_item : Type :=
 | CIfun (e : Expr)
-| CIarg (ty : type) (e : Expr).
+| CIarg (ty : type) (e : Expr)
+| CIobj (arrow : bool) (e : Expr).
+  (* ^^ the object of a member call ([read_arrow]) *)
 
 (** The data for the end of a function call: the mode of the call, the type
     of the function, the type of the call expression, and the parameter
     types. *)
 Variant call_fin : Type :=
-| CallFin (vc : vcat) (fty : type) (rty : type) (ts : list type).
+| CallFin (vc : vcat) (fty : type) (rty : type) (ts : list type)
+| CallMFin (vc : vcat) (fty : type) (fp : ptr) (rty : type) (ts : list type)
+  (* ^^ a member call of the code at [fp]: the first item is the object *)
+| CallGFin (vc : vcat) (fty : type) (fp : ptr) (rty : type) (ts : list type).
+  (* ^^ a call of the code at [fp]: each item is an argument *)
 
 (** The finished items of a function call, the last one first: the position
     of the item in the result list ([nd_seqs']), its pointer, and its
@@ -130,7 +147,16 @@ Inductive focus : Type :=
 | Finitialize (tu : translation_unit) (ρ : region) (qty : type) (p : ptr) (e : Expr)
 | Finit (tu : translation_unit) (ρ : region) (ty : type) (p : ptr) (e : Expr)
   (* ^^ the initialization of an aggregate or of a class object ([wp_init]).
-     The machine does not support it. *)
+     The machine supports only arrays of scalars ([plan_init]). *)
+| Finitlist (tu : translation_unit) (ρ : region) (ety : type) (p : ptr)
+    (es : list Expr) (idx : Z) (free : FreeTemps.t)
+  (* ^^ the initialization of the elements [idx], [idx + 1], ... of the array
+     at [p] with [es] ([wp_array_init]); [free] are the temporaries so far *)
+| Ffill (ty : type) (c : bool) (p : ptr) (v : val) (ixs : list N)
+  (* ^^ the store of [v] to the elements [ixs] of the array at [p] *)
+| Fclaim (ty : type) (n : N) (p : ptr) (f : focus)
+  (* ^^ the machine gives the elements of the array at [p] to the program
+     ([Aclaim_array]), then [f] *)
 | Fexec (tu : translation_unit) (ρ : region) (s : Stmt)
 | Fblock (tu : translation_unit) (ρ : region) (ss : list Stmt)
 | Fdecls (tu : translation_unit) (ρ : region) (ds : list VarDecl) (acc : FreeTemps.t)
@@ -177,6 +203,9 @@ Inductive frame : Type :=
 | KFoffset (off : offset)
   (* ^^ a pointer to a base or a derived class; the null pointer stays null *)
 | KFinit_store (ty : type) (c : bool) (p : ptr)
+| KFinitlist (tu : translation_unit) (ρ : region) (ety : type) (p : ptr)
+    (es : list Expr) (idx : Z) (free : FreeTemps.t)
+  (* ^^ after the initialization of the element [idx]: the other elements *)
 | KFincdec (tu : translation_unit) (o : BinOp) (sty t ity : type) (pre : bool)
   (* ^^ an increment or a decrement of the object of type [sty] at the
      location that the expression gives. [pre]: the result is the location,
@@ -186,6 +215,10 @@ Inductive frame : Type :=
      ([m_arith]) on the value that the expression gives *)
 | KFstore (ty : type) (p : ptr) (r : res)
   (* ^^ the store of the value that the expression gives, then the result [r] *)
+| KFincdec_ptr (tu : translation_unit) (o : BinOp) (sty : type) (pre : bool)
+  (* ^^ an increment or a decrement of the pointer object of type [sty] *)
+| KFbinop1 (tu : translation_unit) (o : BinOp) (t1 t2 t : type) (w2 : val)
+  (* ^^ the operation [o] on the value that the expression gives and [w2] *)
 | KFmember (nm : name) (m : atomic_name) (ty : type)
   (* ^^ the member [m] of type [ty] of the object of class [nm] at the
      location that the expression gives ([read_decl]) *)
@@ -211,6 +244,16 @@ Inductive frame : Type :=
   (* ^^ after the body of a <<for>> loop: the increment *)
 | KFfor_decl (tu : translation_unit) (test incr : option Expr) (body : Stmt)
   (* ^^ after the condition declaration of a <<for>> loop: the body *)
+| KFswitch (ty : type) (tu : translation_unit) (ρ : region)
+    (cases : list ((Z -> Prop) * list Stmt))
+  (* ^^ after the operand of type [ty] of a <<switch>>: the destruction of
+     the temporaries, then the selection of an entry of [cases] *)
+| KFswitch_sel (ty : type) (tu : translation_unit) (ρ : region)
+    (cases : list ((Z -> Prop) * list Stmt)) (w : val)
+  (* ^^ after the destruction of the temporaries: the selection of an entry
+     of [cases] for the value [w] *)
+| KFswitch_body
+  (* ^^ after the body of a <<switch>>: [Break] becomes [Normal] ([Kswitch]) *)
 (* functions *)
 | KFcall (ret : type) (consts : list (ptr * decltype))
   (* ^^ after the body of a function: the <<const>> parameters [consts]
@@ -233,8 +276,11 @@ Inductive frame : Type :=
   (* ^^ after the call: the immediate destructions, then the receive step *)
 | KFrecv (vc : vcat) (rty : type) (free : FreeTemps.t)
   (* ^^ the receive step ([operand_receive], [lval_receive], [xval_receive]) *)
-| KFfree_ret (ty : type) (p : ptr) (r : res).
+| KFfree_ret (ty : type) (p : ptr) (r : res)
   (* ^^ the deallocation of the result object [p], then the result [r] *)
+| KFthis (ty : type).
+  (* ^^ after the object of a member call: the pointer to the object must be
+     a valid reference to an object of type [ty] *)
 
 Definition cfg : Type := focus * list frame.
 
@@ -261,6 +307,14 @@ Section with_mem.
   - [Afree ty p c']: the deallocation of the object, then [c'].
   - [Aretag ty b b' p c']: the change of the constness of the scalar object
     of type [ty] at [p] from [b] to [b'], then [c'].
+  - [Aalloc_array ty n k]: the allocation of an array of [n] elements of the
+    scalar type [ty] at some [p], then [k p]. The machine keeps the
+    uninitialized elements. The allocation can also fail; then the machine
+    loops.
+  - [Aclaim_array ty n p c']: the machine gives the elements of the array at
+    [p], which it keeps, to the program, then [c']. If the machine does not
+    keep such an array (for example, the storage does not come from
+    [Aalloc_array]), the machine loops: it does not support that case.
   - [Aassume φ c]: a step to [c] if [φ] holds, and a loop if not. This is
     for the properties that hold for each well-typed AST.
   - [Aloop]: a loop.
@@ -277,6 +331,8 @@ Section with_mem.
   | Aalloc (ty : type) (k : ptr -> cfg)
   | Afree (ty : type) (p : ptr) (c' : cfg)
   | Aretag (ty : type) (b b' : bool) (p : ptr) (c' : cfg)
+  | Aalloc_array (ty : type) (n : N) (k : ptr -> cfg)
+  | Aclaim_array (ty : type) (n : N) (p : ptr) (c' : cfg)
   | Aassume (φ : Prop) (c : cfg)
   | Aloop
   | Astuck
@@ -323,7 +379,8 @@ Section with_mem.
     | VCo , Eint _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Echar _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Eunop _ _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
-    | VCo , Ebinop _ _ _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
+    | VCo , Ebinop _ _ _ ty =>
+        ty_eq (type_of e) ty && (nonptr_prim_type ty || is_ptr_type ty)
     | VCo , Ecast Cl2r e' => ty_eq (type_of e) (type_of e')
     | VCo , Ecast Cint2bool _ | VCo , Ecast Cptr2bool _
     | VCo , Ecast Cfloat2bool _ => ty_eq (type_of e) Tbool
@@ -359,6 +416,7 @@ Section with_mem.
     | VCl , Ecast (Cnoop (Tref t)) _ | VCx , Ecast (Cnoop (Trv_ref t)) _ =>
         ty_eq (type_of e) t
     | VCo , Esizeof _ _ | VCo , Ealignof _ _ => ty_eq (type_of e) Tsize_t
+    | VCo , Ethis t => ty_eq (type_of e) t
     | VCl , Eassign l _ _ => ty_eq (type_of e) (type_of l)
     | VCl , Eassign_op _ l _ _ => ty_eq (type_of e) (type_of l)
     | VCl , Epreinc e' _ | VCl , Epredec e' _
@@ -409,6 +467,39 @@ Section with_mem.
     | Tptr _ | Tmember_pointer _ _ | Tbool | Tnum _ _ | Tchar_ _ | Tenum _
     | Tfloat_ _ | Tnullptr => Some (erase_qualifiers ty, q_const cv)
     | _ => None
+    end.
+
+  (** The element type of an array type ([is_array_of]). *)
+  Definition array_elem (aty : type) : option type :=
+    match aty with
+    | Tarray ety _ | Tincomplete_array ety | Tvariable_array ety _ => Some ety
+    | _ => None
+    end.
+
+  (** The local arrays that the machine supports: the type [Tarray ety sz]
+      (without qualifiers) with [0 < sz] and scalar elements. The result is
+      the type at which the machine stores the elements ([scalar_type]),
+      their constness and the size. Nested arrays and arrays of class type
+      are not supported. *)
+  Definition array_scalar (qty : type) : option (type * bool * N) :=
+    match qty with
+    | Tarray ety sz =>
+        match scalar_type ety with
+        | Some (ty, c) => if bool_decide (0 < sz)%N then Some (ty, c, sz) else None
+        | None => None
+        end
+    | _ => None
+    end.
+
+  (** The initializers of the elements of an array of size [sz]
+      ([wp_array_init_fill]). [None] if the rule has no initializers (the
+      rule is [False]). *)
+  Definition initlist_exprs (es : list Expr) (fill : option Expr) (sz : N) :
+      option (list Expr) :=
+    match (N.of_nat (length es) ?= sz)%N with
+    | Lt => fill_initlist sz es <$> fill
+    | Eq => Some es
+    | Gt => None
     end.
 
   (** The types whose values are never [Vundef] ([has_type_prop]). The
@@ -580,6 +671,18 @@ Section with_mem.
         | Some (ty', _) => Aalloc ty' (fun p => (Finitialize tu ρ ty p e, KFargobj p :: K))
         | None => Aloop
         end
+    (* The object of a member call ([read_arrow]): a pointer operand
+       ([arrow]) or a glvalue. *)
+    | CIobj true e =>
+        match unptr (drop_qualifiers (type_of e)) with
+        | Some t => Atau (Feval VCo tu ρ e, KFthis (erase_qualifiers t) :: K)
+        | None => Aloop
+        end
+    | CIobj false e =>
+        match glval_cat e with
+        | Some vc => Atau (Feval vc tu ρ e, KFthis (erase_qualifiers (type_of e)) :: K)
+        | None => Aloop
+        end
     end.
 
   (** The evaluation of the items in the order [eo] ([eval]), then the call.
@@ -591,11 +694,24 @@ Section with_mem.
       (K : list frame) : action :=
     match pending with
     | nil =>
-        let '(CallFin vc fty rty ts) := fin in
-        match acc_insert acc nil with
-        | fp :: ps =>
+        match fin with
+        | CallFin vc fty rty ts =>
+            match acc_insert acc nil with
+            | fp :: ps =>
+                Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree ts ps) (acc_free acc 1) :: K)
+            | nil => Astuck
+            end
+        | CallMFin vc fty fp rty ts =>
+            (* The first result is the object: the [this] argument. *)
+            match acc_insert acc nil with
+            | this :: ps =>
+                Atau (Fcall fty fp (this :: ps),
+                      KFcall_ret tu vc rty (call_ifree ts ps) (acc_free acc 1) :: K)
+            | nil => Astuck
+            end
+        | CallGFin vc fty fp rty ts =>
+            let ps := acc_insert acc nil in
             Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree ts ps) (acc_free acc 1) :: K)
-        | nil => Astuck
         end
     | it :: post =>
         match eo with
@@ -617,6 +733,21 @@ Section with_mem.
       (l r : Expr) (ty : type) (K : list frame) : action :=
     let from := unrealign_head (type_of l) in
     let to := unrealign_head ty in
+    if is_ptr_type from then
+      (* <<p += n>> and <<p -= n>>: [convert_type_op] gives [(from, tr, from)],
+         and the conversions of the rule are the identity. *)
+      match to_operator_equal o, scalar_type (erase_qualifiers ty),
+            convert_type_op tu o from (type_of r) with
+      | Some oo, Some (sty, _), Some (tl, tr, resT) =>
+          if arith_type (type_of r) && bool_decide (tl = from) && bool_decide (resT = from) &&
+             bool_decide (erase_qualifiers from = sty) &&
+             bool_decide (erase_qualifiers to = sty) then
+            plan2 (evaluation_order.order_of (language_version tu) oo)
+              (Feval VCl tu ρ l) (Feval VCo tu ρ r) (Oassign_ptr tu o sty from tr) K
+          else Aloop
+      | _, _, _ => Aloop
+      end
+    else
     match to_operator_equal o, scalar_type (erase_qualifiers ty),
           convert_type_op tu o from (type_of r) with
     | Some oo, Some (sty, _), Some (tl, tr, resT) =>
@@ -635,6 +766,12 @@ Section with_mem.
   Definition plan_incdec (tu : translation_unit) (ρ : region) (o : BinOp) (e : Expr)
       (pre : bool) (K : list frame) : action :=
     let t := unrealign_head (erase_qualifiers (type_of e)) in
+    if is_ptr_type t then
+      match scalar_type (erase_qualifiers (type_of e)) with
+      | Some (sty, _) => Atau (Feval VCl tu ρ e, KFincdec_ptr tu o sty pre :: K)
+      | None => Aloop
+      end
+    else
     match scalar_type (erase_qualifiers (type_of e)), promote_integral tu t with
     | Some (sty, _), Some ity =>
         if arith_type t && arith_type ity then
@@ -697,6 +834,83 @@ Section with_mem.
 
   Section plan.
     Context (σ : genv).
+
+    (** This follows [wp_mcall] with [dispatch Direct]: the object, then the
+        arguments in the order [eo], then the call of the code at [fp] with
+        the object pointer as the first argument ([this]). The type of the
+        call is [Tmember_func this_ty fty]. The machine supports the methods
+        of definite arity with scalar parameters. *)
+    Definition plan_mcall (vc : vcat) (tu : translation_unit) (ρ : region)
+        (eo : evaluation_order.t) (arrow : bool) (obj : Expr) (fp : ptr)
+        (this_ty fty : type) (es : list Expr) (rty : type) (K : list frame) : action :=
+      match as_function fty with
+      | Some ft =>
+          match ft.(ft_arity) with
+          | Ar_Definite =>
+              if bool_decide (length ft.(ft_params) = length es) &&
+                 forallb (fun t => if scalar_type t is Some _ then true else false)
+                   ft.(ft_params)
+              then
+                let items := CIobj arrow obj :: map (fun '(t, e) => CIarg t e)
+                                                     (combine ft.(ft_params) es) in
+                Atau (Fargs eo tu ρ items nil
+                        (CallMFin vc (Tmember_func this_ty fty) fp rty ft.(ft_params)), K)
+              else Aloop
+          | Ar_Variadic => Aloop
+          end
+      | None => Aloop
+      end.
+
+    (** This follows the rules for [Emember_call] with a direct dispatch.
+        The machine loops on the other member calls. *)
+    Definition plan_emcall (vc : vcat) (tu : translation_unit) (ρ : region) (arrow : bool)
+        (fn : obj_name) (fty0 : type) (obj : Expr) (es : list Expr) (rty : type)
+        (K : list frame) : action :=
+      match arrow_aggregate_type arrow (decltype_of_expr obj) with
+      | Some (_, cv, nm) =>
+          plan_mcall vc tu ρ (evaluation_order.order_of (language_version tu) OOCall)
+            arrow obj (_global (resolve:=σ) fn) (tqualified cv (Tnamed nm))
+            (normalize_type fty0) es rty K
+      | None => Aloop
+      end.
+
+    (** This follows [wp_operator_call] for an implementation by a function
+        ([operator_impl.Func]) or by a method with a direct dispatch. The
+        machine supports functions and methods of definite arity with scalar
+        parameters, and an operator with at least one operand. The machine
+        loops on the other operator calls. *)
+    Definition plan_opcall (vc : vcat) (tu : translation_unit) (ρ : region)
+        (oo : OverloadableOperator) (oi : operator_impl.t obj_name type)
+        (es : list Expr) (rty : type) (K : list frame) : action :=
+      let eo := evaluation_order.order_of (language_version tu) oo in
+      match oi with
+      | operator_impl.Func fn fty0 =>
+          let fty := normalize_type fty0 in
+          match as_function fty with
+          | Some ft =>
+              match ft.(ft_arity) with
+              | Ar_Definite =>
+                  if bool_decide (length ft.(ft_params) = length es) &&
+                     negb (bool_decide (es = nil)) &&
+                     forallb (fun t => if scalar_type t is Some _ then true else false)
+                       ft.(ft_params)
+                  then
+                    Atau (Fargs eo tu ρ (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es))
+                            nil (CallGFin vc fty (_global (resolve:=σ) fn) rty ft.(ft_params)), K)
+                  else Aloop
+              | Ar_Variadic => Aloop
+              end
+          | None => Aloop
+          end
+      | operator_impl.MFunc fn Direct fty0 =>
+          match es with
+          | eobj :: es =>
+              plan_mcall vc tu ρ eo false eobj (_global (resolve:=σ) fn) (type_of eobj)
+                (normalize_type fty0) es rty K
+          | nil => Aloop
+          end
+      | operator_impl.MFunc _ _ _ => Aloop
+      end.
 
     Definition plan_operand (tu : translation_unit) (ρ : region) (e : Expr)
         (K : list frame) : action :=
@@ -807,6 +1021,10 @@ Section with_mem.
       | Epostinc e ty => plan_incdec tu ρ Badd e false K
       | Epostdec e ty => plan_incdec tu ρ Bsub e false K
       | Emember_ignore arrow obj e => plan_ignore VCo tu ρ arrow obj e K
+      | Emember_call arrow (inl (fn, Direct, fty)) obj es =>
+          plan_emcall VCo tu ρ arrow fn fty obj es (type_of e) K
+      | Eoperator_call oo oi es => plan_opcall VCo tu ρ oo oi es (type_of e) K
+      | Ethis _ => Atau (Fret (Rval (Vptr (_this ρ)) 1), K)
       | _ => Aloop
       end.
 
@@ -862,6 +1080,9 @@ Section with_mem.
       | Esubscript e i t => plan_esubscript false tu ρ e i t K
       | Emember arrow a m _ ty => plan_emember false tu ρ arrow a m ty K
       | Emember_ignore arrow obj e => plan_ignore VCl tu ρ arrow obj e K
+      | Emember_call arrow (inl (fn, Direct, fty)) obj es =>
+          plan_emcall VCl tu ρ arrow fn fty obj es (type_of e) K
+      | Eoperator_call oo oi es => plan_opcall VCl tu ρ oo oi es (type_of e) K
       | _ => Aloop
       end.
 
@@ -883,6 +1104,9 @@ Section with_mem.
       | Emember arrow a m _ ty => plan_emember true tu ρ arrow a m ty K
       (* [wp_xval_member_ignore] evaluates [e] as an lvalue. *)
       | Emember_ignore arrow obj e => plan_ignore VCl tu ρ arrow obj e K
+      | Emember_call arrow (inl (fn, Direct, fty)) obj es =>
+          plan_emcall VCx tu ρ arrow fn fty obj es (type_of e) K
+      | Eoperator_call oo oi es => plan_opcall VCx tu ρ oo oi es (type_of e) K
       | _ => Aloop
       end.
 
@@ -901,7 +1125,8 @@ Section with_mem.
           else Atau (Feval VCx tu ρ e, KFdiscard :: K)
       end.
 
-    (** This follows [wp_initialize], for scalar objects only. *)
+    (** This follows [wp_initialize], for scalar objects and for the arrays
+        of [array_scalar] ([wp_init]). *)
     Definition plan_initialize (tu : translation_unit) (ρ : region) (qty : type)
         (p : ptr) (e : Expr) (K : list frame) : action :=
       match scalar_type qty with
@@ -910,10 +1135,86 @@ Section with_mem.
           if bool_decide (erase_qualifiers (type_of e) = ty) then
             Atau (Feval VCo tu ρ e, KFinit_store ty c p :: K)
           else Aloop
-      | None => Aloop
+      | None =>
+          match array_scalar qty with
+          | Some _ => Atau (Finit tu ρ qty p e, K)
+          | None => Aloop
+          end
       end.
 
-    (** This follows [interp] and [destroy_val], for scalar objects only. *)
+    (** This follows [wp_init_initlist_array] and
+        [wp_init_implicit_init_array], for arrays of scalars. The dynamic type
+        [ty] gives the size ([erase_qualifiers] respects [≡]). The type of
+        the initializer gives the element type ([is_array_of]). The machine
+        first takes the elements from the arrays that it keeps
+        ([Aclaim_array]). *)
+    Definition plan_init (tu : translation_unit) (ρ : region) (ty : type) (p : ptr)
+        (e : Expr) (K : list frame) : action :=
+      match e with
+      | Einitlist es fill aty =>
+          match array_elem aty with
+          | Some ety =>
+              match erase_qualifiers ty with
+              | Tarray ety0 sz =>
+                  match scalar_type ety , initlist_exprs es fill sz with
+                  | Some (ety1, _) , Some es' =>
+                      if bool_decide (ety1 = ety0) then
+                        Aclaim_array ety0 sz p (Finitlist tu ρ ety p es' 0 1, K)
+                      else Aloop
+                  | _ , _ => Aloop
+                  end
+              | _ => Aloop
+              end
+          | None => Aloop
+          end
+      | Eimplicit_init aty =>
+          (* The elements of pointer type are not supported: BRiCk does not
+             give [has_type] for the null pointer at each pointer type. *)
+          match array_elem aty with
+          | Some ety =>
+              match erase_qualifiers ty with
+              | Tarray ety0 sz =>
+                  match scalar_type ety , get_default ety with
+                  | Some (ety1, c) , Some v =>
+                      if bool_decide (ety1 = ety0) && nonptr_prim_type ety1 then
+                        Aassume (has_type_prop v ety1)
+                          (Fclaim ety0 sz p (Ffill ety0 c p v (seqN 0 sz)), K)
+                      else Aloop
+                  | _ , _ => Aloop
+                  end
+              | _ => Aloop
+              end
+          | None => Aloop
+          end
+      | _ => Aloop
+      end.
+
+    (** This follows [wp_array_init]. *)
+    Definition plan_initlist (tu : translation_unit) (ρ : region) (ety : type) (p : ptr)
+        (es : list Expr) (idx : Z) (free : FreeTemps.t) (K : list frame) : action :=
+      match es with
+      | nil => Atau (Fret (Rtemps free), K)
+      | e :: es =>
+          Atau (Finitialize tu ρ ety (p .[ erase_qualifiers ety ! idx ]) e,
+                KFinitlist tu ρ ety p es idx free :: K)
+      end.
+
+    Definition plan_fill (ty : type) (c : bool) (p : ptr) (v : val) (ixs : list N)
+        (K : list frame) : action :=
+      match ixs with
+      | nil => Atau (Fret (Rtemps 1), K)
+      | i :: ixs => Astore ty c (p .[ ty ! Z.of_N i ]) v (Ffill ty c p v ixs, K)
+      end.
+
+    (** The destruction of the elements of an array, the last element first
+        ([wp_destroy_array]). *)
+    Definition arr_frees (ety : type) (sz : N) (p : ptr) : FreeTemps.t :=
+      foldl (fun acc i =>
+               FreeTemps.seq (FreeTemps.delete None ety (p .[ erase_qualifiers ety ! Z.of_N i ])) acc)
+        FreeTemps.id (seqN 0 sz).
+
+    (** This follows [interp] and [destroy_val], for scalar objects and
+        arrays of scalars only. *)
     Definition plan_free (tu : translation_unit) (free : FreeTemps.t)
         (K : list frame) : action :=
       match free with
@@ -924,7 +1225,13 @@ Section with_mem.
       | FreeTemps.delete _ qty p =>
           match scalar_type qty with
           | Some (ty, _) => Afree ty p (Fret Rdone, K)
-          | None => Aloop
+          | None =>
+              match qty with
+              | Tarray ety sz =>
+                  if scalar_type ety is Some _ then Atau (Ffree tu (arr_frees ety sz p), K)
+                  else Aloop
+              | _ => Aloop
+              end
           end
       | FreeTemps.delete_va _ _ => Aloop
       | FreeTemps.release _ _ _ => Aloop
@@ -948,7 +1255,27 @@ Section with_mem.
                   else Aalloc ty (fun p =>
                     (Fret (Renv (Rbind x p ρ) (FreeTemps.delete (Some x) qty p)), K))
               end
-          | None => Aloop
+          | None =>
+              (* An array of scalars ([array_scalar]). Without an
+                 initializer, the elements stay uninitialized
+                 ([default_initialize_array]); <<const>> elements need an
+                 initializer. *)
+              match array_scalar qty with
+              | Some (ety, c, sz) =>
+                  match init with
+                  | Some e =>
+                      Aalloc_array ety sz (fun p =>
+                        let ρ' := Rbind x p ρ in
+                        (Finitialize tu ρ' qty p e,
+                         KFdecl tu ρ' (FreeTemps.delete (Some x) qty p) :: K))
+                  | None =>
+                      if c then Aloop
+                      else Aalloc_array ety sz (fun p =>
+                        (Fclaim ety sz p
+                           (Fret (Renv (Rbind x p ρ) (FreeTemps.delete (Some x) qty p))), K))
+                  end
+              | None => Aloop
+              end
           end
       | _ => Aloop
       end.
@@ -992,9 +1319,23 @@ Section with_mem.
       (* A label has no effect when the statement is reached in sequence
          ([wp_labeled]). The machine does not support <<goto>>. *)
       | Slabeled _ s => Atau (Fexec tu ρ s, K)
-      (* This follows [wp_case] and [wp_default]. The machine does not
-         support <<switch>>. *)
+      (* This follows [wp_case] and [wp_default]. A <<case>> or <<default>>
+         label has no effect when it is reached in sequence. *)
       | Scase _ | Sdefault => Atau (Fret (Rstmt Normal), K)
+      (* This follows [wp_switch]. The entries of the body are those of
+         [wp_switch_block]. The machine loops on a body that
+         [wp_switch_block] rejects (a <<case>> label in a nested statement
+         or after a declaration, two <<default>> labels) and on a body that
+         is not a block. *)
+      | Sswitch init decl e (Sseq b) =>
+          match pre_stmt init decl with
+          | Some ss => Atau (Fexec tu ρ (Sseq (ss ++ [Sswitch None None e (Sseq b)])), K)
+          | None =>
+              match wp_switch_block (Some (default_from_cases (get_cases b))) b with
+              | Some cases => Atau (Feval VCo tu ρ e, KFswitch (type_of e) tu ρ cases :: K)
+              | None => Aloop
+              end
+          end
       | _ => Aloop
       end.
 
@@ -1062,6 +1403,12 @@ Section with_mem.
             if init_checked sty && bool_decide (w1 = Vundef) then (Fstuck, K)
             else (Fret (Rval w1 1),
                   KFarith tu o from tl tr resT to w2 :: KFstore sty p (Rloc p free) :: K))
+      | Oassign_ptr tu o sty t1 t2 , Rloc p _ , Rval w2 _ =>
+          (* The read of an indeterminate value is undefined behavior. *)
+          Aload sty p (fun w1 =>
+            if init_checked sty && bool_decide (w1 = Vundef) then (Fstuck, K)
+            else (Fret (Rval w1 1),
+                  KFbinop1 tu o t1 t2 t1 w2 :: KFstore sty p (Rloc p free) :: K))
       | Osubscript true ity t , rb , ri => plan_subscript ity t rb ri free K
       | Osubscript false ity t , ri , rb => plan_subscript ity t rb ri free K
       | _ , _ , _ => Aloop
@@ -1128,6 +1475,8 @@ Section with_mem.
           Atau (Fret (Rval (Vptr (if bool_decide (p = nullptr) then nullptr else p ,, off)) free), K)
       | KFinit_store ty c p , Rval w free =>
           Astore ty c p w (Fret (Rtemps free), K)
+      | KFinitlist tu ρ ety p es idx free , Rtemps free' =>
+          Atau (Finitlist tu ρ ety p es (Z.succ idx) (free' >*> free), K)
       | KFincdec tu o sty t ity pre , Rloc p free =>
           (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w =>
@@ -1139,6 +1488,16 @@ Section with_mem.
           Amem (fun m c' => exists w',
             m_arith σ m tu o from tl tr resT to w1 w2 w' /\ c' = (Fret (Rval w' 1), K))
       | KFstore ty p r , Rval w _ => Astore ty false p w (Fret r, K)
+      | KFincdec_ptr tu o sty pre , Rloc p free =>
+          (* The read of an indeterminate value is undefined behavior. *)
+          Aload sty p (fun w =>
+            if init_checked sty && bool_decide (w = Vundef) then (Fstuck, K)
+            else (Fret (Rval w 1),
+                  KFbinop1 tu o sty Tint sty (Vint 1) ::
+                  KFstore sty p (if pre then Rloc p free else Rval w free) :: K))
+      | KFbinop1 tu o t1 t2 t w2 , Rval w1 _ =>
+          Amem (fun m c' => exists w',
+            m_binop σ m tu o t1 t2 t w1 w2 w' /\ c' = (Fret (Rval w' 1), K))
       | KFmember nm m ty , Rloc p free | KFmember nm m ty , Rval (Vptr p) free =>
           plan_member nm m ty p free K
       | KFignore None vc tu ρ e , Rloc _ free1 =>
@@ -1194,6 +1553,21 @@ Section with_mem.
               end
           | _ => Atau (Fret (Rstmt rt), K)
           end
+      (* The selection of the entry of a <<switch>> ([wp_switch]): the
+         machine value [w] represents the integer [z], and the entry is
+         enabled for [z]. If more than one entry is enabled, the choice is
+         nondeterministic. *)
+      | KFswitch ty tu ρ cases , Rval w free =>
+          Atau (Ffree tu free, KFswitch_sel ty tu ρ cases w :: K)
+      | KFswitch_sel ty tu ρ cases w , Rdone =>
+          Apure (fun c' => exists z x,
+            val_related (σ:=σ) ty (Vint z) w /\ x ∈ cases /\ x.1 z /\
+            c' = (Fblock tu ρ x.2, KFswitch_body :: K))
+      | KFswitch_body , Rstmt rt =>
+          match rt with
+          | Break => Atau (Fret (Rstmt Normal), K)
+          | _ => Atau (Fret (Rstmt rt), K)
+          end
       | KFfor_decl tu test incr body , Renv ρ free =>
           Atau (Fexec tu ρ (for_body test body), KFfor tu ρ incr :: KFscope tu free :: K)
       (* This follows [Kcleanup]. *)
@@ -1237,6 +1611,11 @@ Section with_mem.
                 end)
           end
       | KFfree_ret ty p r , Rdone => Afree ty p (Fret r, K)
+      (* The call of a method through a pointer that is not a valid
+         reference to an object of the class is undefined behavior (no
+         step). *)
+      | KFthis ty , Rloc p free | KFthis ty , Rval (Vptr p) free =>
+          Amem (fun m c' => mem_ref σ m ty p /\ c' = (Fret (Rloc p free), K))
       (* A result of the wrong kind for the frame: no step. *)
       | _ , _ => Astuck
       end.
@@ -1272,7 +1651,12 @@ Section with_mem.
       end.
 
     (** The configuration that enters the code [o] with the arguments [args].
-        The machine supports only the functions with a body in C++. *)
+        The machine supports only the functions with a body in C++, and the
+        methods with a user-defined body. The first argument of a method is
+        [this] ([wp_method]): the region of the body has it, and it is not a
+        parameter. The machine loops on the compiler-provided and defaulted
+        bodies of methods: a defaulted method can be compiler-provided in a
+        larger unit ([OrDefault_le]), thus the two must agree. *)
     Definition enter_code (o : ObjValue) (args : list ptr) (K : list frame) : cfg :=
       match o with
       | Ofunction f =>
@@ -1280,6 +1664,12 @@ Section with_mem.
           | Some (Impl body) , Ar_Definite =>
               (Fbind f.(f_params) args (Remp None None f.(f_return)) nil body f.(f_return), K)
           | _ , _ => (Floop, K)
+          end
+      | Omethod m =>
+          match m.(m_body) , m.(m_arity) , args with
+          | Some (UserDefined body) , Ar_Definite , thisp :: args =>
+              (Fbind m.(m_params) args (Remp (Some thisp) None m.(m_return)) nil body m.(m_return), K)
+          | _ , _ , _ => (Floop, K)
           end
       | _ => (Floop, K)
       end.
@@ -1326,7 +1716,10 @@ Section with_mem.
           else Aloop
       | Fdiscard tu ρ e => plan_discard tu ρ e K
       | Finitialize tu ρ qty p e => plan_initialize tu ρ qty p e K
-      | Finit _ _ _ _ _ => Aloop
+      | Finit tu ρ ty p e => plan_init tu ρ ty p e K
+      | Finitlist tu ρ ety p es idx free => plan_initlist tu ρ ety p es idx free K
+      | Ffill ty c p v ixs => plan_fill ty c p v ixs K
+      | Fclaim ty n p f => Aclaim_array ty n p (f, K)
       | Fexec tu ρ s => plan_stmt tu ρ s K
       | Fblock tu ρ ss => plan_block tu ρ ss K
       | Fdecls tu ρ ds acc =>
@@ -1367,6 +1760,10 @@ Section with_mem.
           (exists p, mem_alloc σ m ty p m' /\ c' = k p) \/ (c' = c /\ m' = m)
       | Afree ty p c1 => mem_free σ m ty p m' /\ c' = c1
       | Aretag ty b b' p c1 => mem_retag σ m ty b b' p m' /\ c' = c1
+      | Aalloc_array ty n k =>
+          (exists p, mem_alloc_array σ m ty n p m' /\ c' = k p) \/ (c' = c /\ m' = m)
+      | Aclaim_array ty n p c1 =>
+          (mem_claim_array σ m ty n p m' /\ c' = c1) \/ (c' = c /\ m' = m)
       | Aassume φ c1 => (φ /\ c' = c1 /\ m' = m) \/ (~ φ /\ c' = c /\ m' = m)
       | Aloop => c' = c /\ m' = m
       | Astuck => False
@@ -1440,3 +1837,15 @@ Class OperatorMono : Prop :=
     sub_module tu tu' ->
     eval_binop_pure (σ:=σ) tu o t1 t2 t v1 v2 v' ->
     eval_binop_pure (σ:=σ) tu' o t1 t2 t v1 v2 v' }.
+
+(** ** Pure operators have no pointer result
+
+[eval_binop_pure_well_typed] gives only [has_type_prop] for the result. For a
+pointer result, that does not give [has_type] (a valid and aligned pointer,
+[has_type_ptr']), which the rules need. No axiom of [semantics/operator.v]
+gives a pointer result for [eval_binop_pure] (the pointer operators are in
+[eval_binop_impure], whose results are well typed with [has_type]). This
+class is the proposed minimal fix to BRiCk, taken here as an assumption. *)
+Class OperatorPtr : Prop :=
+{ eval_binop_pure_nonptr : forall (σ : genv) tu o t1 t2 t v1 v2 v' t',
+    eval_binop_pure (σ:=σ) tu o t1 t2 t v1 v2 v' -> drop_qualifiers t <> Tptr t' }.

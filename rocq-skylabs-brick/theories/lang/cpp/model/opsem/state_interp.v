@@ -46,6 +46,42 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     mem_alloc σ m ty p m' ->
     ⎡mem_interp m⎤ ==∗ ⎡mem_interp m'⎤ ∗ tptsto ty (cQp.mut 1) p Vundef
 
+  (** The allocation of an array of [n] scalars ([Aalloc_array]). The
+      machine keeps the uninitialized elements; the program gets them with
+      [mem_interp_claim_array] when the initialization starts.
+
+      Why a memory model can satisfy this law and the next one: the memory
+      has a set of "kept arrays" [(ty, n, p)]. [mem_interp m] owns, for each
+      kept array, the points-to predicates of its elements (the same
+      predicates as for [mem_interp_alloc]) and the persistent
+      [type_ptr (Tarray ty n) p]. [mem_alloc_array] holds only for a fresh
+      block that is aligned for [ty] and has the size [n * size_of ty]
+      (thus, only if [size_of ty] and [align_of ty] exist, [ty] is a heap
+      type and [0 < n]: the machine allocates only such arrays); the new
+      block becomes a kept array. *)
+; mem_interp_alloc_array : forall m ty n p m',
+    mem_alloc_array σ m ty n p m' ->
+    ⎡mem_interp m⎤ ==∗ ⎡mem_interp m'⎤
+
+  (** The machine gives a kept array to the program ([Aclaim_array]):
+      [mem_claim_array] holds only if [(ty, n, p)] is a kept array, and [m']
+      no longer keeps it. Thus each kept array is given once. This law agrees
+      with the axioms of BRiCk:
+      - [type_ptr_o_sub] gives [type_ptr ty] for each element, as
+        [tptsto_type_ptr] does; [type_ptr_aligned_pure] and
+        [type_ptr_strict_valid] hold for an aligned live block;
+      - the elements hold [Vundef] ([tptsto_welltyped] permits it) with the
+        mutable full fraction; a <<const>> element becomes constant with its
+        initializing store ([mem_store] with [c = true]);
+      - the zero-length array does not occur: the model keeps only arrays
+        with [0 < n].
+      The machine frees the elements one by one ([mem_interp_free]); the model
+      frees the block when its last element is freed. *)
+; mem_interp_claim_array : forall m ty n p m',
+    mem_claim_array σ m ty n p m' ->
+    ⎡mem_interp m⎤ ==∗ ⎡mem_interp m'⎤ ∗ type_ptr (Tarray ty n) p ∗
+      [∗ list] i ∈ seqN 0 n, tptsto ty (cQp.mut 1) (p .[ ty ! Z.of_N i ]) Vundef
+
   (** A deallocation needs the full ownership of the object. *)
 ; mem_interp_free : forall m ty c p v,
     ⎡mem_interp m⎤ -∗ tptsto ty (cQp.mk c 1) p v -∗

@@ -50,9 +50,16 @@ Section with_cpp.
     - destruct (f_body f) eqn:?, (f_body f') eqn:? => //;
         repeat (case_bool_decide => //); move=> _;
         destruct f, f'; by simplify_eq/=.
-    - destruct (m_body m) eqn:?, (m_body m') eqn:? => //;
-        repeat (case_bool_decide => //); move=> _;
-        destruct m, m'; by simplify_eq/=.
+    - (* [enter_code] runs only the user-defined bodies; [OrDefault_le]
+         relates a user-defined body only to the same body. *)
+      destruct m as [r cl q ps cc ar ex atr [b|]], m' as [r' cl' q' ps' cc' ar' ex' atr' [b'|]];
+        simpl in * => // Hle.
+      all: try destruct b; try destruct b'; simpl in Hle.
+      all: repeat match type of Hle with
+             | context [@bool_decide ?P ?d] =>
+                 destruct (@bool_decide_reflect P d); simpl in Hle; try discriminate
+             end.
+      all: destruct_and?; subst; done.
     - destruct (c_body c) eqn:?, (c_body c') eqn:? => //;
         repeat (case_bool_decide => //); move=> _;
         destruct c, c'; by simplify_eq/=.
@@ -167,22 +174,9 @@ Section with_cpp.
     all: iExists Vundef; iSplit; first done.
     all: by rewrite _at_tptstoR.
   Qed.
-  (** Methods, constructors and destructors are not supported by the machine:
-      [enter_code] loops for them. Thus these rules hold vacuously. *)
-  Lemma method_at_ok_sound tu :
-    tu ⊧ σ -> forall (m : Method) (p : ptr),
-    method_at m p ⊢ ∀ ls Q, wp_method tu m ls Q -∗ wp_fptr (type_of_value (Omethod m)) p ls Q.
-  Proof using WM MD.
-    intros Hmod m p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
-    iModIntro. iSplit.
-    { iPureIntro. rewrite /type_of_value /=. by eexists (m_cc m), (m_arity m), _, _. }
-    iIntros (K Φ) "HK". rewrite wp_method.unlock.
-    destruct (m_body m) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
-    iApply (mwp_call _ _ _ (Omethod m)); [done|by rewrite /= Hbody|].
-    iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_method_at with "Hm C"); rewrite Hbody.
-    iIntros "!> _". by iApply mwp_loop.
-  Qed.
-
+  (** Constructors and destructors are not supported by the machine:
+      [enter_code] loops for them. Thus these rules hold vacuously. The rule
+      for methods is in [mcall_sound.v]. *)
   Lemma ctor_at_ok_sound tu :
     tu ⊧ σ -> forall (c : Ctor) (p : ptr),
     ctor_at c p ⊢ ∀ ls Q, wp_ctor tu c ls Q -∗ wp_fptr (type_of_value (Oconstructor c)) p ls Q.
@@ -214,8 +208,6 @@ Section with_cpp.
   (** The statements agree with the axioms of [compile.v]. *)
   Goal ltac:(let T := type of (@code_at_ok thread_info Σ CL σ) in exact T).
   Proof. exact: code_at_ok_sound. Qed.
-  Goal ltac:(let T := type of (@method_at_ok thread_info Σ CL σ) in exact T).
-  Proof. exact: method_at_ok_sound. Qed.
   Goal ltac:(let T := type of (@ctor_at_ok thread_info Σ CL σ) in exact T).
   Proof. exact: ctor_at_ok_sound. Qed.
   Goal ltac:(let T := type of (@dtor_at_ok thread_info Σ CL σ) in exact T).

@@ -44,6 +44,15 @@ Qed.
 Lemma arith_type_nonptr t : arith_type t -> nonptr_prim_type t.
 Proof. rewrite /arith_type /nonptr_prim_type. by case: (drop_qualifiers t). Qed.
 
+Lemma is_ptr_type_drop t : is_ptr_type t -> exists t', drop_qualifiers t = Tptr t'.
+Proof. rewrite /is_ptr_type. case: (drop_qualifiers t) => //. by eauto. Qed.
+
+Lemma is_ptr_type_pointer t : is_ptr_type t -> is_pointer t = true /\ is_arithmetic t = false.
+Proof. rewrite /is_ptr_type /is_pointer /is_arithmetic. by case: (drop_qualifiers t). Qed.
+
+Lemma arith_type_pointer t : arith_type t -> is_pointer t = false /\ is_arithmetic t = true.
+Proof. rewrite /arith_type /is_pointer /is_arithmetic. by case: (drop_qualifiers t). Qed.
+
 Lemma arith_type_erase t : arith_type t -> arith_type (erase_qualifiers t).
 Proof.
   rewrite /arith_type -(erase_drop_qualifiers t).
@@ -73,6 +82,25 @@ Section arith.
   Proof.
     move=> Hsub H1 H2. rewrite /convert_type_op /usual_float_arith.
     by rewrite !(promote_integral_sub_module tu tu').
+  Qed.
+
+  Lemma convert_type_op_ptr_sub_module tu tu' o t1 t2 :
+    sub_module tu tu' -> is_ptr_type t1 -> arith_type t2 ->
+    convert_type_op tu' o t1 t2 = convert_type_op tu o t1 t2.
+  Proof.
+    move=> Hsub /is_ptr_type_pointer [Hp1 Ha1] /[dup] H2 /arith_type_pointer [Hp2 Ha2].
+    rewrite /convert_type_op Hp1 Hp2 Ha2 /=.
+    by rewrite (promote_integral_sub_module tu tu' t2).
+  Qed.
+
+  (** A conversion between two pointer types that are equal up to qualifiers
+      is the identity. *)
+  Lemma convert_ptr_id tu from to v v' :
+    is_ptr_type from -> erase_qualifiers from = erase_qualifiers to ->
+    convert tu from to v v' -> v' = v.
+  Proof.
+    move=> /is_ptr_type_pointer [Hp _] He. rewrite /convert Hp bool_decide_true //=.
+    by move=> [_ [_ ->]].
   Qed.
 
   (** The conversions of [semantics/cast.v] depend on the unit only through
@@ -229,7 +257,7 @@ Section machine.
   Lemma plan_assign_op_cases tu tu' ρ o l r ty K :
     sub_module tu tu' ->
     plan_assign_op tu' ρ o l r ty K = Aloop \/
-    exists oo c tl tr resT,
+    (exists oo c tl tr resT,
       to_operator_equal o = Some oo /\
       scalar_type (erase_qualifiers ty) = Some (erase_qualifiers ty, c) /\
       convert_type_op tu o (unrealign_head (type_of l)) (type_of r) = Some (tl, tr, resT) /\
@@ -241,9 +269,42 @@ Section machine.
         plan2 (evaluation_order.order_of (language_version tu) oo)
           (Feval VCl tu' ρ l) (Feval VCo tu' ρ r)
           (Oassign_op tu' o (erase_qualifiers ty) (unrealign_head (type_of l))
-             tl tr resT (unrealign_head ty)) K.
+             tl tr resT (unrealign_head ty)) K) \/
+    (exists oo c tr,
+      to_operator_equal o = Some oo /\
+      scalar_type (erase_qualifiers ty) = Some (erase_qualifiers ty, c) /\
+      convert_type_op tu o (unrealign_head (type_of l)) (type_of r) =
+        Some (unrealign_head (type_of l), tr, unrealign_head (type_of l)) /\
+      is_ptr_type (unrealign_head (type_of l)) /\
+      erase_qualifiers (unrealign_head (type_of l)) = erase_qualifiers ty /\
+      erase_qualifiers (unrealign_head ty) = erase_qualifiers ty /\
+      plan_assign_op tu' ρ o l r ty K =
+        plan2 (evaluation_order.order_of (language_version tu) oo)
+          (Feval VCl tu' ρ l) (Feval VCo tu' ρ r)
+          (Oassign_ptr tu' o (erase_qualifiers ty) (unrealign_head (type_of l)) tr) K).
   Proof.
     move=> Hsub. rewrite /plan_assign_op.
+    case Hpf: (is_ptr_type (unrealign_head (type_of l))).
+    { case Ho: (to_operator_equal o) => [oo|]; last by left.
+      case Hs: (scalar_type _) => [[sty c]|]; last by left.
+      have [? [? _]] := scalar_type_erase _ _ _ Hs; subst sty c.
+      case Har: (arith_type (type_of r));
+        last by left; case: (convert_type_op _ _ _ _) => [[[??]?]|].
+      rewrite (convert_type_op_ptr_sub_module tu tu') //; last by apply Is_true_true.
+      case Hc: (convert_type_op _ _ _ _) => [[[tl tr] resT]|]; last by left.
+      rewrite /=.
+      case Hg: (bool_decide (tl = unrealign_head (type_of l)) &&
+                bool_decide (resT = unrealign_head (type_of l)) &&
+                bool_decide (erase_qualifiers (unrealign_head (type_of l)) = erase_qualifiers ty) &&
+                bool_decide (erase_qualifiers (unrealign_head ty) = erase_qualifiers ty));
+        last by left.
+      right; right.
+      move: Hg => /andb_true_iff [/andb_true_iff [/andb_true_iff [H1 H2] He1] He2].
+      move: H1 H2 => /bool_decide_eq_true_1 ? /bool_decide_eq_true_1 ?; subst tl resT.
+      exists oo, false, tr. split_and!; try done.
+      all: try by apply Is_true_true.
+      all: try exact: bool_decide_eq_true_1.
+      by rewrite /language_version (abi_compat _ _ Hsub). }
     case Ho: (to_operator_equal o) => [oo|]; last by left.
     case Hs: (scalar_type _) => [[sty c]|]; last by left.
     have [? [? _]] := scalar_type_erase _ _ _ Hs; subst sty c.
@@ -257,7 +318,7 @@ Section machine.
               bool_decide (erase_qualifiers (unrealign_head (type_of l)) = erase_qualifiers ty) &&
               bool_decide (erase_qualifiers (unrealign_head ty) = erase_qualifiers ty));
       last by left.
-    right. move: Hg => /andb_true_iff [/andb_true_iff [/andb_true_iff [Htl Hto] He1] He2].
+    right; left. move: Hg => /andb_true_iff [/andb_true_iff [/andb_true_iff [Htl Hto] He1] He2].
     exists oo, false, tl, tr, resT. split_and!; try done.
     all: try by apply Is_true_true.
     all: try exact: bool_decide_eq_true_1.
@@ -268,7 +329,7 @@ Section machine.
   Lemma plan_incdec_cases tu tu' ρ o e pre K :
     sub_module tu tu' ->
     plan_incdec tu' ρ o e pre K = Aloop \/
-    exists ity,
+    (exists ity,
       scalar_type (erase_qualifiers (type_of e)) = Some (erase_qualifiers (type_of e), false) /\
       unrealign_head (erase_qualifiers (type_of e)) = erase_qualifiers (type_of e) /\
       promote_integral tu (erase_qualifiers (type_of e)) = Some ity /\
@@ -276,26 +337,33 @@ Section machine.
       plan_incdec tu' ρ o e pre K =
         Atau (Feval VCl tu' ρ e,
               KFincdec tu' o (erase_qualifiers (type_of e)) (erase_qualifiers (type_of e))
-                ity pre :: K).
+                ity pre :: K)) \/
+    (scalar_type (erase_qualifiers (type_of e)) = Some (erase_qualifiers (type_of e), false) /\
+     unrealign_head (erase_qualifiers (type_of e)) = erase_qualifiers (type_of e) /\
+     is_ptr_type (erase_qualifiers (type_of e)) /\
+     plan_incdec tu' ρ o e pre K =
+       Atau (Feval VCl tu' ρ e, KFincdec_ptr tu' o (erase_qualifiers (type_of e)) pre :: K)).
   Proof.
     move=> Hsub. rewrite /plan_incdec.
-    case Hs: (scalar_type _) => [[sty c]|]; last by left.
+    case Hs: (scalar_type _) => [[sty c]|]; last by left; case: (is_ptr_type _).
     have [? [? _]] := scalar_type_erase _ _ _ Hs; subst sty c.
     have Hu := scalar_type_unrealign _ _ _ Hs. rewrite Hu.
+    case Hptr: (is_ptr_type (erase_qualifiers (type_of e))).
+    { right; right. split_and!; try done. all: by apply Is_true_true. }
     case Ha: (arith_type (erase_qualifiers (type_of e)));
       last by left; case: (promote_integral _ _) => [?|] //; rewrite Ha.
     have Ha' : arith_type (erase_qualifiers (type_of e)) by apply Is_true_true.
     rewrite (promote_integral_sub_module tu tu') //.
     case Hp: (promote_integral _ _) => [ity|]; last by left.
     case Hi: (arith_type ity); last by left.
-    right. exists ity. split_and!; try done; by apply Is_true_true.
+    right; left. exists ity. split_and!; try done; by apply Is_true_true.
   Qed.
 End machine.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
   Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {MD : MachineDet} {OM : OperatorMono} {OP : OperatorPtr} {WM : WpModel}.
 
   (** The proofs use [WM]. A proof that uses [MD] or [OM] says so
       ([Proof using WM MD OM]). *)
@@ -311,24 +379,29 @@ Section with_cpp.
 
   (** ** Binary operators *)
 
-  (** TODO(discrepancy): the machine loops on a binary operator, a compound
-      assignment or an increment with a pointer result ([static_ok] requires
-      [nonptr_prim_type] of the result; [plan_assign_op] and [plan_incdec]
-      require [arith_type]). Thus, the pointer cases of [wp_operand_binop],
-      [wp_lval_bop_assign], [pre_op] and [post_op] hold vacuously. The impure
-      case is provable: [eval_binop_impure_well_typed] gives
-      [has_type v3 ty3]. The pure case is not: [eval_binop_pure_well_typed]
-      gives only [has_type_prop v3 ty3], and for [Tptr ty] that does not give
-      [valid_ptr] and the alignment that [has_type] ([has_type_ptr']) and
-      [mwp_store] need. No axiom of [eval_binop_pure] has a pointer result,
-      but the interface does not exclude one. Smallest fix to BRiCk: an axiom
-      [eval_binop_pure_nonptr : eval_binop_pure tu bo t1 t2 t3 v1 v2 v3 ->
-      ~~ is_pointer t3] (or [eval_binop_pure_well_typed] with [has_type] for
-      pointer results). Then the guard can admit pointer results, and the
-      machine can use [mem_binop] only for them. *)
+  (** TODO(discrepancy): the proofs of pointer results use the class
+      [OperatorPtr] ([eval_binop_pure_nonptr]): a pure operation does not
+      give a pointer result. BRiCk does not have this axiom. No axiom of
+      [eval_binop_pure] has a pointer result, but the interface does not
+      exclude one, and [eval_binop_pure_well_typed] gives only
+      [has_type_prop v3 ty3]. For [Tptr ty] that does not give [valid_ptr]
+      and the alignment that [has_type] ([has_type_ptr']) and [mwp_store]
+      need. Smallest fix to BRiCk: the axiom [eval_binop_pure_nonptr] (or
+      [eval_binop_pure_well_typed] with [has_type] for pointer results).
+      With [OperatorPtr], the machine supports pointer results of [Ebinop]
+      ([static_ok] accepts [is_ptr_type ty]), [p += n] and [p -= n] with an
+      arithmetic [n] ([Oassign_ptr]), and [++p], [--p], [p++] and [p--]
+      ([KFincdec_ptr]). For the impure case, [eval_binop_impure_well_typed]
+      gives [has_type v3 ty3].
+      The machine still loops (the rules hold vacuously) on: a result of a
+      type that is not a primitive non-pointer type or a pointer type (for
+      example [Tnullptr]); a compound assignment with an enumeration operand
+      or with a pointer object and an operand that is not arithmetic; an
+      increment of a type without an integral promotion (for
+      example a floating-point type); an object of a [Trealigned] type. *)
 
   Lemma wp_operand_binop_sound : RULE (@wp_operand_binop).
-  Proof using WM MD OM.
+  Proof using WM MD OM OP.
     intros tu ρ o oo e1 e2 ty Q Hoo. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Ebinop o e1 e2 ty)) eqn:Hok;
@@ -341,9 +414,20 @@ Section with_cpp.
     iIntros (v1 v2 r1 r2 free) "[#T1 %H1] [#T2 %H2] H".
     destruct H1 as (w1 & f1 & -> & Hw1). destruct H2 as (w2 & f2 & -> & Hw2).
     iDestruct "H" as (v') "H".
-    iAssert [| has_type_prop v' (drop_qualifiers ty) |]%I as %Hv'.
-    { iDestruct "H" as "[[E _] _]".
-      by iDestruct (eval_binop_well_typed with "E") as %(_ & _ & ?). }
+    iAssert (has_type v' (type_of (Ebinop o e1 e2 ty))) as "#Tv".
+    { iApply (has_type_ty_eq _ ty); first done.
+      move: Hnp => /Is_true_true /orb_true_iff [Hnp|Hptr].
+      - iDestruct "H" as "[[E _] _]".
+        iDestruct (eval_binop_well_typed with "E") as %(_ & _ & Hv').
+        iApply has_type_prop_has_type_noptr; first by apply Is_true_true.
+        iPureIntro. by apply has_type_prop_drop_qualifiers.
+      - move: Hptr. rewrite /is_ptr_type.
+        destruct (drop_qualifiers ty) eqn:Hd => // _.
+        iDestruct "H" as "[[[%Hp | E] _] _]".
+        + exfalso. apply: (eval_binop_pure_nonptr _ _ _ _ _ _ _ _ _ _ Hp).
+          by rewrite ?drop_qualifiers_idemp ?Hd.
+        + iDestruct (eval_binop_impure_well_typed with "E") as "(_ & _ & T)".
+          by rewrite (has_type_ty_eq _ _ _ (ty_eq_drop_r ty)) Hd. }
     iApply (mwp_mem _ _ (Fret (Rval v' free), K)); first done.
     iSplit.
     - iIntros (m) "Hm". iDestruct "H" as "[[E _] _]".
@@ -357,10 +441,7 @@ Section with_cpp.
         - iRight. iApply (mem_interp_binop with "Hm E"). done. }
       iPureIntro. split; first by eauto.
       move=> c' [v'' [Hv'' ->]]. by rewrite (m_binop_det _ _ _ _ _ _ _ _ _ _ _ Hv'' Hb).
-    - iDestruct "H" as "[_ Q]". iNext. iApply ("HK" with "[] Q"); last done.
-      iApply (has_type_ty_eq _ ty); first done.
-      iApply has_type_prop_has_type_noptr; first done.
-      iPureIntro. by apply has_type_prop_drop_qualifiers.
+    - iDestruct "H" as "[_ Q]". iNext. by iApply ("HK" with "Tv Q").
   Qed.
 
   (** ** Assignment *)
@@ -437,8 +518,45 @@ Section with_cpp.
     iPureIntro. constructor.
   Qed.
 
-  Lemma wp_lval_bop_assign_sound : RULE (@wp_lval_bop_assign).
+  (** ** Operations with a pointer result *)
+
+  (** The result of an operation with a pointer type is well typed. The pure
+      case is not possible ([OperatorPtr]). *)
+  Lemma eval_binop_ptr_has_type tu o t1 t2 t v1 v2 v :
+    is_ptr_type t -> eval_binop tu o t1 t2 t v1 v2 v ⊢ has_type v t.
+  Proof using OP.
+    move=> /is_ptr_type_drop [t' Hd]. iIntros "[%Hp | E]".
+    - exfalso. exact: eval_binop_pure_nonptr Hp Hd.
+    - by iDestruct (eval_binop_impure_well_typed with "E") as "(_ & _ & $)".
+  Qed.
+
+  Lemma ptr_type_not_raw t v : is_ptr_type t -> has_type_prop v t -> ~~ is_raw v.
+  Proof.
+    move=> /is_ptr_type_drop [t' Hd].
+    by rewrite has_type_prop_drop_qualifiers Hd => /has_type_prop_pointer [p ->].
+  Qed.
+
+  (** The step of the frame [KFbinop1]. *)
+  Lemma binop1_sound tu tu' o t1 t2 t v1 v2 v w1 w2 f K Φ :
+    sub_module tu tu' -> val_related t1 v1 w1 -> val_related t2 v2 w2 ->
+    eval_binop tu o t1 t2 t v1 v2 v ∧ ▷ WPm (Fret (Rval v 1), K) Φ -∗
+    WPm (Fret (Rval w1 f), KFbinop1 tu' o t1 t2 t w2 :: K) Φ.
   Proof using WM MD OM.
+    iIntros (Hsub Hw1 Hw2) "H".
+    iApply (mwp_mem _ _ (Fret (Rval v 1), K)); first done.
+    iSplit; last by iDestruct "H" as "[_ $]".
+    iIntros (m) "Hm". iDestruct "H" as "[E _]".
+    iAssert [| m_binop σ m tu' o t1 t2 t w1 w2 v |]%I as %Hb.
+    { iExists v1, v2. iSplit; first done. iSplit; first done.
+      iDestruct "E" as "[%Hpb | E]".
+      - iLeft. iPureIntro. exact: eval_binop_pure_mono Hpb.
+      - iRight. iApply (mem_interp_binop with "Hm E"). done. }
+    iPureIntro. split; first by eauto.
+    move=> c' [v'' [Hv'' ->]]. by rewrite (m_binop_det _ _ _ _ _ _ _ _ _ _ _ Hv'' Hb).
+  Qed.
+
+  Lemma wp_lval_bop_assign_sound : RULE (@wp_lval_bop_assign).
+  Proof using WM MD OM OP.
     intros tu ρ ty o oo l r Q Hoo. rewrite wp_lval_unseal wp_operand_unseal /wp_lval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCl (Eassign_op o l r ty)) eqn:Hok;
@@ -447,8 +565,50 @@ Section with_cpp.
     iDestruct (denoteModule_weaken with "M") as "#Mtu"; first done.
     iDestruct (observe [| tu ⊧ σ |] with "Mtu") as %Hmod.
     destruct (plan_assign_op_cases tu tu' ρ o l r ty K Hsub) as
-      [Hp | (oo' & c & tl & tr & resT & Hoo' & Hs & Hc & Hf & Htl & Hto & He1 & He2 & Hp)].
+      [Hp | [(oo' & c & tl & tr & resT & Hoo' & Hs & Hc & Hf & Htl & Hto & He1 & He2 & Hp)
+          | (oo' & c & tr & Hoo' & Hs & Hc & Hptr & He1 & He2 & Hp)]].
     { iApply mwp_loop. by rewrite /= Hok Hp. }
+    2:{ (* A pointer object: the conversions are the identity. *)
+      move: Hoo'. rewrite Hoo => -[?]; subst oo'.
+      rewrite Hc.
+      iApply (eval2_sound with "M H"); [exact: mrun_glval|exact: mrun_operand| |].
+      { by rewrite /= Hok Hp. }
+      iIntros (la rv r1 r2 free) "[#T1 %H1] [#T2 %H2] H".
+      destruct H1 as (f1 & ->). destruct H2 as (w2 & f2 & -> & Hw2).
+      iDestruct "H" as (lv clv resv storedv) "H".
+      iAssert [| convert tu (unrealign_head (type_of l)) (unrealign_head (type_of l)) lv clv /\
+                 tr = type_of r /\
+                 convert tu (unrealign_head (type_of l)) (unrealign_head ty) resv storedv |]%I
+        as %(Hc1 & -> & Hc2).
+      { iDestruct "H" as "[(%Hc1 & %Htr & _ & %Hc2 & _) _]". done. }
+      have ? := convert_ptr_id _ _ _ _ _ Hptr eq_refl Hc1; subst clv.
+      have ? := convert_ptr_id _ _ _ _ _ Hptr (eq_trans He1 (eq_sym He2)) Hc2; subst storedv.
+      iAssert (has_type resv (unrealign_head (type_of l))) as "#Tf".
+      { iDestruct "H" as "[(_ & _ & E & _) _]".
+        by iApply (eval_binop_ptr_has_type _ _ _ _ _ _ _ _ Hptr with "E"). }
+      iDestruct (has_type_has_type_prop with "Tf") as %Hfp.
+      have Hraw := ptr_type_not_raw _ _ Hptr Hfp.
+      iAssert (has_type resv (erase_qualifiers ty)) as "#Ts".
+      { iApply (has_type_ty_eq _ (unrealign_head (type_of l))); last iExact "Tf".
+        apply bool_decide_pack. by rewrite erase_qualifiers_idemp He1. }
+      iApply (mwp_load _ _ _ _ lv); first done.
+      iSplit.
+      { iDestruct "H" as "[_ [P _]]". iDestruct (_at_primR_load with "P") as (v') "[% P]".
+        iExists _, v'. by iFrame. }
+      iAssert (has_type lv (erase_qualifiers ty)) as "#Tl".
+      { iDestruct "H" as "[_ [P _]]". rewrite _at_primR. by iDestruct "P" as "(_ & $ & _)". }
+      iDestruct (has_type_has_type_prop with "Tl") as %Hlp.
+      iIntros "!>" (w1 Hw1).
+      rewrite (init_checked_defined _ lv w1) //.
+      iApply (binop1_sound tu tu' _ _ _ _ lv rv resv); [done| |done|].
+      { apply val_related_erase. by rewrite He1. }
+      iSplit; first by iDestruct "H" as "[(_ & _ & $ & _) _]".
+      iNext. iDestruct "H" as "[_ [P HQ]]".
+      iDestruct (_at_primR_load with "P") as (v') "[_ P]".
+      iApply (mwp_store _ _ _ _ _ _ v' resv with "Ts P"); [done|constructor|].
+      iIntros "!> P". iApply ("HK" with "[] [HQ P]").
+      + rewrite (reference_to_ty_eq _ _ _ Hty). iExact "T1".
+      + iApply "HQ". by iApply (_at_primR_store with "Ts P"). }
     move: Hoo'. rewrite Hoo => -[?]; subst oo'.
     rewrite Hc.
     iApply (eval2_sound with "M H"); [exact: mrun_glval|exact: mrun_operand| |].
@@ -567,13 +727,48 @@ Section with_cpp.
       by iApply (_at_primR_store with "Tv' P").
   Qed.
 
+  (** The machine after the evaluation of the operand of an increment or a
+      decrement of a pointer object. *)
+  Lemma incdec_ptr_ret_sound tu tu' o ty (pre : bool) (p : ptr) (free : FreeTemps.t) v v'
+      (R : mpred) K Φ :
+    sub_module tu tu' -> is_ptr_type ty ->
+    (inc_dec_op tu o ty v v' ∗ True) ∧
+      (p |-> primR ty (cQp.mut 1) v ∗ (p |-> primR ty (cQp.mut 1) v' -∗ R)) -∗
+    (∀ w, [| val_related ty v w |] -∗ has_type v ty -∗ R -∗
+       WPm (Fret (if pre then Rloc p free else Rval w free), K) Φ) -∗
+    WPm (Fret (Rloc p free), KFincdec_ptr tu' o ty pre :: K) Φ.
+  Proof using WM MD OM OP.
+    iIntros (Hsub Hptr) "H HK".
+    have [Hpt Hat] := is_ptr_type_pointer _ Hptr.
+    rewrite /inc_dec_op Hat Hpt.
+    iAssert (has_type v ty) as "#Tv".
+    { iDestruct "H" as "[_ [P _]]". rewrite _at_primR. by iDestruct "P" as "(_ & $ & _)". }
+    iAssert (has_type v' ty) as "#Tv'".
+    { iDestruct "H" as "[[E _] _]". by iApply (eval_binop_ptr_has_type with "E"). }
+    iDestruct (has_type_has_type_prop with "Tv'") as %Hv'p.
+    have Hraw := ptr_type_not_raw _ _ Hptr Hv'p.
+    iApply (mwp_load _ _ _ _ v); first done.
+    iSplit.
+    { iDestruct "H" as "[_ [P _]]". iDestruct (_at_primR_load with "P") as (v'') "[% P]".
+      iExists _, v''. by iFrame. }
+    iDestruct (has_type_has_type_prop with "Tv") as %Hvp.
+    iIntros "!>" (w Hw).
+    rewrite (init_checked_defined _ v w) //.
+    iApply (binop1_sound tu tu' _ _ _ _ v (Vint 1) v'); [done|done|constructor|].
+    iSplit; first by iDestruct "H" as "[[$ _] _]".
+    iNext. iDestruct "H" as "[_ [P HQ]]".
+    iDestruct (_at_primR_load with "P") as (v'') "[_ P]".
+    iApply (mwp_store _ _ _ _ _ _ v'' v' with "Tv' P"); [done|constructor|].
+    iIntros "!> P". iApply ("HK" with "[//] Tv"). iApply "HQ".
+    by iApply (_at_primR_store with "Tv' P").
+  Qed.
 
   Lemma pre_op_sound tu ρ o e e0 ty Q :
     (forall tu' K, plan σ (Feval VCl tu' ρ e0, K) =
        if static_ok VCl e0 then plan_incdec tu' ρ o e true K else Aloop) ->
     (static_ok VCl e0 -> ty_eq (type_of e0) (type_of e)) ->
     pre_op tu ρ o ty e Q ⊢ wp_lval tu ρ e0 Q.
-  Proof using WM MD OM.
+  Proof using WM MD OM OP.
     move=> Hplan Hok0. rewrite /pre_op wp_lval_unseal /wp_lval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCl e0) eqn:Hok;
@@ -582,14 +777,15 @@ Section with_cpp.
     iDestruct (denoteModule_weaken with "M") as "#Mtu"; first done.
     iDestruct (observe [| tu ⊧ σ |] with "Mtu") as %Hmod.
     destruct (plan_incdec_cases tu tu' ρ o e true K Hsub) as
-      [Hp | (ity & Hs & Hu & Hpr & Ha & Hi & Hp)].
+      [Hp | [(ity & Hs & Hu & Hpr & Ha & Hi & Hp) | (Hs & Hu & Hptr & Hp)]].
     { iApply mwp_loop. by rewrite Hplan ?Hok Hp. }
-    iApply mwp_tau; first by rewrite Hplan ?Hok Hp. iNext.
-    iApply ("H" $! tu' with "[//] M"). iIntros (p free) "#T H".
-    iDestruct "H" as (v v') "H". rewrite Hu.
-    iApply (incdec_ret_sound with "H"); [done..|].
-    iIntros (w Hw) "_ Q". iApply ("HK" with "[] Q").
-    by rewrite (reference_to_ty_eq _ _ _ Hty).
+    all: iApply mwp_tau; first by rewrite Hplan ?Hok Hp.
+    all: iNext; iApply ("H" $! tu' with "[//] M"); iIntros (p free) "#T H";
+      iDestruct "H" as (v v') "H"; rewrite Hu.
+    1: iApply (incdec_ret_sound with "H"); [done..|].
+    2: iApply (incdec_ptr_ret_sound with "H"); [done..|].
+    all: iIntros (w Hw) "_ Q"; iApply ("HK" with "[] Q").
+    all: by rewrite (reference_to_ty_eq _ _ _ Hty).
   Qed.
 
   Lemma post_op_sound tu ρ o e e0 ty Q :
@@ -597,7 +793,7 @@ Section with_cpp.
        if static_ok VCo e0 then plan_incdec tu' ρ o e false K else Aloop) ->
     (static_ok VCo e0 -> ty_eq (type_of e0) (type_of e)) ->
     post_op tu ρ o ty e Q ⊢ wp_operand tu ρ e0 Q.
-  Proof using WM MD OM.
+  Proof using WM MD OM OP.
     move=> Hplan Hok0. rewrite /post_op wp_lval_unseal wp_operand_unseal /wp_lval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo e0) eqn:Hok;
@@ -608,34 +804,35 @@ Section with_cpp.
     iDestruct (denoteModule_weaken with "M") as "#Mtu"; first done.
     iDestruct (observe [| tu ⊧ σ |] with "Mtu") as %Hmod.
     destruct (plan_incdec_cases tu tu' ρ o e false K Hsub) as
-      [Hp | (ity & Hs & Hu & Hpr & Ha & Hi & Hp)].
+      [Hp | [(ity & Hs & Hu & Hpr & Ha & Hi & Hp) | (Hs & Hu & Hptr & Hp)]].
     { iApply mwp_loop. by rewrite Hplan ?Hok Hp. }
-    iApply mwp_tau; first by rewrite Hplan ?Hok Hp. iNext.
-    iApply ("H" $! tu' with "[//] M"). iIntros (p free) "_ H".
-    iDestruct "H" as (v v') "H". rewrite Hu.
-    iApply (incdec_ret_sound with "H"); [done..|].
-    iIntros (w Hw) "Tv Q". iApply ("HK" with "[Tv] Q").
-    - by rewrite (has_type_ty_eq _ _ _ Hty').
-    - iPureIntro. apply: val_related_ty_eq Hw. exact: ty_eq_sym.
+    all: iApply mwp_tau; first by rewrite Hplan ?Hok Hp.
+    all: iNext; iApply ("H" $! tu' with "[//] M"); iIntros (p free) "_ H";
+      iDestruct "H" as (v v') "H"; rewrite Hu.
+    1: iApply (incdec_ret_sound with "H"); [done..|].
+    2: iApply (incdec_ptr_ret_sound with "H"); [done..|].
+    all: iIntros (w Hw) "Tv Q"; iApply ("HK" with "[Tv] Q").
+    1,3: by rewrite (has_type_ty_eq _ _ _ Hty').
+    all: iPureIntro; apply: val_related_ty_eq Hw; exact: ty_eq_sym.
   Qed.
 
   Lemma wp_lval_preinc_sound : RULE (@wp_lval_preinc).
-  Proof using WM MD OM.
+  Proof using WM MD OM OP.
     intros tu ρ e ty Q. apply pre_op_sound; first done. by move=> H; exact H.
   Qed.
 
   Lemma wp_lval_predec_sound : RULE (@wp_lval_predec).
-  Proof using WM MD OM.
+  Proof using WM MD OM OP.
     intros tu ρ e ty Q. apply pre_op_sound; first done. by move=> H; exact H.
   Qed.
 
   Lemma wp_operand_postinc_sound : RULE (@wp_operand_postinc).
-  Proof using WM MD OM.
+  Proof using WM MD OM OP.
     intros tu ρ e ty Q. apply post_op_sound; first done. by move=> H; exact H.
   Qed.
 
   Lemma wp_operand_postdec_sound : RULE (@wp_operand_postdec).
-  Proof using WM MD OM.
+  Proof using WM MD OM OP.
     intros tu ρ e ty Q. apply post_op_sound; first done. by move=> H; exact H.
   Qed.
 End with_cpp.

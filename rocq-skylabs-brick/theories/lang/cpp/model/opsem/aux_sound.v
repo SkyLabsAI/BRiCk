@@ -39,6 +39,23 @@ Section with_cpp.
       by setoid_rewrite _at_tptstoR.
   Qed.
 
+  (** The destruction of the elements of an array of scalars
+      ([wp_destroy_array] and [arr_frees]), the last element first. *)
+  Lemma destroy_array_sound tu tu' ety n p ty c Q K Φ :
+    scalar_type ety = Some (ty, c) ->
+    wp_destroy_array tu QM ety n p Q -∗
+    (Q -∗ WPm (Fret Rdone, K) Φ) -∗
+    WPm (Ffree tu' (arr_frees σ ety n p), K) Φ.
+  Proof.
+    move=> Hs. move: Q K. induction n as [|n IH] using N.peano_ind => Q K; iIntros "H HK".
+    - rewrite wp_destroy_array_0 /arr_frees seqN_0 /=. wp_tau. iMod "H". by iApply "HK".
+    - rewrite wp_destroy_array_succ /arr_frees seqN_S_end_app foldl_app /= -/(arr_frees σ ety n p).
+      rewrite -destroy_val_wp_destroy_val.
+      iMod (destroy_val_scalar with "H") as "[[%v Hp] H]"; first done.
+      wp_tau. iApply (mwp_free with "Hp"); first by rewrite /= Hs.
+      iNext. wp_tau. by iApply (IH with "H HK").
+  Qed.
+
   Lemma interp_sound_aux tu tu' free Q K Φ :
     interp tu free Q -∗
     (Q -∗ WPm (Fret Rdone, K) Φ) -∗
@@ -47,10 +64,17 @@ Section with_cpp.
     move: Q K. induction free as [|x qty p|va p|ty p q|f IHf g IHg|f IHf g IHg] => Q K;
       iIntros "H HK"; rewrite interp_unfold /=.
     - wp_tau. iMod "H". by iApply "HK".
-    - destruct (scalar_type qty) as [[ty c]|] eqn:Hs; last by iApply mwp_loop; rewrite /= Hs.
-      iMod (destroy_val_scalar with "H") as "[[%v Hp] Q]"; first done.
-      iApply (mwp_free with "Hp"); first by rewrite /= Hs.
-      iNext. by iApply "HK".
+    - destruct (scalar_type qty) as [[ty c]|] eqn:Hs.
+      + iMod (destroy_val_scalar with "H") as "[[%v Hp] Q]"; first done.
+        iApply (mwp_free with "Hp"); first by rewrite /= Hs.
+        iNext. by iApply "HK".
+      + (* An array of scalars. *)
+        destruct qty; try (iApply mwp_loop; by rewrite /= ?Hs).
+        rename qty into ety.
+        destruct (scalar_type ety) as [[ty c]|] eqn:He; last by iApply mwp_loop; rewrite /= ?Hs He.
+        rewrite destroy_val_wp_destroy_val wp_destroy_val_unfold /=.
+        iMod "H". iApply mwp_tau; first by rewrite /= ?Hs He. iNext.
+        by iApply (destroy_array_sound with "H HK").
     - by iApply mwp_loop.
     - by iApply mwp_loop.
     - wp_tau. iApply (IHf with "H"). iIntros "H". wp_tau.
@@ -108,7 +132,18 @@ Section with_cpp.
     WPm (Finitialize tu' ρ qty p e, K) Φ.
   Proof.
     iIntros (Hsub) "#M H Hp HK".
-    destruct (scalar_type qty) as [[ty c]|] eqn:Hs; last by iApply mwp_loop; rewrite /= /plan_initialize Hs.
+    destruct (scalar_type qty) as [[ty c]|] eqn:Hs; last first.
+    { (* An array of scalars ([array_scalar]): the machine runs [wp_init]. *)
+      destruct (array_scalar qty) as [[[ety0 c] sz]|] eqn:Ha;
+        last by iApply mwp_loop; rewrite /= /plan_initialize Hs Ha.
+      iApply mwp_tau; first by rewrite /= /plan_initialize Hs Ha. iNext.
+      move: Ha. destruct qty => //= Ha.
+      destruct (scalar_type qty) as [[??]|] => //. case_bool_decide as Hsz => //.
+      rewrite /wp_initialize.
+      change (qual_norm (wp_initialize_unqualified tu ρ) (Tarray qty n))
+        with (wp_initialize_unqualified tu ρ QM (Tarray qty n)).
+      rewrite wp_initialize_unqualified_elim /= bool_decide_true // wp_init_unseal.
+      iApply ("H" $! tu' with "[//] M [//]"). iIntros (free) "_ Q". by iApply "HK". }
     destruct (bool_decide (erase_qualifiers (type_of e) = ty)) eqn:Hty;
       last by iApply mwp_loop; rewrite /= /plan_initialize Hs Hty.
     apply bool_decide_eq_true in Hty.

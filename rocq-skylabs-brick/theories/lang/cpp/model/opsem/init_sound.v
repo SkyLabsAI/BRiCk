@@ -83,16 +83,13 @@ Section with_cpp.
   Lemma wp_init_lambda_sound : RULE (@wp_init_lambda).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_initlist_array_sound : RULE (@wp_init_initlist_array).
-  Proof. init_loop. Qed.
+  (* [wp_init_initlist_array_sound], [wp_init_implicit_init_array_sound] and
+     [wp_init_initlist_struct_sound] are in [array_sound.v]. *)
 
-  Lemma wp_init_implicit_init_array_sound : RULE (@wp_init_implicit_init_array).
-  Proof. init_loop. Qed.
-
+  (** This rule stays vacuous: the initializer is an [Econstructor], and
+      [plan_init] loops on it. Clang emits it only for arrays of class
+      type, and the machine does not support class objects. *)
   Lemma wp_init_default_array_sound : RULE (@wp_init_default_array).
-  Proof. init_loop. Qed.
-
-  Lemma wp_init_initlist_struct_sound : RULE (@wp_init_initlist_struct).
   Proof. init_loop. Qed.
 
   Lemma wp_init_initlist_union_sound : RULE (@wp_init_initlist_union).

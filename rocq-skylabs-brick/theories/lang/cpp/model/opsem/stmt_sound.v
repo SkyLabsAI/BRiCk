@@ -16,6 +16,7 @@ Require Import skylabs.iris.extra.bi.errors.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
+Require Import skylabs.lang.cpp.model.opsem.array_sound.
 
 #[local] Set Printing Coercions.
 #[local] Open Scope free_scope.
@@ -159,7 +160,11 @@ Section with_cpp.
     iIntros (Hsub) "#M H HK".
     destruct d as [x qty init| | |]; try by iApply mwp_loop.
     rewrite /=.
-    destruct (scalar_type qty) as [[ty c]|] eqn:Hst; last by iApply mwp_loop; rewrite /= Hst.
+    destruct (scalar_type qty) as [[ty c]|] eqn:Hst; last first.
+    { (* A local array of scalars. *)
+      destruct (array_scalar qty) as [[[ety0 c] sz]|] eqn:Ha;
+        last by iApply mwp_loop; rewrite /= Hst Ha.
+      by iApply (decl_array_sound with "M H HK"). }
     destruct init as [e|].
     - iApply mwp_alloc; first by rewrite /= Hst. iIntros "!>" (p) "Hp".
       iSpecialize ("H" $! p).
@@ -406,13 +411,6 @@ Section with_cpp.
   Lemma wp_return_nrvo_sound : RULE (@wp_return_nrvo).
   Proof.
     intros tu ρ x e Q. rewrite wp_unseal.
-    iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_". by iApply mwp_loop.
-  Qed.
-
-  (** The machine does not support <<switch>>: it loops on [Sswitch]. *)
-  Lemma wp_switch_sound : RULE (@wp_switch).
-  Proof.
-    intros tu ρ init decl e b Q. rewrite wp_unseal.
     iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_". by iApply mwp_loop.
   Qed.
 
