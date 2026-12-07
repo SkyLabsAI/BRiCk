@@ -7,7 +7,7 @@ Compiling the C++ code, use "make Q=" for debugging.
 
 Compiling the generated Coq files.
   $ dune build
-       = ["static local variable"%pstring; "volatile object"%pstring]
+       = ["volatile object"%pstring]
        : check.M
        = [("two(int*, bool)"%cpp_name, ["x"%pstring; "y"%pstring]);
           ("trivial()"%cpp_name, ["x"%pstring]);
