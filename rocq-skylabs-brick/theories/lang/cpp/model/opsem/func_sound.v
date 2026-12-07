@@ -1,0 +1,161 @@
+(*
+ * Copyright (c) 2026 SkyLabs AI, Inc.
+ * This software is distributed under the terms of the BedRock Open-Source License.
+ * See the LICENSE-BedRock file in the repository root for details.
+ *)
+
+(** * Soundness of the rules for the code of functions
+
+Each lemma of this file has the statement of an axiom of [compile.v]: the
+weakest precondition of a function ([wp_func]) gives the weakest precondition
+of its code ([wp_fptr]). *)
+
+Require Import skylabs.iris.extra.proofmode.proofmode.
+Require Import skylabs.iris.extra.bi.errors.
+
+Require Import skylabs.lang.cpp.logic.
+Require Import skylabs.lang.cpp.compile.
+Require Import skylabs.lang.cpp.model.opsem.sound_base.
+
+#[local] Set Printing Coercions.
+
+Section with_cpp.
+  Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
+  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
+  Context {MD : MachineDet} {WM : WpModel}.
+
+  #[local] Set Default Proof Using "WM MD".
+
+  (** The call step. The code [o] is at [fp]. After the step, the machine
+      has the symbols of the program. *)
+  Lemma mwp_call ft fp args o K Φ :
+    ft = type_of_value o ->
+    (∀ m, ⎡mem_interp m⎤ -∗ [| mem_code σ fp o |]) ∧
+    ▷ (denoteModule (genv_tu σ) -∗ WPm (enter_code σ o args K) Φ)
+    ⊢ WPm (Fcall ft fp args, K) Φ.
+  Proof using MD.
+    iIntros (Hft) "H". iApply mwp_lift_nomem; first done.
+    iSplit.
+    { iIntros (m) "Hm". iDestruct "H" as "[H _]".
+      iDestruct ("H" with "Hm") as %Hcode. iPureIntro.
+      rewrite /mstep /=. split; [by eauto 6|]. by move=> ?? []. }
+    iIntros "!>" (m c'). rewrite /mstep /=.
+    iIntros ([[o' [Ho' [_ ->]]] _]) "Hm".
+    iAssert ⌜mem_code σ fp o⌝%I as %Hcode.
+    { iDestruct "H" as "[H _]". by iDestruct ("H" with "Hm") as %?. }
+    have ? : o' = o by eapply mem_code_det. subst o'.
+    iDestruct (mem_interp_module with "Hm") as "#M".
+    iDestruct "H" as "[_ H]". iFrame "Hm". by iApply "H".
+  Qed.
+
+  Lemma bind_vars_sound tu ts args (ρ : option ptr -> region)
+      (Q : region -> list (ptr * decltype) -> epred) :
+    params_ok ts ->
+    bind_vars tu Ar_Definite ts args ρ Q
+    ⊢ ∃ ρ', [| bind_params ts args (ρ None) = Some ρ' |] ∗ Q ρ' [].
+  Proof using Type.
+    elim: ts args ρ Q => [|[x ty] ts IH] [|p args] ρ Q /=.
+    - iIntros (_) "Q". iExists _. by iFrame.
+    - iIntros (_) "Q". by iDestruct (ERROR_elim with "Q") as "[]".
+    - iIntros (_) "Q". by iDestruct (ERROR_elim with "Q") as "[]".
+    - move=> /andb_prop_elim [Hc Hts].
+      destruct (q_const (decompose_type ty).1) eqn:Hq; first done.
+      by rewrite IH.
+  Qed.
+
+  Lemma code_at_ok_sound tu :
+    tu ⊧ σ -> forall (f : Func) (p : ptr),
+    code_at f p
+    ⊢ ∀ ls Q, wp_func tu f ls Q -∗ wp_fptr (type_of_value (Ofunction f)) p ls Q.
+  Proof.
+    intros Hmod f p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
+    iModIntro. iSplit.
+    { iPureIntro. rewrite /type_of_value /=. by eexists (f_cc f), (f_arity f), _, _. }
+    iIntros (K Φ) "HK". rewrite wp_func.unlock.
+    destruct (f_body f) as [[body|b]|] eqn:Hbody;
+      last by iDestruct (ERROR_elim with "W") as "[]".
+    2: { iApply (mwp_call _ _ _ (Ofunction f)); first done.
+         iSplit; first by iIntros (m) "Hm"; iApply (mem_interp_code_at with "Hm C"); rewrite Hbody.
+         iIntros "!> _". iApply mwp_loop. by rewrite /enter_code Hbody. }
+    iApply (mwp_call _ _ _ (Ofunction f)); first done.
+    iSplit; first by iIntros (m) "Hm"; iApply (mem_interp_code_at with "Hm C"); rewrite Hbody.
+    rewrite /enter_code Hbody.
+    destruct (f_arity f) eqn:Har; last by iIntros "!> _"; iApply mwp_loop.
+    destruct (params_ok (f_params f)) eqn:Hok; last by iIntros "!> _"; iApply mwp_loop.
+    rewrite bind_vars_sound; last by rewrite Hok.
+    iDestruct "W" as (ρ) "[%Hρ W]". rewrite Hρ. iIntros "!> #M".
+    rewrite wp_unseal.
+    iApply ("W" $! (genv_tu σ) with "[%] M"); first exact: genv_compat_submodule.
+    iIntros (rt _) "Q". rewrite /Kcleanup /Kat_exit /Kreturn /=.
+    iAssert (∀ pr, (|={⊤}=> ▷ Q pr) -∗
+      WPm (Fret (Rstmt (ReturnVal pr)), KFcall (f_return f) :: K) Φ)%I with "[HK]" as "Hret".
+    { iIntros (pr) ">Q". wp_tau. by iApply "HK". }
+    destruct rt; simpl; try done; try by iApply "Hret".
+    all: destruct (drop_qualifiers (f_return f)) eqn:Hret;
+      try by iDestruct (ERROR_elim with "Q") as "[]".
+    all: destruct (q_const (take_qualifiers (f_return f))) eqn:Hc;
+      first by iApply mwp_loop; rewrite /= Hret Hc.
+    all: iApply mwp_alloc; first by rewrite /= Hret Hc.
+    all: iIntros "!>" (pr) "Hp"; iApply "Hret"; iApply "Q".
+    all: rewrite primR.unlock initializedR.unlock !_at_sep _at_only_provable _at_pureR
+           _at_tptsto_fuzzyR.
+    all: iSplit; first done.
+    all: iSplit; first by iApply has_type_prop_has_type_noptr; [done|iPureIntro; apply has_type_prop_void].
+    all: iExists Vundef; iSplit; first done.
+    all: by rewrite _at_tptstoR.
+  Qed.
+  (** Methods, constructors and destructors are not supported by the machine:
+      [enter_code] loops for them. Thus these rules hold vacuously. *)
+  Lemma method_at_ok_sound tu :
+    tu ⊧ σ -> forall (m : Method) (p : ptr),
+    method_at m p ⊢ ∀ ls Q, wp_method tu m ls Q -∗ wp_fptr (type_of_value (Omethod m)) p ls Q.
+  Proof using WM MD.
+    intros Hmod m p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
+    iModIntro. iSplit.
+    { iPureIntro. rewrite /type_of_value /=. by eexists (m_cc m), (m_arity m), _, _. }
+    iIntros (K Φ) "HK". rewrite wp_method.unlock.
+    destruct (m_body m) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
+    iApply (mwp_call _ _ _ (Omethod m)); first done.
+    iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_method_at with "Hm C"); rewrite Hbody.
+    iIntros "!> _". by iApply mwp_loop.
+  Qed.
+
+  Lemma ctor_at_ok_sound tu :
+    tu ⊧ σ -> forall (c : Ctor) (p : ptr),
+    ctor_at c p ⊢ ∀ ls Q, wp_ctor tu c ls Q -∗ wp_fptr (type_of_value (Oconstructor c)) p ls Q.
+  Proof using WM MD.
+    intros Hmod c p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
+    iModIntro. iSplit.
+    { iPureIntro. rewrite /type_of_value /=. by eexists (c_cc c), (c_arity c), _, _. }
+    iIntros (K Φ) "HK". rewrite wp_ctor.unlock.
+    destruct (c_body c) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
+    iApply (mwp_call _ _ _ (Oconstructor c)); first done.
+    iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_ctor_at with "Hm C"); rewrite Hbody.
+    iIntros "!> _". by iApply mwp_loop.
+  Qed.
+
+  Lemma dtor_at_ok_sound tu :
+    tu ⊧ σ -> forall (d : Dtor) (p : ptr),
+    dtor_at d p ⊢ ∀ ls Q, wp_dtor tu d ls Q -∗ wp_fptr (type_of_value (Odestructor d)) p ls Q.
+  Proof using WM MD.
+    intros Hmod d p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
+    iModIntro. iSplit.
+    { iPureIntro. rewrite /type_of_value /=. by eexists (d_cc d), Ar_Definite, _, _. }
+    iIntros (K Φ) "HK". rewrite wp_dtor.unlock.
+    destruct (d_body d) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
+    iApply (mwp_call _ _ _ (Odestructor d)); first done.
+    iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_dtor_at with "Hm C"); rewrite Hbody.
+    iIntros "!> _". by iApply mwp_loop.
+  Qed.
+
+  (** The statements agree with the axioms of [compile.v]. *)
+  Goal ltac:(let T := type of (@code_at_ok thread_info Σ CL σ) in exact T).
+  Proof. exact: code_at_ok_sound. Qed.
+  Goal ltac:(let T := type of (@method_at_ok thread_info Σ CL σ) in exact T).
+  Proof. exact: method_at_ok_sound. Qed.
+  Goal ltac:(let T := type of (@ctor_at_ok thread_info Σ CL σ) in exact T).
+  Proof. exact: ctor_at_ok_sound. Qed.
+  Goal ltac:(let T := type of (@dtor_at_ok thread_info Σ CL σ) in exact T).
+  Proof. exact: dtor_at_ok_sound. Qed.
+
+End with_cpp.

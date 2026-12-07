@@ -11,6 +11,7 @@ BRiCk defines [interp] (the destruction of temporaries), [wp_discard] and
 each of them. The lemmas of this file connect the two. *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
+Require Import skylabs.iris.extra.bi.errors.
 
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
@@ -24,14 +25,53 @@ Section with_cpp.
 
   #[local] Set Default Proof Using "WM".
 
+  (** The destruction of a scalar object ([destroy_val]) gives back the full
+      ownership of the object at the type that the machine frees. *)
+  Lemma destroy_val_scalar tu qty p ty c Q :
+    scalar_type qty = Some (ty, c) ->
+    destroy_val tu qty p Q ⊢ |={⊤}=> (∃ v, tptsto ty (cQp.mk c 1) p v) ∗ Q.
+  Proof.
+    rewrite /scalar_type destroy_val_decompose_type.
+    destruct (decompose_type qty) as [cv rty]; simpl.
+    destruct (q_volatile cv) => //.
+    destruct rty => //= -[<- <-];
+      rewrite wp_destroy_val_unfold /= wp_destroy_prim_elim;
+      by setoid_rewrite _at_tptstoR.
+  Qed.
+
+  Lemma interp_sound_aux tu tu' free Q K Φ :
+    interp tu free Q -∗
+    (Q -∗ WPm (Fret Rdone, K) Φ) -∗
+    WPm (Ffree tu' free, K) Φ.
+  Proof.
+    move: Q K. induction free as [|x qty p|va p|ty p q|f IHf g IHg|f IHf g IHg] => Q K;
+      iIntros "H HK"; rewrite interp_unfold /=.
+    - wp_tau. iMod "H". by iApply "HK".
+    - destruct (scalar_type qty) as [[ty c]|] eqn:Hs; last by iApply mwp_loop; rewrite /= Hs.
+      iMod (destroy_val_scalar with "H") as "[[%v Hp] Q]"; first done.
+      iApply (mwp_free with "Hp"); first by rewrite /= Hs.
+      iNext. by iApply "HK".
+    - by iApply mwp_loop.
+    - by iApply mwp_loop.
+    - wp_tau. iApply (IHf with "H"). iIntros "H". wp_tau.
+      iApply (IHg with "H HK").
+    - iMod "H" as (Qf Qg) "(Hf & Hg & HQ)".
+      iApply mwp_choice; first done. iNext. iSplit.
+      + wp_tau. iApply (IHf with "Hf"). iIntros "Qf". wp_tau.
+        iApply (IHg with "Hg"). iIntros "Qg". iMod ("HQ" with "Qf Qg") as "Q".
+        by iApply "HK".
+      + wp_tau. iApply (IHg with "Hg"). iIntros "Qg". wp_tau.
+        iApply (IHf with "Hf"). iIntros "Qf". iMod ("HQ" with "Qf Qg") as "Q".
+        by iApply "HK".
+  Qed.
+
   (** The destruction of temporaries ([interp] and [Ffree]). *)
   Lemma interp_sound tu tu' free Q K Φ :
     sub_module tu tu' ->
     denoteModule tu' -∗ interp tu free Q -∗
     (Q -∗ WPm (Fret Rdone, K) Φ) -∗
     WPm (Ffree tu' free, K) Φ.
-  Proof.
-  Admitted.
+  Proof. iIntros (_) "_". iApply interp_sound_aux. Qed.
 
   (** The evaluation of a discarded expression ([wp_discard] and
       [Fdiscard]). *)
@@ -41,7 +81,21 @@ Section with_cpp.
     (∀ free, Q free -∗ WPm (Fret (Rtemps free), K) Φ) -∗
     WPm (Fdiscard tu' ρ e, K) Φ.
   Proof.
-  Admitted.
+    iIntros (Hsub) "#M H HK". rewrite /wp_discard.
+    destruct (valcat_of e) eqn:Hvc.
+    - destruct (is_bf_glvalue e) eqn:Hbf; first by iApply mwp_loop; rewrite /= /plan_discard Hvc Hbf.
+      rewrite wp_lval_unseal. iApply mwp_tau; first by rewrite /= /plan_discard Hvc Hbf. iNext.
+      iApply ("H" $! tu' with "[//] M"). iIntros (p free) "_ Q".
+      wp_tau. by iApply "HK".
+    - destruct (is_value_type (type_of e)) eqn:Hv; last by iApply mwp_loop; rewrite /= /plan_discard Hvc Hv.
+      rewrite wp_operand_unseal. iApply mwp_tau; first by rewrite /= /plan_discard Hvc Hv. iNext.
+      iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ Q". iIntros (w _).
+      wp_tau. by iApply "HK".
+    - destruct (is_bf_glvalue e) eqn:Hbf; first by iApply mwp_loop; rewrite /= /plan_discard Hvc Hbf.
+      rewrite wp_xval_unseal. iApply mwp_tau; first by rewrite /= /plan_discard Hvc Hbf. iNext.
+      iApply ("H" $! tu' with "[//] M"). iIntros (p free) "_ Q".
+      wp_tau. by iApply "HK".
+  Qed.
 
   (** The initialization of an object ([wp_initialize] and [Finitialize]).
       The machine allocates the object before the initialization. Thus, the
@@ -53,5 +107,56 @@ Section with_cpp.
     (∀ free, Q free -∗ WPm (Fret (Rtemps free), K) Φ) -∗
     WPm (Finitialize tu' ρ qty p e, K) Φ.
   Proof.
-  Admitted.
+    iIntros (Hsub) "#M H Hp HK".
+    destruct (scalar_type qty) as [[ty c]|] eqn:Hs; last by iApply mwp_loop; rewrite /= /plan_initialize Hs.
+    destruct (bool_decide (erase_qualifiers (type_of e) = ty)) eqn:Hty;
+      last by iApply mwp_loop; rewrite /= /plan_initialize Hs Hty.
+    apply bool_decide_eq_true in Hty.
+    iSpecialize ("Hp" $! ty c with "[//]").
+    iApply mwp_tau; first by rewrite /= /plan_initialize Hs bool_decide_true. iNext.
+    rewrite /wp_initialize qual_norm_decompose_type.
+    move: Hs. rewrite /scalar_type.
+    destruct (decompose_type qty) as [cv rty]; simpl.
+    rewrite wp_initialize_unqualified_elim.
+    destruct (q_volatile cv) => //.
+    rewrite wp_operand_unseal.
+    destruct rty => //= -[Hty' Hc]; rewrite Hty' Hc;
+      iApply ("H" $! tu' with "[//] M"); iIntros (v free) "_ Q"; iIntros (w Hw);
+      (iApply (mwp_store _ _ _ _ _ _ _ v with "Hp");
+       [done
+       | rewrite -Hty; by apply (proj1 (val_related_erase _ _ _))
+       | iIntros "!> Hp"; iApply "HK"; iApply "Q";
+         rewrite _at_tptsto_fuzzyR; iExists v; rewrite _at_tptstoR; by iFrame ]).
+  Qed.
+
+  (** The facts about the qualifiers that [scalar_type] checks. *)
+  Lemma scalar_type_some qty ty c :
+    scalar_type qty = Some (ty, c) ->
+    q_volatile (decompose_type qty).1 = false /\ c = q_const (decompose_type qty).1.
+  Proof.
+    rewrite /scalar_type. destruct (decompose_type qty) as [cv rty]; simpl.
+    destruct (q_volatile cv) => //. by destruct rty => // -[_ <-].
+  Qed.
+
+  (** The default initialization of a scalar object ([default_initialize]),
+      for a declaration without an initializer ([wp_decl_var] and
+      [plan_decl]). The machine allocates the object before. It does not
+      support a <<const>> object without an initializer (it loops). *)
+  Lemma default_initialize_sound tu qty p ty Q :
+    scalar_type qty = Some (ty, false) ->
+    default_initialize tu qty p Q -∗ tptsto ty (cQp.mut 1) p Vundef -∗
+    |={⊤}=> Q FreeTemps.id.
+  Proof.
+    move: ty. induction qty => ty Hs; iIntros "H Hp"; rewrite default_initialize_unfold.
+    all: try (by move: Hs; rewrite /scalar_type).
+    all: try (move: Hs; rewrite /scalar_type /= => Hs; injection Hs as <-; simpl;
+      iApply ("H" with "[Hp]"); rewrite uninitR_tptstoR _at_tptstoR; iExact "Hp").
+    - (* member pointers: the logic has no default initialization *)
+      iMod "H". iDestruct (ERROR_elim with "H") as "[]".
+    - have [Hv Hc] := scalar_type_some _ _ _ Hs.
+      move: Hs Hv Hc. rewrite /scalar_type decompose_type_qual /=.
+      destruct (decompose_type qty) as [cv rty] eqn:Hd; simpl.
+      destruct q, cv => //= Hs _ _.
+      iApply (IHqty with "H Hp"). by rewrite /scalar_type Hd.
+  Qed.
 End with_cpp.

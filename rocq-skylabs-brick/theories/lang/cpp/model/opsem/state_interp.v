@@ -54,17 +54,42 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     sub_module tu tu' ->
     ⎡mem_interp m⎤ -∗ eval_binop_impure tu o t1 t2 t v1 v2 v' -∗
     [| mem_binop σ m tu' o t1 t2 t v1 v2 v' |]
+
+  (** The code of the program. *)
+; mem_interp_code_at : forall m f p,
+    f.(f_body) <> None ->
+    ⎡mem_interp m⎤ -∗ code_at f p -∗ [| mem_code σ p (Ofunction f) |]
+; mem_interp_method_at : forall m f p,
+    f.(m_body) <> None ->
+    ⎡mem_interp m⎤ -∗ method_at f p -∗ [| mem_code σ p (Omethod f) |]
+; mem_interp_ctor_at : forall m f p,
+    f.(c_body) <> None ->
+    ⎡mem_interp m⎤ -∗ ctor_at f p -∗ [| mem_code σ p (Oconstructor f) |]
+; mem_interp_dtor_at : forall m f p,
+    f.(d_body) <> None ->
+    ⎡mem_interp m⎤ -∗ dtor_at f p -∗ [| mem_code σ p (Odestructor f) |]
+
+  (** The program is loaded: the symbols of the translation unit of the
+      program ([genv_tu σ]) are in the memory. *)
+; mem_interp_module : forall m,
+    ⎡mem_interp m⎤ -∗ denoteModule (genv_tu σ)
 }.
 #[global] Arguments StateInterp {_ _ _} _ {_}.
 #[global] Arguments mem_interp {_ _ _ _ _ _} _.
 
 (** The Iris instance for the language of the machine. The invariants are
     the invariants of the logic ([cpp_has_inv]). Thus, the fancy update of
-    [mpred] is the fancy update of the weakest precondition. *)
-#[global] Instance opsem_irisGS `{!cpp_logic thread_info Σ} {σ : genv} {MM : MachineMem}
+    [mpred] is the fancy update of the weakest precondition.
+
+    This is not a typeclass instance: as an instance, it gives a second
+    [invGS] ([iris_invGS]) to the instance resolution, and a fancy update in
+    a new statement can then use it in place of [cpp_has_inv]. The two are
+    convertible but not syntactically equal, and the proof mode needs the
+    syntactic equality. *)
+Definition opsem_irisGS `{!cpp_logic thread_info Σ} {σ : genv} {MM : MachineMem}
     {SI : StateInterp σ} : irisGS (cpp_lang σ) Σ :=
-{ iris_invGS := cpp_has_inv
-; state_interp m _ _ _ := mem_interp m
-; fork_post _ := True%I
-; num_laters_per_step _ := 0
-; state_interp_mono _ _ _ _ := fupd_intro _ _ }.
+{| iris_invGS := cpp_has_inv
+ ; state_interp m _ _ _ := mem_interp m
+ ; fork_post _ := True%I
+ ; num_laters_per_step _ := 0
+ ; state_interp_mono _ _ _ _ := fupd_intro _ _ |}.

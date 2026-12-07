@@ -32,7 +32,8 @@ Section with_cpp.
   Context `{!cpp_logic thread_info Σ} {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
 
   #[local] Notation iWP c Φ :=
-    (iris.bi.weakestpre.wp (PROP:=iProp Σ) NotStuck ⊤ (c : language.expr (cpp_lang σ)) Φ) (only parsing).
+    (iris.bi.weakestpre.wp (PROP:=iProp Σ) (Wp:=@wp' _ _ _ opsem_irisGS)
+       NotStuck ⊤ (c : language.expr (cpp_lang σ)) Φ) (only parsing).
 
   (** The weakest precondition of the machine, in [mpred]. *)
   Definition WPm (c : cfg) (Φ : res -> iProp Σ) : mpred := ⎡ iWP c Φ ⎤.

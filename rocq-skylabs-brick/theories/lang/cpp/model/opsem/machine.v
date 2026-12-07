@@ -53,7 +53,8 @@ has no step.
 - [mem_free σ m ty p m']: [m'] is [m] without the object of type [ty] at [p].
 - [mem_binop]: the binary operators whose result depends on the memory
   (pointer comparison and pointer arithmetic).
-- [mem_code σ p tu f]: the function [f] of the translation unit [tu] is at [p].
+- [mem_code σ p o]: the code of the function, method, constructor or
+  destructor [o] is at [p].
 *)
 Class MachineMem : Type :=
 { mem : Type
@@ -63,7 +64,7 @@ Class MachineMem : Type :=
 ; mem_free : genv -> mem -> Rtype -> ptr -> mem -> Prop
 ; mem_binop : genv -> mem -> translation_unit -> BinOp ->
     type -> type -> type -> val -> val -> val -> Prop
-; mem_code : genv -> ptr -> translation_unit -> Func -> Prop }.
+; mem_code : genv -> ptr -> ObjValue -> Prop }.
 
 (** ** Configurations *)
 
@@ -128,6 +129,8 @@ Inductive frame : Type :=
 | KFint2bool (ty : type)
 | KFptr2bool
 | KFintegral (tu : translation_unit) (from to : type)
+| KFfloat (tu : translation_unit) (from to : type)
+| KFconst (v : val)
 | KFinit_store (ty : type) (c : bool) (p : ptr)
 (* destruction *)
 | KFret (r : res)
@@ -141,7 +144,15 @@ Inductive frame : Type :=
 | KFdecl_block (tu : translation_unit) (ss : list Stmt)
 | KFscope (tu : translation_unit) (free : FreeTemps.t)
 | KFloop (tu : translation_unit) (ρ : region) (s : Stmt)
-| KFreturn (tu : translation_unit) (p : ptr).
+| KFreturn (tu : translation_unit) (p : ptr)
+| KFdo (tu : translation_unit) (ρ : region) (test : Expr)
+  (* ^^ after the body of a <<do>> loop: the test *)
+| KFfor (tu : translation_unit) (ρ : region) (incr : option Expr)
+  (* ^^ after the body of a <<for>> loop: the increment *)
+| KFfor_decl (tu : translation_unit) (test incr : option Expr) (body : Stmt)
+  (* ^^ after the condition declaration of a <<for>> loop: the body *)
+(* functions *)
+| KFcall (ret : type).
 
 Definition cfg : Type := focus * list frame.
 
@@ -199,6 +210,14 @@ Section with_mem.
   Definition ty_eq (t1 t2 : type) : bool :=
     bool_decide (erase_qualifiers t1 = erase_qualifiers t2).
 
+  (** The type is a pointer type, up to qualifiers. *)
+  Definition is_ptr_type (t : type) : bool :=
+    if drop_qualifiers t is Tptr _ then true else false.
+
+  (** The type is a floating-point type, up to qualifiers. *)
+  Definition is_float_type (t : type) : bool :=
+    if drop_qualifiers t is Tfloat_ _ then true else false.
+
   (**
   The static checks on an expression that the machine evaluates in the mode
   [vc]. The machine loops on an expression that fails its check. Each check
@@ -214,11 +233,36 @@ Section with_mem.
     | VCo , Eunop _ _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Ebinop _ _ _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Ecast Cl2r e' => ty_eq (type_of e) (type_of e')
+    | VCo , Ecast Cint2bool _ | VCo , Ecast Cptr2bool _
+    | VCo , Ecast Cfloat2bool _ => ty_eq (type_of e) Tbool
+    | VCo , Ecast (Cintegral t) _ | VCo , Ecast (Cfloat2int t) _ =>
+        ty_eq (type_of e) t && nonptr_prim_type t
+    | VCo , Ecast (Cint2float t) _ | VCo , Ecast (Cfloat t) _ =>
+        ty_eq (type_of e) t && is_float_type t
+    | VCo , Ecast (Cnull2ptr t) _ => ty_eq (type_of e) t
+    | VCo , Ecast C2void _ => ty_eq (type_of e) Tvoid
+    | VCo , Ecast (Cbitcast t) e' =>
+        (* Bit casts in C++ convert between pointer types. *)
+        ty_eq (type_of e) t && is_ptr_type t && is_ptr_type (type_of e')
+    | VCo , Eimplicit_init t => ty_eq (type_of e) t
+    | VCo , Ecast Cuser e' | VCo , Ecast (Cctor _) e'
+    | VCo , Eexplicit_cast _ _ e' => ty_eq (type_of e) (type_of e')
     | VCl , Evar _ ty =>
         match drop_qualifiers ty with
         | Tref rty | Trv_ref rty => ty_eq (type_of e) rty
         | _ => ty_eq (type_of e) ty
         end
+    | VCl , Eglobal _ ty =>
+        match drop_qualifiers ty with
+        | Tref rty | Trv_ref rty => ty_eq (type_of e) rty
+        | _ => ty_eq (type_of e) ty
+        end
+    | VCo , Eaddrof e' => ty_eq (type_of e) (Tptr (type_of e'))
+    | VCo , Ecast (Cnoop t) e' => ty_eq (type_of e) t && ty_eq t (type_of e')
+    | VCl , Ecast (Cnoop (Tref t)) _ | VCx , Ecast (Cnoop (Trv_ref t)) _ =>
+        ty_eq (type_of e) t
+    | VCo , Esizeof _ _ | VCo , Ealignof _ _ => ty_eq (type_of e) Tsize_t
+    | _ , Eif _ th el _ => ty_eq (type_of e) (type_of th) && ty_eq (type_of e) (type_of el)
     | _ , _ => true
     end.
 
@@ -289,10 +333,25 @@ Section with_mem.
     exists v, val_related (σ:=σ) from v w /\
       enum_conv_ok tu from to v /\ conv_int (σ:=σ) tu from to v v'.
 
+  (** The conversions from and to floating-point types. The check
+      [enum_conv_ok] is for [Cfloat2int] to an enumeration; for the other
+      targets it holds. *)
+  Definition m_float (σ : genv) (tu : translation_unit) (from to : type)
+      (w v' : val) : Prop :=
+    exists v, val_related (σ:=σ) from v w /\
+      conv_float (σ:=σ) tu from to v v' /\ enum_conv_ok tu to to v'.
+
   (** [truth σ ty w k]: the conversion to [bool] of the machine value [w] of
       an operand of type [ty]. *)
   Definition truth (σ : genv) (ty : type) (w : val) (k : bool -> cfg) : action :=
     Apure (fun c' => exists b, m_truth σ ty w b /\ c' = k b).
+
+  (** The body of a <<for>> loop with its test ([for_body_unroll]). *)
+  Definition for_body (test : option Expr) (body : Stmt) : Stmt :=
+    match test with
+    | None => body
+    | Some test => Sif None None test body Sbreak
+    end.
 
   Section plan.
     Context (σ : genv).
@@ -316,6 +375,19 @@ Section with_mem.
       | Ecast Cint2bool e => Atau (Feval VCo tu ρ e, KFint2bool (type_of e) :: K)
       | Ecast Cptr2bool e => Atau (Feval VCo tu ρ e, KFptr2bool :: K)
       | Ecast (Cintegral t) e => Atau (Feval VCo tu ρ e, KFintegral tu (type_of e) t :: K)
+      | Ecast Cfloat2bool e => Atau (Feval VCo tu ρ e, KFfloat tu (type_of e) Tbool :: K)
+      | Ecast (Cfloat2int t) e | Ecast (Cint2float t) e | Ecast (Cfloat t) e =>
+          Atau (Feval VCo tu ρ e, KFfloat tu (type_of e) t :: K)
+      | Ecast (Cnull2ptr _) e => Atau (Fdiscard tu ρ e, KFconst (Vptr nullptr) :: K)
+      | Ecast C2void e => Atau (Fdiscard tu ρ e, KFconst Vundef :: K)
+      | Ecast (Cbitcast _) e => Atau (Feval VCo tu ρ e, K)
+      | Ecast Cuser e | Ecast (Cctor _) e | Eexplicit_cast _ _ e =>
+          Atau (Feval VCo tu ρ e, K)
+      | Eimplicit_init t =>
+          match zero_init_val tu t with
+          | Some v => Atau (Fret (Rval v 1), K)
+          | None => Aloop
+          end
       | Eunop o e ty =>
           Atau (Feval VCo tu ρ e,
                 KFunop tu o (drop_qualifiers (type_of e)) (drop_qualifiers ty) :: K)
@@ -338,6 +410,30 @@ Section with_mem.
           Atau (Feval VCo tu ρ tst, KFcond VCo (type_of tst) tu ρ th el :: K)
       | Eimplicit e => Atau (Feval VCo tu ρ e, K)
       | Eandclean e => Atau (Feval VCo tu ρ e, KFclean tu :: K)
+      | Ecast (Cnoop _) e => Atau (Feval VCo tu ρ e, K)
+      | Eenum_const gn id =>
+          (* The value of the initializer, without access to local variables.
+             The temporaries are destroyed at once. *)
+          match tu.(types) !! Nenum_const gn id with
+          | Some (Gconstant t (Some e)) =>
+              if bool_decide (t = Tenum gn) && ty_eq (type_of e) t then
+                Atau (Feval VCo tu (Remp None None (Tenum gn)) e, KFclean tu :: K)
+              else Aloop
+          | _ => Aloop
+          end
+      | Esizeof ety _ =>
+          match size_of σ (drop_reference (match ety with inl t => t | inr e => type_of e end)) with
+          | Some n =>
+              (* A size that is not a value of <<size_t>> is undefined behavior. *)
+              Apure (fun c' => has_type_prop (Vn n) Tsize_t /\ c' = (Fret (Rval (Vn n) 1), K))
+          | None => Aloop
+          end
+      | Ealignof ety _ =>
+          match align_of (σ:=σ) (drop_reference (match ety with inl t => t | inr e => type_of e end)) with
+          | Some n =>
+              Apure (fun c' => has_type_prop (Vn n) Tsize_t /\ c' = (Fret (Rval (Vn n) 1), K))
+          | None => Aloop
+          end
       | _ => Aloop
       end.
 
@@ -370,6 +466,22 @@ Section with_mem.
           Atau (Feval VCo tu ρ tst, KFcond VCl (type_of tst) tu ρ th el :: K)
       | Eimplicit e => Atau (Feval VCl tu ρ e, K)
       | Eandclean e => Atau (Feval VCl tu ρ e, KFclean tu :: K)
+      | Eglobal x ty =>
+          let p := _global (resolve:=σ) x in
+          match drop_qualifiers ty with
+          | Tref rty | Trv_ref rty =>
+              Aload (Tref (erase_qualifiers rty)) p (fun w =>
+                match w with
+                | Vptr r => (Fret (Rloc r 1), K)
+                | _ => (Floop, K)
+                end)
+          | _ => Atau (Fret (Rloc p 1), K)
+          end
+      | Ecast (Cnoop (Tref _)) e =>
+          match glval_cat e with
+          | Some vc => Atau (Feval vc tu ρ e, K)
+          | None => Aloop
+          end
       | _ => Aloop
       end.
 
@@ -381,6 +493,11 @@ Section with_mem.
           Atau (Feval VCo tu ρ tst, KFcond VCx (type_of tst) tu ρ th el :: K)
       | Eimplicit e => Atau (Feval VCx tu ρ e, K)
       | Eandclean e => Atau (Feval VCx tu ρ e, KFclean tu :: K)
+      | Ecast (Cnoop (Trv_ref _)) e =>
+          match glval_cat e with
+          | Some vc => Atau (Feval vc tu ρ e, K)
+          | None => Aloop
+          end
       | _ => Aloop
       end.
 
@@ -464,6 +581,15 @@ Section with_mem.
           end
       | Swhile decl test body =>
           Atau (Fexec tu ρ (Sif None decl test body Sbreak), KFloop tu ρ s :: K)
+      (* This follows [wp_do_unroll]. *)
+      | Sdo body test => Atau (Fexec tu ρ body, KFdo tu ρ test :: KFloop tu ρ s :: K)
+      (* This follows [wp_for_init] and [wp_for_unroll]. *)
+      | Sfor (Some init) decl test incr body =>
+          Atau (Fexec tu ρ (Sseq [init; Sfor None decl test incr body]), K)
+      | Sfor None None test incr body =>
+          Atau (Fexec tu ρ (for_body test body), KFfor tu ρ incr :: KFloop tu ρ s :: K)
+      | Sfor None (Some d) test incr body =>
+          Atau (Fdecl tu ρ d, KFfor_decl tu test incr body :: KFloop tu ρ s :: K)
       | Sreturn None =>
           match drop_qualifiers (get_return_type ρ) with
           | Tvoid => Atau (Fret (Rstmt ReturnVoid), K)
@@ -478,6 +604,12 @@ Section with_mem.
           end
       | Sbreak => Atau (Fret (Rstmt Break), K)
       | Scontinue => Atau (Fret (Rstmt Continue), K)
+      (* A label has no effect when the statement is reached in sequence
+         ([wp_labeled]). The machine does not support <<goto>>. *)
+      | Slabeled _ s => Atau (Fexec tu ρ s, K)
+      (* This follows [wp_case] and [wp_default]. The machine does not
+         support <<switch>>. *)
+      | Scase _ | Sdefault => Atau (Fret (Rstmt Normal), K)
       | _ => Aloop
       end.
 
@@ -552,6 +684,10 @@ Section with_mem.
       | KFintegral tu from to , Rval w free =>
           Apure (fun c' => exists v',
             m_integral σ tu from to w v' /\ c' = (Fret (Rval v' free), K))
+      | KFfloat tu from to , Rval w free =>
+          Apure (fun c' => exists v',
+            m_float σ tu from to w v' /\ c' = (Fret (Rval v' free), K))
+      | KFconst v , Rtemps free => Atau (Fret (Rval v free), K)
       | KFinit_store ty c p , Rval w free =>
           Astore ty c p w (Fret (Rtemps free), K)
       | KFret r , Rdone => Atau (Fret r, K)
@@ -586,9 +722,87 @@ Section with_mem.
           end
       | KFreturn tu p , Rtemps frees =>
           Atau (Ffree tu frees, KFret (Rstmt (ReturnVal p)) :: K)
+      (* The test of a <<do>> loop gives [Continue] or [Break] to [KFloop]. *)
+      | KFdo tu ρ test , Rstmt rt =>
+          match rt with
+          | Normal | Continue =>
+              Atau (Feval VCo tu ρ test, KFif (type_of test) tu ρ Scontinue Sbreak :: K)
+          | _ => Atau (Fret (Rstmt rt), K)
+          end
+      | KFfor tu ρ incr , Rstmt rt =>
+          match rt with
+          | Normal | Continue =>
+              match incr with
+              | Some e => Atau (Fdiscard tu ρ e, KFexpr tu :: K)
+              | None => Atau (Fret (Rstmt Normal), K)
+              end
+          | _ => Atau (Fret (Rstmt rt), K)
+          end
+      | KFfor_decl tu test incr body , Renv ρ free =>
+          Atau (Fexec tu ρ (for_body test body), KFfor tu ρ incr :: KFscope tu free :: K)
+      | KFcall ret , Rstmt rt =>
+          match rt with
+          | ReturnVal p => Atau (Fret (Robj p), K)
+          | Normal | ReturnVoid =>
+              (* This follows [Kreturn]: the result of a function that
+                 returns <<void>> is a new object of type <<void>>. *)
+              match drop_qualifiers ret with
+              | Tvoid =>
+                  if q_const (take_qualifiers ret) then Aloop
+                  else Aalloc Tvoid (fun p => (Fret (Rstmt (ReturnVal p)), KFcall ret :: K))
+              | _ => Astuck
+              end
+          | _ => Astuck
+          end
       (* A result of the wrong kind for the frame: no step. *)
       | _ , _ => Astuck
       end.
+
+    (** *** Function calls
+
+        This follows [wp_func] ([logic/func.v]). The body of the function
+        runs in the translation unit of the program ([genv_tu σ]). *)
+
+    (** This follows [bind_vars], without the variadic functions. *)
+    Fixpoint bind_params (ts : list (ident * decltype)) (args : list ptr)
+        (ρ : region) : option region :=
+      match ts , args with
+      | nil , nil => Some ρ
+      | xty :: ts , p :: args => bind_params ts args (Rbind xty.1 p ρ)
+      | _ , _ => None
+      end.
+
+    (** TODO: [bind_vars] makes the <<const>> parameters constant with
+        [wp_make_const], and [Kcleanup] makes them mutable again. [wp_const]
+        is a parameter of BRiCk without an elimination rule. Thus, the
+        machine does not support the <<const>> parameters. *)
+    Definition params_ok (ts : list (ident * decltype)) : bool :=
+      forallb (fun xty : ident * decltype => negb (q_const (decompose_type xty.2).1)) ts.
+
+    (** The configuration that enters the code [o] with the arguments [args].
+        The machine supports only the functions with a body in C++. *)
+    Definition enter_code (o : ObjValue) (args : list ptr) (K : list frame) : cfg :=
+      match o with
+      | Ofunction f =>
+          match f.(f_body) , f.(f_arity) with
+          | Some (Impl body) , Ar_Definite =>
+              if params_ok f.(f_params) then
+                match bind_params f.(f_params) args (Remp None None f.(f_return)) with
+                | Some ρ => (Fexec (genv_tu σ) ρ body, KFcall f.(f_return) :: K)
+                | None => (Floop, K)
+                end
+              else (Floop, K)
+          | _ , _ => (Floop, K)
+          end
+      | _ => (Floop, K)
+      end.
+
+    (** The call of the code at [fp] through a pointer of type [ft]. The call
+        has no step if there is no code at [fp], or if the code has a
+        different type. *)
+    Definition plan_call (ft : type) (fp : ptr) (args : list ptr) (K : list frame) : action :=
+      Apure (fun c' => exists o,
+        mem_code σ fp o /\ ft = type_of_value o /\ c' = enter_code o args K).
 
     Definition plan (c : cfg) : action :=
       let '(f, K) := c in
@@ -614,7 +828,7 @@ Section with_mem.
       | Fdecl tu ρ d => plan_decl tu ρ d K
       | Ffree tu free => plan_free tu free K
       | Fapply2 o r1 r2 free => plan_apply2 o r1 r2 free K
-      | Fcall _ _ _ => Aloop
+      | Fcall ft fp args => plan_call ft fp args K
       | Fret r =>
           match K with
           | nil => Avalue
@@ -690,7 +904,11 @@ Class MachineDet {MM : MachineMem} : Prop :=
 ; m_int2bool_det : forall σ ty w b1 b2,
     m_int2bool σ ty w b1 -> m_int2bool σ ty w b2 -> b1 = b2
 ; m_integral_det : forall σ tu from to w v1 v2,
-    m_integral σ tu from to w v1 -> m_integral σ tu from to w v2 -> v1 = v2 }.
+    m_integral σ tu from to w v1 -> m_integral σ tu from to w v2 -> v1 = v2
+; mem_code_det : forall σ p o1 o2,
+    mem_code σ p o1 -> mem_code σ p o2 -> o1 = o2
+; m_float_det : forall σ tu from to w v1 v2,
+    m_float σ tu from to w v1 -> m_float σ tu from to w v2 -> v1 = v2 }.
 
 (** ** Monotonicity of the primitive operations
 
