@@ -511,7 +511,11 @@ Section with_monad.
         (if q_volatile (decompose_type t).1 then FAIL "volatile object" else OK)
         <+> dtor_of t <+> type t <+> opt expr oe
     | Ddecompose e _ bds => expr e <+> lst binding_decl bds
-    | Dinit _ n t oe => FAIL "static local variable" <+> name n <+> type t <+> opt expr oe
+    (* The first use needs [static_initialized], which [wp_program] gives
+       (../logic/program.v). *)
+    | Dinit _ n t oe =>
+        PARTIAL "static local variable: needs the static_initialized token of wp_program"
+        <+> name n <+> type t <+> opt expr oe
     | Dvla_bounds es => lst expr es
     end
 
