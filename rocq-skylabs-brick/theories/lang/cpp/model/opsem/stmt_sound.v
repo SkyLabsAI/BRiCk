@@ -409,4 +409,11 @@ Section with_cpp.
     iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_". by iApply mwp_loop.
   Qed.
 
+  (** The machine does not support <<switch>>: it loops on [Sswitch]. *)
+  Lemma wp_switch_sound : RULE (@wp_switch).
+  Proof.
+    intros tu ρ init decl e b Q. rewrite wp_unseal.
+    iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_". by iApply mwp_loop.
+  Qed.
+
 End with_cpp.

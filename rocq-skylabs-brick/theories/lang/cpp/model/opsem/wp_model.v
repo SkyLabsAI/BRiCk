@@ -23,6 +23,8 @@ Require Import iris.program_logic.lifting.
 Require Import skylabs.iris.extra.proofmode.proofmode.
 
 Require Import skylabs.lang.cpp.logic.
+Require Import skylabs.lang.cpp.logic.builtins.
+Require Import skylabs.lang.cpp.logic.atomics.
 Require Import skylabs.lang.cpp.model.opsem.machine.
 Require Import skylabs.lang.cpp.model.opsem.state_interp.
 
@@ -356,6 +358,14 @@ Section with_cpp.
       (ty : decltype) (Q : epred) : mpred :=
     ∀ K Φ, (Q -∗ WPm (Fret Rdone, K) Φ) -∗ WPm (Fconst from to p ty, K) Φ.
 
+  (** The machine does not support the builtin functions and the atomic
+      operations: it loops where the rules of BRiCk use [wp_builtin] or
+      [wp_atom]. Thus the trivial model is sufficient. *)
+  Definition wp_builtin_m (b : BuiltinFn) (fty : functype) (args : list val)
+      (Q : val -> epred) : mpred := True.
+  Definition wp_atom_m (M : coPset) (ao : AtomicOp) (ty : type) (args : list val)
+      (Q : val -> mpred) : mpred := True.
+
   (** ** The structural rules *)
 
   (** *** [wp_operand] *)
@@ -581,4 +591,6 @@ Class WpModel `{!cpp_logic thread_info Σ} {σ : genv} {MM : MachineMem}
 ; wp_init_unseal : @wp_init _ _ _ σ = wp_init_m
 ; wp_unseal : @wp _ _ _ σ = wp_m
 ; wp_fptr_unseal : @wp_fptr _ _ _ σ = wp_fptr_m
-; wp_const_unseal : (fun tu => @wp_const _ _ _ tu σ) = wp_const_m }.
+; wp_const_unseal : (fun tu => @wp_const _ _ _ tu σ) = wp_const_m
+; wp_builtin_unseal : @wp_builtin _ _ _ σ = wp_builtin_m
+; wp_atom_unseal : wp_atom (resolve:=σ) = wp_atom_m }.

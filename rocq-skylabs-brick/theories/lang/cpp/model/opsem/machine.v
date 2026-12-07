@@ -142,7 +142,8 @@ Inductive focus : Type :=
     (pending : list call_item) (acc : call_acc) (fin : call_fin)
   (* ^^ the evaluation of the items of a function call, then the call *)
 | Fret (r : res)
-| Floop.
+| Floop
+| Fstuck.
 
 Inductive frame : Type :=
 (* expressions *)
@@ -238,10 +239,8 @@ Section with_mem.
     memory.
   - [Aload ty p k]: a step to [k v], where [v] is the value of the scalar of
     type [ty] at [p].
-    TODO: the load of an uninitialized object must have no step. The logic
-    cannot show [v <> Vundef] from [has_type_prop v ty] for each scalar type
-    (see [has_type_prop_not_vundef] in [semantics/values.v]). Thus, the
-    machine does not make this check.
+    The lvalue-to-rvalue conversion ([KFl2r]) has no step after the load
+    of an indeterminate value ([init_checked]).
   - [Astore ty c p v c']: the store of [v], then [c'].
   - [Aalloc ty k]: the allocation of an object of type [ty] at some [p], then
     [k p]. The allocation can also fail; then the machine loops.
@@ -373,6 +372,21 @@ Section with_mem.
     | Tptr _ | Tmember_pointer _ _ | Tbool | Tnum _ _ | Tchar_ _ | Tenum _
     | Tfloat_ _ | Tnullptr => Some (erase_qualifiers ty, q_const cv)
     | _ => None
+    end.
+
+  (** The types whose values are never [Vundef] ([has_type_prop]). The
+      machine has no step for the lvalue-to-rvalue conversion of [Vundef] at
+      one of these types.
+      TODO: the enumerations and the member pointers are not here, because
+      BRiCk does not give [v <> Vundef] from [has_type_prop v ty] for them
+      (see the aborted lemma [has_type_prop_not_vundef] in
+      [semantics/values.v]). For them, the machine reads an indeterminate
+      value without undefined behavior. *)
+  Definition init_checked (ty : type) : bool :=
+    match drop_qualifiers ty with
+    | Tptr _ | Tnullptr | Tref _ | Trv_ref _ | Tchar_ _ | Tbool | Tfloat_ _
+    | Tnum _ _ => true
+    | _ => false
     end.
 
   (** The evaluation of two computations in the order [eo]: the first focus
@@ -570,7 +584,8 @@ Section with_mem.
           convert_type_op tu o from (type_of r) with
     | Some oo, Some (sty, _), Some (tl, tr, resT) =>
         if arith_type from && arith_type (type_of r) && arith_type tl &&
-           arith_type to && bool_decide (erase_qualifiers to = sty) then
+           arith_type to && bool_decide (erase_qualifiers from = sty) &&
+           bool_decide (erase_qualifiers to = sty) then
           plan2 (evaluation_order.order_of (language_version tu) oo)
             (Feval VCl tu ρ l) (Feval VCo tu ρ r) (Oassign_op tu o sty from tl tr resT to) K
         else Aloop
@@ -920,7 +935,11 @@ Section with_mem.
     Definition plan_ret (r : res) (fr : frame) (K : list frame) : action :=
       match fr , r with
       | KFl2r ty , Rloc p free =>
-          Aload ty p (fun w => (Fret (Rval w free), K))
+          (* The lvalue-to-rvalue conversion of an indeterminate value is
+             undefined behavior. *)
+          Aload ty p (fun w =>
+            if init_checked ty && bool_decide (w = Vundef) then (Fstuck, K)
+            else (Fret (Rval w free), K))
       | KFunop tu o t1 t , Rval w free =>
           Apure (fun c' => exists v',
             m_unop σ tu o t1 t w v' /\ c' = (Fret (Rval v' free), K))
@@ -1181,6 +1200,7 @@ Section with_mem.
           | fr :: K => plan_ret r fr K
           end
       | Floop => Aloop
+      | Fstuck => Astuck
       end.
 
     (** ** The step relation *)

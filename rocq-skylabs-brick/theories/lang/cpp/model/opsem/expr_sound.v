@@ -128,7 +128,12 @@ Section with_cpp.
       - iAssert (has_type v (erase_qualifiers (type_of e))) as "#T".
         { iDestruct "H" as "[H _]". iDestruct "H" as (q) "[H _]".
           iApply (observe with "H"). }
-        iDestruct "H" as "[_ Q]". iIntros "!>" (w Hw). iApply ("HK" with "[] Q").
+        iDestruct (has_type_has_type_prop with "T") as %Hp.
+        iDestruct "H" as "[_ Q]". iIntros "!>" (w Hw).
+        rewrite (_ : init_checked _ && bool_decide (w = Vundef) = false); last first.
+        { destruct (init_checked _) eqn:Hi => //=. rewrite bool_decide_false //.
+          apply: init_checked_not_undef Hp Hw. by rewrite Hi. }
+        iApply ("HK" with "[] Q").
         + iApply (has_type_ty_eq _ (erase_qualifiers (type_of e))); last done.
           exact: ty_eq_trans (ty_eq_erase_r _).
         + iPureIntro. apply: val_related_ty_eq Hw.

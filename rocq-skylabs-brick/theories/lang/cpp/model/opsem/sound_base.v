@@ -47,6 +47,24 @@ Proof. apply ty_eq_sym, ty_eq_drop_l. Qed.
 Section val_related.
   Context {σ : genv}.
 
+  (** A value of a type of [init_checked] is not [Vundef]. *)
+  Lemma init_checked_not_undef ty v w :
+    init_checked ty -> has_type_prop v ty -> val_related ty v w -> w <> Vundef.
+  Proof.
+    move=> Hi Ht Hr Hw. subst w. symmetry in Hr. apply val_related_Vundef in Hr.
+    subst v. apply has_type_prop_drop_qualifiers in Ht. move: Hi Ht.
+    rewrite /init_checked. destruct (drop_qualifiers ty) => //= _.
+    all: first
+      [ by move=> /has_type_prop_pointer [? ?]
+      | by move=> /has_type_prop_ref [? [? ?]]
+      | by move=> /has_type_prop_rv_ref [? [? ?]]
+      | by move=> /has_int_type' [[? [? ?]]|[? [? ?]]]
+      | by move=> /has_type_prop_char [? [? ?]]
+      | by move=> /has_type_prop_bool [? ?]
+      | by move=> /has_type_prop_nullptr
+      | by move=> /has_type_prop_float [? ?] ].
+  Qed.
+
   Lemma val_related_drop ty v w :
     val_related ty v w <-> val_related (drop_qualifiers ty) v w.
   Proof.
