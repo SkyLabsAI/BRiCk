@@ -194,22 +194,25 @@ Section with_cpp.
     - by iApply "IH".
   Qed.
 
+  (** The logic has the value [v] up to [val_related] ([tptsto_fuzzyR]). *)
   Lemma mwp_load c ty p k v Φ :
     plan σ c = Aload ty p k ->
-    (∃ q, tptsto ty q p v ∗ True) ∧
+    (∃ q v', [| val_related ty v v' |] ∗ tptsto ty q p v' ∗ True) ∧
     ▷ (∀ w, [| val_related ty v w |] -∗ WPm (k w) Φ)
     ⊢ WPm c Φ.
   Proof.
     iIntros (Hp) "H". iApply mwp_lift_nomem; first by rewrite Hp.
     iSplit.
-    { iIntros (m) "Hm". iDestruct "H" as "[H _]". iDestruct "H" as (q) "[H _]".
+    { iIntros (m) "Hm". iDestruct "H" as "[H _]".
+      iDestruct "H" as (q v') "(_ & H & _)".
       iDestruct (mem_interp_load with "Hm H") as %[[w Hw] _]. iPureIntro.
       rewrite /mstep Hp /=. split; [by eauto 6|]. by move=> ?? [? [_ []]]. }
     iIntros "!>" (m c1). rewrite /mstep Hp /=.
     iIntros ([w [Hw [-> _]]]) "Hm".
     iAssert ⌜val_related ty v w⌝%I as %Hrel.
-    { iDestruct "H" as "[H _]". iDestruct "H" as (q) "[H _]".
-      iDestruct (mem_interp_load with "Hm H") as %[_ Hrel]. iPureIntro. exact: Hrel. }
+    { iDestruct "H" as "[H _]". iDestruct "H" as (q v') "(%Hv & H & _)".
+      iDestruct (mem_interp_load with "Hm H") as %[_ Hrel]. iPureIntro.
+      etrans; first done. exact: Hrel. }
     iDestruct "H" as "[_ H]". iFrame "Hm". by iApply "H".
   Qed.
 

@@ -1,0 +1,145 @@
+(*
+ * Copyright (c) 2026 SkyLabs AI, Inc.
+ * This software is distributed under the terms of the BedRock Open-Source License.
+ * See the LICENSE-BedRock file in the repository root for details.
+ *)
+
+(** * Soundness of the rules for expressions
+
+Each lemma of this file has the statement of an axiom of [logic/expr.v]
+([RULE]). The proof uses the model of the weakest preconditions
+([WpModel]). *)
+
+Require Import skylabs.iris.extra.proofmode.proofmode.
+
+Require Import skylabs.lang.cpp.logic.
+Require Import skylabs.lang.cpp.model.opsem.sound_base.
+
+#[local] Set Printing Coercions.
+
+Section with_cpp.
+  Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
+  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
+  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+
+  (** The proofs use [WM]. A proof that uses [MD] or [OM] says so
+      ([Proof using WM MD OM]). *)
+  #[local] Set Default Proof Using "WM".
+
+  (** The statement of the axiom [ax] of BRiCk. *)
+  #[local] Notation RULE ax :=
+    ltac:(let T := type of (ax thread_info Σ CL σ) in exact T) (only parsing).
+
+  (** ** Literals *)
+
+  Lemma wp_operand_bool_sound : RULE (@wp_operand_bool).
+  Proof.
+    intros tu ρ b Q. rewrite wp_operand_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    wp_tau. iApply ("HK" with "[] H"); last done.
+    rewrite has_type_nonptr //. iPureIntro. apply has_type_prop_bool. by eauto.
+  Qed.
+
+  Lemma wp_operand_int_sound : RULE (@wp_operand_int).
+  Proof.
+    intros tu ρ n ty Q. rewrite wp_operand_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    destruct (static_ok VCo (Eint n ty)) eqn:Hok; last by iApply mwp_loop; rewrite /= Hok.
+    move: (Hok); rewrite /static_ok => /andb_true_iff [/Is_true_true Hty /Is_true_true Hnp].
+    iDestruct "H" as "[%Hn H]".
+    iApply mwp_assume; [by rewrite /= Hok|done|]. iNext.
+    iApply ("HK" with "[] H"); last done.
+    iApply (has_type_ty_eq _ ty); first done.
+    iApply has_type_prop_has_type_noptr; first done.
+    iPureIntro. by apply has_type_prop_drop_qualifiers.
+  Qed.
+
+  Lemma wp_operand_char_sound : RULE (@wp_operand_char).
+  Proof.
+    intros tu ρ c cty Q. rewrite wp_operand_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    destruct (static_ok VCo (Echar c (Tchar_ cty))) eqn:Hok;
+      last by iApply mwp_loop; rewrite /= Hok.
+    iApply mwp_assume_em; first by rewrite /= Hok. iIntros "!> %Hc".
+    iApply ("HK" with "[] H"); last done.
+    iApply has_type_prop_has_type_noptr; first done. done.
+  Qed.
+
+  Lemma wp_null_sound : RULE (@wp_null).
+  Proof.
+    intros tu ρ Q. rewrite wp_operand_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    wp_tau. iApply ("HK" with "[] H"); last done.
+    by iApply has_type_nullptr'.
+  Qed.
+
+  (** ** Unary operators *)
+
+  Lemma wp_operand_unop_sound : RULE (@wp_operand_unop).
+  Proof using WM MD OM.
+    intros tu ρ o e ty Q. rewrite wp_operand_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    destruct (static_ok VCo (Eunop o e ty)) eqn:Hok;
+      last by iApply mwp_loop; rewrite /= Hok.
+    move: (Hok); rewrite /static_ok => /andb_true_iff [/Is_true_true Hty /Is_true_true Hnp].
+    iApply mwp_tau; first by rewrite /= Hok. iNext.
+    iDestruct (denoteModule_weaken with "M") as "#Mtu"; first done.
+    iDestruct (observe [| tu ⊧ σ |] with "Mtu") as %Hmod.
+    iApply ("H" $! tu' with "[//] M"). iIntros (v free) "#T H". iIntros (w Hw).
+    iDestruct "H" as (v') "[%Hop Q]".
+    have Hop' : eval_unop tu' o (drop_qualifiers (type_of e)) (drop_qualifiers ty) v v'
+      by exact: eval_unop_mono Hop.
+    iApply (mwp_pure_det _ _ (Fret (Rval v' free), K)); first done.
+    { exists v'. split; last done. exists v. split; last done.
+      by apply (proj1 (val_related_drop _ _ _)). }
+    { move=> c' [v'' [Hv'' ->]].
+      suff -> : v'' = v' by done.
+      eapply m_unop_det; first exact: Hv''.
+      exists v. split; last done. by apply (proj1 (val_related_drop _ _ _)). }
+    iNext. iApply ("HK" with "[] Q"); last done.
+    iApply (has_type_ty_eq _ ty); first done.
+    iApply has_type_prop_has_type_noptr; first done.
+    iPureIntro. apply has_type_prop_drop_qualifiers.
+    by destruct (eval_unop_pure_well_typed _ _ _ _ _ Hop).
+  Qed.
+
+  (** ** Lvalue-to-rvalue conversion *)
+
+  Lemma wp_operand_cast_l2r_sound : RULE (@wp_operand_cast_l2r).
+  Proof.
+    intros tu ρ e Q. rewrite wp_operand_unseal /wp_glval.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    destruct (static_ok VCo (Ecast Cl2r e)) eqn:Hok;
+      last by iApply mwp_loop; rewrite /= Hok.
+    have Hty : ty_eq (type_of (Ecast Cl2r e)) (type_of e) by apply Is_true_true.
+    have Hk : forall (p : ptr) (free : FreeTemps.t),
+      (Exists v, (Exists q, p |-> initializedR (erase_qualifiers (type_of e)) q v ** True) //\\
+                 Q v free) ⊢
+      (∀ v free, has_type v (type_of (Ecast Cl2r e)) -∗ Q v free -∗
+         ∀ w, [| val_related (type_of (Ecast Cl2r e)) v w |] -∗
+         WPm (Fret (Rval w free), K) Φ) -∗
+      WPm (Fret (Rloc p free), KFl2r (erase_qualifiers (type_of e)) :: K) Φ.
+    { move=> p free. iIntros "H HK". iDestruct "H" as (v) "H".
+      iApply (mwp_load _ _ _ _ v); first done.
+      iSplit.
+      - iDestruct "H" as "[H _]". iDestruct "H" as (q) "[H _]".
+        iDestruct (initializedR_tptsto_acc with "H") as (v') "(% & H & _)".
+        iExists q, v'. by iFrame.
+      - iAssert (has_type v (erase_qualifiers (type_of e))) as "#T".
+        { iDestruct "H" as "[H _]". iDestruct "H" as (q) "[H _]".
+          iApply (observe with "H"). }
+        iDestruct "H" as "[_ Q]". iIntros "!>" (w Hw). iApply ("HK" with "[] Q").
+        + iApply (has_type_ty_eq _ (erase_qualifiers (type_of e))); last done.
+          exact: ty_eq_trans (ty_eq_erase_r _).
+        + iPureIntro. apply: val_related_ty_eq Hw.
+          apply ty_eq_sym. exact: ty_eq_trans (ty_eq_erase_r _). }
+    destruct (valcat_of e) eqn:Hvc.
+    - rewrite wp_lval_unseal. iApply mwp_tau; first by rewrite /= Hok /glval_cat Hvc.
+      iNext. iApply ("H" $! tu' with "[//] M"). iIntros (p free) "_ H".
+      iApply (Hk with "H HK").
+    - iApply mwp_loop. by rewrite /= Hok /glval_cat Hvc.
+    - rewrite wp_xval_unseal. iApply mwp_tau; first by rewrite /= Hok /glval_cat Hvc.
+      iNext. iApply ("H" $! tu' with "[//] M"). iIntros (p free) "_ H".
+      iApply (Hk with "H HK").
+  Qed.
+End with_cpp.

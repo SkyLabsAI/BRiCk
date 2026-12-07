@@ -20,6 +20,30 @@ Require Export skylabs.lang.cpp.model.opsem.wp_model.
 Lemma ty_eq_erase t1 t2 : ty_eq t1 t2 -> erase_qualifiers t1 = erase_qualifiers t2.
 Proof. rewrite /ty_eq. by move=> /bool_decide_unpack. Qed.
 
+Lemma ty_eq_refl t : ty_eq t t.
+Proof. rewrite /ty_eq. exact: bool_decide_pack. Qed.
+
+Lemma ty_eq_sym t1 t2 : ty_eq t1 t2 -> ty_eq t2 t1.
+Proof. rewrite /ty_eq => /bool_decide_unpack ?. exact: bool_decide_pack. Qed.
+
+Lemma ty_eq_trans t1 t2 t3 : ty_eq t1 t2 -> ty_eq t2 t3 -> ty_eq t1 t3.
+Proof.
+  rewrite /ty_eq => /bool_decide_unpack ? /bool_decide_unpack ?.
+  apply bool_decide_pack. congruence.
+Qed.
+
+Lemma ty_eq_erase_l t : ty_eq (erase_qualifiers t) t.
+Proof. rewrite /ty_eq. apply bool_decide_pack. by rewrite erase_qualifiers_idemp. Qed.
+
+Lemma ty_eq_erase_r t : ty_eq t (erase_qualifiers t).
+Proof. apply ty_eq_sym, ty_eq_erase_l. Qed.
+
+Lemma ty_eq_drop_l t : ty_eq (drop_qualifiers t) t.
+Proof. rewrite /ty_eq. apply bool_decide_pack. by rewrite erase_drop_qualifiers. Qed.
+
+Lemma ty_eq_drop_r t : ty_eq t (drop_qualifiers t).
+Proof. apply ty_eq_sym, ty_eq_drop_l. Qed.
+
 Section val_related.
   Context {σ : genv}.
 

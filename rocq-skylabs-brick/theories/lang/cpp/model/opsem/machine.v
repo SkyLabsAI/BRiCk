@@ -209,8 +209,8 @@ Section with_mem.
   *)
   Definition static_ok (vc : vcat) (e : Expr) : bool :=
     match vc , e with
-    | VCo , Eint _ ty => ty_eq (type_of e) ty
-    | VCo , Echar _ ty => ty_eq (type_of e) ty
+    | VCo , Eint _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
+    | VCo , Echar _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Eunop _ _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Ebinop _ _ _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Ecast Cl2r e' => ty_eq (type_of e) (type_of e')
@@ -221,6 +221,8 @@ Section with_mem.
         end
     | _ , _ => true
     end.
+
+  #[global] Arguments static_ok : simpl never.
 
   Definition glval_cat (e : Expr) : option vcat :=
     match valcat_of e with
