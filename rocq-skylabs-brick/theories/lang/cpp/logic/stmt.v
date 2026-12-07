@@ -1305,3 +1305,20 @@ End Stmt.
 Declare Module S : Stmt.
 
 Export S.
+
+Section static_initialized_commit.
+  Context `{Σ : cpp_logic} {σ : genv}.
+
+  (** The declaration of the static local [nm] ([Dinit] with a thread-safe
+      guard) commits to the state of the guard. If the code owns
+      [static_initialized nm i0], it commits with the state [i0]. *)
+  Lemma static_initialized_commit nm i0 (β Φ : init_state -> mpred) :
+    static_initialized nm i0 ** ▷ (β i0 -* Φ i0)
+    |-- AC1 << ∀ i, static_initialized nm i >> @ ⊤ ∖ ↑pred_ns, ∅ << β i, COMM Φ i >>.
+  Proof.
+    iIntros "[T K]". iAcIntro; rewrite /commit_acc/=.
+    iMod (fupd_mask_subseteq ∅) as "Close"; first set_solver.
+    iModIntro. iExists i0. iFrame "T". iIntros "!> B". iMod "Close" as "_".
+    iModIntro. by iApply "K".
+  Qed.
+End static_initialized_commit.
