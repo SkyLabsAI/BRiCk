@@ -66,7 +66,20 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     ⎡mem_interp m⎤ -∗ eval_binop_impure tu o t1 t2 t v1 v2 v' -∗
     [| mem_binop σ m tu' o t1 t2 t v1 v2 v' |]
 
-  (** A valid reference in the logic is a valid reference in the memory. *)
+  (** Each valid pointer has an address. The pointer comparison axioms of
+      BRiCk ([eval_ptr_eq], [eval_ptr_lt], ...) give each result for a
+      pointer without an address: [ptr_comparable] is vacuous there. Thus
+      [mem_interp_binop] and the determinism of the operators
+      ([m_binop_det]) are contradictory if such a pointer is valid. This law
+      makes the requirement explicit. No proof uses it. The model
+      [model/simple_pred.v] gives each valid pointer an address. *)
+; mem_interp_valid_vaddr : forall m p,
+    ⎡mem_interp m⎤ -∗ valid_ptr p -∗ [| is_Some (ptr_vaddr p) |]
+
+  (** A valid reference in the logic is a valid reference in the memory.
+      [reference_to] is persistent, thus [mem_ref] cannot depend on the
+      lifetime of the object: it does not detect a use after the end of the
+      lifetime. *)
 ; mem_interp_ref : forall m ty p,
     ⎡mem_interp m⎤ -∗ reference_to ty p -∗ [| mem_ref σ m ty p |]
 
