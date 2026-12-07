@@ -10,8 +10,14 @@
     function [entry] (usually <<main()>>) with no arguments. [Q] receives the
     pointer to the result object of [entry], as for [wp_fptr].
 
-    The program is the translation unit of the genv, [genv_tu σ]. This is
-    the linked program, so the initializers of every unit run.
+    The program is the translation unit of the genv, [genv_tu σ]. It must
+    be the whole program, so that the initializers of all its variables run
+    (see the trust assumption below).
+
+    Before the initializers run, the program gives
+    [static_initialized nm uninitialized] for each function-local <<static>>
+    variable [nm] ([static_locals_uninit]). The declaration statement of
+    [nm] ([Dinit]) uses it on the first use.
 
     ** Order of initialization
 
@@ -54,14 +60,21 @@
       verified yet.
     - cpp2v prints a <<thread_local>> variable with an [Eunsupported]
       initializer, so a program that has one cannot be verified.
-    - Function-local <<static>> variables: [wp_program] does not give the
-      initial [static_initialized] ownership, so the first use gets stuck.
-      Two static locals with the same name in one function get the same
-      name from cpp2v, so a single guard for both would be unsound.
-    - Names with internal linkage do not include their translation unit, so
-      two units that each define <<static int n;>> share one object in
-      [genv_tu σ], but not in the real program. A proof of a program with
-      such variables in several units is not sound.
+    - Trust assumption: [genv_tu σ] is the cpp2v output of one translation
+      unit that is the whole program. cpp2v gives a different name to each
+      entity of one unit, also to two static locals of a function with the
+      same identifier (<<x>>, <<x'0>>). But names do not include their
+      translation unit: if two units each define <<static int n;>>, then
+      [genv_tu σ] has one [n] (one object, one initializer) where the real
+      program has two. The same applies to the static locals of identical
+      <<static>> functions in two units, and to their
+      [static_initialized] tokens. Rocq cannot state this assumption,
+      because a [translation_unit] does not record linkage.
+    - Function-local <<static>> variables: each one has one guard in the
+      program, so [static_initialized nm uninitialized] is exclusive. A
+      <<thread_local>> static local has one guard for each thread: cpp2v
+      does not print it as [global_init.Delayed], so it gets no token (see
+      above).
     - The initializers must not start threads.
     - [Q] holds when [entry] returns. The destructors of static objects and
       the functions registered with <<atexit>> are not modeled
@@ -76,6 +89,7 @@ Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.initializers.
+Require Import skylabs.lang.cpp.logic.stmt.
 
 #[local] Arguments ERROR {_ _} _%_bs.
 #[local] Arguments UNSUPPORTED {_ _} _%_bs.
@@ -98,8 +112,28 @@ Definition startup_initializer (nm : obj_name) (ov : ObjValue) : option GlobalIn
 Definition startup_initializers (tu : translation_unit) : list GlobalInitializer :=
   omap (fun '(nm, ov) => startup_initializer nm ov) (map_to_list tu.(symbols)).
 
+(** ** Function-local static variables
+
+    cpp2v prints a function-local <<static>> variable as
+    [global_init.Delayed]: its declaration statement ([Dinit]) initializes
+    it, not program startup. A <<thread_local>> static local is not
+    [global_init.Delayed]: it has the initializer [Eunsupported], so
+    [wp_program] cannot be proved for a program that has one. *)
+Definition is_static_local (ov : ObjValue) : bool :=
+  if ov is Ovar _ global_init.Delayed then true else false.
+
+(** [startup_static_locals tu] lists the static locals of [tu]. Each name
+    occurs one time, because the names are the keys of a map. *)
+Definition startup_static_locals (tu : translation_unit) : list obj_name :=
+  (filter (fun kv => is_static_local kv.2) (map_to_list tu.(symbols))).*1.
+
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
+
+  (** [static_locals_uninit tu]: each static local of [tu] is not
+      initialized yet. *)
+  Definition static_locals_uninit (tu : translation_unit) : mpred :=
+    [∗ list] nm ∈ startup_static_locals tu, static_initialized nm uninitialized.
 
   (** The region of a global initializer: no local variables, no <<this>>.
       The return type is not used. *)
@@ -142,6 +176,7 @@ Section with_cpp.
 
   (** [wp_program entry Q]: see the comment at the top of this file. *)
   Definition wp_program (entry : obj_name) (Q : ptr -> epred) : mpred :=
+    static_locals_uninit (genv_tu σ) -∗
     wp_global_inits_any (startup_initializers (genv_tu σ)) (wp_entry entry Q).
 
   (** *** Frame rules *)
@@ -180,8 +215,8 @@ Section with_cpp.
   Lemma wp_program_frame entry (Q Q' : ptr -> epred) :
     (∀ p, Q p -∗ Q' p) |-- (wp_program entry Q -∗ wp_program entry Q').
   Proof.
-    rewrite /wp_program. iIntros "K".
-    iApply wp_global_inits_any_frame. by iApply wp_entry_frame.
+    rewrite /wp_program. iIntros "K W S".
+    iApply (wp_global_inits_any_frame with "[K] (W S)"). by iApply wp_entry_frame.
   Qed.
 
   (** *** Order independence
@@ -220,13 +255,16 @@ Section with_cpp.
 
   (** The usual way to verify a program: the initializers keep [F] and
       produce [R], and the entry point is verified from [F] and the
-      resources of all the initializers. *)
+      resources of all the initializers. [F] can contain the tokens of the
+      static locals. *)
   Lemma wp_program_sem_const entry F (R : GlobalInitializer -> mpred) (Q : ptr -> epred) :
     (forall g, g ∈ startup_initializers (genv_tu σ) -> init_sem_const g F (R g)) ->
-    (F ∗ (F -∗ ([∗ list] g ∈ startup_initializers (genv_tu σ), R g) -∗ wp_entry entry Q))%I
+    (static_locals_uninit (genv_tu σ) -∗
+     F ∗ (F -∗ ([∗ list] g ∈ startup_initializers (genv_tu σ), R g) -∗ wp_entry entry Q))%I
     |-- wp_program entry Q.
   Proof.
-    rewrite /wp_program => Hgs. iIntros "[F K]".
+    rewrite /wp_program => Hgs. iIntros "K S".
+    iDestruct ("K" with "S") as "[F K]".
     by iApply (wp_global_inits_any_sem_const with "F K").
   Qed.
 
@@ -292,16 +330,20 @@ Section with_cpp.
   Qed.
 
   (** [wp_program_sem_const] for a program that is closed: its startup
-      initializers are those of [tu]. *)
+      initializers and its static locals are those of [tu]. *)
   Lemma wp_program_sem_const_closed tu entry F (R : GlobalInitializer -> mpred)
       (Q : ptr -> epred) :
     startup_initializers (genv_tu σ) ≡ₚ startup_initializers tu ->
+    startup_static_locals (genv_tu σ) ≡ₚ startup_static_locals tu ->
     (forall g, g ∈ startup_initializers tu -> init_sem_const g F (R g)) ->
-    (F ∗ (F -∗ ([∗ list] g ∈ startup_initializers tu, R g) -∗ wp_entry entry Q))%I
+    (static_locals_uninit tu -∗
+     F ∗ (F -∗ ([∗ list] g ∈ startup_initializers tu, R g) -∗ wp_entry entry Q))%I
     |-- wp_program entry Q.
   Proof.
-    intros Hclosed Hgs. rewrite -(wp_program_sem_const _ F R).
-    { iIntros "[$ K]". rewrite (big_opL_permutation _ _ _ Hclosed). iExact "K". }
+    intros Hclosed Hlocals Hgs. rewrite -(wp_program_sem_const _ F R).
+    { rewrite /static_locals_uninit (big_opL_permutation _ _ _ Hlocals).
+      iIntros "K S". iDestruct ("K" with "S") as "[$ K]".
+      rewrite (big_opL_permutation _ _ _ Hclosed). iExact "K". }
     intros g. rewrite Hclosed. apply Hgs.
   Qed.
 End with_cpp.
