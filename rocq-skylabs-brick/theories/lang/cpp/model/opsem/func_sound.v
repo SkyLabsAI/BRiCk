@@ -27,24 +27,61 @@ Section with_cpp.
 
   #[local] Set Default Proof Using "WM MD".
 
-  (** The call step. The code [o] is at [fp]. After the step, the machine
-      has the symbols of the program. *)
+  (** [o] is code with a body. *)
+  Definition has_body (o : ObjValue) : Prop :=
+    match o with
+    | Ofunction f => f.(f_body) <> None
+    | Omethod m => m.(m_body) <> None
+    | Oconstructor c => c.(c_body) <> None
+    | Odestructor d => d.(d_body) <> None
+    | Ovar _ _ => False
+    end.
+
+  (** Let [o] be code with a body, and let [o'] be greater than or equal to
+      [o]. Then the machine cannot tell [o] from [o']: the two have the same
+      type and the same entry configuration. *)
+  Lemma code_ler o o' args K :
+    has_body o -> ObjValue_ler o o' ->
+    type_of_value o' = type_of_value o /\
+    enter_code o' args K = enter_code o args K.
+  Proof using Type.
+    rewrite /ObjValue_ler /type_of_value.
+    destruct o as [|f|m|c|d], o' as [|f'|m'|c'|d'] => //= Hb.
+    - destruct (f_body f) eqn:?, (f_body f') eqn:? => //;
+        repeat (case_bool_decide => //); move=> _;
+        destruct f, f'; by simplify_eq/=.
+    - destruct (m_body m) eqn:?, (m_body m') eqn:? => //;
+        repeat (case_bool_decide => //); move=> _;
+        destruct m, m'; by simplify_eq/=.
+    - destruct (c_body c) eqn:?, (c_body c') eqn:? => //;
+        repeat (case_bool_decide => //); move=> _;
+        destruct c, c'; by simplify_eq/=.
+    - destruct (d_body d) eqn:?, (d_body d') eqn:? => //;
+        repeat (case_bool_decide => //); move=> _;
+        destruct d, d'; by simplify_eq/=.
+  Qed.
+
+  (** The call step. The code at [fp] is greater than or equal to [o].
+      After the step, the machine has the symbols of the program. *)
   Lemma mwp_call ft fp args o K Φ :
-    ft = type_of_value o ->
-    (∀ m, ⎡mem_interp m⎤ -∗ [| mem_code σ fp o |]) ∧
+    ft = type_of_value o -> has_body o ->
+    (∀ m, ⎡mem_interp m⎤ -∗ [| exists o', mem_code σ fp o' /\ ObjValue_ler o o' |]) ∧
     ▷ (denoteModule (genv_tu σ) -∗ WPm (enter_code o args K) Φ)
     ⊢ WPm (Fcall ft fp args, K) Φ.
   Proof using MD.
-    iIntros (Hft) "H". iApply mwp_lift_nomem; first done.
+    iIntros (Hft Hb) "H". iApply mwp_lift_nomem; first done.
     iSplit.
     { iIntros (m) "Hm". iDestruct "H" as "[H _]".
-      iDestruct ("H" with "Hm") as %Hcode. iPureIntro.
+      iDestruct ("H" with "Hm") as %(o' & Hcode & Hle). iPureIntro.
+      have [Hty _] := code_ler o o' args K Hb Hle.
+      rewrite -Hty in Hft.
       rewrite /mstep /=. split; [by eauto 6|]. by move=> ?? []. }
     iIntros "!>" (m c'). rewrite /mstep /=.
-    iIntros ([[o' [Ho' [_ ->]]] _]) "Hm".
-    iAssert ⌜mem_code σ fp o⌝%I as %Hcode.
+    iIntros ([[o1 [Ho1 [_ ->]]] _]) "Hm".
+    iAssert ⌜exists o', mem_code σ fp o' /\ ObjValue_ler o o'⌝%I as %(o' & Hcode & Hle).
     { iDestruct "H" as "[H _]". by iDestruct ("H" with "Hm") as %?. }
-    have ? : o' = o by eapply mem_code_det. subst o'.
+    have ? : o1 = o' by eapply mem_code_det. subst o1.
+    have [_ ->] := code_ler o o' args K Hb Hle.
     iDestruct (mem_interp_module with "Hm") as "#M".
     iDestruct "H" as "[_ H]". iFrame "Hm". by iApply "H".
   Qed.
@@ -99,10 +136,10 @@ Section with_cpp.
     iIntros (K Φ) "HK". rewrite wp_func.unlock.
     destruct (f_body f) as [[body|b]|] eqn:Hbody;
       last by iDestruct (ERROR_elim with "W") as "[]".
-    2: { iApply (mwp_call _ _ _ (Ofunction f)); first done.
+    2: { iApply (mwp_call _ _ _ (Ofunction f)); [done|by rewrite /= Hbody|].
          iSplit; first by iIntros (m) "Hm"; iApply (mem_interp_code_at with "Hm C"); rewrite Hbody.
          iIntros "!> _". iApply mwp_loop. by rewrite /enter_code Hbody. }
-    iApply (mwp_call _ _ _ (Ofunction f)); first done.
+    iApply (mwp_call _ _ _ (Ofunction f)); [done|by rewrite /= Hbody|].
     iSplit; first by iIntros (m) "Hm"; iApply (mem_interp_code_at with "Hm C"); rewrite Hbody.
     rewrite /enter_code Hbody.
     destruct (f_arity f) eqn:Har; last by iIntros "!> _"; iApply mwp_loop.
@@ -141,7 +178,7 @@ Section with_cpp.
     { iPureIntro. rewrite /type_of_value /=. by eexists (m_cc m), (m_arity m), _, _. }
     iIntros (K Φ) "HK". rewrite wp_method.unlock.
     destruct (m_body m) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
-    iApply (mwp_call _ _ _ (Omethod m)); first done.
+    iApply (mwp_call _ _ _ (Omethod m)); [done|by rewrite /= Hbody|].
     iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_method_at with "Hm C"); rewrite Hbody.
     iIntros "!> _". by iApply mwp_loop.
   Qed.
@@ -155,7 +192,7 @@ Section with_cpp.
     { iPureIntro. rewrite /type_of_value /=. by eexists (c_cc c), (c_arity c), _, _. }
     iIntros (K Φ) "HK". rewrite wp_ctor.unlock.
     destruct (c_body c) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
-    iApply (mwp_call _ _ _ (Oconstructor c)); first done.
+    iApply (mwp_call _ _ _ (Oconstructor c)); [done|by rewrite /= Hbody|].
     iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_ctor_at with "Hm C"); rewrite Hbody.
     iIntros "!> _". by iApply mwp_loop.
   Qed.
@@ -169,7 +206,7 @@ Section with_cpp.
     { iPureIntro. rewrite /type_of_value /=. by eexists (d_cc d), Ar_Definite, _, _. }
     iIntros (K Φ) "HK". rewrite wp_dtor.unlock.
     destruct (d_body d) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
-    iApply (mwp_call _ _ _ (Odestructor d)); first done.
+    iApply (mwp_call _ _ _ (Odestructor d)); [done|by rewrite /= Hbody|].
     iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_dtor_at with "Hm C"); rewrite Hbody.
     iIntros "!> _". by iApply mwp_loop.
   Qed.

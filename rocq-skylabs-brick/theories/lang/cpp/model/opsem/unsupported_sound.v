@@ -57,9 +57,6 @@ Section with_cpp.
   Lemma wp_operand_initlist_prim_sound : RULE (@wp_operand_initlist_prim).
   Proof. intros; rewrite wp_operand_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
-  Lemma wp_operand_member_ignore_sound : RULE (@wp_operand_member_ignore).
-  Proof. intros; rewrite wp_operand_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
   Lemma wp_operand_pseudo_destructor_sound : RULE (@wp_operand_pseudo_destructor).
   Proof. intros; rewrite wp_operand_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
@@ -93,19 +90,10 @@ Section with_cpp.
   Lemma wp_lval_explicit_cast_sound : RULE (@wp_lval_explicit_cast).
   Proof. intros; rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
-  Lemma wp_lval_member_sound : RULE (@wp_lval_member).
-  Proof. intros; rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
-  Lemma wp_lval_member_ignore_sound : RULE (@wp_lval_member_ignore).
-  Proof. intros; rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
   Lemma wp_lval_opaque_ref_sound : RULE (@wp_lval_opaque_ref).
   Proof. intros; rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
   Lemma wp_lval_string_sound : RULE (@wp_lval_string).
-  Proof. intros; rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
-  Lemma wp_lval_subscript_sound : RULE (@wp_lval_subscript).
   Proof. intros; rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
   Lemma wp_lval_temp_sound : RULE (@wp_lval_temp).
@@ -132,16 +120,7 @@ Section with_cpp.
   Lemma wp_xval_explicit_cast_sound : RULE (@wp_xval_explicit_cast).
   Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
-  Lemma wp_xval_member_sound : RULE (@wp_xval_member).
-  Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
-  Lemma wp_xval_member_ignore_sound : RULE (@wp_xval_member_ignore).
-  Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
   Lemma wp_xval_opaque_ref_sound : RULE (@wp_xval_opaque_ref).
-  Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
-  Lemma wp_xval_subscript_sound : RULE (@wp_xval_subscript).
   Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
   Lemma wp_xval_temp_sound : RULE (@wp_xval_temp).

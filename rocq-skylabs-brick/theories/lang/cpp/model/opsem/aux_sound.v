@@ -121,10 +121,11 @@ Section with_cpp.
     destruct (q_volatile cv) => //.
     rewrite wp_operand_unseal.
     destruct rty => //= -[Hty' Hc]; rewrite Hty' Hc;
-      iApply ("H" $! tu' with "[//] M"); iIntros (v free) "_ Q"; iIntros (w Hw);
-      (iApply (mwp_store _ _ _ _ _ _ _ v with "Hp");
+      iApply ("H" $! tu' with "[//] M"); iIntros (v free) "#T Q"; iIntros (w Hw);
+      (iApply (mwp_store _ _ _ _ _ _ _ v with "[] Hp");
        [done
        | rewrite -Hty; by apply (proj1 (val_related_erase _ _ _))
+       | rewrite -Hty; by iApply (has_type_ty_eq with "T"); apply ty_eq_erase_l
        | iIntros "!> Hp"; iApply "HK"; iApply "Q";
          rewrite _at_tptsto_fuzzyR; iExists v; rewrite _at_tptstoR; by iFrame ]).
   Qed.

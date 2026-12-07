@@ -31,11 +31,14 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
        (forall w, mem_load σ m ty p w -> val_related ty v w) |]
 
   (** A store needs the full mutable ownership of the object. The new
-      points-to predicate has each value that the machine value represents. *)
-; mem_interp_store : forall m ty c p v0 w,
-    ⎡mem_interp m⎤ -∗ tptsto ty (cQp.mut 1) p v0 -∗
+      points-to predicate has a well-typed value that the machine value
+      represents. The typing premise is necessary: a points-to predicate
+      with an ill-typed value is contradictory in BRiCk. *)
+; mem_interp_store : forall m ty c p v0 w v,
+    val_related ty v w ->
+    ⎡mem_interp m⎤ -∗ tptsto ty (cQp.mut 1) p v0 -∗ has_type v ty -∗
     [| exists m', mem_store σ m ty c p w m' |] ∗
-    (∀ m' v, [| mem_store σ m ty c p w m' |] -∗ [| val_related ty v w |] ==∗
+    (∀ m', [| mem_store σ m ty c p w m' |] ==∗
        ⎡mem_interp m'⎤ ∗ tptsto ty (cQp.mk c 1) p v)
 
   (** An allocation gives an uninitialized object. *)
@@ -63,19 +66,31 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     ⎡mem_interp m⎤ -∗ eval_binop_impure tu o t1 t2 t v1 v2 v' -∗
     [| mem_binop σ m tu' o t1 t2 t v1 v2 v' |]
 
-  (** The code of the program. *)
+  (** A valid reference in the logic is a valid reference in the memory. *)
+; mem_interp_ref : forall m ty p,
+    ⎡mem_interp m⎤ -∗ reference_to ty p -∗ [| mem_ref σ m ty p |]
+
+  (** The code of the program. The memory has one code [o] at each pointer
+      ([mem_code_det]). The code assertions of BRiCk are closed under
+      [ObjValue_ler] ([code_at_mono]), and [ObjValue_ler] does not compare
+      all fields (for example, [f_exception]). Thus a code assertion for [f]
+      gives only that [f] is less than or equal to the code in the memory. *)
 ; mem_interp_code_at : forall m f p,
     f.(f_body) <> None ->
-    ⎡mem_interp m⎤ -∗ code_at f p -∗ [| mem_code σ p (Ofunction f) |]
+    ⎡mem_interp m⎤ -∗ code_at f p -∗
+    [| exists o, mem_code σ p o /\ ObjValue_ler (Ofunction f) o |]
 ; mem_interp_method_at : forall m f p,
     f.(m_body) <> None ->
-    ⎡mem_interp m⎤ -∗ method_at f p -∗ [| mem_code σ p (Omethod f) |]
+    ⎡mem_interp m⎤ -∗ method_at f p -∗
+    [| exists o, mem_code σ p o /\ ObjValue_ler (Omethod f) o |]
 ; mem_interp_ctor_at : forall m f p,
     f.(c_body) <> None ->
-    ⎡mem_interp m⎤ -∗ ctor_at f p -∗ [| mem_code σ p (Oconstructor f) |]
+    ⎡mem_interp m⎤ -∗ ctor_at f p -∗
+    [| exists o, mem_code σ p o /\ ObjValue_ler (Oconstructor f) o |]
 ; mem_interp_dtor_at : forall m f p,
     f.(d_body) <> None ->
-    ⎡mem_interp m⎤ -∗ dtor_at f p -∗ [| mem_code σ p (Odestructor f) |]
+    ⎡mem_interp m⎤ -∗ dtor_at f p -∗
+    [| exists o, mem_code σ p o /\ ObjValue_ler (Odestructor f) o |]
 
   (** The program is loaded: the symbols of the translation unit of the
       program ([genv_tu σ]) are in the memory. *)

@@ -222,17 +222,18 @@ Section with_cpp.
   Lemma mwp_store c ty b p w c' v0 v Φ :
     plan σ c = Astore ty b p w c' ->
     val_related ty v w ->
+    has_type v ty -∗
     tptsto ty (cQp.mut 1) p v0 -∗
     ▷ (tptsto ty (cQp.mk b 1) p v -∗ WPm c' Φ) -∗
     WPm c Φ.
   Proof.
-    iIntros (Hp Hrel) "Hp H". iApply mwp_lift; first by rewrite Hp.
+    iIntros (Hp Hrel) "#T Hp H". iApply mwp_lift; first by rewrite Hp.
     iIntros (m) "Hm".
-    iDestruct (mem_interp_store _ _ b _ _ w with "Hm Hp") as "[%Hred Hstore]".
+    iDestruct (mem_interp_store _ _ b _ _ w v Hrel with "Hm Hp T") as "[%Hred Hstore]".
     iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
     iSplit. { iPureIntro. destruct Hred as [m' ?]. exists c', m'. by rewrite /mstep Hp. }
     iIntros "!>" (c1 m'). rewrite /mstep Hp /=. iIntros ([Hs ->]).
-    iMod "Hclose" as "_". iMod ("Hstore" $! m' v with "[//] [//]") as "[$ Hp]".
+    iMod "Hclose" as "_". iMod ("Hstore" $! m' with "[//]") as "[$ Hp]".
     iModIntro. by iApply "H".
   Qed.
 

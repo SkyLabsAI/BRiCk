@@ -56,6 +56,10 @@ has no step.
   (pointer comparison and pointer arithmetic).
 - [mem_code σ p o]: the code of the function, method, constructor or
   destructor [o] is at [p].
+- [mem_ref σ m ty p]: [p] is a valid reference to an object of type [ty] in
+  [m]. The computation of the address of a member or of an array element
+  needs it: in C++, an invalid address is undefined behavior even without an
+  access.
 *)
 Class MachineMem : Type :=
 { mem : Type
@@ -66,7 +70,8 @@ Class MachineMem : Type :=
 ; mem_retag : genv -> mem -> Rtype -> bool -> bool -> ptr -> mem -> Prop
 ; mem_binop : genv -> mem -> translation_unit -> BinOp ->
     type -> type -> type -> val -> val -> val -> Prop
-; mem_code : genv -> ptr -> ObjValue -> Prop }.
+; mem_code : genv -> ptr -> ObjValue -> Prop
+; mem_ref : genv -> mem -> type -> ptr -> Prop }.
 
 (** ** Configurations *)
 
@@ -94,10 +99,13 @@ Variant res : Type :=
 Variant op2 : Type :=
 | Obinop (tu : translation_unit) (o : BinOp) (t1 t2 t : type)
 | Oassign (ty : type)
-| Oassign_op (tu : translation_unit) (o : BinOp) (sty from tl tr resT to : type).
+| Oassign_op (tu : translation_unit) (o : BinOp) (sty from tl tr resT to : type)
   (* ^^ a compound assignment: the object has the type [sty]. The value of
      the object converts from [from] to [tl], the operation gives a value of
      type [resT], and that value converts to [to]. *)
+| Osubscript (side : bool) (ity t : type).
+  (* ^^ an array subscript with elements of type [t] and an index of type
+     [ity]. [side]: the left result is the base, else the index. *)
 
 (** An item of the evaluation of a function call ([wp_args]): the function
     operand, or an argument with the type of its parameter. *)
@@ -178,6 +186,12 @@ Inductive frame : Type :=
      ([m_arith]) on the value that the expression gives *)
 | KFstore (ty : type) (p : ptr) (r : res)
   (* ^^ the store of the value that the expression gives, then the result [r] *)
+| KFmember (nm : name) (m : atomic_name) (ty : type)
+  (* ^^ the member [m] of type [ty] of the object of class [nm] at the
+     location that the expression gives ([read_decl]) *)
+| KFignore (ot : option type) (vc : vcat) (tu : translation_unit) (ρ : region) (e : Expr)
+  (* ^^ after the object of [Emember_ignore]: the expression [e]. If [ot] is
+     [Some t], the object is a pointer to an object of type [t]. *)
 (* destruction *)
 | KFret (r : res)
 | KFthen (f : focus)
@@ -349,6 +363,12 @@ Section with_mem.
     | VCl , Eassign_op _ l _ _ => ty_eq (type_of e) (type_of l)
     | VCl , Epreinc e' _ | VCl , Epredec e' _
     | VCo , Epostinc e' _ | VCo , Epostdec e' _ => ty_eq (type_of e) (type_of e')
+    | VCl , Esubscript _ _ t | VCx , Esubscript _ _ t => ty_eq (type_of e) t
+    | VCl , Emember _ _ _ _ ty | VCx , Emember _ _ _ _ ty =>
+        match drop_qualifiers ty with
+        | Tref rty | Trv_ref rty => ty_eq (type_of e) rty
+        | _ => ty_eq (type_of e) ty
+        end
     | _ , Eif _ th el _ => ty_eq (type_of e) (type_of th) && ty_eq (type_of e) (type_of el)
     | _ , _ => true
     end.
@@ -360,6 +380,23 @@ Section with_mem.
     | Lvalue => Some VCl
     | Xvalue => Some VCx
     | Prvalue => None
+    end.
+
+  (** The mode of the evaluation of an expression of the value category
+      [vc] ([wp_ptr]). *)
+  Definition vcat_of (vc : ValCat) : vcat :=
+    match vc with
+    | Lvalue => VCl
+    | Xvalue => VCx
+    | Prvalue => VCo
+    end.
+
+  (** The pointer that a result gives: the location of a glvalue, or the
+      value of a pointer operand. *)
+  Definition res_ptr (r : res) : option ptr :=
+    match r with
+    | Rloc p _ | Rval (Vptr p) _ => Some p
+    | _ => None
     end.
 
   (** The type at which a scalar object of declared type [ty] is stored, and
@@ -606,6 +643,58 @@ Section with_mem.
     | _, _ => Aloop
     end.
 
+  (** This follows [wp_lval_subscript] ([xv = false]) and
+      [wp_xval_subscript] ([xv = true]). The base is evaluated in the mode of
+      its value category ([subscript_scheme] and [wp_ptr]). *)
+  Definition plan_esubscript (xv : bool) (tu : translation_unit) (ρ : region)
+      (e i : Expr) (t : type) (K : list frame) : action :=
+    let eo := evaluation_order.order_of (language_version tu) OOSubscript in
+    match subscript_scheme e i with
+    | Some (side, vc, _) =>
+        if xv && bool_decide (vc <> Xvalue) then Aloop
+        else if side then
+          plan2 eo (Feval (vcat_of vc) tu ρ e) (Feval VCo tu ρ i) (Osubscript true (type_of i) t) K
+        else
+          plan2 eo (Feval VCo tu ρ e) (Feval (vcat_of vc) tu ρ i) (Osubscript false (type_of e) t) K
+    | None => Aloop
+    end.
+
+  (** This follows [read_arrow]: the evaluation of the object of a member
+      access, then the frame [fr]. *)
+  Definition plan_arrow (arrow : bool) (tu : translation_unit) (ρ : region) (a : Expr)
+      (fr : frame) (K : list frame) : action :=
+    if arrow then
+      match unptr (drop_qualifiers (type_of a)) with
+      | Some _ => Atau (Feval VCo tu ρ a, fr :: K)
+      | None => Aloop
+      end
+    else
+      match glval_cat a with
+      | Some vc => Atau (Feval vc tu ρ a, fr :: K)
+      | None => Aloop
+      end.
+
+  (** This follows [wp_lval_member] and [wp_xval_member]. *)
+  Definition plan_emember (xv : bool) (tu : translation_unit) (ρ : region) (arrow : bool)
+      (a : Expr) (m : atomic_name) (ty : type) (K : list frame) : action :=
+    match arrow_aggregate_type arrow (decltype_of_expr a) with
+    | Some (vc, _, nm) =>
+        if xv then
+          if negb arrow && bool_decide (vc = Xvalue) &&
+             bool_decide (decltype.to_valcat ty = Prvalue)
+          then Atau (Feval VCx tu ρ a, KFmember nm m ty :: K)
+          else Aloop
+        else plan_arrow arrow tu ρ a (KFmember nm m ty) K
+    | None => Aloop
+    end.
+
+  (** This follows [wp_ignore_obj] ([Emember_ignore]): the object, then [e]
+      in the mode [vc]. *)
+  Definition plan_ignore (vc : vcat) (tu : translation_unit) (ρ : region) (arrow : bool)
+      (obj e : Expr) (K : list frame) : action :=
+    let ot := if arrow then erase_qualifiers <$> unptr (drop_qualifiers (type_of obj)) else None in
+    plan_arrow arrow tu ρ obj (KFignore ot vc tu ρ e) K.
+
   Section plan.
     Context (σ : genv).
 
@@ -717,6 +806,7 @@ Section with_mem.
       | Ecall f es => plan_ecall VCo tu ρ f es (type_of (Ecall f es)) K
       | Epostinc e ty => plan_incdec tu ρ Badd e false K
       | Epostdec e ty => plan_incdec tu ρ Bsub e false K
+      | Emember_ignore arrow obj e => plan_ignore VCo tu ρ arrow obj e K
       | _ => Aloop
       end.
 
@@ -769,6 +859,9 @@ Section with_mem.
           | None => Aloop
           end
       | Ecall f es => plan_ecall VCl tu ρ f es (type_of (Ecall f es)) K
+      | Esubscript e i t => plan_esubscript false tu ρ e i t K
+      | Emember arrow a m _ ty => plan_emember false tu ρ arrow a m ty K
+      | Emember_ignore arrow obj e => plan_ignore VCl tu ρ arrow obj e K
       | _ => Aloop
       end.
 
@@ -786,6 +879,10 @@ Section with_mem.
           | None => Aloop
           end
       | Ecall f es => plan_ecall VCx tu ρ f es (type_of (Ecall f es)) K
+      | Esubscript e i t => plan_esubscript true tu ρ e i t K
+      | Emember arrow a m _ ty => plan_emember true tu ρ arrow a m ty K
+      (* [wp_xval_member_ignore] evaluates [e] as an lvalue. *)
+      | Emember_ignore arrow obj e => plan_ignore VCl tu ρ arrow obj e K
       | _ => Aloop
       end.
 
@@ -913,6 +1010,41 @@ Section with_mem.
           end
       end.
 
+    (** The address of the array element: the base [rb], the index [ri]
+        ([wp_lval_subscript]). An address that is not a valid reference to an
+        object of type [t] is undefined behavior (no step), also without an
+        access. *)
+    Definition plan_subscript (ity t : type) (rb ri : res) (free : FreeTemps.t)
+        (K : list frame) : action :=
+      match res_ptr rb , ri with
+      | Some p , Rval w _ =>
+          Amem (fun m c' => exists z,
+            val_related (σ:=σ) ity (Vint z) w /\
+            mem_ref σ m t (p .[ erase_qualifiers t ! z ]) /\
+            c' = (Fret (Rloc (p .[ erase_qualifiers t ! z ]) free), K))
+      | _ , _ => Astuck
+      end.
+
+    (** The location of the member [m] of type [ty] of the object of class
+        [nm] at [p] ([read_decl]). For a member of reference type, the
+        machine loads the reference. For other members, an address that is
+        not a valid reference to an object of type [ty] is undefined
+        behavior (no step). *)
+    Definition plan_member (nm : name) (m : atomic_name) (ty : type) (p : ptr)
+        (free : FreeTemps.t) (K : list frame) : action :=
+      let pf := p ,, _field (Field nm m) in
+      match drop_qualifiers ty with
+      | Tref rty | Trv_ref rty =>
+          Aload (Tref (erase_qualifiers rty)) pf (fun w =>
+            match w with
+            | Vptr r => (Fret (Rloc r free), K)
+            | _ => (Floop, K)
+            end)
+      | _ =>
+          Amem (fun mm c' => mem_ref σ mm (erase_qualifiers ty) pf /\
+                             c' = (Fret (Rloc pf free), K))
+      end.
+
     Definition plan_apply2 (o : op2) (r1 r2 : res) (free : FreeTemps.t)
         (K : list frame) : action :=
       match o , r1 , r2 with
@@ -925,9 +1057,13 @@ Section with_mem.
           | None => Aloop
           end
       | Oassign_op tu o sty from tl tr resT to , Rloc p _ , Rval w2 _ =>
+          (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w1 =>
-            (Fret (Rval w1 1),
-             KFarith tu o from tl tr resT to w2 :: KFstore sty p (Rloc p free) :: K))
+            if init_checked sty && bool_decide (w1 = Vundef) then (Fstuck, K)
+            else (Fret (Rval w1 1),
+                  KFarith tu o from tl tr resT to w2 :: KFstore sty p (Rloc p free) :: K))
+      | Osubscript true ity t , rb , ri => plan_subscript ity t rb ri free K
+      | Osubscript false ity t , ri , rb => plan_subscript ity t rb ri free K
       | _ , _ , _ => Aloop
       end.
 
@@ -989,14 +1125,23 @@ Section with_mem.
       | KFinit_store ty c p , Rval w free =>
           Astore ty c p w (Fret (Rtemps free), K)
       | KFincdec tu o sty t ity pre , Rloc p free =>
+          (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w =>
-            (Fret (Rval w 1),
-             KFarith tu o t ity ity ity t (Vint 1) ::
-             KFstore sty p (if pre then Rloc p free else Rval w free) :: K))
+            if init_checked sty && bool_decide (w = Vundef) then (Fstuck, K)
+            else (Fret (Rval w 1),
+                  KFarith tu o t ity ity ity t (Vint 1) ::
+                  KFstore sty p (if pre then Rloc p free else Rval w free) :: K))
       | KFarith tu o from tl tr resT to w2 , Rval w1 _ =>
           Amem (fun m c' => exists w',
             m_arith σ m tu o from tl tr resT to w1 w2 w' /\ c' = (Fret (Rval w' 1), K))
       | KFstore ty p r , Rval w _ => Astore ty false p w (Fret r, K)
+      | KFmember nm m ty , Rloc p free | KFmember nm m ty , Rval (Vptr p) free =>
+          plan_member nm m ty p free K
+      | KFignore None vc tu ρ e , Rloc _ free1 =>
+          Atau (Feval vc tu ρ e, KFaddfree free1 :: K)
+      | KFignore (Some t) vc tu ρ e , Rval (Vptr p) free1 =>
+          (* The object pointer must be a valid reference ([read_arrow]). *)
+          Amem (fun m c' => mem_ref σ m t p /\ c' = (Feval vc tu ρ e, KFaddfree free1 :: K))
       | KFret r , Rdone => Atau (Fret r, K)
       | KFthen f , Rdone => Atau (f, K)
       | KFexpr tu , Rtemps free =>
