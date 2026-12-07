@@ -60,16 +60,18 @@
       verified yet.
     - cpp2v prints a <<thread_local>> variable with an [Eunsupported]
       initializer, so a program that has one cannot be verified.
-    - Trust assumption: [genv_tu σ] is the cpp2v output of one translation
-      unit that is the whole program. cpp2v gives a different name to each
+    - Trust assumption: [genv_tu σ] is the whole program, and each name
+      denotes one entity of it. cpp2v gives a different name to each
       entity of one unit, also to two static locals of a function with the
       same identifier (<<x>>, <<x'0>>). But names do not include their
       translation unit: if two units each define <<static int n;>>, then
       [genv_tu σ] has one [n] (one object, one initializer) where the real
       program has two. The same applies to the static locals of identical
       <<static>> functions in two units, and to their
-      [static_initialized] tokens. Rocq cannot state this assumption,
-      because a [translation_unit] does not record linkage.
+      [static_initialized] tokens. [program_units] in
+      [logic/program_link.v] states this assumption for a list of units:
+      [link_check] rejects a name with internal linkage in two units, and
+      the closed-world premise says that the units are the whole program.
     - Function-local <<static>> variables: each one has one guard in the
       program, so [static_initialized nm uninitialized] is exclusive. A
       <<thread_local>> static local has one guard for each thread: cpp2v
@@ -329,21 +331,4 @@ Section with_cpp.
     by rewrite Hty.
   Qed.
 
-  (** [wp_program_sem_const] for a program that is closed: its startup
-      initializers and its static locals are those of [tu]. *)
-  Lemma wp_program_sem_const_closed tu entry F (R : GlobalInitializer -> mpred)
-      (Q : ptr -> epred) :
-    startup_initializers (genv_tu σ) ≡ₚ startup_initializers tu ->
-    startup_static_locals (genv_tu σ) ≡ₚ startup_static_locals tu ->
-    (forall g, g ∈ startup_initializers tu -> init_sem_const g F (R g)) ->
-    (static_locals_uninit tu -∗
-     F ∗ (F -∗ ([∗ list] g ∈ startup_initializers tu, R g) -∗ wp_entry entry Q))%I
-    |-- wp_program entry Q.
-  Proof.
-    intros Hclosed Hlocals Hgs. rewrite -(wp_program_sem_const _ F R).
-    { rewrite /static_locals_uninit (big_opL_permutation _ _ _ Hlocals).
-      iIntros "K S". iDestruct ("K" with "S") as "[$ K]".
-      rewrite (big_opL_permutation _ _ _ Hclosed). iExact "K". }
-    intros g. rewrite Hclosed. apply Hgs.
-  Qed.
 End with_cpp.

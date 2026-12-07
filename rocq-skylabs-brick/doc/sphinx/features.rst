@@ -243,8 +243,11 @@ The following are known ways in which a proof can be weaker than it appears.
   ``n``, so ``wp_program`` initializes and owns one object where the real
   program has two. The same applies to the static locals of identical
   :cpp:`static` functions in two units, and to their ``static_initialized``
-  tokens. ``wp_program`` trusts that ``genv_tu σ`` is the output of one
-  translation unit that is the whole program.
+  tokens. ``wp_program_units`` (``logic/program_link.v``) avoids this:
+  its premise ``program_units tus σ`` requires that ``link_check tus``
+  reports no error, and ``link_check`` rejects a name with internal linkage
+  in two units. The closed-world part of this premise (the units ``tus``
+  are the whole program) is trusted.
 
 Other known soundness bugs, and the pull requests that fix them, carry the
 `soundness label <https://github.com/SkyLabsAI/BRiCk/issues?q=is%3Aopen+label%3Asoundness>`_.
