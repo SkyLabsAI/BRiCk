@@ -380,6 +380,17 @@ Module PTRS_IMPL <: PTRS_INTF.
     case: offset_of => /= [off|//]. by rewrite right_id_L.
   Qed.
 
+  Lemma eval_o_field_is_Some σ f n cls st :
+    f = Field cls n ->
+    glob_def σ cls = Some (Gstruct st) ->
+    is_Some (offset_of σ cls n) ->
+    is_Some (eval_offset σ (o_field σ f)).
+  Proof.
+    move => -> _ [off Hoff].
+    rewrite /eval_offset/= /mk_offset_seg /eval_raw_offset /= Hoff /=.
+    by eexists.
+  Qed.
+
   Lemma eval_o_base σ (cls base : globname) st :
     glob_def σ cls = Some (Gstruct st) ->
     st.(s_layout) = POD \/ st.(s_layout) = Standard ->

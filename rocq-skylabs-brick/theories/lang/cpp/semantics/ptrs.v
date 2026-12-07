@@ -330,6 +330,15 @@ Module Type PTRS.
       st.(s_layout) = POD \/ st.(s_layout) = Standard ->
       eval_offset σ (o_field σ f) = offset_of σ cls n.
 
+    (** Every field of a struct has an offset, for all layouts. This axiom
+    does not give the value of the offset: [eval_o_field] gives it only for
+    POD/Standard-layout structures. *)
+    Axiom eval_o_field_is_Some : forall f n cls st,
+      f = Field cls n ->
+      glob_def σ cls = Some (Gstruct st) ->
+      is_Some (offset_of σ cls n) ->
+      is_Some (eval_offset σ (o_field σ f)).
+
     (*
     Valid in models, but currently incompatible with the following rules, that
     do not model empty-base optimization correctly.
