@@ -98,3 +98,12 @@ definition of [X2]'s copy constructor succeeds, although it is ill-formed.
   cpp2v -v -check-types -o spec_resolution_17_cpp.v spec_resolution.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix spec_resolution_17_cpp.v
   $ rocq c spec_resolution_check.v
+
+The definition of [X]'s copy constructor defines [Y]'s copy constructor,
+which clang did not declare before.  Then the instantiation of [W<int>]'s
+copy constructor fails.  cpp2v undoes the definition of [Y]'s copy
+constructor too: it calls [W<int>]'s copy constructor, so it is ill-formed.
+  $ check_cpp2v nested_definition.cpp
+  cpp2v -v -check-types -o nested_definition_17_cpp.v nested_definition.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix nested_definition_17_cpp.v
+  $ rocq c nested_definition_check.v
