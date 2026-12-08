@@ -546,7 +546,9 @@ Module decltype.
             let* '(bvc, bt) := gl_or_ptr base in
             qual_norm (fun cv t =>
                          let* '(rvc, rt) := gl_or_ptr t in
-                         let* _ := guard (bvc = rvc \/ (bvc = Lvalue /\ rvc = Xvalue)) in
+                         (* Clang gives an lvalue cast when a [const B&]
+                            binds to an xvalue of a derived class. *)
+                         let* _ := guard (bvc = rvc \/ (bvc <> Prvalue /\ rvc <> Prvalue)) in
                          let* _ := check_list bt ls rt in
                          mret $ vc_to_type rvc $ tqualified cv rt) t
 
