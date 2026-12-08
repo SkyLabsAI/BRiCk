@@ -337,7 +337,7 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
          allocated) are mapped to [None] *)
     ; blocksG : inG Σ (authR (gmapUR ptr (agreeR (leibnizO (Z * Z)))))
       (* ^ this represents the minimum and maximum offset of the block *)
-    ; codeG : inG Σ (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor))))
+    ; codeG : inG Σ (authR (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor)))))
       (* ^ this carries the (compiler-supplied) mapping from C++ locations
          to the code stored at that location *)
     ; derivationsG : inG Σ (gmapUR ptr (cfractionalR (leibnizO (globname * list globname))))
@@ -393,8 +393,12 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
 
     Definition _code_own (p : ptr) (f : Func + Method + Ctor + Dtor) : mpred :=
       own cpp_ghost.(code_name)
-        (A := gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor))))
-        {[ p := to_agree f ]}.
+        (A := authR (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor)))))
+        (◯ {[ p := to_agree f ]}).
+    Definition code_auth (m : gmap ptr (Func + Method + Ctor + Dtor)) : mpred :=
+      own cpp_ghost.(code_name)
+        (A := authR (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor)))))
+        (● (to_agree <$> m)).
     Definition derivation_own (p : ptr) q (l : globname) (mdc : list globname) : mpred :=
       own (A := gmapUR ptr (cfractionalR (leibnizO (globname * list globname))))
         cpp_ghost.(derivations_name) {[ p := cfrac q (l, mdc) ]}.
