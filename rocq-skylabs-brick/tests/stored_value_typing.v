@@ -48,19 +48,24 @@ Section concrete_model.
     - iLeft. iApply bool_value_type.
   Qed.
 
-  Lemma ghost_boolean_write p before after :
-    mem_inj_own p None ∗ tptsto Tbool 1$m p (Vbool before) ⊢
-    |==> tptsto Tbool 1$m p (Vbool after).
+  Lemma ghost_boolean_write p before after m :
+    ghost_mem_auth m ∗ mem_inj_own p None ∗ tptsto Tbool 1$m p (Vbool before) ⊢
+    |==> ∃ m', ghost_mem_auth m' ∗ tptsto Tbool 1$m p (Vbool after).
   Proof.
-    iIntros "(M & H)". iApply tptsto_ghost_update.
-    iFrame. iLeft. iApply bool_value_type.
+    iIntros "(A & M & H)".
+    iMod (tptsto_ghost_update _ _ _ (Vbool after) false with "[A M H]") as "[A T]".
+    { iFrame. iLeft. iApply bool_value_type. }
+    iModIntro. iExists _. iFrame.
   Qed.
 
-  Lemma ghost_forget_value ty p v :
-    mem_inj_own p None ∗ tptsto ty 1$m p v ⊢
-    |==> tptsto ty 1$m p Vundef.
+  Lemma ghost_forget_value ty p v m :
+    ghost_mem_auth m ∗ mem_inj_own p None ∗ tptsto ty 1$m p v ⊢
+    |==> ∃ m', ghost_mem_auth m' ∗ tptsto ty 1$m p Vundef.
   Proof.
-    iIntros "(M & H)". iApply tptsto_ghost_update. iFrame. by iRight.
+    iIntros "(A & M & H)".
+    iMod (tptsto_ghost_update _ _ _ Vundef false with "[A M H]") as "[A T]".
+    { iFrame. by iRight. }
+    iModIntro. iExists _. iFrame.
   Qed.
 
   (** The invariant constrains the value, not just the cell's address. *)

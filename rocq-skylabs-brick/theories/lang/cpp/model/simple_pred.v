@@ -7,6 +7,7 @@ Require Import iris.base_logic.lib.own.
 Require Import skylabs.iris.extra.base_logic.iprop_own.
 Require Import iris.algebra.excl.
 Require Import iris.algebra.gmap.
+Require Import iris.algebra.auth.
 Require Import iris.algebra.lib.frac_auth.
 Require Import iris.bi.monpred.
 Require Import iris.bi.lib.fractional.
@@ -84,6 +85,43 @@ Section fractional.
 End fractional.
 #[local] Existing Instance gmap_own_cfrac_valid.
 
+(** The same instances for a fragment of an authoritative map. *)
+Section auth_fractional.
+  Context {K V : Type} `{Countable K}
+    `{!HasOwn PROP (authR (gmapUR K (cfractionalR V)))}.
+
+  Let frag_own γ q k v :=
+    own (A := authR (gmapUR K (cfractionalR V))) γ (◯ {[ k := cfrac q v ]}).
+  #[global] Instance cfractional_own_auth_frag γ k v :
+    CFractional (λ q, frag_own γ q k v).
+  Proof. intros q1 q2. by rewrite -own_op -auth_frag_op singleton_op cfrac_op. Qed.
+
+  #[global] Instance fractional_own_auth_frag_as_fractional γ k v q :
+    AsCFractional (frag_own γ q k v) (λ q, frag_own γ q k v) q.
+  Proof. solve_as_cfrac. Qed.
+
+  #[global] Instance auth_frag_own_agree
+    `{!Sbi PROP} `{!HasOwnValid PROP (authR (gmapUR K (cfractionalR V)))}
+    v1 v2 γ q1 q2 k :
+    Observe2 [| v1 = v2 |] (frag_own γ q1 k v1) (frag_own γ q2 k v2).
+  Proof.
+    apply: observe_2_intro_only_provable.
+    apply bi.wand_intro_r; rewrite /frag_own -own_op -auth_frag_op singleton_op.
+    rewrite own_valid internal_cmra_valid_discrete auth_frag_valid singleton_valid.
+    by iIntros "!%" => /cfrac_valid [].
+  Qed.
+
+  Instance auth_frag_own_cfrac_valid γ
+    `{!Sbi PROP} `{!HasOwnValid PROP (authR (gmapUR K (cfractionalR V)))} :
+    ∀ q k v, Observe [| cQp.frac q ≤ 1 |]%Qp (frag_own γ q k v).
+  Proof.
+    intros. apply: observe_intro_only_provable.
+    rewrite /frag_own own_valid !internal_cmra_valid_discrete auth_frag_valid singleton_valid.
+    by iIntros "!%" => /pair_valid [? _].
+  Qed.
+End auth_fractional.
+#[local] Existing Instance auth_frag_own_cfrac_valid.
+
 (** A common valid upper bound determines the value of an owned cell,
     including alternative descriptions whose fractions cannot be combined. *)
 Module CFracAgreement.
@@ -114,6 +152,18 @@ Module CFracAgreement.
     symmetry. exact (cfrac_value_included _ _ _ Hvb H2).
   Qed.
 
+  (** The fragment part of a valid element is valid and includes each
+      fragment of the element. *)
+  Lemma auth_frag_proj_included {A : ucmra} (x : A) (z : authR A) :
+    ✓ z -> ◯ x ≼ z -> ✓ view_frag_proj z /\ x ≼ view_frag_proj z.
+  Proof.
+    intros Hz [c Hc]. split.
+    - apply (auth_frag_valid (A:=A)). apply: (cmra_valid_included _ _ Hz).
+      exists (View (view_auth_proj z) ε). destruct z as [ao b].
+      rewrite /auth_frag /view_frag. split; simpl; [by rewrite left_id|by rewrite right_id].
+    - exists (view_frag_proj c). exact (proj2 Hc).
+  Qed.
+
   Section ownership.
     Context {K V : Type} `{Countable K} `{!inG Σ (gmapR K (cfractionalR V))}.
     Lemma cfrac_own_and_agree (γ : gname) (k : K) (q1 q2 : cQp.t) (v1 v2 : V) :
@@ -125,6 +175,22 @@ Module CFracAgreement.
       iPureIntro. exact (cfrac_map_common_value m k q1 q2 v1 v2 Hm H1 H2).
     Qed.
   End ownership.
+
+  Section auth_ownership.
+    Context {K V : Type} `{Countable K}
+      `{!inG Σ (authR (gmapUR K (cfractionalR V)))}.
+    Lemma cfrac_own_frag_and_agree (γ : gname) (k : K) (q1 q2 : cQp.t) (v1 v2 : V) :
+      iris.base_logic.lib.own.own γ (◯ {[ k := cfrac q1 v1 ]}) ∧
+      iris.base_logic.lib.own.own γ (◯ {[ k := cfrac q2 v2 ]}) ⊢ ⌜v1 = v2⌝.
+    Proof.
+      iIntros "H". iDestruct (own_and_total with "H") as (z) "[Hz [%H1 %H2]]".
+      iDestruct (iris.base_logic.lib.own.own_valid with "Hz") as %Hz.
+      iPureIntro.
+      destruct (auth_frag_proj_included _ _ Hz H1) as [Hm I1].
+      destruct (auth_frag_proj_included _ _ Hz H2) as [_ I2].
+      exact (cfrac_map_common_value _ k q1 q2 v1 v2 Hm I1 I2).
+    Qed.
+  End auth_ownership.
 
   Section monpred_ownership.
     Context {I : biIndex} {Σ : gFunctors} {K V : Type} `{Countable K}
@@ -138,6 +204,21 @@ Module CFracAgreement.
       rewrite !bi.absorbing_absorbingly. apply cfrac_own_and_agree.
     Qed.
   End monpred_ownership.
+
+  Section monpred_auth_ownership.
+    Context {I : biIndex} {Σ : gFunctors} {K V : Type} `{Countable K}
+      `{!inG Σ (authR (gmapUR K (cfractionalR V)))}.
+    Lemma cfrac_mpred_own_frag_and_agree (γ : gname) (k : K) (q1 q2 : cQp.t) (v1 v2 : V) :
+      <absorb> (@own (@mpredI I Σ) (authR (gmapUR K (cfractionalR V))) _ γ
+                  (◯ {[ k := cfrac q1 v1 ]})) ∧
+      <absorb> (@own (@mpredI I Σ) (authR (gmapUR K (cfractionalR V))) _ γ
+                  (◯ {[ k := cfrac q2 v2 ]})) ⊢ ⌜v1 = v2⌝.
+    Proof.
+      rewrite /own has_own_monpred_eq /has_own_monpred_def /= has_own_iprop_eq /has_own_iprop_def /=.
+      constructor=>i. rewrite !monPred_at_and !monPred_at_absorbingly !monPred_at_embed monPred_at_pure.
+      rewrite !bi.absorbing_absorbingly. apply cfrac_own_frag_and_agree.
+    Qed.
+  End monpred_auth_ownership.
 
   Section list_agreement.
     Context {PROP : bi} {A : Type}.
@@ -244,17 +325,17 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
   Record cppG' (Σ : gFunctors) : Type :=
     { heapGS : inG Σ (gmapR addr (cfractionalR runtime_val'))
       (* ^ this represents the contents of physical memory *)
-    ; ghost_memG : inG Σ (gmapR storage_location (cfractionalR val))
+    ; ghost_memG : inG Σ (authR (gmapUR storage_location (cfractionalR val)))
       (* ^ this represents the contents of the C++ runtime that might
          not be represented in physical memory, e.g. values stored in
          registers or temporaries on the stack *)
-    ; mem_injG : inG Σ (gmapUR storage_location (agreeR (leibnizO (option addr))))
+    ; mem_injG : inG Σ (authR (gmapUR storage_location (agreeR (leibnizO (option addr)))))
       (* ^ this carries the (compiler-supplied) mapping from C++ storage
          locations to physical memory addresses. Defined congruent aliases use
          the same location key, including for ghost-backed cells. Locations that
          are not stored in physical memory (e.g. because they are register
          allocated) are mapped to [None] *)
-    ; blocksG : inG Σ (gmapUR ptr (agreeR (leibnizO (Z * Z))))
+    ; blocksG : inG Σ (authR (gmapUR ptr (agreeR (leibnizO (Z * Z)))))
       (* ^ this represents the minimum and maximum offset of the block *)
     ; codeG : inG Σ (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor))))
       (* ^ this carries the (compiler-supplied) mapping from C++ locations
@@ -282,19 +363,31 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
       own (A := gmapR addr (cfractionalR runtime_val'))
         cpp_ghost.(heap_name) {[ a := cfrac q r ]}.
     Definition ghost_mem_own (p : ptr) q (v : val) : mpred :=
-      own (A := gmapR storage_location (cfractionalR val))
-        cpp_ghost.(ghost_mem_name) {[ storage_key p := cfrac q v ]}.
+      own (A := authR (gmapUR storage_location (cfractionalR val)))
+        cpp_ghost.(ghost_mem_name) (◯ {[ storage_key p := cfrac q v ]}).
     Definition mem_inj_own (p : ptr) (va : option N) : mpred :=
-      own (A := gmapUR storage_location (agreeR (leibnizO (option addr))))
-        cpp_ghost.(mem_inj_name) {[ storage_key p := to_agree va ]}.
+      own (A := authR (gmapUR storage_location (agreeR (leibnizO (option addr)))))
+        cpp_ghost.(mem_inj_name) (◯ {[ storage_key p := to_agree va ]}).
     Definition blocks_own (p : ptr) (l h : Z) : mpred :=
-      own (A := gmapUR ptr (agreeR (leibnizO (Z * Z))))
-        cpp_ghost.(blocks_name) {[ p := to_agree (l, h) ]}.
+      own (A := authR (gmapUR ptr (agreeR (leibnizO (Z * Z)))))
+        cpp_ghost.(blocks_name) (◯ {[ p := to_agree (l, h) ]}).
+    (** The authoritative parts. A state interpretation owns them. Each
+        entry of [ghost_mem_auth] keeps the fraction of the cell, because
+        a full fragment ([1$m] or [1$c]) agrees only with the same entry. *)
+    Definition ghost_mem_auth (m : gmap storage_location (cQp.t * val)) : mpred :=
+      own (A := authR (gmapUR storage_location (cfractionalR val)))
+        cpp_ghost.(ghost_mem_name) (● ((λ qv, cfrac qv.1 qv.2) <$> m)).
+    Definition mem_inj_auth (m : gmap storage_location (option addr)) : mpred :=
+      own (A := authR (gmapUR storage_location (agreeR (leibnizO (option addr)))))
+        cpp_ghost.(mem_inj_name) (● (to_agree <$> m)).
+    Definition blocks_auth (m : gmap ptr (Z * Z)) : mpred :=
+      own (A := authR (gmapUR ptr (agreeR (leibnizO (Z * Z)))))
+        cpp_ghost.(blocks_name) (● (to_agree <$> m)).
     Lemma blocks_own_range_agree p l1 h1 l2 h2 :
       blocks_own p l1 h1 ∗ blocks_own p l2 h2 ⊢ ⌜(l1,h1) = (l2,h2)⌝.
     Proof.
-      rewrite /blocks_own -own_op singleton_op.
-      rewrite own_valid internal_cmra_valid_discrete singleton_valid.
+      rewrite /blocks_own -own_op -auth_frag_op singleton_op.
+      rewrite own_valid internal_cmra_valid_discrete auth_frag_valid singleton_valid.
       by iIntros "!%" => /= /to_agree_op_inv_L.
     Qed.
 
@@ -1060,7 +1153,7 @@ Module SimpleCPP.
       <absorb> (val_ p v1 q1) ∧ <absorb> (val_ p v2 q2) ⊢ ⌜v1 = v2⌝.
     Proof.
       rewrite /val_ /ghost_mem_own.
-      apply CFracAgreement.cfrac_mpred_own_and_agree.
+      apply CFracAgreement.cfrac_mpred_own_frag_and_agree.
     Qed.
 
     #[global] Instance val_cfrac_valid a v :
@@ -1180,8 +1273,8 @@ Module SimpleCPP.
       Observe2 [| oa1 = oa2 |] (mem_inj_own p oa1) (mem_inj_own p oa2).
     Proof.
       apply /observe_2_intro_persistent /bi.wand_intro_r.
-      rewrite -own_op singleton_op.
-      rewrite own_valid internal_cmra_valid_discrete singleton_valid.
+      rewrite -own_op -auth_frag_op singleton_op.
+      rewrite own_valid internal_cmra_valid_discrete auth_frag_valid singleton_valid.
       by iIntros "!%" => /= /to_agree_op_inv_L.
     Qed.
 
@@ -1854,9 +1947,18 @@ Module SimpleCPP.
       CFracValid2 (tptsto ty).
     Proof. solve_cfrac_valid. Qed.
 
-    Lemma val_update (p : ptr) (v v' : val) :
-      val_ p v 1$m |-- |==> val_ p v' 1$m.
-    Proof. by apply own_update, singleton_update, cmra_update_exclusive. Qed.
+    (** A full ghost cell changes its value (and its constness) only together
+        with the authority. *)
+    Lemma val_update (p : ptr) (v v' : val) c m :
+      ghost_mem_auth m ** val_ p v 1$m |--
+      |==> ghost_mem_auth (<[storage_key p := (cQp.mk c 1, v')]> m) **
+           val_ p v' (cQp.mk c 1).
+    Proof.
+      rewrite /val_ /ghost_mem_own /ghost_mem_auth -!own_op.
+      apply own_update, auth_update. rewrite fmap_insert /=.
+      apply singleton_local_update_any => x _.
+      by apply exclusive_local_update.
+    Qed.
 
     Lemma tptsto_ghost_intro ty q p v :
       is_heap_type ty ->
@@ -1883,15 +1985,17 @@ Module SimpleCPP.
       iExists (Some a). iFrame "T M Hv". iExists vs. iFrame.
     Qed.
 
-    Lemma tptsto_ghost_update ty p v v' :
-      mem_inj_own p None ** tptsto ty 1$m p v ** has_type_or_undef v' ty |--
-      |==> tptsto ty 1$m p v'.
+    Lemma tptsto_ghost_update ty p v v' c m :
+      ghost_mem_auth m ** mem_inj_own p None ** tptsto ty 1$m p v **
+      has_type_or_undef v' ty |--
+      |==> ghost_mem_auth (<[storage_key p := (cQp.mk c 1, v')]> m) **
+           tptsto ty (cQp.mk c 1) p v'.
     Proof.
-      iIntros "(#M & H & #Hv)".
+      iIntros "(A & #M & H & #Hv)".
       iDestruct "H" as (Hnn Hheap oa) "(#T & #M' & E & _)".
       iDestruct (mem_inj_own_agree with "M M'") as %<-.
       iRename "E" into "V".
-      iMod (val_update with "V") as "V".
+      iMod (val_update _ _ v' c with "[$A $V]") as "[$ V]".
       iModIntro. iApply tptsto_ghost_intro; first exact Hheap.
       iFrame "T M V Hv".
     Qed.

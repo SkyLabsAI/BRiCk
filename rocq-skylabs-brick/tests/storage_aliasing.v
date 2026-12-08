@@ -167,17 +167,20 @@ Section concrete_model.
     iFrame "M E Bytes VBytes Hv". by iApply root_byte_typed.
   Qed.
 
-  Lemma ghost_alias_write aid f before after :
+  Lemma ghost_alias_write aid f before after m :
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
+    ghost_mem_auth m ∗
     blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) None ∗
     val_ (alloc_ptr aid 8) before 1$m ∗ has_type_or_undef before Tbyte ∗
     has_type_or_undef after Tbyte ⊢
-    |==> tptsto Tbyte 1$m (alloc_ptr aid 8 ,, o_field σ f) after.
+    |==> ∃ m', ghost_mem_auth m' ∗
+      tptsto Tbyte 1$m (alloc_ptr aid 8 ,, o_field σ f) after.
   Proof.
-    intros Haid Hf. iIntros "(#B & #M & V & Hbefore & Hafter)".
+    intros Haid Hf. iIntros "(A & #B & #M & V & Hbefore & Hafter)".
     iDestruct (ghost_alias_cell aid f 1$m before Haid Hf with "[$B $M $V $Hbefore]") as "T".
-    iApply (tptsto_ghost_update with "[$T $Hafter M]").
-    rewrite /mem_inj_own -(zero_field_storage_key aid f Hf). iExact "M".
+    iMod (tptsto_ghost_update _ _ _ after false with "[$A $T $Hafter M]") as "[A T]".
+    { rewrite /mem_inj_own -(zero_field_storage_key aid f Hf). iExact "M". }
+    iModIntro. iExists _. iFrame.
   Qed.
 
   Lemma alias_byte_value_agree p1 p2 q1 q2 v1 v2 :

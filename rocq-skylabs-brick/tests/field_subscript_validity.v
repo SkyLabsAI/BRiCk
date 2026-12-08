@@ -1,5 +1,6 @@
 Require Import iris.algebra.gmap.
 Require Import iris.algebra.agree.
+Require Import iris.algebra.auth.
 Require Import skylabs.iris.extra.base_logic.own_instances.
 Require Import skylabs_brick.tests.field_validity.
 Require Import iris.bi.monpred.
@@ -27,8 +28,8 @@ Section concrete_model.
   Lemma blocks_range_agree p l1 h1 l2 h2 :
     blocks_own p l1 h1 ∗ blocks_own p l2 h2 ⊢ ⌜(l1,h1) = (l2,h2)⌝.
   Proof.
-    rewrite /blocks_own -own_op singleton_op.
-    rewrite own_valid internal_cmra_valid_discrete singleton_valid.
+    rewrite /blocks_own -own_op -auth_frag_op singleton_op.
+    rewrite own_valid internal_cmra_valid_discrete auth_frag_valid singleton_valid.
     by iIntros "!%" => /= /to_agree_op_inv_L.
   Qed.
 
