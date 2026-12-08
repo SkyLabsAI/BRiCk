@@ -4,6 +4,7 @@
  * License. See the LICENSE-BedRock file in the repository root for details.
  */
 #pragma once
+#include "ClangPrinter.hpp"
 #include "Formatter.hpp"
 #include "Trace.hpp"
 #include <clang/AST/ASTConsumer.h>
@@ -151,4 +152,7 @@ private:
             old_types;
     };
     Speculation *speculation_ = nullptr;
+    // Without elaboration, the defaulted members whose definition is valid.
+    // cpp2v removes their definitions and prints them as [Defaulted].
+    ClangPrinter::FunctionSet definable_defaults_;
 };
