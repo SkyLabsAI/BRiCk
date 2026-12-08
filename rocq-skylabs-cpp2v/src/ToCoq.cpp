@@ -23,10 +23,13 @@
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/FrontendAction.h"
 #include <Formatter.hpp>
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <list>
 #include <system_error>
+#include <tuple>
+#include <vector>
 
 // Declares clang::SyntaxOnlyAction.
 #include "SpecCollector.hpp"
@@ -105,23 +108,29 @@ void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     }
 }
 
-static std::list<::Module::AliasEntry>
+// Sort the aliases by their names, in decreasing order.  Aliases with the same
+// names keep the order of insertion, so that the output does not depend on the
+// addresses of the declarations.
+static std::vector<::Module::AliasEntry>
 sortAliasList(const ::Module::AliasSet &al) {
-    std::set<std::tuple<std::string, std::string, ::Module::AliasEntry>> sorted;
     auto into_string = [](const clang::NamedDecl *d) -> std::string {
         if (not d)
             return "";
         return d->getQualifiedNameAsString();
     };
 
-    for (auto i : al) {
-        sorted.insert(
-            std::tuple<std::string, std::string, ::Module::AliasEntry>(
-                into_string(i.first), into_string(i.second), i));
-    }
-    std::list<::Module::AliasEntry> result;
-    for (auto i : sorted)
-        result.push_front(std::move(std::get<2>(i)));
+    using Entry = std::tuple<std::string, std::string, ::Module::AliasEntry>;
+    std::vector<Entry> sorted;
+    for (auto i : al)
+        sorted.emplace_back(into_string(i.first), into_string(i.second), i);
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [](const Entry &a, const Entry &b) {
+                         return std::tie(std::get<0>(b), std::get<1>(b)) <
+                                std::tie(std::get<0>(a), std::get<1>(a));
+                     });
+    std::vector<::Module::AliasEntry> result;
+    for (auto &i : sorted)
+        result.push_back(std::get<2>(i));
     return result;
 }
 

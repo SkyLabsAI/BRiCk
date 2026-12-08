@@ -7,6 +7,7 @@
 #include "Trace.hpp"
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclCXX.h>
+#include <llvm/ADT/SetVector.h>
 #include <list>
 #include <set>
 #include <utility>
@@ -36,7 +37,9 @@ public:
     using DeclList = std::list<const clang::NamedDecl *>;
     using AliasEntry =
         std::pair<const clang::NamedDecl *, const clang::NamedDecl *>;
-    using AliasSet = std::set<AliasEntry>;
+    // In the order of insertion, so that the output does not depend on the
+    // addresses of the declarations.
+    using AliasSet = llvm::SetVector<AliasEntry>;
 
     const AssertList &asserts() const { return asserts_; }
 
