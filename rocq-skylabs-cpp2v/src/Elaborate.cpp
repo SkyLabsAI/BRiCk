@@ -336,9 +336,18 @@ bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
     diagnostics.setSuppressAllDiagnostics(suppress_diagnostics);
     speculation_ = nullptr;
 
-    if (!errors.hasErrorOccurred() && !decl->isInvalidDecl() &&
-        decl->doesThisDeclarationHaveABody()) {
+    const bool valid = !errors.hasErrorOccurred() && !decl->isInvalidDecl() &&
+                       decl->doesThisDeclarationHaveABody();
+    if (valid && elaborate_)
         return true;
+    // Without elaboration, a valid definition only gives its verdict: undo
+    // the definition as below, and print [decl] and the other defaulted
+    // members that clang defined for it as [Defaulted].
+    if (valid) {
+        definable_defaults_.insert(decl->getCanonicalDecl());
+        for (auto *fn : speculation.implicit_definitions)
+            if (fn->isDefaulted())
+                definable_defaults_.insert(fn->getCanonicalDecl());
     }
 
     decl->setBody(nullptr);
@@ -360,7 +369,7 @@ bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
     for (auto it = speculation.old_types.rbegin();
          it != speculation.old_types.rend(); ++it)
         it->first->setType(it->second);
-    return false;
+    return valid;
 }
 
 // Add to [deferred_defaults_] the defaulted special members of the class
