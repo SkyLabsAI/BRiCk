@@ -474,6 +474,20 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
     intros Hfst. destruct Hfst; intros Hsnd; inversion Hsnd; simplify_eq/=; det_tac.
   Qed.
 
+  (** No operand of a pure operator has a pointer type. The pointer
+      operators (arithmetic, difference, comparison) are in
+      [eval_binop_impure]. *)
+  Lemma binop_ok_nonptr_args {σ : genv} lv bo t1 t2 t3 v1 v2 v3 t' :
+    binop_ok lv bo t1 t2 t3 v1 v2 v3 -> t1 <> Tptr t' /\ t2 <> Tptr t'.
+  Proof.
+    destruct 1; split; intros Ht; try discriminate Ht; subst;
+      try (match goal with H : supports_arith _ |- _ =>
+             destruct H as [H]; by apply H end);
+      simpl in *; try discriminate; try contradiction.
+    all: match goal with H : rel_ok _ |- _ => destruct H as [[Hr]|Hr] end;
+      [by apply Hr|done].
+  Qed.
+
   Lemma binop_ok_det {σ : genv} lv bo t1 t2 t3 v1 v2 r1 r2 :
     binop_ok lv bo t1 t2 t3 v1 v2 r1 -> binop_ok lv bo t1 t2 t3 v1 v2 r2 -> r1 = r2.
   Proof.
@@ -866,5 +880,19 @@ Section model_properties.
     intros H Hd.
     apply (OPERATOR_PURE_MODEL.binop_ok_nonptr _ _ _ _ _ _ _ _ (erase_qualifiers t') H).
     by rewrite -(erase_drop_qualifiers t) Hd.
+  Qed.
+
+  (** No operand of a pure operator has a pointer type. Thus this model has
+      no pure pointer difference and no pure pointer comparison. *)
+  Lemma eval_binop_pure_nonptr_args tu o t1 t2 t v1 v2 v' t' :
+    OPERATOR_PURE_MODEL.eval_binop_pure tu o t1 t2 t v1 v2 v' ->
+    drop_qualifiers t1 <> Tptr t' /\ drop_qualifiers t2 <> Tptr t'.
+  Proof.
+    intros H.
+    have [H1 H2] := OPERATOR_PURE_MODEL.binop_ok_nonptr_args
+      _ _ _ _ _ _ _ _ (erase_qualifiers t') H.
+    split; intros Hd; [apply H1|apply H2].
+    - by rewrite -(erase_drop_qualifiers t1) Hd.
+    - by rewrite -(erase_drop_qualifiers t2) Hd.
   Qed.
 End model_properties.

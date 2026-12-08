@@ -30,6 +30,15 @@ The limits of this statement are:
   cannot show that a well-typed value is not [Vundef].
 - The memory is abstract ([MachineMem]). The laws of [StateInterp] connect
   it to the logic. This file has no instance of [StateInterp].
+- The laws of [StateInterp] give only lower bounds for the relations of the
+  memory. For example, [mem_interp_binop] says that [mem_binop] has each
+  result that the logic can prove, and [mem_interp_ref] says the same for
+  [mem_ref]. No law says where these relations have no result. Thus
+  "pointer arithmetic out of bounds is stuck" and "a call through a null
+  pointer is stuck" are properties of an instance of the memory. The same
+  is true for [eval_binop_pure] at pointer operands; the model of
+  [model/operator_pure.v] has no result there
+  ([eval_binop_pure_nonptr_args]).
 
 This is the port of [model_adequacy] and [call_adequacy] from
 [BRiCk/Model/Adequacy.lean] of brick-lean.
