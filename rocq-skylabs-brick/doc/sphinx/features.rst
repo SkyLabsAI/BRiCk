@@ -109,12 +109,21 @@ Unsupported Features
    * - Unknown cast kinds, non-default calling conventions
      - Unsupported syntax
      -
-   * - :cpp:`goto` backward, into a nested statement, or past a
+   * - :cpp:`goto` into a nested statement, or forward past a
        declaration (even a vacuously initialized one)
      - No semantics
-     - Forward :cpp:`goto` to a later statement of the same or an enclosing
-       block is supported (``Kblock`` in ``logic/stmt.v``); other jumps reach
-       the function boundary as ``Goto l``, which is ``False``.
+     - These jumps are supported (``Kblock`` in ``logic/stmt.v``):
+
+       * a forward :cpp:`goto` to a later statement of the same or an
+         enclosing block, when it skips no declaration;
+       * a backward :cpp:`goto` to a statement of the same or an enclosing
+         block. The rule unrolls the block from the label
+         (``wp_block_label_unroll``); ``wp_block_label_inv`` is the derived
+         rule with an invariant.
+
+       Other jumps reach the function boundary as ``Goto l``, which is
+       ``False``. This includes a backward jump in a :cpp:`switch` body to a
+       label before the :cpp:`case` that was entered.
        `BRiCk#515 <https://github.com/SkyLabsAI/BRiCk/issues/515>`_
    * - :cpp:`if consteval`
      - No semantics
