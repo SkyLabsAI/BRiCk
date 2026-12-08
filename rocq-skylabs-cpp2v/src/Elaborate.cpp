@@ -312,10 +312,10 @@ static void forgetInstantiation(FunctionDecl *fn) {
 // deferred.  The program does not odr-use [decl], so the definition is
 // speculative.  Thus, if its body is ill-formed, restore the declaration and
 // leave it without a body.  Also forget the function definitions that clang
-// instantiated for it, and the exception specifications that clang resolved
-// for it: the program does not need them, and they can be ill-formed.  Clang
-// does not report an error again when it uses them later, so a later
-// definition could succeed although it is ill-formed.
+// instantiated or implicitly defined for it, and the exception specifications
+// that clang resolved for it: the program does not need them, and they can be
+// ill-formed.  Clang does not report an error again when it uses them later,
+// so a later definition could succeed although it is ill-formed.
 bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
     Sema &sema = compiler_->getSema();
     auto &diagnostics = compiler_->getDiagnostics();
@@ -372,6 +372,12 @@ bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
     decl->setWillHaveBody(will_have_body);
     for (auto *fn : speculation.instantiated)
         forgetInstantiation(fn);
+    // The implicit definitions of other members can call functions whose
+    // instantiation failed.  The loop in [defineDeferredDefaults] defines
+    // these members again, each one on its own.
+    for (auto *fn : speculation.implicit_definitions)
+        if (fn != decl)
+            fn->setBody(nullptr);
     // In reverse order, so that each function gets its first saved type.
     for (auto it = speculation.old_types.rbegin();
          it != speculation.old_types.rend(); ++it)

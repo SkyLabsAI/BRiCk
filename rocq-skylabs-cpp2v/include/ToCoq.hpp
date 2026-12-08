@@ -83,6 +83,15 @@ public:
                 const_cast<clang::FunctionDecl *>(D));
     }
 
+    // Clang calls this after it defines the implicit or defaulted member
+    // [D].
+    virtual void
+    CompletedImplicitDefinition(const clang::FunctionDecl *D) override {
+        if (speculation_)
+            speculation_->implicit_definitions.push_back(
+                const_cast<clang::FunctionDecl *>(D));
+    }
+
     // Clang calls this before it changes the type of [D] and of its
     // redeclarations.
     virtual void ResolvedExceptionSpec(const clang::FunctionDecl *D) override {
@@ -128,6 +137,9 @@ private:
     struct Speculation {
         // The function definitions that clang instantiates.
         std::vector<clang::FunctionDecl *> instantiated;
+        // The implicit definitions that clang makes, for example of the
+        // copy constructor of a member.
+        std::vector<clang::FunctionDecl *> implicit_definitions;
         // The types of the functions whose exception specification clang
         // resolves, before the resolution.
         std::vector<std::pair<clang::FunctionDecl *, clang::QualType>>
