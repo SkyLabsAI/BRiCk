@@ -30,6 +30,14 @@ The limits of this statement are:
   cannot show that a well-typed value is not [Vundef].
 - The memory is abstract ([MachineMem]). The laws of [StateInterp] connect
   it to the logic. This file has no instance of [StateInterp].
+- The machine does not detect a member function call on an object after
+  the end of its lifetime, for example <<s.~S(); s.f();>>
+  ([basic.life]/7.2 and /8.2 of the C++ draft). The rules of BRiCk accept
+  such a call: [read_arrow] asks only for [reference_to], which is
+  persistent, and the callee can have a specification that does not use
+  the object. The relation [mem_ref] has the same limit. An access to a
+  member after the destructor is stuck: the destructor takes the
+  points-to predicates of the members.
 - The laws of [StateInterp] give only lower bounds for the relations of the
   memory. For example, [mem_interp_binop] says that [mem_binop] has each
   result that the logic can prove, and [mem_interp_ref] says the same for
