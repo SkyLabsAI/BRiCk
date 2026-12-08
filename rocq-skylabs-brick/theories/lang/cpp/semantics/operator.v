@@ -123,12 +123,17 @@ Axiom eval_not_float : forall ft (a : float_type.car ft),
    https://eel.is/c++draft/expr.unary.op#10
 
    NOTE [Z.lnot a = -1 - a]
+
+   The premise on [a] is necessary: [eval_unop_pure_well_typed] concludes
+   that the argument is well typed, and at an unsigned type an argument out
+   of range has a result in range ([bitFlipZU 32 (2^32) = 2^32 - 1]).
  *)
 Axiom eval_unop_not : forall w (sgn : signed) (a : Z),
     let b := match sgn with
              | Signed => -1 - a
              | Unsigned => bitFlipZU (int_rank.bitsN w) a
              end in
+    has_type_prop (Vint a) (Tnum w sgn) ->
     has_type_prop (Vint b) (Tnum w sgn) ->
     eval_unop Ubnot (Tnum w sgn) (Tnum w sgn)
               (Vint a) (Vint b).
