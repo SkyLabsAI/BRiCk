@@ -159,7 +159,7 @@ Section with_cpp.
     all: iApply mwp_tau; first by rewrite /= Hres.
     all: iNext; rewrite /dispatch /wp_mfptr wp_fptr_unseal; iApply (wp_fptr_m_elim with "H").
     all: iIntros (r) "H"; wp_tau.
-    all: rewrite early_destroy_scalar //.
+    all: rewrite (early_destroy_scalar _ tu') //.
     all: iApply (interp_sound with "M H"); first done.
     all: iIntros "Q"; wp_tau; by iApply "HK".
   Qed.
@@ -287,7 +287,7 @@ Section with_cpp.
       all: iApply mwp_tau; first done.
       all: iNext; rewrite wp_fptr_unseal; iApply (wp_fptr_m_elim with "H").
       all: iIntros (r) "H"; wp_tau.
-      all: rewrite early_destroy_scalar //.
+      all: rewrite (early_destroy_scalar _ tu') //.
       all: iApply (interp_sound with "M H"); first done.
       all: iIntros "Q"; wp_tau; by iApply "HK".
     - destruct es as [|eobj es]; first by iDestruct "H" as "[]".

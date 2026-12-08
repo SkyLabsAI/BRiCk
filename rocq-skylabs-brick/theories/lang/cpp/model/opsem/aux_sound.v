@@ -52,6 +52,37 @@ Section lifting.
     - iModIntro. iFrame "Hm". by iApply "IH".
   Qed.
 
+  Lemma mwp_check_obj c ty p c' Φ :
+    plan σ c = Acheck_obj ty p c' ->
+    ▷ (type_ptr ty p -∗ WPm c' Φ) ⊢ WPm c Φ.
+  Proof.
+    iIntros (Hp) "H". iLöb as "IH". iApply mwp_lift; first by rewrite Hp.
+    iIntros (m) "Hm". iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
+    iSplit. { iPureIntro. exists c, m. rewrite /mstep Hp /=. by right. }
+    iIntros "!>" (c1 m'). rewrite /mstep Hp /=.
+    iIntros ([[[m1 Ha] [-> ->]]|[-> ->]]); iMod "Hclose" as "_".
+    - iDestruct (mem_interp_check_obj with "Hm") as "[$ T]"; first done.
+      iModIntro. by iApply ("H" with "T").
+    - iModIntro. iFrame "Hm". by iApply "IH".
+  Qed.
+
+  (** An identity change ([Aident], [mem_interp_identity]). The machine can
+      loop at this step, as at [Aclaim_obj]. *)
+  Lemma mwp_ident c op cls p c' Φ :
+    plan σ c = Aident op cls p c' ->
+    ident_pre (genv_tu σ) op cls p -∗
+    ▷ (ident_post (genv_tu σ) op cls p -∗ WPm c' Φ) -∗ WPm c Φ.
+  Proof.
+    iIntros (Hp) "P H". iLöb as "IH". iApply mwp_lift; first by rewrite Hp.
+    iIntros (m) "Hm". iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
+    iSplit. { iPureIntro. exists c, m. rewrite /mstep Hp /=. by right. }
+    iIntros "!>" (c1 m'). rewrite /mstep Hp /=.
+    iIntros ([[Ha ->]|[-> ->]]); iMod "Hclose" as "_".
+    - iMod (mem_interp_identity with "Hm P") as "[$ Q]"; first done.
+      iModIntro. by iApply ("H" with "Q").
+    - iModIntro. iFrame "Hm". by iApply ("IH" with "P H").
+  Qed.
+
   Lemma mwp_free_obj c ty p c' Φ :
     plan σ c = Afree_obj ty p c' ->
     _at p (tblockR ty (cQp.mut 1)) -∗ ▷ WPm c' Φ -∗ WPm c Φ.
@@ -68,10 +99,11 @@ Section lifting.
 
   Lemma mwp_open_struct c cls st flds p c' Φ :
     plan σ c = Aopen_struct cls p c' ->
-    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_scalars st = Some flds ->
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_fields st = Some flds ->
     _at p (tblockR (Tnamed cls) (cQp.mut 1)) -∗
     ▷ (struct_padding p cls (cQp.mut 1) -∗
-       ([∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (p ,, o_field σ (Field cls f.1)) Vundef) -∗
+       ([∗ list] f ∈ flds, fld_opened σ cls p f) -∗
+       ([∗ list] b ∈ st.(s_bases), type_ptr (Tnamed b.1) (p ,, o_base σ cls b.1)) -∗
        WPm c' Φ) -∗
     WPm c Φ.
   Proof.
@@ -81,21 +113,22 @@ Section lifting.
     iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
     iSplit. { iPureIntro. destruct Hred as [m' ?]. exists c', m'. by rewrite /mstep Hp. }
     iIntros "!>" (c1 m'). rewrite /mstep Hp /=. iIntros ([Hs ->]).
-    iMod "Hclose" as "_". iMod ("Hopen" $! m' with "[//]") as "($ & S & F)".
-    iModIntro. iApply ("H" with "S F").
+    iMod "Hclose" as "_". iMod ("Hopen" $! m' with "[//]") as "($ & S & F & B)".
+    iModIntro. iApply ("H" with "S F B").
   Qed.
 
   Lemma mwp_close_struct c cls st flds p c' Φ :
     plan σ c = Aclose_struct cls p c' ->
-    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_scalars st = Some flds ->
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_fields st = Some flds ->
     struct_padding p cls (cQp.mut 1) -∗
-    ([∗ list] f ∈ flds, ∃ c v, tptsto f.2 (cQp.mk c 1) (p ,, o_field σ (Field cls f.1)) v) -∗
+    ([∗ list] f ∈ flds, fld_closed σ cls p f) -∗
+    ([∗ list] b ∈ st.(s_bases), _at (p ,, o_base σ cls b.1) (tblockR (Tnamed b.1) (cQp.mut 1))) -∗
     ▷ (_at p (tblockR (Tnamed cls) (cQp.mut 1)) -∗ WPm c' Φ) -∗
     WPm c Φ.
   Proof.
-    iIntros (Hp Hcls Hst) "S F H". iApply mwp_lift; first by rewrite Hp.
+    iIntros (Hp Hcls Hst) "S F B H". iApply mwp_lift; first by rewrite Hp.
     iIntros (m) "Hm".
-    iDestruct (mem_interp_close_struct with "Hm S F") as "[%Hred Hcl]"; [done..|].
+    iDestruct (mem_interp_close_struct with "Hm S F B") as "[%Hred Hcl]"; [done..|].
     iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
     iSplit. { iPureIntro. destruct Hred as [m' ?]. exists c', m'. by rewrite /mstep Hp. }
     iIntros "!>" (c1 m'). rewrite /mstep Hp /=. iIntros ([Hs ->]).
@@ -275,6 +308,30 @@ Section with_cpp.
       wp_tau. by iApply "HK".
   Qed.
 
+  (** The initialization of an object of class type ([wp_initialize] and
+      [Finitialize]): the machine runs [wp_init]. The machine claims the
+      storage during the initialization; the result is a valid reference. *)
+  Lemma initialize_class_sound tu tu' ρ qty cv cls p e Q K Φ :
+    sub_module tu tu' -> decompose_type qty = (cv, Tnamed cls) ->
+    denoteModule tu' -∗ wp_initialize tu ρ qty p e Q -∗
+    (∀ free, reference_to qty p -∗ Q free -∗ WPm (Fret (Rtemps free), K) Φ) -∗
+    WPm (Finitialize tu' ρ qty p e, K) Φ.
+  Proof.
+    iIntros (Hsub Hd) "#M H HK".
+    have Hs : scalar_type qty = None.
+    { rewrite /scalar_type Hd. by destruct (q_volatile cv). }
+    have Ha : array_scalar qty = None by destruct qty.
+    have Hq := decompose_type_equiv qty.
+    rewrite /wp_initialize qual_norm_decompose_type Hd /=.
+    destruct (q_volatile cv) eqn:Hv.
+    { by iApply mwp_loop; rewrite /= /plan_initialize Hs Ha Hd Hv. }
+    iApply mwp_tau; first by rewrite /= /plan_initialize Hs Ha Hd Hv. iNext.
+    rewrite (wp_initialize_unqualified_elim_aggregate _ _ _ _ qty); [|by rewrite -Hq Hd|done].
+    rewrite wp_init_unseal.
+    iSpecialize ("H" $! tu' with "[//] M"). iSpecialize ("H" $! qty with "[//]").
+    iApply "H". iIntros (free) "#R Q". iApply ("HK" with "[] Q"). by iApply "R".
+  Qed.
+
   (** The initialization of an object ([wp_initialize] and [Finitialize]).
       The machine allocates the object before the initialization. Thus, the
       lemma takes the ownership of the uninitialized object. *)
@@ -288,8 +345,19 @@ Section with_cpp.
     iIntros (Hsub) "#M H Hp HK".
     destruct (scalar_type qty) as [[ty c]|] eqn:Hs; last first.
     { (* An array of scalars ([array_scalar]): the machine runs [wp_init]. *)
-      destruct (array_scalar qty) as [[[ety0 c] sz]|] eqn:Ha;
-        last by iApply mwp_loop; rewrite /= /plan_initialize Hs Ha.
+      destruct (array_scalar qty) as [[[ety0 c] sz]|] eqn:Ha.
+      2:{ (* A class type: the machine runs [wp_init]. *)
+        rewrite /wp_initialize qual_norm_decompose_type.
+        have Hq := decompose_type_equiv qty.
+        destruct (decompose_type qty) as [cv t] eqn:Hd.
+        destruct t; try by iApply mwp_loop; rewrite /= /plan_initialize Hs Ha Hd.
+        destruct (q_volatile cv) eqn:Hv.
+        { by iApply mwp_loop; rewrite /= /plan_initialize Hs Ha Hd Hv. }
+        iApply mwp_tau; first by rewrite /= /plan_initialize Hs Ha Hd Hv. iNext.
+        rewrite (wp_initialize_unqualified_elim_aggregate _ _ _ _ qty); [|by rewrite -Hq|done].
+        rewrite wp_init_unseal.
+        iSpecialize ("H" $! tu' with "[//] M"). iSpecialize ("H" $! qty with "[//]").
+        iApply "H". iIntros (free) "_ Q". by iApply "HK". }
       iApply mwp_tau; first by rewrite /= /plan_initialize Hs Ha. iNext.
       move: Ha. destruct qty => //= Ha.
       destruct (scalar_type qty) as [[??]|] => //. case_bool_decide as Hsz => //.

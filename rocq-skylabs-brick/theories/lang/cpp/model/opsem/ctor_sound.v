@@ -6,7 +6,7 @@
 
 (** * Soundness of the rules for objects of class type
 
-The machine supports the objects of the classes of [struct_scalars]: a
+The machine supports the objects of the classes of [struct_fields]: a
 <<struct>> of positive size, without bases and without virtual functions,
 whose fields have scalar types.
 
@@ -20,8 +20,10 @@ whose fields have scalar types.
 - The destruction at the end of the scope is in [aux_sound.v]
   ([destroy_class_sound]).
 
-The identity of an object of such a class is empty: the class has no bases
-and no virtual functions ([identity_emp]). *)
+The identity changes of a constructor and of a destructor are steps of the
+machine ([Aident], [ident_sound]). An aggregate initialization supports only
+a class without bases and without virtual functions: its identity is empty
+([identity_emp]). *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.iris.extra.bi.errors.
@@ -34,6 +36,7 @@ Require Import skylabs.lang.cpp.model.opsem.array_sound.
 Require Import skylabs.lang.cpp.model.opsem.call_sound.
 Require Import skylabs.lang.cpp.model.opsem.const_sound.
 Require Import skylabs.lang.cpp.model.opsem.func_sound.
+Require Import skylabs.lang.cpp.model.opsem.subobj_sound.
 
 #[local] Set Printing Coercions.
 #[local] Arguments type_of_value : simpl never.
@@ -62,37 +65,11 @@ Lemma erase_qualifiers_named t cv cls :
   decompose_type t = (cv, Tnamed cls) -> erase_qualifiers t = Tnamed cls.
 Proof. move=> Hd. by rewrite erase_qualifiers_decompose_type Hd. Qed.
 
-Lemma scalar_params_of ts :
-  forallb (fun t => if scalar_type t is Some _ then true else false) ts = true ->
-  scalar_params ts = true.
-Proof.
-  elim: ts => [|t ts IH] //= /andb_prop [Ht Hts].
-  rewrite /param_ok. destruct (scalar_type t) => //=. by apply IH.
-Qed.
-
 Lemma cardinal_pos {A} (m : NM.t A) k v : m !! k = Some v -> 0 < NM.cardinal m.
 Proof.
   move=> Hf. rewrite NM.cardinal_1.
   apply NM.find_2, NM.elements_1 in Hf.
   destruct (NM.elements m); [inversion Hf|simpl; lia].
-Qed.
-
-(** The fields of a class of [struct_scalars]. *)
-#[local] Notation FIELDS fields :=
-  (mapM (fun m => match scalar_type m.(mem_type) with
-                  | Some (ty, _) => Some (m.(mem_name), ty)
-                  | None => None
-                  end) fields) (only parsing).
-
-Lemma struct_scalars_inv st flds :
-  struct_scalars st = Some flds ->
-  st.(s_bases) = nil /\ has_vtable st = false /\ FIELDS st.(s_fields) = Some flds.
-Proof.
-  rewrite /struct_scalars.
-  destruct (bool_decide (s_bases st = [])) eqn:Hb => //=.
-  destruct (has_vtable st) => //=.
-  destruct (bool_decide (0 < s_size st)%N) => //= Hm.
-  apply bool_decide_eq_true in Hb. done.
 Qed.
 
 Section with_cpp.
@@ -106,7 +83,7 @@ Section with_cpp.
   #[local] Notation RULE ax :=
     ltac:(let T := type of (ax thread_info Σ CL σ) in exact T) (only parsing).
 
-  (** ** The identity of an object of a class of [struct_scalars] *)
+  (** ** The identity of an object of a class of [struct_fields] *)
 
   Lemma identity_emp tu cls st b path q (p : ptr) :
     (genv_tu σ).(types) !! cls = Some (Gstruct st) ->
@@ -122,33 +99,6 @@ Section with_cpp.
     rewrite !_at_sep !_at_emp. by iSplit; iSplit.
   Qed.
 
-  (** The destruction of the fields ([wpd_members]) of a class of
-      [struct_scalars]: the fields have scalar types, thus the destruction
-      gives back the full ownership of each field. *)
-  Lemma wpd_members_scalars tu cls (p : ptr) fields flds R :
-    FIELDS fields = Some flds ->
-    wpd_members tu cls p fields R ⊢
-    |={⊤}=> ([∗ list] f ∈ flds, ∃ c v, tptsto f.2 (cQp.mk c 1) (p ,, o_field σ (Field cls f.1)) v) ∗ R.
-  Proof.
-    rewrite /wpd_members /FreeTemps.seqs_rev.
-    have Hgen : forall acc fields flds, FIELDS fields = Some flds ->
-      interp tu (foldl (fun a b => FreeTemps.seq b a) acc
-        (map (fun m => FreeTemps.delete None m.(mem_type) (p ,, _field (Field cls m.(mem_name)))) fields)) R ⊢
-      |={⊤}=> ([∗ list] f ∈ flds, ∃ c v, tptsto f.2 (cQp.mk c 1) (p ,, o_field σ (Field cls f.1)) v) ∗
-              interp tu acc R.
-    { move=> acc0 fs. elim: fs acc0 => [|m fs IH] acc0 fl /=.
-      - move=> [<-] /=. by iIntros "$".
-      - destruct (scalar_type (mem_type m)) as [[ty c]|] eqn:Hs => //=.
-        destruct (mapM _ fs) as [fl'|] eqn:Hfs => //= -[<-].
-        iIntros "H". iMod (IH with "H") as "[F H]"; first done.
-        iEval (rewrite (interp_unfold (FreeTemps.seq _ _)) /=
-                       (interp_unfold (FreeTemps.delete _ _ _)) /=) in "H".
-        iMod (destroy_val_scalar with "H") as "[[%v Hp] H]"; first done.
-        iModIntro. iFrame "H F". iExists c, v. done. }
-    move=> Hf. iIntros "H". iMod (Hgen with "H") as "[$ H]"; first done.
-    iEval (rewrite interp_unfold /=) in "H". done.
-  Qed.
-
   (** ** The caller side *)
 
   Lemma plan_init_ctor tu ρ ty p cnd es ety K cv cls c :
@@ -157,8 +107,7 @@ Section with_cpp.
     plan σ (Finit tu ρ ty p (Econstructor cnd es ety), K) =
     match marg_types (type_of_value (Oconstructor c)) with
     | Some (ts, Ar_Definite) =>
-        if bool_decide (length ts = length es) &&
-           forallb (fun t => if scalar_type t is Some _ then true else false) ts
+        if bool_decide (length ts = length es) && forallb (param_ok_in tu) ts
         then Aclaim_obj (Tnamed cls) p
                (Fargs evaluation_order.nd tu ρ
                   (map (fun '(t, e) => CIarg t e) (combine ts es)) nil
@@ -228,7 +177,7 @@ Section with_cpp.
     iSpecialize ("H" with "B").
     rewrite wp_fptr_unseal. iApply (wp_fptr_m_elim with "H").
     iIntros (r) "H". wp_tau.
-    rewrite early_destroy_scalar //; last exact: scalar_params_of.
+    rewrite (early_destroy_scalar _ tu') //.
     iApply (interp_sound with "M H"); first done.
     iIntros "[R Q]". wp_tau.
     iApply (ctor_result_sound with "R").
@@ -257,13 +206,14 @@ Section with_cpp.
     by rewrite _at_tptstoR.
   Qed.
 
-  (** The epilog of a destructor of a class of [struct_scalars]
-      ([wp_dtor]): the destruction of the fields, of the identity, then the
-      end of the object ([Aclose_struct]) and the result. *)
+  (** The epilog of a destructor of a class of [struct_fields] ([wp_dtor]):
+      the destruction of the fields ([Fdmembers]), of the identity, then
+      the end of the object ([Aclose_struct]) and the result. *)
   Lemma dtor_epilog_sound tu cls st flds (thisp : ptr) rt (Q : ptr -> epred) K Φ :
+    sub_module tu (genv_tu σ) ->
     tu.(types) !! cls = Some (Gstruct st) ->
     (genv_tu σ).(types) !! cls = Some (Gstruct st) ->
-    struct_scalars st = Some flds ->
+    struct_fields st = Some flds ->
     rt = Normal \/ rt = ReturnVoid ->
     (thisp |-> structR cls (cQp.mut 1) **
      wpd_members tu cls thisp st.(s_fields)
@@ -274,15 +224,19 @@ Section with_cpp.
     (∀ pr, Q pr -∗ WPm (Fret (Robj pr), K) Φ) -∗
     WPm (Fret (Rstmt rt), KFdtor cls thisp :: K) Φ.
   Proof.
-    iIntros (Hcls Hσ Hst Hrt) "[S W] HK".
-    have [Hb [Hv Hf]] := struct_scalars_inv _ _ Hst.
+    iIntros (Hsub Hcls Hσ Hst Hrt) "[S W] HK".
+    have Hf := struct_fields_inv _ _ Hst.
     rewrite structR.unlock _at_as_Rep.
-    iMod (wpd_members_scalars with "W") as "[F W]"; first done.
-    rewrite /wp_revert_identity Hb /=.
-    iDestruct "W" as "[_ W]".
-    iDestruct (identity_emp tu cls st false [] (cQp.mut 1) thisp Hσ Hcls Hb Hv) as "[_ U]".
-    iDestruct ("W" with "U") as "W".
-    iApply (mwp_close_struct with "S F"); [by destruct Hrt as [-> | ->]|done|done|].
+    iApply mwp_tau; first by destruct Hrt as [-> | ->]; rewrite /= Hσ Hst.
+    iNext. rewrite /dtor_items /wpd_members /FreeTemps.seqs_rev.
+    iApply (dmembers_sound with "W"); [done|done|].
+    iIntros "F W". iEval (rewrite interp_unfold /=) in "W". iMod "W".
+    (* The identity of the object ([wp_revert_identity]): the step [Aident]. *)
+    rewrite /wp_revert_identity. iDestruct "W" as "[D W]".
+    iApply (ident_sound tu IOrevert with "D W"); [done|done|]. iIntros "W".
+    iApply (dbases_sound_nil with "W"); first done.
+    iIntros "Bs W".
+    iApply (mwp_close_struct with "S F Bs"); [done|done|done|].
     iIntros "!> B". iMod ("W" with "B") as "W".
     by iApply (return_void_sound with "HK"); first by left.
   Qed.
@@ -309,20 +263,20 @@ Section with_cpp.
       iIntros "!> _". by iApply mwp_loop. }
     rename s into st.
     have Hσ := sub_module_preserves_gstruct _ _ _ _ Hsub Hcls. rewrite Hσ.
-    destruct (struct_scalars st) as [flds|] eqn:Hst;
+    destruct (struct_fields st) as [flds|] eqn:Hst;
       last by iIntros "!> _"; iApply mwp_loop.
     iIntros "!> #M".
     destruct b as [|s|s]; simpl.
     - iMod "W". iApply mwp_tau; first done. iNext. wp_tau. iMod "W".
-      iApply (dtor_epilog_sound with "W HK"); [done..|by left].
+      iApply (dtor_epilog_sound with "W HK"); [exact: Hsub|done..|by left].
     - rewrite wp_unseal.
       iApply ("W" $! (genv_tu σ) with "[//] M"). iIntros (rt _) "Q".
       destruct rt; try by iDestruct "Q" as "[]".
-      all: iApply (dtor_epilog_sound with "Q HK"); [done..|by auto].
+      all: iApply (dtor_epilog_sound with "Q HK"); [exact: Hsub|done..|by auto].
     - rewrite wp_unseal.
       iApply ("W" $! (genv_tu σ) with "[//] M"). iIntros (rt _) "Q".
       destruct rt; try by iDestruct "Q" as "[]".
-      all: iApply (dtor_epilog_sound with "Q HK"); [done..|by auto].
+      all: iApply (dtor_epilog_sound with "Q HK"); [exact: Hsub|done..|by auto].
   Qed.
 
   (** The statement agrees with the axiom of [compile.v]. *)
@@ -384,25 +338,29 @@ Section with_cpp.
   Lemma inits_sound tu tu' ρ cls (thisp : ptr) inits fields flds items Q K Φ :
     sub_module tu tu' ->
     FIELDS fields = Some flds ->
-    mapM (fun m => (fun oe => (m.(mem_type), m.(mem_name), oe)) <$> member_init inits m)
+    mapM (fun m => IIfield m.(mem_type) m.(mem_name) <$> member_init inits m)
       fields = Some items ->
     denoteModule tu' -∗
-    ([∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (thisp ,, o_field σ (Field cls f.1)) Vundef) -∗
+    ([∗ list] f ∈ flds, fld_opened σ cls thisp f) -∗
     wpi_members tu ρ cls thisp inits fields Q -∗
     (Q -∗ WPm (Fret Rdone, K) Φ) -∗
     WPm (Finits tu' ρ cls thisp items, K) Φ.
   Proof.
     move=> Hsub. elim: fields flds items Q K => [|m fs IH] flds items Q K /=.
     - move=> [<-] [<-]. iIntros "#M _ H HK". wp_tau. by iApply "HK".
-    - destruct (scalar_type (mem_type m)) as [[ty c]|] eqn:Hs => //=.
+    - destruct (fld_of m) as [k|] eqn:Hk => //=.
       destruct (mapM _ fs) as [fl'|] eqn:Hfs => //= -[<-].
+      have Hs' : forall ty' c', scalar_type (mem_type m) = Some (ty', c') -> k = FKscalar ty'.
+      { move=> ty' c' Hs. move: Hk. by rewrite /fld_of Hs => -[<-]. }
       rewrite /member_init.
       destruct (List.filter _ inits) as [|i [|i' is']] eqn:Hfl => //=.
       + case/bind_Some => it' [Hits [<-]].
         iIntros "#M [Hp F] H HK". wp_tau.
-        iMod (default_initialize_scalar with "H Hp") as "H"; first done.
-        rewrite interp_unfold /=. iMod "H".
-        iApply (IH with "M F H HK"); done.
+        destruct (fld_of_inv _ _ Hk) as [(ty & c & Hs & ->)|(c0 & Hs & Hm & ->)].
+        * iMod (default_initialize_scalar with "H Hp") as "H"; first done.
+          rewrite interp_unfold /=. iMod "H".
+          iApply (IH with "M F H HK"); done.
+        * rewrite Hm default_initialize_unfold /=. by iMod "H".
       + have Hi := filter_member_init _ _ _ _ Hfl.
         destruct (init_path i) as [|x| |] eqn:Hpath => //=.
         all: try by case/bind_Some => ? [_ ?].
@@ -412,7 +370,7 @@ Section with_cpp.
         wp_tau.
         rewrite /wpi /=.
         iApply (initialize_sound with "M H [Hp]"); first done.
-        { iIntros (ty' c' Hs'). rewrite Hs in Hs'. by case: Hs' => <- _. }
+        { iIntros (ty' c' Hs''). by rewrite (Hs' _ _ Hs''). }
         iIntros (free) "H". wp_tau.
         iApply (interp_sound with "M H"); first done.
         iIntros "H". wp_tau.
@@ -421,18 +379,24 @@ Section with_cpp.
 
   Lemma fields_svalid cls fields flds (thisp : ptr) :
     FIELDS fields = Some flds ->
-    ([∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (thisp ,, o_field σ (Field cls f.1)) Vundef) ⊢
-    ([∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (thisp ,, o_field σ (Field cls f.1)) Vundef) ∗
+    ([∗ list] f ∈ flds, fld_opened σ cls thisp f) ⊢
+    ([∗ list] f ∈ flds, fld_opened σ cls thisp f) ∗
     [∗ list] m ∈ fields, thisp |-> (_field (Field cls m.(mem_name)) |-> reference_toR m.(mem_type)).
   Proof.
     elim: fields flds => [|m fs IH] flds /=; first by move=> [<-] /=; iIntros "$".
-    destruct (scalar_type (mem_type m)) as [[ty c]|] eqn:Hs => //=.
+    destruct (fld_of m) as [k|] eqn:Hk => //=.
     case/bind_Some => fl' [Hfs [<-]] /=.
-    iIntros "[Hp F]". iDestruct (observe (reference_to ty _) with "Hp") as "#R".
-    iDestruct (IH with "F") as "[$ $]"; first done. iFrame "Hp".
-    rewrite _at_offsetR _at_reference_toR.
-    have [He _] := scalar_type_erase _ _ _ Hs. subst ty.
-    first [by rewrite reference_to_erase | by rewrite -reference_to_erase].
+    destruct (fld_of_inv _ _ Hk) as [(ty & c & Hs & ->)|(c0 & Hs & Hm & ->)]; simpl.
+    - iIntros "[Hp F]". iDestruct (observe (reference_to ty _) with "Hp") as "#R".
+      iDestruct (IH with "F") as "[$ $]"; first done. iFrame "Hp".
+      rewrite _at_offsetR _at_reference_toR.
+      have [He _] := scalar_type_erase _ _ _ Hs. subst ty.
+      first [by rewrite reference_to_erase | by rewrite -reference_to_erase].
+    - (* A class field: [type_ptr] of the kept block. *)
+      iIntros "[#T F]".
+      iDestruct (IH with "F") as "[$ $]"; first done. iFrame "T".
+      rewrite _at_offsetR _at_reference_toR Hm.
+      by iApply type_ptr_reference_to.
   Qed.
 
   (** The strict validity of the object and of its fields
@@ -440,9 +404,9 @@ Section with_cpp.
   Lemma svalid_members_intro cls fields flds (thisp : ptr) :
     FIELDS fields = Some flds ->
     struct_padding thisp cls (cQp.mut 1) -∗
-    ([∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (thisp ,, o_field σ (Field cls f.1)) Vundef) -∗
+    ([∗ list] f ∈ flds, fld_opened σ cls thisp f) -∗
     struct_padding thisp cls (cQp.mut 1) ∗
-    ([∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (thisp ,, o_field σ (Field cls f.1)) Vundef) ∗
+    ([∗ list] f ∈ flds, fld_opened σ cls thisp f) ∗
     thisp |-> svalid_members cls ((fun m => (m.(mem_name), m.(mem_type))) <$> fields).
   Proof.
     move=> Hf. iIntros "S F".
@@ -476,28 +440,28 @@ Section with_cpp.
       iIntros "!> _". by iApply mwp_loop. }
     rename s into st.
     have Hσ := sub_module_preserves_gstruct _ _ _ _ Hsub Hcls. rewrite Hσ.
-    destruct (struct_scalars st) as [flds|] eqn:Hst;
+    destruct (struct_fields st) as [flds|] eqn:Hst;
       last by iIntros "!> _"; iApply mwp_loop.
     destruct (ctor_items ib.1 st) as [items|] eqn:Hit;
       last by iIntros "!> _"; iApply mwp_loop.
     destruct (List.find _ ib.1) as [i|] eqn:Hfind;
       first by iIntros "!> _"; iApply mwp_loop.
-    have [Hb [Hv Hf]] := struct_scalars_inv _ _ Hst.
+    have Hf := struct_fields_inv _ _ Hst.
+    have [bitems [fitems [Hbi [Hfi ->]]]] := ctor_items_inv _ _ _ Hit.
     iDestruct "W" as "[B W]".
     iIntros "!> #M".
     iApply (mwp_open_struct with "B"); [done|done|done|].
-    iIntros "!> S F".
+    iIntros "!> S F _".
     iApply (cbind_sound with "W"). iIntros (ρ consts) "W". rewrite app_nil_r.
     wp_tau.
-    rewrite /wp_struct_initializer_list Hfind Hb /=.
+    rewrite /wp_struct_initializer_list Hfind.
     iDestruct (svalid_members_intro with "S F") as "(S & F & V)"; first done.
     iSpecialize ("W" with "V").
-    (* The identity of the object ([wp_init_identity]) is empty. *)
-    iDestruct "W" as "[_ W]".
-    iDestruct (identity_emp tu (c_class c) st true [c_class c] (cQp.mut 1) thisp Hσ Hcls Hb Hv)
-      as "[D _]".
-    iSpecialize ("W" with "D").
-    iApply (inits_sound with "M F W"); [exact: Hsub|exact: Hf|exact: Hit|].
+    iApply (bases_sound with "M W"); [exact: Hsub|exact: Hbi|].
+    (* The identity of the object ([wp_init_identity]): the step [Aident]. *)
+    iIntros "W". rewrite /wp_init_identity. iDestruct "W" as "[U W]".
+    iApply (ident_sound tu IOinit with "U W"); [exact: Hsub|done|]. iIntros "W".
+    iApply (inits_sound with "M F W"); [exact: Hsub|exact: Hf|exact: Hfi|].
     iIntros "W". wp_tau.
     iSpecialize ("W" with "[S]"); first by rewrite structR.unlock _at_as_Rep.
     rewrite wp_unseal.
@@ -517,7 +481,7 @@ Section with_cpp.
   Lemma each_sound tu tu' ρ cls (thisp : ptr) fields flds es free Q K Φ :
     sub_module tu tu' -> FIELDS fields = Some flds -> length es = length fields ->
     denoteModule tu' -∗
-    ([∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (thisp ,, o_field σ (Field cls f.1)) Vundef) -∗
+    ([∗ list] f ∈ flds, fld_opened σ cls thisp f) -∗
     wp_each tu ρ ((fun '(m, e) => (thisp ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
                     <$> combine fields es) free Q -∗
     (∀ free', Q free' -∗ WPm (Fret (Rtemps free'), K) Φ) -∗
@@ -528,11 +492,13 @@ Section with_cpp.
       iIntros "#M F H HK".
     - wp_tau. by iApply "HK".
     - move: Hf => /=.
-      destruct (scalar_type (mem_type m)) as [[ty c]|] eqn:Hs => //=.
+      destruct (fld_of m) as [k|] eqn:Hk => //=.
       case/bind_Some => fl' [Hfs [<-]].
+      have Hs' : forall ty' c', scalar_type (mem_type m) = Some (ty', c') -> k = FKscalar ty'.
+      { move=> ty' c' Hs. move: Hk. by rewrite /fld_of Hs => -[<-]. }
       iDestruct "F" as "[Hp F]". wp_tau.
       iApply (initialize_sound with "M H [Hp]"); first done.
-      { iIntros (ty' c' Hs'). rewrite Hs in Hs'. by case: Hs' => <- _. }
+      { iIntros (ty' c' Hs''). by rewrite (Hs' _ _ Hs''). }
       iIntros (free') "H". wp_tau.
       iApply (IH with "M F H HK"); [done|by move: Hlen => /= [->]].
   Qed.
@@ -550,16 +516,21 @@ Section with_cpp.
     have Hcls' := sub_module_preserves_gstruct _ _ _ _ Hsub Hcls.
     iDestruct (observe [| tu' ⊧ σ |] with "M") as %Hmod.
     have Hσ := sub_module_preserves_gstruct _ _ _ _ (genv_compat_submodule _ _ Hmod) Hcls'.
-    destruct (struct_scalars st) as [flds|] eqn:Hst;
+    destruct (struct_fields st) as [flds|] eqn:Hst;
       last by iApply mwp_loop; rewrite /= Hel Hd' Hc Hcls' Hst.
     rewrite /wp_struct_initlist.
+    destruct (bool_decide (s_bases st = [])) eqn:Hb0;
+      last by iApply mwp_loop; rewrite /= Hel Hd' Hc Hcls' Hst Hb0.
+    have Hb : s_bases st = [] by apply bool_decide_eq_true in Hb0.
+    destruct (has_vtable st) eqn:Hv;
+      first by iApply mwp_loop; rewrite /= Hel Hd' Hc Hcls' Hst Hb0 Hv.
     destruct (bool_decide (length es = length (s_bases st) + length (s_fields st))) eqn:Hlen;
       last by iDestruct "H" as %[].
-    iApply mwp_claim_obj; first by rewrite /= Hel Hd' Hc Hcls' Hst Hlen.
+    iApply mwp_claim_obj; first by rewrite /= Hel Hd' Hc Hcls' Hst Hb0 Hv Hlen.
     iIntros "!> #T B".
     iApply (mwp_open_struct with "B"); [done|exact Hσ|exact Hst|].
-    iIntros "!> S F".
-    have [Hb [Hv Hf]] := struct_scalars_inv _ _ Hst.
+    iIntros "!> S F _".
+    have Hf := struct_fields_inv _ _ Hst.
     move: Hlen. rewrite Hb /= => /bool_decide_eq_true Hlen.
     (* The identity of the object ([wp_init_identity]) is empty. *)
     iDestruct "H" as "[_ H]".

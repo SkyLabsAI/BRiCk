@@ -20,6 +20,48 @@ Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.machine.
 
+(** The fragments of one field [f] of the object of class [cls] at [p]
+    after [Aopen_struct] ([fld_opened]) and before [Aclose_struct]
+    ([fld_closed]). A scalar field is an uninitialized object at the open,
+    and an object with any value and any constness at the close. A class
+    field is a block that the machine keeps at the open (the program claims
+    it with [Aclaim_obj] when the constructor of the field starts), and the
+    program gives its storage back ([tblockR]) at the close, as the
+    destructor of the field returns it ([wp_destructor]). *)
+Definition fld_opened `{!cpp_logic thread_info Σ} (σ : genv) (cls : globname) (p : ptr)
+    (f : field_name.t * fld_kind) : mpred :=
+  match f.2 with
+  | FKscalar ty => tptsto ty (cQp.mut 1) (p ,, o_field σ (Field cls f.1)) Vundef
+  | FKclass c => type_ptr (Tnamed c) (p ,, o_field σ (Field cls f.1))
+  end.
+
+Definition fld_closed `{!cpp_logic thread_info Σ} (σ : genv) (cls : globname) (p : ptr)
+    (f : field_name.t * fld_kind) : mpred :=
+  match f.2 with
+  | FKscalar ty => ∃ c v, tptsto ty (cQp.mk c 1) (p ,, o_field σ (Field cls f.1)) v
+  | FKclass c => _at (p ,, o_field σ (Field cls f.1)) (tblockR (Tnamed c) (cQp.mut 1))
+  end.
+
+(** The identity tokens of the object of class [cls] at [p] before
+    ([ident_pre]) and after ([ident_post]) the identity change [op], in the
+    translation unit [tu] ([wp_init_identity], [wp_revert_identity],
+    [wp_settle_identity]). *)
+Definition ident_pre `{!cpp_logic thread_info Σ} {σ : genv} (tu : translation_unit)
+    (op : ident_op) (cls : globname) (p : ptr) : mpred :=
+  match op with
+  | IOinit => p |-> unsettledR tu false cls (cQp.mut 1)
+  | IOrevert => p |-> derivationsR tu true cls [cls] (cQp.mut 1)
+  | IOsettle => p |-> unsettledR tu true cls (cQp.mut 1)
+  end.
+
+Definition ident_post `{!cpp_logic thread_info Σ} {σ : genv} (tu : translation_unit)
+    (op : ident_op) (cls : globname) (p : ptr) : mpred :=
+  match op with
+  | IOinit => p |-> derivationsR tu true cls [cls] (cQp.mut 1)
+  | IOrevert => p |-> unsettledR tu false cls (cQp.mut 1)
+  | IOsettle => p |-> derivationsR tu true cls [cls] (cQp.mut 1)
+  end.
+
 Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : Type :=
 { mem_interp : mem -> iProp Σ
 
@@ -200,10 +242,15 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
       [mem_interp_alloc_array]): [tblockR (Tnamed cls) q] is abstract, with
       the axioms timeless, fractional, [CFracValid0] and [nonnullR] for a
       positive size, and [validR] ([logic/heap_pred/block.v]). The model
-      takes for it the full-size definition that block.v mentions: the
-      [size_of] bytes ([blockR]) with the alignment of [cls], for a class
-      with a sound layout (field offsets in the bounds and aligned), and
-      [False] for other classes. The memory has a set of "kept blocks"
+      takes for it the bytes of the data size of [cls] ([blockR]) with the
+      alignment of [cls] and a ghost token for [(p, cls)] (see
+      [mem_interp_open_struct] for the reason: base subobjects), for a class
+      with a sound layout (offsets of the fields and of the bases in the
+      bounds and aligned; the classes of the fields and of the bases have a
+      sound layout), and [False] for other classes. For a complete object,
+      the allocation keeps the bytes after the data size. The token gives
+      [CFracValid0] and [nonnullR] holds for the aligned live block. The
+      memory has a set of "kept blocks"
       [(ty, p)]; [mem_interp m] owns [p |-> tblockR ty 1] for each of them.
       [mem_alloc_obj] holds only for a fresh, aligned block of a class with
       a sound layout and a positive size; the block becomes a kept block. *)
@@ -223,6 +270,17 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     mem_claim_obj σ m ty p m' ->
     ⎡mem_interp m⎤ ==∗ ⎡mem_interp m'⎤ ∗ type_ptr ty p ∗ _at p (tblockR ty (cQp.mut 1))
 
+  (** A kept block has the type of its object ([Acheck_obj]). Before a call
+      that constructs its result in the storage at [p] ([wp_init_call]), the
+      machine checks that it keeps the block [(ty, p)]: [mem_claim_obj]
+      holds for some [m']. Why a model can satisfy it: [mem_interp m] owns
+      [p |-> tblockR ty 1] of each kept block, and [type_ptr ty p] holds for
+      it, as for [mem_interp_claim_obj]. [type_ptr] is persistent: the law
+      moves no ownership, and [mem_interp m] stays. *)
+; mem_interp_check_obj : forall m ty p m',
+    mem_claim_obj σ m ty p m' ->
+    ⎡mem_interp m⎤ -∗ ⎡mem_interp m⎤ ∗ type_ptr ty p
+
   (** A deallocation of the storage of a class object needs the full
       ownership of the storage. The model frees the block when [p] is the
       start of an allocated block; else it keeps the bytes and makes them
@@ -233,37 +291,112 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     (∀ m', [| mem_free_obj σ m ty p m' |] ==∗ ⎡mem_interp m'⎤)
 
   (** The start of the construction of an object of a class of
-      [struct_scalars] ([Aopen_struct], [wp_ctor]): the storage becomes the
-      uninitialized fields (as [mem_interp_alloc]) and the padding
-      ([struct_padding], which [structR] is). Why a model can satisfy it:
-      the model splits the bytes of the block by the layout of [cls]; the
-      bytes that no field covers and a ghost token for [(p, cls)] are the
-      padding. The axioms of [struct_padding] hold: it is fractional and
-      timeless; [CFracValid0] holds because [tblockR (Tnamed cls) 1] is
-      exclusive for a class of positive size ([tblockR_observe_frac_valid];
-      [struct_scalars] requires [0 < s_size]), thus the model gives at most
-      one token for [(p, cls)]; [type_ptr (Tnamed cls) p] holds as for
-      [mem_interp_claim_obj]; the block is live ([struct_padding_live]). *)
+      [struct_fields] ([Aopen_struct], [wp_ctor]): the storage becomes the
+      padding ([struct_padding], which [structR] is) and the fields
+      ([fld_opened]): an uninitialized object for a scalar field (as
+      [mem_interp_alloc]), and a kept block (as [mem_interp_alloc_obj]) with
+      its [type_ptr] for a class field. Why a model can satisfy it: the
+      model splits the bytes of the block by the layout of [cls]; the bytes
+      that no field covers and a ghost token for [(p, cls)] are the padding.
+      A sound layout of [cls] (see [mem_interp_alloc_obj]) includes a sound
+      layout of the class of each class field, at an aligned offset in the
+      bounds; thus the bytes of a class field are the block that the model
+      takes for [tblockR] of its class, and the model keeps it ([mem_interp
+      m'] owns its [tblockR]). [struct_fields] requires distinct field names,
+      thus the fields are disjoint. The axioms of [struct_padding] hold: it is
+      fractional and timeless; [CFracValid0] holds because [tblockR (Tnamed
+      cls) 1] is exclusive for a class of positive size
+      ([tblockR_observe_frac_valid]; [struct_fields] requires [0 < s_size]),
+      thus the model gives at most one token for [(p, cls)]; [type_ptr
+      (Tnamed cls) p] holds as for [mem_interp_claim_obj]; the block is live
+      ([struct_padding_live]). [type_ptr] of a class field holds for its
+      aligned block, and agrees with [type_ptr_o_field_type_ptr]; it is
+      persistent, thus the law moves no ownership for it.
+
+      The base subobjects are as the class fields: the storage of each
+      base becomes a kept block, with its [type_ptr]. Bases are potentially
+      overlapping subobjects: the ABI can put a field of [cls] in the tail
+      padding of a base. Thus the model takes for [tblockR (Tnamed c)] of a
+      class [c] the bytes of the data size of [c] (not its full size), with
+      the alignment of [c] and a ghost token for [(p, c)] (the token makes
+      it exclusive also for a data size of zero; C++ puts no two subobjects
+      of one class type at one address). [tblockR] of a class is abstract
+      in BRiCk ([logic/heap_pred/block.v]) to permit this definition. The
+      tail padding of a complete object (from its data size to its size)
+      stays with the allocation, which [mem_interp] owns. [struct_fields]
+      requires distinct bases, and the layout puts the bases and the fields
+      at disjoint bytes in the data size of [cls]. [type_ptr] of a base
+      agrees with [type_ptr_o_base]. *)
 ; mem_interp_open_struct : forall m cls st flds p,
-    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_scalars st = Some flds ->
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_fields st = Some flds ->
     ⎡mem_interp m⎤ -∗ _at p (tblockR (Tnamed cls) (cQp.mut 1)) -∗
     [| exists m', mem_open_struct σ m cls p m' |] ∗
     (∀ m', [| mem_open_struct σ m cls p m' |] ==∗
        ⎡mem_interp m'⎤ ∗ struct_padding p cls (cQp.mut 1) ∗
-       [∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (p ,, o_field σ (Field cls f.1)) Vundef)
+       ([∗ list] f ∈ flds, fld_opened σ cls p f) ∗
+       [∗ list] b ∈ st.(s_bases), type_ptr (Tnamed b.1) (p ,, o_base σ cls b.1))
 
   (** The end of the object at the end of its destructor ([Aclose_struct],
-      [wp_dtor]): the inverse of [mem_interp_open_struct]. The fields can
-      hold any value, and can be <<const>>. The model joins the bytes of
+      [wp_dtor]): the inverse of [mem_interp_open_struct]. The scalar fields
+      can hold any value, and can be <<const>>. The program gives the
+      storage of each class field ([fld_closed]): the destructor of the
+      field gave it back ([wp_destructor]). The model joins the bytes of
       the fields and of the padding to the block again; the token of
-      [(p, cls)] ends. *)
+      [(p, cls)] ends. The law takes the full [tblockR] of each class field,
+      thus the machine does not keep the block of a class field at this
+      point (two full fragments of an exclusive block are not valid). The
+      same holds for the storage of each base, which the destructor of the
+      base gives back. *)
 ; mem_interp_close_struct : forall m cls st flds p,
-    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_scalars st = Some flds ->
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_fields st = Some flds ->
     ⎡mem_interp m⎤ -∗ struct_padding p cls (cQp.mut 1) -∗
-    ([∗ list] f ∈ flds, ∃ c v, tptsto f.2 (cQp.mk c 1) (p ,, o_field σ (Field cls f.1)) v) -∗
+    ([∗ list] f ∈ flds, fld_closed σ cls p f) -∗
+    ([∗ list] b ∈ st.(s_bases), _at (p ,, o_base σ cls b.1) (tblockR (Tnamed b.1) (cQp.mut 1))) -∗
     [| exists m', mem_close_struct σ m cls p m' |] ∗
     (∀ m', [| mem_close_struct σ m cls p m' |] ==∗
        ⎡mem_interp m'⎤ ∗ _at p (tblockR (Tnamed cls) (cQp.mut 1)))
+
+  (** An identity change ([Aident]): the step writes the dynamic type
+      ([mem_derivation]) of the object of class [cls] at [p] and of its base
+      subobjects. The law takes the full tokens before the change
+      ([ident_pre]) and gives the tokens after the change ([ident_post]).
+      The machine can also loop at this step, thus the law applies only when
+      [mem_identity] holds.
+
+      Why a memory model can satisfy this law, with the model of
+      [mem_interp_derivation] (the map [vt] and the view camera):
+      - The memory also has a set [iss] of the pairs [(p, cls)] for which
+        the logic has the token of [cls] itself ("issued" tokens), and
+        [mem_interp m] owns the authoritative part of [iss] too. A new full
+        fragment at [(p, cls)] is valid only if [(p, cls)] is not in [iss];
+        then the model can add it to [iss] and create the fragment.
+      - [IOinit]: [mem_identity] holds only if [(p, cls)] is not in [iss].
+        The step adds [(p, cls)] to [iss] and sets [vt] for [p] (if [cls]
+        has virtual functions) and for each base subobject with virtual
+        functions, with the paths of [derivationsR tu true cls [cls]]. The
+        logic gives the full fragments of the bases (path [nil]); the model
+        changes them to the new paths together with [●]: a full fragment
+        excludes all other fragments at its pointer, thus this is a
+        frame-preserving update, and the view relation holds for the new
+        [vt]. The new fragment of [cls] itself (if [cls] has virtual
+        functions) comes from [iss]. No ownership is duplicated: the law
+        takes the tokens of the bases and gives one token for each
+        subobject.
+      - [IOrevert]: the inverse. The logic gives the full fragment of [cls]
+        itself back; the step removes [(p, cls)] from [iss], and the model
+        changes the fragments of the bases to the path [nil] (as
+        [mdc_path_forget]). The step can keep or remove the entries of
+        [vt]: the view relation does not constrain the path [nil].
+      - [IOsettle]: as [IOinit], for the base [cls] at [p], with the token
+        of [cls] itself in the logic (the [true] of [unsettledR]); [iss]
+        does not change.
+      - Fuel: the tokens use the fuel of [derivationsR] for [genv_tu σ];
+        without enough fuel they are an [ERROR] ([False]), and the law holds
+        trivially. *)
+; mem_interp_identity : forall m op cls p m',
+    mem_identity σ m op cls p m' ->
+    ⎡mem_interp m⎤ -∗ ident_pre (genv_tu σ) op cls p ==∗
+    ⎡mem_interp m'⎤ ∗ ident_post (genv_tu σ) op cls p
 }.
 #[global] Arguments StateInterp {_ _ _} _ {_}.
 #[global] Arguments mem_interp {_ _ _ _ _ _} _.

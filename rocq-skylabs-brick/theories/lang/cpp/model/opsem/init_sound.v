@@ -41,9 +41,6 @@ Section with_cpp.
   Lemma wp_init_binop_spaceship_sound : RULE (@wp_init_binop_spaceship).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_comma_sound : RULE (@wp_init_comma).
-  Proof. init_loop. Qed.
-
   Lemma wp_init_cast_noop_sound : RULE (@wp_init_cast_noop).
   Proof. init_loop. Qed.
 
@@ -53,26 +50,15 @@ Section with_cpp.
   Lemma wp_init_cast_ctor_sound : RULE (@wp_init_cast_ctor).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_explicit_cast_sound : RULE (@wp_init_explicit_cast).
-  Proof. init_loop. Qed.
-
-  Lemma wp_init_condition_sound : RULE (@wp_init_condition).
-  Proof. init_loop. Qed.
-
   Lemma wp_init_implicit_sound : RULE (@wp_init_implicit).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_call_sound : RULE (@wp_init_call).
-  Proof. init_loop. Qed.
+  (* [wp_init_call_sound] is in [class_call_sound.v]. *)
 
-  Lemma wp_init_member_call_sound : RULE (@wp_init_member_call).
-  Proof. init_loop. Qed.
+  (* [wp_init_member_call_sound] and [wp_init_operator_call_sound] are in
+     [class_call_sound.v]. *)
 
-  Lemma wp_init_operator_call_sound : RULE (@wp_init_operator_call).
-  Proof. init_loop. Qed.
-
-  Lemma wp_init_clean_sound : RULE (@wp_init_clean).
-  Proof. init_loop. Qed.
+  (* [wp_init_clean_sound] is in [class_call_sound.v]. *)
 
   (* [wp_init_constructor_sound] is in [ctor_sound.v]. *)
 

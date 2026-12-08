@@ -161,7 +161,7 @@ Section with_cpp.
 
   (** An argument for a parameter of reference type ([wp_arg]). *)
   Lemma arg_ref_sound tu tu' ρ ty e (Q : ptr -> FreeTemps.t -> epred) K Φ :
-    sub_module tu tu' -> scalar_type ty = None ->
+    sub_module tu tu' -> scalar_type ty = None -> ref_type ty <> None ->
     denoteModule tu' -∗
     (Forall p, wp_initialize tu ρ ty p e (fun free =>
        Q p (if is_trivially_destructible tu ty then free
@@ -169,8 +169,8 @@ Section with_cpp.
     (∀ p free, Q p free -∗ WPm (Fret (Rloc p free), K) Φ) -∗
     WPm (Farg tu' ρ (CIarg ty e), K) Φ.
   Proof.
-    iIntros (Hsub Hs) "#M H HK".
-    destruct (ref_type ty) as [[t rv]|] eqn:Hr; last by iApply mwp_loop; rewrite /= Hs Hr.
+    iIntros (Hsub Hs Hr0) "#M H HK".
+    destruct (ref_type ty) as [[t rv]|] eqn:Hr; last done.
     have Ht := ref_type_some _ _ _ Hr. subst ty.
     iApply mwp_alloc; first by destruct rv. iIntros "!>" (p) "Hp". iSpecialize ("H" $! p).
     iApply (initref_sound with "M H Hp"); first done.
@@ -181,6 +181,25 @@ Section with_cpp.
 
   (** <<return e;>> with a result of reference type or of type <<void>>
       ([wp_return] and [plan_return_other]). *)
+  (** A result of class type ([plan_return_class]): the machine initializes
+      the object at the location that the caller gives ([ret_slot]). *)
+  Lemma return_class_sound tu tu' ρ rty e c (Q : ptr -> epred) K Φ :
+    sub_module tu tu' -> scalar_type rty = None ->
+    plan σ c = plan_return_class tu' ρ rty e K ->
+    denoteModule tu' -∗
+    (Forall p, wp_initialize tu ρ rty p e (fun frees => interp tu frees (Q p))) -∗
+    (∀ p free, interp tu free (Q p) -∗ WPm (Fret (Rtemps free), KFreturn tu' p :: K) Φ) -∗
+    WPm c Φ.
+  Proof.
+    iIntros (Hsub Hs Hp) "#M H Hret". move: Hp. rewrite /plan_return_class.
+    destruct (decompose_type rty) as [cv t]; destruct t; try by move=> Hp; iApply mwp_loop.
+    destruct (ret_slot K) as [p|]; move=> Hp; last by iApply mwp_loop.
+    iApply mwp_tau; first exact: Hp. iNext. iSpecialize ("H" $! p).
+    iApply (initialize_sound with "M H"); first done.
+    { iIntros (ty c' Hs'). by rewrite Hs in Hs'. }
+    iIntros (free) "H". by iApply "Hret".
+  Qed.
+
   Lemma return_other_sound tu tu' ρ e (Q : Kpred) K Φ :
     sub_module tu tu' -> scalar_type (get_return_type ρ) = None ->
     denoteModule tu' -∗
@@ -202,7 +221,10 @@ Section with_cpp.
       rewrite (ref_type_some _ _ _ Hr).
       iApply (initref_sound with "M H Hp"); first done.
       iIntros (free) "H". by iApply "Hret".
-    - destruct (get_return_type ρ) eqn:Hrt; try by iApply mwp_loop.
+    - destruct (decide (get_return_type ρ = Tvoid)) as [Hv|Hv]; last first.
+      { iApply (return_class_sound with "M H Hret"); [done|done|].
+        rewrite Hp. by destruct (get_return_type ρ). }
+      rewrite Hv in Hp |- *.
       iApply mwp_alloc; first exact: Hp. iIntros "!>" (p) "Hp". iSpecialize ("H" $! p).
       rewrite /wp_initialize qual_norm_decompose_type /= wp_initialize_unqualified_elim /=.
       rewrite wp_operand_unseal. iApply ("H" $! tu' with "[//] M").
@@ -216,7 +238,7 @@ Section with_cpp.
 
   (** ** Temporaries *)
 
-  (** A temporary of scalar type ([plan_temp]). *)
+  (** A temporary of scalar type or of class type ([plan_temp]). *)
   Lemma temp_sound tu tu' ρ e c (Q : ptr -> FreeTemps.t -> epred) K Φ :
     sub_module tu tu' -> plan σ c = plan_temp tu' ρ e K ->
     denoteModule tu' -∗
@@ -226,7 +248,13 @@ Section with_cpp.
     WPm c Φ.
   Proof.
     iIntros (Hsub Hp) "#M H HK". rewrite /plan_temp in Hp.
-    destruct (scalar_type (type_of e)) as [[ty c']|] eqn:Hs; last by iApply mwp_loop.
+    destruct (scalar_type (type_of e)) as [[ty c']|] eqn:Hs.
+    2:{ (* A temporary of class type. *)
+      destruct (decompose_type (type_of e)) as [cv t] eqn:Hd.
+      destruct t; try by iApply mwp_loop.
+      iApply mwp_alloc_obj; first exact: Hp. iIntros "!>" (a). iSpecialize ("H" $! a).
+      iApply (initialize_class_sound with "M H"); [done|exact: Hd|].
+      iIntros (free) "R Q". wp_tau. by iApply ("HK" with "R Q"). }
     have [Hty _] := scalar_type_erase _ _ _ Hs.
     iApply mwp_alloc; first exact: Hp. iIntros "!>" (a) "Ha".
     iDestruct (observe (reference_to ty a) with "Ha") as "#R".

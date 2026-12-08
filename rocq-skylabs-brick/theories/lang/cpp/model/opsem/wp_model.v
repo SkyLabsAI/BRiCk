@@ -359,13 +359,29 @@ Section with_cpp.
       (ty : decltype) (Q : epred) : mpred :=
     ∀ K Φ, (Q -∗ WPm (Fret Rdone, K) Φ) -∗ WPm (Fconst from to p ty, K) Φ.
 
-  (** The machine does not support the builtin functions and the atomic
-      operations: it loops where the rules of BRiCk use [wp_builtin] or
-      [wp_atom]. Thus the trivial model is sufficient. *)
+  (** The machine does not support the builtin functions: it loops where the
+      rules of BRiCk use [wp_builtin]. Thus the trivial model is
+      sufficient. *)
   Definition wp_builtin_m (b : BuiltinFn) (fty : functype) (args : list val)
       (Q : val -> epred) : mpred := True.
+
+  (** The model of [wp_atom]: the operation that [atom_decode] gives is one
+      machine step ([Aatom], [Fatom]). The fancy updates before and after
+      the step have the mask [M], thus a rule can open invariants (in [M])
+      around the step ([wrap_shift], [AU1]): this is the physical atomicity
+      that Iris needs. The result has the type [atom_ret_type ao ty]. The
+      machine loops on the operations that [atom_decode] does not support;
+      for them the model is [True]. *)
   Definition wp_atom_m (M : coPset) (ao : AtomicOp) (ty : type) (args : list val)
-      (Q : val -> mpred) : mpred := True.
+      (Q : val -> mpred) : mpred :=
+    match atom_decode ao ty args with
+    | Some op =>
+        ∀ m, ⎡mem_interp m⎤ ={M,∅}=∗
+          [| exists m' w, atom_step σ m ty op m' w |] ∗
+          ▷ ∀ m' w, [| atom_step σ m ty op m' w |] ={∅,M}=∗
+            ⎡mem_interp m'⎤ ∗ has_type w (atom_ret_type ao ty) ∗ Q w
+    | None => True
+    end.
 
   (** ** The structural rules *)
 

@@ -52,15 +52,18 @@ Require Import skylabs.iris.extra.bi.errors.
 Require Import skylabs.lang.cpp.logic.expr.
 Require Import skylabs.lang.cpp.model.opsem.model_sig.
 Require skylabs.lang.cpp.model.opsem.array_sound.
+Require skylabs.lang.cpp.model.opsem.atomic_sound.
 Require skylabs.lang.cpp.model.opsem.aux_sound.
 Require skylabs.lang.cpp.model.opsem.builtin_sound.
 Require skylabs.lang.cpp.model.opsem.call_sound.
+Require skylabs.lang.cpp.model.opsem.class_call_sound.
 Require skylabs.lang.cpp.model.opsem.const_sound.
 Require skylabs.lang.cpp.model.opsem.ctor_sound.
 Require skylabs.lang.cpp.model.opsem.expr_agg_sound.
 Require skylabs.lang.cpp.model.opsem.expr_binop_sound.
 Require skylabs.lang.cpp.model.opsem.expr_cast_sound.
 Require skylabs.lang.cpp.model.opsem.expr_lval_sound.
+Require skylabs.lang.cpp.model.opsem.expr_misc_sound.
 Require skylabs.lang.cpp.model.opsem.expr_sound.
 Require skylabs.lang.cpp.model.opsem.func_sound.
 Require skylabs.lang.cpp.model.opsem.init_sound.
@@ -68,6 +71,7 @@ Require skylabs.lang.cpp.model.opsem.mcall_sound.
 Require skylabs.lang.cpp.model.opsem.ref_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_switch_sound.
+Require skylabs.lang.cpp.model.opsem.subobj_sound.
 Require skylabs.lang.cpp.model.opsem.unsupported_sound.
 Require skylabs.lang.cpp.model.opsem.virt_sound.
 Require skylabs.lang.cpp.model.opsem.wp_sound.
@@ -778,7 +782,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
     Lemma wp_init_comma : forall ty p e1 e2 Q,
         wp_discard e1 (fun free1 => wp_init ty p e2 (fun free2 => Q (free2 >*> free1)))
         |-- wp_init ty p (Ecomma e1 e2) Q.
-    Proof. exact: init_sound.wp_init_comma_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_init_comma_sound. Qed.
 
     (** short-circuting operators *)
     Lemma wp_operand_seqand : forall e1 e2 Q,
@@ -1121,19 +1125,19 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
     Lemma wp_lval_explicit_cast : forall s t e Q,
           wp_lval e Q
       |-- wp_lval (Eexplicit_cast s t e) Q.
-    Proof. exact: unsupported_sound.wp_lval_explicit_cast_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_lval_explicit_cast_sound. Qed.
 
     Lemma wp_xval_explicit_cast : forall s t e Q,
           wp_xval e Q
       |-- wp_xval (Eexplicit_cast s t e) Q.
-    Proof. exact: unsupported_sound.wp_xval_explicit_cast_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_xval_explicit_cast_sound. Qed.
 
     (* TODO NAMES: does this need to check the types [t] and [t'] are
        consistent? *)
     Lemma wp_init_explicit_cast : forall p s t e Q,
           wp_init t p e Q
       |-- wp_init t p (Eexplicit_cast s t e) Q.
-    Proof. exact: init_sound.wp_init_explicit_cast_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_init_explicit_cast_sound. Qed.
 
     (** You can cast anything to void, but an expression of type
         [void] can only be a pr_value *)
@@ -1206,7 +1210,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
       | _, _ => False
       end
       |-- wp_lval (Ecast (Cderived2base path (Tref ty)) e) Q.
-    Proof. exact: unsupported_sound.wp_lval_cast_derived2base_sound. Qed.
+    Proof. exact: subobj_sound.wp_lval_cast_derived2base_sound. Qed.
 
     Lemma wp_xval_cast_derived2base : forall e ty path Q,
       match drop_qualifiers (type_of e), drop_qualifiers ty with
@@ -1221,7 +1225,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
       | _, _ => False
       end
       |-- wp_xval (Ecast (Cderived2base path (Trv_ref ty)) e) Q.
-    Proof. exact: unsupported_sound.wp_xval_cast_derived2base_sound. Qed.
+    Proof. exact: subobj_sound.wp_xval_cast_derived2base_sound. Qed.
 
     (** A null pointer converts to a null pointer ([conv.ptr]). *)
     Lemma wp_operand_cast_derived2base : forall e ty path Q,
@@ -1260,7 +1264,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
       | _, _ => False
       end
       |-- wp_lval (Ecast (Cbase2derived path (Tref ty)) e) Q.
-    Proof. exact: unsupported_sound.wp_lval_cast_base2derived_sound. Qed.
+    Proof. exact: subobj_sound.wp_lval_cast_base2derived_sound. Qed.
 
     Lemma wp_xval_cast_base2derived : forall e ty path Q,
       match drop_qualifiers (type_of e), drop_qualifiers ty with
@@ -1275,7 +1279,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
       | _, _ => False
       end
       |-- wp_xval (Ecast (Cbase2derived path (Trv_ref ty)) e) Q.
-    Proof. exact: unsupported_sound.wp_xval_cast_base2derived_sound. Qed.
+    Proof. exact: subobj_sound.wp_xval_cast_base2derived_sound. Qed.
 
     (** A null pointer converts to a null pointer ([expr.static.cast]). *)
     Lemma wp_operand_cast_base2derived : forall e ty path Q,
@@ -1402,7 +1406,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
            then wp_init ity addr th (fun frees => Q (frees >*> free))
            else wp_init ity addr el (fun frees => Q (frees >*> free))))
         |-- wp_init ity addr (Eif tst th el ty) Q.
-    Proof. exact: init_sound.wp_init_condition_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_init_condition_sound. Qed.
 
     Lemma wp_lval_implicit : forall e Q,
         wp_lval e Q |-- wp_lval (Eimplicit e) Q.
@@ -1546,7 +1550,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
         (letI* res, free := wp_call (evaluation_order.order_of (language_version tu) OOCall) (type_of f) f es in
              Reduce (init_receive addr res $ Q free))
       |-- wp_init ty addr (Ecall f es) Q.
-    Proof. exact: init_sound.wp_init_call_sound. Qed.
+    Proof. exact: class_call_sound.wp_init_call_sound. Qed.
 
     (** * Member calls *)
 
@@ -1687,7 +1691,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
          init_receive addr res $ Q free)
      |-- wp_init ty addr (Emember_call arrow (inl (f, ct, fty)) obj es) Q.
-    Proof. exact: init_sound.wp_init_member_call_sound. Qed.
+    Proof. exact: class_call_sound.wp_init_member_call_sound. Qed.
 
     (** * Operator Calls
         These are calls (or member calls) that are written as operators
@@ -1779,7 +1783,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
         (letI* res, free := wp_operator_call oo oi es in
          init_receive addr res $ Q free)
      |-- wp_init ty addr (Eoperator_call oo oi es) Q.
-    Proof. exact: init_sound.wp_init_operator_call_sound. Qed.
+    Proof. exact: class_call_sound.wp_init_operator_call_sound. Qed.
 
     (* null *)
     Lemma wp_null : forall Q,
@@ -1867,7 +1871,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
     Lemma wp_init_clean : forall ty e addr Q,
           wp_init ty addr e (fun frees => interp frees $ Q FreeTemps.id)
       |-- wp_init ty addr (Eandclean e) Q.
-    Proof. exact: init_sound.wp_init_clean_sound. Qed.
+    Proof. exact: class_call_sound.wp_init_clean_sound. Qed.
 
     (** [Ematerialize_temp e ty] is an xvalue that gets memory (with automatic
         storage duration) and initializes it using the expression.
@@ -1917,12 +1921,12 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
         (letI* v, free := wp_glval e in
          v |-> anyR ty 1$m ** (v |-> tblockR ty 1$m -* Q Vvoid free))
         |-- wp_operand (Epseudo_destructor false ty e) Q.
-    Proof. exact: unsupported_sound.wp_operand_pseudo_destructor_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_operand_pseudo_destructor_sound. Qed.
     Lemma wp_operand_pseudo_destructor_arrow : forall e ty ety (_ : (unptr $ type_of e) = Some ety) Q,
         (letI* v, free := wp_glval (Ederef e ety) in
          v |-> anyR ty 1$m ** (v |-> tblockR ty 1$m -* Q Vvoid free))
         |-- wp_operand (Epseudo_destructor true ty e) Q.
-    Proof. exact: unsupported_sound.wp_operand_pseudo_destructor_arrow_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_operand_pseudo_destructor_arrow_sound. Qed.
 
     (* [Eimplicit_init] nodes reflect implicit /value initializations/ which are inserted
        into the AST by Clang [1]. The C++ standard states that value initializations [2]
@@ -2215,14 +2219,14 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
           | Some v => Q v FreeTemps.id
           end
       |-- wp_operand (Einitlist nil None t) Q.
-    Proof. exact: unsupported_sound.wp_operand_initlist_default_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_operand_initlist_default_sound. Qed.
 
     Lemma wp_operand_initlist_prim : forall t e Q,
           (if prim_initializable t
            then wp_operand e Q
            else False)
       |-- wp_operand (Einitlist (e :: nil) None t) Q.
-    Proof. exact: unsupported_sound.wp_operand_initlist_prim_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_operand_initlist_prim_sound. Qed.
 
     Definition struct_inits (s : Struct) (es : list Expr) : option (list Initializer) :=
       let info :=
@@ -2456,12 +2460,12 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
     Lemma wp_lval_opaque_ref : forall n ρ ty Q,
           wp_lval tu ρ (Evar (localname.opaque n) ty) Q
       |-- wp_lval tu ρ (Eopaque_ref n (Tref ty)) Q.
-    Proof. exact: unsupported_sound.wp_lval_opaque_ref_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_lval_opaque_ref_sound. Qed.
 
     Lemma wp_xval_opaque_ref : forall n ρ ty Q,
           wp_lval tu ρ (Evar (localname.opaque n) ty) Q
       |-- wp_xval tu ρ (Eopaque_ref n (Trv_ref ty)) Q.
-    Proof. exact: unsupported_sound.wp_xval_opaque_ref_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_xval_opaque_ref_sound. Qed.
 
     (* Maybe do something similar to what was suggested for `wp_lval_opaque_ref` above. *)
     Lemma wp_operand_arrayloop_index : forall ρ level ty Q,
@@ -2555,11 +2559,11 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
         |-- wp tu ρ (Eif2 n common tst th el ty) Q.
 
     Lemma wp_lval_condition2 : Reduce (wp_cond2 wp_lval).
-    Proof. exact: unsupported_sound.wp_lval_condition2_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_lval_condition2_sound. Qed.
     Lemma wp_xval_condition2 : Reduce (wp_cond2 wp_xval).
-    Proof. exact: unsupported_sound.wp_xval_condition2_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_xval_condition2_sound. Qed.
     Lemma wp_operand_condition2 : Reduce (wp_cond2 wp_operand).
-    Proof. exact: unsupported_sound.wp_operand_condition2_sound. Qed.
+    Proof. exact: expr_misc_sound.wp_operand_condition2_sound. Qed.
 
     (* Note: This one is more subtle because the [free] from the [wp_initialize]
        could (in theory) be the [free] for the then branch. This happens if the

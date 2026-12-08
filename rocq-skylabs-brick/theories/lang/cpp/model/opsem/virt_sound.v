@@ -53,7 +53,7 @@ Section with_cpp.
     denoteModule tu' -∗
     wp_mcall tu ρ arrow invoke eo obj fty es Q -∗
     (∀ ft acc this ps,
-       [| scalar_params ft.(ft_params) = true |] -∗
+       [| scalar_params tu' ft.(ft_params) = true |] -∗
        [| length ft.(ft_params) = length es |] -∗
        [| acc_insert acc nil = this :: ps |] -∗
        invoke this ps (fun v => interp tu (arg_destroy tu ft.(ft_params) es ps)
@@ -89,14 +89,14 @@ Section with_cpp.
       receives the result object. *)
   Lemma call_ret_sound tu tu' vc rty ts es ps r free (Q : ptr -> FreeTemps.t -> epred) K Φ :
     sub_module tu tu' ->
-    scalar_params ts = true -> length ts = length es ->
+    scalar_params tu' ts = true -> length ts = length es ->
     denoteModule tu' -∗
     interp tu (arg_destroy tu ts es ps) (Q r free) -∗
     (∀ r free, Q r free -∗ WPm (Fret (Robj r), KFrecv vc rty free :: K) Φ) -∗
     WPm (Fret (Robj r), KFcall_ret tu' vc rty (call_ifree ts ps) free :: K) Φ.
   Proof.
     iIntros (Hsub Hsc Hlen) "#M H HK". wp_tau.
-    rewrite early_destroy_scalar //.
+    rewrite (early_destroy_scalar _ tu') //.
     iApply (interp_sound with "M H"); first done.
     iIntros "Q"; wp_tau; by iApply "HK".
   Qed.

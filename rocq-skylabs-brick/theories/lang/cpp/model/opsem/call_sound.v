@@ -46,19 +46,47 @@ Proof.
   - by destruct ty.
 Qed.
 
-Definition scalar_params (ts : list type) : bool := forallb param_ok ts.
-
-(** The immediate destructions of [wp_args] for scalar parameters. *)
-Lemma early_destroy_scalar tu ts es ps :
-  scalar_params ts = true -> length ts = length es ->
-  early_destroy tu (zip_with (fun '((ty, _) : type * Expr) (p : ptr) => (ty, p)) (combine ts es) ps) =
-  map (fun '(t, p) => FreeTemps.delete None t p) (zip ts ps).
+(** A parameter of class type of the machine ([class_param] in the running
+    unit [tu']) is not trivially destructible in each unit that [tu']
+    contains. *)
+Lemma class_param_not_trivial tu tu' ty :
+  sub_module tu tu' -> class_param tu' ty = true -> is_trivially_destructible tu ty = false.
 Proof.
-  elim: ts es ps => [|t ts IH] [|e es] [|p ps] //=.
+  move=> Hsub. rewrite /class_param. destruct ty => //.
+  destruct (types tu' !! gn) as [g'|] eqn:Hg' => //. destruct g' => //. move=> Hnt.
+  have -> : is_trivially_destructible tu (Tnamed gn) =
+            match types tu !! gn with
+            | Some (Gunion u) => u.(u_trivially_destructible)
+            | Some (Gstruct s) => s.(s_trivially_destructible)
+            | Some (Gopaque o) => o.(o_trivially_destructible)
+            | _ => false
+            end by reflexivity.
+  destruct (types tu !! gn) as [g|] eqn:Hg => //.
+  have [g2 [Hg2 Hle]] := sub_module_preserves_globdecl Hsub Hg.
+  rewrite Hg' in Hg2. case: Hg2 => ?. subst g2.
+  destruct g => //=; simpl in Hle; try done.
+  move: Hle. case_bool_decide as Heq => // _. subst.
+  by destruct (s_trivially_destructible s).
+Qed.
+
+(** The parameter types of the machine in the running unit [tu']. *)
+Definition scalar_params (tu' : translation_unit) (ts : list type) : bool :=
+  forallb (param_ok_in tu') ts.
+
+(** The immediate destructions of [wp_args] for the parameters of the
+    machine ([call_ifree]). *)
+Lemma early_destroy_scalar tu tu' ts es ps :
+  sub_module tu tu' -> scalar_params tu' ts = true -> length ts = length es ->
+  early_destroy tu (zip_with (fun '((ty, _) : type * Expr) (p : ptr) => (ty, p)) (combine ts es) ps) =
+  omap (fun '(t, p) => if param_ok t then Some (FreeTemps.delete None t p) else None) (zip ts ps).
+Proof.
+  move=> Hsub. elim: ts es ps => [|t ts IH] [|e es] [|p ps] //=.
   move=> /andb_prop [Ht Hts] [Hlen].
   rewrite /early_destroy /=.
-  rewrite (param_ok_trivially_destructible _ _ Ht) /=.
-  f_equal. exact: IH.
+  destruct (param_ok t) eqn:Hp.
+  - rewrite (param_ok_trivially_destructible _ _ Hp) /=. f_equal. exact: IH.
+  - move: Ht. rewrite /param_ok_in Hp /= => Hc.
+    rewrite (class_param_not_trivial _ _ _ Hsub Hc) /=. exact: IH.
 Qed.
 
 Lemma call_language_version_sub tu tu' :
@@ -118,8 +146,17 @@ Section with_cpp.
       iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ Q". iIntros (w Hw).
       iDestruct "Q" as (fp) "[-> Q]". rewrite (call_val_related_ptr _ _ _ Hw).
       wp_tau. by iApply "HK".
-    - destruct (scalar_type ty) as [[ty' c]|] eqn:Hs;
-        last by iApply (arg_ref_sound with "M H HK").
+    - destruct (scalar_type ty) as [[ty' c]|] eqn:Hs; last first.
+      { destruct (ref_type ty) as [r|] eqn:Hr; first by iApply (arg_ref_sound with "M H HK"); rewrite ?Hr.
+        (* A parameter of class type ([class_param]). *)
+        destruct ty; try by iApply mwp_loop; rewrite /= ?Hs ?Hr.
+        destruct (class_param tu' (Tnamed gn)) eqn:Hc;
+          last by iApply mwp_loop; rewrite /= ?Hs ?Hr Hc.
+        iApply mwp_alloc_obj; first by rewrite /= ?Hs ?Hr Hc.
+        iIntros "!>" (p). iSpecialize ("H" $! p).
+        iApply (initialize_class_sound with "M H"); [done|done|].
+        iIntros (free) "_ Q". wp_tau.
+        rewrite (class_param_not_trivial _ _ _ Hsub Hc). by iApply "HK". }
       iApply mwp_alloc; first by rewrite /= Hs.
       iIntros "!>" (p) "Hp".
       iApply (initialize_sound with "M H [Hp]"); first done.
@@ -297,7 +334,7 @@ Section with_cpp.
     iApply mwp_tau; first by rewrite /= Hres. iNext.
     rewrite wp_fptr_unseal. iApply (wp_fptr_m_elim with "H").
     iIntros (r) "H". wp_tau.
-    rewrite early_destroy_scalar //.
+    rewrite (early_destroy_scalar _ tu') //.
     iApply (interp_sound with "M H"); first done.
     iIntros "Q". wp_tau. by iApply "HK".
   Qed.

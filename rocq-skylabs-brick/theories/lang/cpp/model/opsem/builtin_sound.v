@@ -4,10 +4,11 @@
  * See the LICENSE-BedRock file in the repository root for details.
  *)
 
-(** * Soundness of the rules for [wp_builtin] and [wp_atom]
+(** * Soundness of the rules for [wp_builtin]
 
-The machine does not support the builtin functions and the atomic operations.
-The model of [wp_builtin] and [wp_atom] is [True]. Thus each rule holds. *)
+The machine does not support the builtin functions. The model of
+[wp_builtin] is [True]. Thus each rule holds. The rules for [wp_atom] are in
+[atomic_sound.v]. *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 
@@ -27,8 +28,6 @@ Section with_cpp.
 
   #[local] Ltac builtin_triv :=
     intros; rewrite wp_builtin_unseal /wp_builtin_m; by iIntros.
-  #[local] Ltac atom_triv :=
-    intros; rewrite wp_atom_unseal /wp_atom_m; by iIntros.
 
   Lemma wp_builtin_frame_sound :
     ltac:(let T := type of (@wp_builtin_frame thread_info Σ CL σ) in exact T).
@@ -105,93 +104,5 @@ Section with_cpp.
   Lemma wp_launder_sound :
     ltac:(let T := type of (@wp_launder thread_info Σ CL σ) in exact T).
   Proof. builtin_triv. Qed.
-
-  Lemma wp_atom_load_cst_sound :
-    ltac:(let T := type of (@wp_atom_load_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_store_cst_sound :
-    ltac:(let T := type of (@wp_atom_store_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_exchange_n_cst_sound :
-    ltac:(let T := type of (@wp_atom_exchange_n_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_exchange_cst_sound :
-    ltac:(let T := type of (@wp_atom_exchange_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_compare_exchange_n_cst_sound :
-    ltac:(let T := type of (@wp_atom_compare_exchange_n_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_compare_exchange_n_cst_bool_sound :
-    ltac:(let T := type of (@wp_atom_compare_exchange_n_cst_bool thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_compare_exchange_n_cst_weak_sound :
-    ltac:(let T := type of (@wp_atom_compare_exchange_n_cst_weak thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_compare_exchange_n_cst_weak_bool_sound :
-    ltac:(let T := type of (@wp_atom_compare_exchange_n_cst_weak_bool thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_compare_exchange_cst_sound :
-    ltac:(let T := type of (@wp_atom_compare_exchange_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_compare_exchange_cst_weak_sound :
-    ltac:(let T := type of (@wp_atom_compare_exchange_cst_weak thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_fetch_add_cst_sound :
-    ltac:(let T := type of (@wp_atom_fetch_add_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_fetch_sub_cst_sound :
-    ltac:(let T := type of (@wp_atom_fetch_sub_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_fetch_and_cst_sound :
-    ltac:(let T := type of (@wp_atom_fetch_and_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_fetch_xor_cst_sound :
-    ltac:(let T := type of (@wp_atom_fetch_xor_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_fetch_or_cst_sound :
-    ltac:(let T := type of (@wp_atom_fetch_or_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_fetch_nand_cst_sound :
-    ltac:(let T := type of (@wp_atom_fetch_nand_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_add_fetch_cst_sound :
-    ltac:(let T := type of (@wp_atom_add_fetch_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_sub_fetch_cst_sound :
-    ltac:(let T := type of (@wp_atom_sub_fetch_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_and_fetch_cst_sound :
-    ltac:(let T := type of (@wp_atom_and_fetch_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_xor_fetch_cst_sound :
-    ltac:(let T := type of (@wp_atom_xor_fetch_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_or_fetch_cst_sound :
-    ltac:(let T := type of (@wp_atom_or_fetch_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
-
-  Lemma wp_atom_nand_fetch_cst_sound :
-    ltac:(let T := type of (@wp_atom_nand_fetch_cst thread_info Σ CL σ) in exact T).
-  Proof. atom_triv. Qed.
 
 End with_cpp.
