@@ -47,6 +47,7 @@ Require skylabs.lang.cpp.model.opsem.aux_sound.
 Require skylabs.lang.cpp.model.opsem.builtin_sound.
 Require skylabs.lang.cpp.model.opsem.call_sound.
 Require skylabs.lang.cpp.model.opsem.const_sound.
+Require skylabs.lang.cpp.model.opsem.ctor_sound.
 Require skylabs.lang.cpp.model.opsem.expr_agg_sound.
 Require skylabs.lang.cpp.model.opsem.expr_binop_sound.
 Require skylabs.lang.cpp.model.opsem.expr_cast_sound.
@@ -55,9 +56,11 @@ Require skylabs.lang.cpp.model.opsem.expr_sound.
 Require skylabs.lang.cpp.model.opsem.func_sound.
 Require skylabs.lang.cpp.model.opsem.init_sound.
 Require skylabs.lang.cpp.model.opsem.mcall_sound.
+Require skylabs.lang.cpp.model.opsem.ref_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_switch_sound.
 Require skylabs.lang.cpp.model.opsem.unsupported_sound.
+Require skylabs.lang.cpp.model.opsem.virt_sound.
 Require skylabs.lang.cpp.model.opsem.wp_sound.
 
 

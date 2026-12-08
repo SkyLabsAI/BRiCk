@@ -18,6 +18,92 @@ Require Import skylabs.lang.cpp.model.opsem.sound_base.
 
 #[local] Set Printing Coercions.
 
+(** ** Lifting lemmas for the objects of class type *)
+
+Section lifting.
+  Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
+  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
+
+  Lemma mwp_alloc_obj c ty k Φ :
+    plan σ c = Aalloc_obj ty k ->
+    ▷ (∀ p, WPm (k p) Φ) ⊢ WPm c Φ.
+  Proof.
+    iIntros (Hp) "H". iLöb as "IH". iApply mwp_lift; first by rewrite Hp.
+    iIntros (m) "Hm". iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
+    iSplit. { iPureIntro. exists c, m. rewrite /mstep Hp /=. by right. }
+    iIntros "!>" (c1 m'). rewrite /mstep Hp /=.
+    iIntros ([[p [Ha ->]]|[-> ->]]); iMod "Hclose" as "_".
+    - iMod (mem_interp_alloc_obj with "Hm") as "$"; first done.
+      iModIntro. by iApply "H".
+    - iModIntro. iFrame "Hm". by iApply "IH".
+  Qed.
+
+  Lemma mwp_claim_obj c ty p c' Φ :
+    plan σ c = Aclaim_obj ty p c' ->
+    ▷ (type_ptr ty p -∗ _at p (tblockR ty (cQp.mut 1)) -∗ WPm c' Φ) ⊢ WPm c Φ.
+  Proof.
+    iIntros (Hp) "H". iLöb as "IH". iApply mwp_lift; first by rewrite Hp.
+    iIntros (m) "Hm". iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
+    iSplit. { iPureIntro. exists c, m. rewrite /mstep Hp /=. by right. }
+    iIntros "!>" (c1 m'). rewrite /mstep Hp /=.
+    iIntros ([[Ha ->]|[-> ->]]); iMod "Hclose" as "_".
+    - iMod (mem_interp_claim_obj with "Hm") as "($ & T & B)"; first done.
+      iModIntro. by iApply ("H" with "T B").
+    - iModIntro. iFrame "Hm". by iApply "IH".
+  Qed.
+
+  Lemma mwp_free_obj c ty p c' Φ :
+    plan σ c = Afree_obj ty p c' ->
+    _at p (tblockR ty (cQp.mut 1)) -∗ ▷ WPm c' Φ -∗ WPm c Φ.
+  Proof.
+    iIntros (Hp) "Hp H". iApply mwp_lift; first by rewrite Hp.
+    iIntros (m) "Hm".
+    iDestruct (mem_interp_free_obj with "Hm Hp") as "[%Hred Hfree]".
+    iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
+    iSplit. { iPureIntro. destruct Hred as [m' ?]. exists c', m'. by rewrite /mstep Hp. }
+    iIntros "!>" (c1 m'). rewrite /mstep Hp /=. iIntros ([Hs ->]).
+    iMod "Hclose" as "_". iMod ("Hfree" $! m' with "[//]") as "$".
+    iModIntro. done.
+  Qed.
+
+  Lemma mwp_open_struct c cls st flds p c' Φ :
+    plan σ c = Aopen_struct cls p c' ->
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_scalars st = Some flds ->
+    _at p (tblockR (Tnamed cls) (cQp.mut 1)) -∗
+    ▷ (struct_padding p cls (cQp.mut 1) -∗
+       ([∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (p ,, o_field σ (Field cls f.1)) Vundef) -∗
+       WPm c' Φ) -∗
+    WPm c Φ.
+  Proof.
+    iIntros (Hp Hcls Hst) "Hp H". iApply mwp_lift; first by rewrite Hp.
+    iIntros (m) "Hm".
+    iDestruct (mem_interp_open_struct with "Hm Hp") as "[%Hred Hopen]"; [done..|].
+    iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
+    iSplit. { iPureIntro. destruct Hred as [m' ?]. exists c', m'. by rewrite /mstep Hp. }
+    iIntros "!>" (c1 m'). rewrite /mstep Hp /=. iIntros ([Hs ->]).
+    iMod "Hclose" as "_". iMod ("Hopen" $! m' with "[//]") as "($ & S & F)".
+    iModIntro. iApply ("H" with "S F").
+  Qed.
+
+  Lemma mwp_close_struct c cls st flds p c' Φ :
+    plan σ c = Aclose_struct cls p c' ->
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_scalars st = Some flds ->
+    struct_padding p cls (cQp.mut 1) -∗
+    ([∗ list] f ∈ flds, ∃ c v, tptsto f.2 (cQp.mk c 1) (p ,, o_field σ (Field cls f.1)) v) -∗
+    ▷ (_at p (tblockR (Tnamed cls) (cQp.mut 1)) -∗ WPm c' Φ) -∗
+    WPm c Φ.
+  Proof.
+    iIntros (Hp Hcls Hst) "S F H". iApply mwp_lift; first by rewrite Hp.
+    iIntros (m) "Hm".
+    iDestruct (mem_interp_close_struct with "Hm S F") as "[%Hred Hcl]"; [done..|].
+    iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
+    iSplit. { iPureIntro. destruct Hred as [m' ?]. exists c', m'. by rewrite /mstep Hp. }
+    iIntros "!>" (c1 m'). rewrite /mstep Hp /=. iIntros ([Hs ->]).
+    iMod "Hclose" as "_". iMod ("Hcl" $! m' with "[//]") as "($ & B)".
+    iModIntro. iApply ("H" with "B").
+  Qed.
+End lifting.
+
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
   Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
@@ -56,11 +142,66 @@ Section with_cpp.
       iNext. wp_tau. by iApply (IH with "H HK").
   Qed.
 
+  (** The name of the destructor does not change in a larger unit. *)
+  Lemma class_dtor_sub_module tu tu' cls dn :
+    sub_module tu tu' -> class_dtor tu cls = Some dn -> class_dtor tu' cls = Some dn.
+  Proof.
+    rewrite /class_dtor => Hsub.
+    destruct (tu.(types) !! cls) as [[]|] eqn:Hcls => // -[<-].
+    - by rewrite (sub_module_preserves_gunion _ _ _ _ Hsub Hcls).
+    - by rewrite (sub_module_preserves_gstruct _ _ _ _ Hsub Hcls).
+    - by rewrite (sub_module_preserves_gopaque _ _ _ _ Hsub Hcls).
+  Qed.
+
+  Lemma plan_free_class tu x qty p K cv cls :
+    decompose_type qty = (cv, Tnamed cls) ->
+    plan σ (Ffree tu (FreeTemps.delete x qty p), K) = plan_destroy σ tu qty p K.
+  Proof.
+    move=> Hd. have Hs : scalar_type qty = None.
+    { rewrite /scalar_type Hd /=. by destruct (q_volatile cv). }
+    rewrite /= Hs. destruct qty => //; by simpl in Hd.
+  Qed.
+
+  (** The destruction of an object of class type ([destroy_val],
+      [wp_destroy_named], [wp_destructor]): the call of the destructor, then
+      the deallocation of the storage ([tblockR]) and of the result object
+      of the call. *)
+  Lemma destroy_class_sound tu tu' x qty p cv cls Q K Φ :
+    sub_module tu tu' -> decompose_type qty = (cv, Tnamed cls) ->
+    destroy_val tu qty p Q -∗
+    (Q -∗ WPm (Fret Rdone, K) Φ) -∗
+    WPm (Ffree tu' (FreeTemps.delete x qty p), K) Φ.
+  Proof.
+    iIntros (Hsub Hd) "H HK".
+    have Hp := plan_free_class tu' x qty p K cv cls Hd.
+    rewrite destroy_val_decompose_type Hd /= wp_destroy_val_unfold /=.
+    destruct (q_const cv) eqn:Hc.
+    { iApply mwp_loop. by rewrite Hp /plan_destroy Hd Hc. }
+    destruct (class_dtor tu' cls) as [dn|] eqn:Hdt; last first.
+    { iApply mwp_loop. by rewrite Hp /plan_destroy Hd Hc Hdt. }
+    iMod "H". iApply mwp_tau; first by rewrite Hp /plan_destroy Hd Hc Hdt.
+    iNext. rewrite wp_destroy_named_unfold /=.
+    have Hdn : forall dn', class_dtor tu cls = Some dn' -> dn' = dn.
+    { move=> dn' /(class_dtor_sub_module _ _ _ _ Hsub). rewrite Hdt. by case. }
+    repeat case_match; try by iMod "H"; iDestruct (ERROR_elim with "H") as "[]".
+    all: rewrite (Hdn _ ltac:(by rewrite /class_dtor H)).
+    all: rewrite wp_destructor_unfold /= /wp_mfptr wp_fptr_unseal.
+    all: iApply (wp_fptr_m_elim with "H").
+    all: iIntros (r) "(%v & R & B & Q)".
+    all: iApply (mwp_free_obj with "B"); first done.
+    all: iNext; rewrite _at_primR _at_tptsto_fuzzyR /=.
+    all: iDestruct "R" as "(_ & _ & %v' & _ & R)"; rewrite _at_tptstoR.
+    all: iApply (mwp_free with "R"); first done.
+    all: iNext; by iApply "HK".
+  Qed.
+
   Lemma interp_sound_aux tu tu' free Q K Φ :
+    sub_module tu tu' ->
     interp tu free Q -∗
     (Q -∗ WPm (Fret Rdone, K) Φ) -∗
     WPm (Ffree tu' free, K) Φ.
   Proof.
+    move=> Hsub.
     move: Q K. induction free as [|x qty p|va p|ty p q|f IHf g IHg|f IHf g IHg] => Q K;
       iIntros "H HK"; rewrite interp_unfold /=.
     - wp_tau. iMod "H". by iApply "HK".
@@ -68,8 +209,21 @@ Section with_cpp.
       + iMod (destroy_val_scalar with "H") as "[[%v Hp] Q]"; first done.
         iApply (mwp_free with "Hp"); first by rewrite /= Hs.
         iNext. by iApply "HK".
-      + (* An array of scalars. *)
-        destruct qty; try (iApply mwp_loop; by rewrite /= ?Hs).
+      + destruct (decompose_type qty) as [cv t0] eqn:Hd.
+        assert ((exists cls, t0 = Tnamed cls) \/ plan_destroy σ tu' qty p K = Aloop)
+          as [[cls ->]|Hloop].
+        { rewrite /plan_destroy Hd. destruct t0; eauto. }
+        { by iApply (destroy_class_sound with "H HK"). }
+        destruct (ref_type qty) as [[t rv]|] eqn:Hr.
+        { (* A reference: the machine frees its storage. *)
+          destruct qty => //.
+          all: rewrite destroy_val_wp_destroy_val wp_destroy_val_unfold /= wp_destroy_prim_elim.
+          all: iMod "H" as "[[%v Hp] Q]"; rewrite _at_tptstoR.
+          all: iApply (mwp_free with "Hp"); first done.
+          all: iNext; by iApply "HK". }
+        (* An array of scalars. *)
+        destruct qty; try by rewrite /= in Hr.
+        all: try (iApply mwp_loop; by rewrite /= ?Hs ?Hloop).
         rename qty into ety.
         destruct (scalar_type ety) as [[ty c]|] eqn:He; last by iApply mwp_loop; rewrite /= ?Hs He.
         rewrite destroy_val_wp_destroy_val wp_destroy_val_unfold /=.
@@ -95,7 +249,7 @@ Section with_cpp.
     denoteModule tu' -∗ interp tu free Q -∗
     (Q -∗ WPm (Fret Rdone, K) Φ) -∗
     WPm (Ffree tu' free, K) Φ.
-  Proof. iIntros (_) "_". iApply interp_sound_aux. Qed.
+  Proof. iIntros (Hsub) "_". by iApply interp_sound_aux. Qed.
 
   (** The evaluation of a discarded expression ([wp_discard] and
       [Fdiscard]). *)

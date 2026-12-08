@@ -43,7 +43,7 @@ Section with_cpp.
   Lemma code_ler o o' args K :
     has_body o -> ObjValue_ler o o' ->
     type_of_value o' = type_of_value o /\
-    enter_code o' args K = enter_code o args K.
+    enter_code σ o' args K = enter_code σ o args K.
   Proof using Type.
     rewrite /ObjValue_ler /type_of_value.
     destruct o as [|f|m|c|d], o' as [|f'|m'|c'|d'] => //= Hb.
@@ -60,12 +60,25 @@ Section with_cpp.
                  destruct (@bool_decide_reflect P d); simpl in Hle; try discriminate
              end.
       all: destruct_and?; subst; done.
-    - destruct (c_body c) eqn:?, (c_body c') eqn:? => //;
-        repeat (case_bool_decide => //); move=> _;
-        destruct c, c'; by simplify_eq/=.
-    - destruct (d_body d) eqn:?, (d_body d') eqn:? => //;
-        repeat (case_bool_decide => //); move=> _;
-        destruct d, d'; by simplify_eq/=.
+    - (* [enter_code] runs only user-defined constructor bodies;
+         [OrDefault_le] relates such a body only to the same body. *)
+      destruct c as [cls ps cc ar ex [b|]], c' as [cls' ps' cc' ar' ex' [b'|]];
+        simpl in * => // Hle.
+      all: try destruct b; try destruct b'; simpl in Hle.
+      all: repeat match type of Hle with
+             | context [@bool_decide ?P ?d] =>
+                 destruct (@bool_decide_reflect P d); simpl in Hle; try discriminate
+             end.
+      all: destruct_and?; subst; try done.
+    - (* [DtorBody_le] relates a destructor body only to the same body. *)
+      destruct d as [cls cc ex [b|]], d' as [cls' cc' ex' [b'|]];
+        simpl in * => // Hle.
+      all: try destruct b; try destruct b'; simpl in Hle.
+      all: repeat match type of Hle with
+             | context [@bool_decide ?P ?d] =>
+                 destruct (@bool_decide_reflect P d); simpl in Hle; try discriminate
+             end.
+      all: destruct_and?; subst; try done.
   Qed.
 
   (** The call step. The code at [fp] is greater than or equal to [o].
@@ -73,7 +86,7 @@ Section with_cpp.
   Lemma mwp_call ft fp args o K Φ :
     ft = type_of_value o -> has_body o ->
     (∀ m, ⎡mem_interp m⎤ -∗ [| exists o', mem_code σ fp o' /\ ObjValue_ler o o' |]) ∧
-    ▷ (denoteModule (genv_tu σ) -∗ WPm (enter_code o args K) Φ)
+    ▷ (denoteModule (genv_tu σ) -∗ WPm (enter_code σ o args K) Φ)
     ⊢ WPm (Fcall ft fp args, K) Φ.
   Proof using MD.
     iIntros (Hft Hb) "H". iApply mwp_lift_nomem; first done.
@@ -174,43 +187,10 @@ Section with_cpp.
     all: iExists Vundef; iSplit; first done.
     all: by rewrite _at_tptstoR.
   Qed.
-  (** Constructors and destructors are not supported by the machine:
-      [enter_code] loops for them. Thus these rules hold vacuously. The rule
-      for methods is in [mcall_sound.v]. *)
-  Lemma ctor_at_ok_sound tu :
-    tu ⊧ σ -> forall (c : Ctor) (p : ptr),
-    ctor_at c p ⊢ ∀ ls Q, wp_ctor tu c ls Q -∗ wp_fptr (type_of_value (Oconstructor c)) p ls Q.
-  Proof using WM MD.
-    intros Hmod c p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
-    iModIntro. iSplit.
-    { iPureIntro. rewrite /type_of_value /=. by eexists (c_cc c), (c_arity c), _, _. }
-    iIntros (K Φ) "HK". rewrite wp_ctor.unlock.
-    destruct (c_body c) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
-    iApply (mwp_call _ _ _ (Oconstructor c)); [done|by rewrite /= Hbody|].
-    iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_ctor_at with "Hm C"); rewrite Hbody.
-    iIntros "!> _". by iApply mwp_loop.
-  Qed.
-
-  Lemma dtor_at_ok_sound tu :
-    tu ⊧ σ -> forall (d : Dtor) (p : ptr),
-    dtor_at d p ⊢ ∀ ls Q, wp_dtor tu d ls Q -∗ wp_fptr (type_of_value (Odestructor d)) p ls Q.
-  Proof using WM MD.
-    intros Hmod d p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
-    iModIntro. iSplit.
-    { iPureIntro. rewrite /type_of_value /=. by eexists (d_cc d), Ar_Definite, _, _. }
-    iIntros (K Φ) "HK". rewrite wp_dtor.unlock.
-    destruct (d_body d) as [b|] eqn:Hbody; last by iDestruct (ERROR_elim with "W") as "[]".
-    iApply (mwp_call _ _ _ (Odestructor d)); [done|by rewrite /= Hbody|].
-    iSplit; first by iIntros (m0) "Hm"; iApply (mem_interp_dtor_at with "Hm C"); rewrite Hbody.
-    iIntros "!> _". by iApply mwp_loop.
-  Qed.
+  (* [ctor_at_ok_sound] and [dtor_at_ok_sound] are in [ctor_sound.v]. *)
 
   (** The statements agree with the axioms of [compile.v]. *)
   Goal ltac:(let T := type of (@code_at_ok thread_info Σ CL σ) in exact T).
   Proof. exact: code_at_ok_sound. Qed.
-  Goal ltac:(let T := type of (@ctor_at_ok thread_info Σ CL σ) in exact T).
-  Proof. exact: ctor_at_ok_sound. Qed.
-  Goal ltac:(let T := type of (@dtor_at_ok thread_info Σ CL σ) in exact T).
-  Proof. exact: dtor_at_ok_sound. Qed.
 
 End with_cpp.

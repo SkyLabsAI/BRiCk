@@ -18,7 +18,7 @@ any order). The machine then checks that the object pointer is a valid
 reference to an object of the class ([KFthis]): a call through an invalid
 pointer is undefined behavior. Then it calls the code at [_global fn] with
 the object pointer as the first argument. The virtual dispatch and the
-static dispatch are not supported: the machine loops on them. *)
+static dispatch are in [virt_sound.v]. *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.iris.extra.bi.errors.
@@ -29,6 +29,7 @@ Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.call_sound.
 Require Import skylabs.lang.cpp.model.opsem.func_sound.
+Require Import skylabs.lang.cpp.model.opsem.virt_sound.
 
 #[local] Set Printing Coercions.
 
@@ -124,8 +125,7 @@ Section with_cpp.
 
   (** The member call with a direct dispatch ([plan_mcall]): the object and
       the arguments, the call step, then the immediate destructions. The
-      stack then receives the result object. The machine loops on the order
-      [rl]. *)
+      stack then receives the result object. *)
   Lemma wp_mcall_direct_sound tu tu' ρ c vc eo arrow fn this_ty fty obj es rty
       (Q : ptr -> FreeTemps.t -> epred) K Φ :
     sub_module tu tu' ->
@@ -149,8 +149,9 @@ Section with_cpp.
     move: Hg => /andb_prop [/bool_decide_eq_true Hlen Hsc].
     iApply mwp_tau; first exact: Hp. iNext.
     rewrite /args_for Har wp_args_definite //.
-    destruct eo; [| |by iApply mwp_loop].
-    all: iApply (eval_items_sound with "M H"); [done|done|done| |].
+    destruct eo.
+    3: iApply (eval_items_rl_sound with "M H"); [done| |].
+    1,2: iApply (eval_items_sound with "M H"); [done|done|done| |].
     all: try by rewrite /= map_map; f_equal; apply map_ext => -[t e].
     all: iIntros (acc) "H".
     all: destruct (acc_insert acc nil) as [|this ps] eqn:Hres; simpl;
@@ -176,12 +177,30 @@ Section with_cpp.
     by destruct vc; rewrite /= /plan_emcall Hagg.
   Qed.
 
+  (** A member call with each dispatch kind. *)
+  Lemma wp_emcall_sound tu tu' ρ vc arrow ct fn fty obj es vk cv nm
+      (Q : ptr -> FreeTemps.t -> epred) K Φ :
+    sub_module tu tu' ->
+    arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vk, cv, nm) ->
+    denoteModule tu' -∗
+    wp_mcall tu ρ arrow (dispatch ct fty fn (tqualified cv (Tnamed nm)))
+      (evaluation_order.order_of (language_version tu) OOCall) obj fty es Q -∗
+    (∀ r free, Q r free -∗
+       WPm (Fret (Robj r),
+            KFrecv vc (type_of (Emember_call arrow (inl (fn, ct, fty)) obj es)) free :: K) Φ) -∗
+    WPm (Feval vc tu' ρ (Emember_call arrow (inl (fn, ct, fty)) obj es), K) Φ.
+  Proof.
+    iIntros (Hsub Hagg) "#M H HK". destruct ct.
+    - by iApply (wp_emcall_virtual_sound with "M H HK").
+    - iApply (wp_mcall_direct_sound with "M H HK"); [done|exact: plan_emcall_direct].
+    - by iApply (wp_emcall_static_sound with "M H HK").
+  Qed.
+
   Lemma wp_lval_member_call_sound : RULE (@wp_lval_member_call).
   Proof.
     intros tu ρ arrow ct fty f obj es vc cv nm Q Hagg _. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    destruct ct; [by iApply mwp_loop| |by iApply mwp_loop].
-    iApply (wp_mcall_direct_sound with "M H"); [done|exact: plan_emcall_direct|].
+    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|].
     iIntros (r free) "H". iDestruct "H" as (p) "[R Q]".
     iApply (glval_receive_sound with "R"); first by left.
     iIntros "Ref". iApply ("HK" with "Ref Q").
@@ -191,8 +210,7 @@ Section with_cpp.
   Proof.
     intros tu ρ arrow ct fty f obj es vc cv nm Q Hagg _. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    destruct ct; [by iApply mwp_loop| |by iApply mwp_loop].
-    iApply (wp_mcall_direct_sound with "M H"); [done|exact: plan_emcall_direct|].
+    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|].
     iIntros (r free) "H". iDestruct "H" as (p) "[R Q]".
     iApply (glval_receive_sound with "R"); first by right.
     iIntros "Ref". iApply ("HK" with "Ref Q").
@@ -210,8 +228,7 @@ Section with_cpp.
   Proof.
     move=> Hagg. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    destruct ct; [by iApply mwp_loop| |by iApply mwp_loop].
-    iApply (wp_mcall_direct_sound with "M H"); [done|exact: plan_emcall_direct|].
+    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|].
     iIntros (r free) "H".
     iApply (operand_receive_sound with "H"). iIntros (v) "T Q". iApply ("HK" with "T Q").
   Qed.
@@ -230,15 +247,9 @@ Section with_cpp.
 
   (** ** Operator calls *)
 
-  (** A nonempty list of items: the machine loops on the order [rl]. *)
-  Lemma plan_args_rl tu ρ items acc fin K :
-    items <> nil -> plan σ (Fargs evaluation_order.rl tu ρ items acc fin, K) = Aloop.
-  Proof using Type. by destruct items. Qed.
-
   (** The operator call ([wp_operator_call]) with an implementation by a
-      function or by a method with a direct dispatch. The machine loops on
-      the other implementations, and on the order [rl] (the assignment
-      operators since C++17). *)
+      function or by a method with a direct or a virtual dispatch. The
+      machine loops on the static dispatch. *)
   Lemma wp_operator_call_sound tu tu' ρ vc oo oi es (Q : ptr -> FreeTemps.t -> epred) K Φ :
     sub_module tu tu' ->
     denoteModule tu' -∗
@@ -268,8 +279,9 @@ Section with_cpp.
         move: Hlen. by case: (ft_params ft). }
       iApply mwp_tau; first exact: Hp. iNext.
       rewrite /args_for Har wp_args_definite //.
-      destruct (evaluation_order.order_of _ oo); [| |by iApply mwp_loop; apply: plan_args_rl].
-      all: iApply (eval_items_sound with "M H"); [done|done|done| |].
+      destruct (evaluation_order.order_of _ oo).
+      3: iApply (eval_items_rl_sound with "M H"); [done| |].
+      1,2: iApply (eval_items_sound with "M H"); [done|done|done| |].
       all: try by rewrite /= map_map; apply map_ext => -[t e].
       all: iIntros (acc) "H"; simpl.
       all: iApply mwp_tau; first done.
@@ -278,7 +290,8 @@ Section with_cpp.
       all: rewrite early_destroy_scalar //.
       all: iApply (interp_sound with "M H"); first done.
       all: iIntros "Q"; wp_tau; by iApply "HK".
-    - by iApply mwp_loop; rewrite Hp.
+    - destruct es as [|eobj es]; first by iDestruct "H" as "[]".
+      by iApply (wp_opcall_virtual_sound with "M H").
     - destruct es as [|eobj es]; first by iDestruct "H" as "[]".
       by iApply (wp_mcall_direct_sound with "M H").
     - by iApply mwp_loop; rewrite Hp.

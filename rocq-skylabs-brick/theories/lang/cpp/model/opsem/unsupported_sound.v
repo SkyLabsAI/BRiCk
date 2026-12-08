@@ -81,9 +81,6 @@ Section with_cpp.
   Lemma wp_lval_string_sound : RULE (@wp_lval_string).
   Proof. intros; rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
-  Lemma wp_lval_temp_sound : RULE (@wp_lval_temp).
-  Proof. intros; rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
   Lemma wp_xval_cast_base2derived_sound : RULE (@wp_xval_cast_base2derived).
   Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
@@ -100,9 +97,6 @@ Section with_cpp.
   Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
   Lemma wp_xval_opaque_ref_sound : RULE (@wp_xval_opaque_ref).
-  Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
-
-  Lemma wp_xval_temp_sound : RULE (@wp_xval_temp).
   Proof. intros; rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
   Lemma wp_operand_cast_l2r_bitfield_sound : RULE (@wp_operand_cast_l2r_bitfield).

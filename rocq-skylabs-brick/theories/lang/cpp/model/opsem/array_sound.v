@@ -274,13 +274,7 @@ Section with_cpp.
   (** The rule for [Einitlist] of a class type. The machine checks first
       that the type of the initializer is an array type ([plan_init]); for
       a class type it loops. *)
-  Lemma wp_init_initlist_struct_sound : RULE (@wp_init_initlist_struct).
-  Proof.
-    intros tu ρ cls base cv es ty Q Hd. rewrite wp_init_unseal.
-    iIntros "_" (tu' Hsub) "_". iIntros (ty' Hty K Φ) "_".
-    have Hel : array_elem ty = None by destruct ty.
-    by iApply mwp_loop; rewrite /= Hel.
-  Qed.
+  (* [wp_init_initlist_struct_sound] is in [ctor_sound.v]. *)
 
   (** ** Declarations *)
 

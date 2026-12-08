@@ -119,6 +119,53 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
 ; mem_interp_ref : forall m ty p,
     ⎡mem_interp m⎤ -∗ reference_to ty p -∗ [| mem_ref σ m ty p |]
 
+  (** The dynamic type of an object, for a virtual call ([resolve_virtual]).
+      A derivation in the logic with a path that is not empty is the only
+      derivation of [p] for the class [cls] in the memory. Any fraction is
+      sufficient: the dispatch only reads the derivation.
+
+      Why a memory model can satisfy this law together with the axioms of
+      [mdc_path] ([logic/pred.v]):
+      - The memory has a partial map [vt] from pointers to pairs
+        [(cls, path)], with [path <> nil]: the "vtable pointer" of each
+        object with a settled identity. [mem_derivation σ m p cls path] is
+        [vt m !! p = Some (cls, path)]. Thus the relation is deterministic,
+        and the right side of the law holds when [vt m !! p] is that pair.
+      - [mem_interp m] owns the authoritative part [● vt m] of a view camera.
+        The fragment at [p] is a fraction (with the constness, [cQp.t]) and
+        an agreement on a pair [(cls, path)]. The view relation is: for each
+        fragment [(q, (cls, path))] at [p] with [path <> nil],
+        [vt m !! p = Some (cls, path)]; a fragment with the path [nil]
+        (an unsettled identity) has no constraint. The relation is closed
+        under smaller fragments (smaller fraction, same pair).
+        [mdc_path cls path q p] is the fragment [(q, (cls, path))] at [p]
+        with the persistent [strict_valid_ptr p].
+      - [mdc_path_cfractional], [mdc_path_cfrac_valid]: the fraction of the
+        fragment. [mdc_path_agree]: the agreement on the pair (two different
+        derivations for one pointer are not valid). [mdc_path_timeless]: the
+        camera is discrete. [mdc_path_strict_valid]: the persistent part.
+      - [mdc_path_forget] changes the full fragment [(1, (cls, path))] to
+        [(1, (cls, nil))] without a step and without [mem_interp]: that is a
+        frame-preserving update, because a full fragment excludes other
+        fragments at [p], and the view relation does not constrain the path
+        [nil]. The memory keeps its entry; the law does not apply to [nil].
+      - Objects under construction or destruction: the tokens of the bases
+        are unsettled ([unsettledR], path [nil]) while the identity changes,
+        and the law does not constrain them. A change from [nil] to a path
+        that is not empty ([wp_init_identity], [wp_settle_identity]) needs
+        the full fragments and must be a step of the machine that sets
+        [vt m !! p] (the model updates [●] and [◯] together). The change from
+        a path to [nil] ([wp_unsettle_identity], [wp_revert_identity]) can
+        be a ghost update, as [mdc_path_forget]. A change of the constness
+        ([wp_const]) keeps the pair.
+      - A memory can remove the entry of [p] at the end of the lifetime of
+        the object (then a virtual call through a dangling pointer has no
+        step); the logic then has no fragment with a path at [p]. *)
+; mem_interp_derivation : forall m (p : ptr) cls path q,
+    path <> nil ->
+    ⎡mem_interp m⎤ -∗ p |-> derivationR cls path q -∗
+    [| forall path', mem_derivation σ m p cls path' <-> path' = path |]
+
   (** The code of the program. The memory has one code [o] at each pointer
       ([mem_code_det]). The code assertions of BRiCk are closed under
       [ObjValue_ler] ([code_at_mono]), and [ObjValue_ler] does not compare
@@ -145,6 +192,78 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
       program ([genv_tu σ]) are in the memory. *)
 ; mem_interp_module : forall m,
     ⎡mem_interp m⎤ -∗ denoteModule (genv_tu σ)
+
+  (** The storage of a local object of class type ([Aalloc_obj]). The
+      machine keeps the storage; the program gets it with
+      [mem_interp_claim_obj] when the constructor call starts. Why a memory
+      model can satisfy this law and the next ones (see also the comment of
+      [mem_interp_alloc_array]): [tblockR (Tnamed cls) q] is abstract, with
+      the axioms timeless, fractional, [CFracValid0] and [nonnullR] for a
+      positive size, and [validR] ([logic/heap_pred/block.v]). The model
+      takes for it the full-size definition that block.v mentions: the
+      [size_of] bytes ([blockR]) with the alignment of [cls], for a class
+      with a sound layout (field offsets in the bounds and aligned), and
+      [False] for other classes. The memory has a set of "kept blocks"
+      [(ty, p)]; [mem_interp m] owns [p |-> tblockR ty 1] for each of them.
+      [mem_alloc_obj] holds only for a fresh, aligned block of a class with
+      a sound layout and a positive size; the block becomes a kept block. *)
+; mem_interp_alloc_obj : forall m ty p m',
+    mem_alloc_obj σ m ty p m' ->
+    ⎡mem_interp m⎤ ==∗ ⎡mem_interp m'⎤
+
+  (** The machine gives a kept block to the program ([Aclaim_obj]):
+      [mem_claim_obj] holds only if [(ty, p)] is a kept block, and [m'] no
+      longer keeps it. [type_ptr ty p] holds for the aligned block of an
+      allocated object of type [ty] ([type_ptr_aligned_pure],
+      [type_ptr_strict_valid]; [type_ptr_o_field_type_ptr] holds because the
+      model also makes [type_ptr] of the fields true for the block of a
+      class with a sound layout). [type_ptr] does not state that an object
+      is alive, thus it can hold before the construction. *)
+; mem_interp_claim_obj : forall m ty p m',
+    mem_claim_obj σ m ty p m' ->
+    ⎡mem_interp m⎤ ==∗ ⎡mem_interp m'⎤ ∗ type_ptr ty p ∗ _at p (tblockR ty (cQp.mut 1))
+
+  (** A deallocation of the storage of a class object needs the full
+      ownership of the storage. The model frees the block when [p] is the
+      start of an allocated block; else it keeps the bytes and makes them
+      inaccessible (as [mem_interp_free] does for a member). *)
+; mem_interp_free_obj : forall m ty p,
+    ⎡mem_interp m⎤ -∗ _at p (tblockR ty (cQp.mut 1)) -∗
+    [| exists m', mem_free_obj σ m ty p m' |] ∗
+    (∀ m', [| mem_free_obj σ m ty p m' |] ==∗ ⎡mem_interp m'⎤)
+
+  (** The start of the construction of an object of a class of
+      [struct_scalars] ([Aopen_struct], [wp_ctor]): the storage becomes the
+      uninitialized fields (as [mem_interp_alloc]) and the padding
+      ([struct_padding], which [structR] is). Why a model can satisfy it:
+      the model splits the bytes of the block by the layout of [cls]; the
+      bytes that no field covers and a ghost token for [(p, cls)] are the
+      padding. The axioms of [struct_padding] hold: it is fractional and
+      timeless; [CFracValid0] holds because [tblockR (Tnamed cls) 1] is
+      exclusive for a class of positive size ([tblockR_observe_frac_valid];
+      [struct_scalars] requires [0 < s_size]), thus the model gives at most
+      one token for [(p, cls)]; [type_ptr (Tnamed cls) p] holds as for
+      [mem_interp_claim_obj]; the block is live ([struct_padding_live]). *)
+; mem_interp_open_struct : forall m cls st flds p,
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_scalars st = Some flds ->
+    ⎡mem_interp m⎤ -∗ _at p (tblockR (Tnamed cls) (cQp.mut 1)) -∗
+    [| exists m', mem_open_struct σ m cls p m' |] ∗
+    (∀ m', [| mem_open_struct σ m cls p m' |] ==∗
+       ⎡mem_interp m'⎤ ∗ struct_padding p cls (cQp.mut 1) ∗
+       [∗ list] f ∈ flds, tptsto f.2 (cQp.mut 1) (p ,, o_field σ (Field cls f.1)) Vundef)
+
+  (** The end of the object at the end of its destructor ([Aclose_struct],
+      [wp_dtor]): the inverse of [mem_interp_open_struct]. The fields can
+      hold any value, and can be <<const>>. The model joins the bytes of
+      the fields and of the padding to the block again; the token of
+      [(p, cls)] ends. *)
+; mem_interp_close_struct : forall m cls st flds p,
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> struct_scalars st = Some flds ->
+    ⎡mem_interp m⎤ -∗ struct_padding p cls (cQp.mut 1) -∗
+    ([∗ list] f ∈ flds, ∃ c v, tptsto f.2 (cQp.mk c 1) (p ,, o_field σ (Field cls f.1)) v) -∗
+    [| exists m', mem_close_struct σ m cls p m' |] ∗
+    (∀ m', [| mem_close_struct σ m cls p m' |] ==∗
+       ⎡mem_interp m'⎤ ∗ _at p (tblockR (Tnamed cls) (cQp.mut 1)))
 }.
 #[global] Arguments StateInterp {_ _ _} _ {_}.
 #[global] Arguments mem_interp {_ _ _ _ _ _} _.

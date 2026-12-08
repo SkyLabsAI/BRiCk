@@ -56,6 +56,7 @@ Require skylabs.lang.cpp.model.opsem.aux_sound.
 Require skylabs.lang.cpp.model.opsem.builtin_sound.
 Require skylabs.lang.cpp.model.opsem.call_sound.
 Require skylabs.lang.cpp.model.opsem.const_sound.
+Require skylabs.lang.cpp.model.opsem.ctor_sound.
 Require skylabs.lang.cpp.model.opsem.expr_agg_sound.
 Require skylabs.lang.cpp.model.opsem.expr_binop_sound.
 Require skylabs.lang.cpp.model.opsem.expr_cast_sound.
@@ -64,9 +65,11 @@ Require skylabs.lang.cpp.model.opsem.expr_sound.
 Require skylabs.lang.cpp.model.opsem.func_sound.
 Require skylabs.lang.cpp.model.opsem.init_sound.
 Require skylabs.lang.cpp.model.opsem.mcall_sound.
+Require skylabs.lang.cpp.model.opsem.ref_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_switch_sound.
 Require skylabs.lang.cpp.model.opsem.unsupported_sound.
+Require skylabs.lang.cpp.model.opsem.virt_sound.
 Require skylabs.lang.cpp.model.opsem.wp_sound.
 
 #[local] Arguments ERROR {_ _} _%_bs.
@@ -1874,14 +1877,14 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
          Forall a : ptr,
          wp_initialize ty a e (fun frees => Q a (FreeTemps.delete None ty a >*> frees)))
         |-- wp_xval (Ematerialize_temp e Xvalue) Q.
-    Proof. exact: unsupported_sound.wp_xval_temp_sound. Qed.
+    Proof. exact: ref_sound.wp_xval_temp_sound. Qed.
 
     Lemma wp_lval_temp : forall e Q,
         (let ty := type_of e in
          Forall a : ptr,
          wp_initialize ty a e (fun frees => Q a (FreeTemps.delete None ty a >*> frees)))
         |-- wp_lval (Ematerialize_temp e Lvalue) Q.
-    Proof. exact: unsupported_sound.wp_lval_temp_sound. Qed.
+    Proof. exact: ref_sound.wp_lval_temp_sound. Qed.
 
     (** Pseudo destructors arise from calling the destructor on
         an object of templated type when the type is instantiated
@@ -2025,7 +2028,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
            | _ => ERROR ("Constructor not found.", cnd)
            end
       |-- wp_init ty this (Econstructor cnd es ty) Q.
-    Proof. exact: init_sound.wp_init_constructor_sound. Qed.
+    Proof. exact: ctor_sound.wp_init_constructor_sound. Qed.
 
     Lemma wp_init_inherited_constructor : forall cls ty cv (this : ptr) cnd vars Q,
       decompose_type ty = (cv, Tnamed cls) ->
@@ -2204,7 +2207,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
           is_array_of ty ety ->
           wp_array_init_fill ety base [] (Some $ Econstructor ctorname args ety) sz Q
       |-- wp_init (Tarray ety sz) base (Econstructor ctorname args ty) Q.
-    Proof. exact: init_sound.wp_init_default_array_sound. Qed.
+    Proof. exact: ctor_sound.wp_init_default_array_sound. Qed.
 
     Lemma wp_operand_initlist_default : forall t Q,
           match get_default t with
@@ -2321,7 +2324,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
          | _ => False
          end)
       |-- wp_init ty base (Einitlist es None ty) Q.
-    Proof. exact: array_sound.wp_init_initlist_struct_sound. Qed.
+    Proof. exact: ctor_sound.wp_init_initlist_struct_sound. Qed.
 
     Lemma wp_init_initlist_union : forall cls (base : ptr) fld cv e ty Q,
         decompose_type ty = (cv, Tnamed cls) ->

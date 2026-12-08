@@ -16,6 +16,7 @@ Require Import skylabs.iris.extra.bi.errors.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
+Require Import skylabs.lang.cpp.model.opsem.ref_sound.
 
 #[local] Set Printing Coercions.
 
@@ -35,8 +36,17 @@ Proof.
   destruct (q_volatile _) => //. by destruct rty.
 Qed.
 
-Definition scalar_params (ts : list type) : bool :=
-  forallb (fun t => if scalar_type t is Some _ then true else false) ts.
+(** A parameter type of the machine ([param_ok]) is trivially destructible
+    in each translation unit. *)
+Lemma param_ok_trivially_destructible tu ty :
+  param_ok ty = true -> is_trivially_destructible tu ty = true.
+Proof.
+  rewrite /param_ok. destruct (scalar_type ty) as [r|] eqn:Hs.
+  - move=> _. exact: scalar_type_trivially_destructible Hs.
+  - by destruct ty.
+Qed.
+
+Definition scalar_params (ts : list type) : bool := forallb param_ok ts.
 
 (** The immediate destructions of [wp_args] for scalar parameters. *)
 Lemma early_destroy_scalar tu ts es ps :
@@ -47,8 +57,7 @@ Proof.
   elim: ts es ps => [|t ts IH] [|e es] [|p ps] //=.
   move=> /andb_prop [Ht Hts] [Hlen].
   rewrite /early_destroy /=.
-  destruct (scalar_type t) as [r|] eqn:Hs => //.
-  rewrite (scalar_type_trivially_destructible _ _ _ Hs) /=.
+  rewrite (param_ok_trivially_destructible _ _ Ht) /=.
   f_equal. exact: IH.
 Qed.
 
@@ -110,7 +119,7 @@ Section with_cpp.
       iDestruct "Q" as (fp) "[-> Q]". rewrite (call_val_related_ptr _ _ _ Hw).
       wp_tau. by iApply "HK".
     - destruct (scalar_type ty) as [[ty' c]|] eqn:Hs;
-        last by iApply mwp_loop; rewrite /= Hs.
+        last by iApply (arg_ref_sound with "M H HK").
       iApply mwp_alloc; first by rewrite /= Hs.
       iIntros "!>" (p) "Hp".
       iApply (initialize_sound with "M H [Hp]"); first done.
@@ -199,6 +208,58 @@ Section with_cpp.
       iApply (args_nd_sound _ _ _ _ _ _ _ Hsub (length (map (item_m tu ρ) post))
                 post [(0, p, f)] with "M H HK").
       by rewrite length_map.
+  Qed.
+
+  (** The evaluation of the items in the order [rl] ([seqs] of the reversed
+      list): the machine evaluates the last pending item first. *)
+  Lemma args_rl_sound tu tu' ρ fin K Φ :
+    sub_module tu tu' ->
+    forall pending acc (Q' : list ptr -> FreeTemps.t -> epred),
+    denoteModule tu' -∗
+    WPE.seqs (map (item_m tu ρ) (rev pending)) Q' -∗
+    (∀ ts F, [| length ts = length pending |] -∗ Q' ts F -∗ ∀ acc',
+       [| acc_insert acc' nil = acc_insert acc (rev ts) |] -∗
+       [| acc_free acc' 1 = acc_free acc F |] -∗
+       WPm (Fargs evaluation_order.rl tu' ρ nil acc' fin, K) Φ) -∗
+    WPm (Fargs evaluation_order.rl tu' ρ pending acc fin, K) Φ.
+  Proof.
+    move=> Hsub pending. remember (length pending) as n eqn:Hn.
+    elim: n pending Hn => [|n IH] pending Hn acc Q'; iIntros "#M H HK".
+    - destruct pending => //=. iSpecialize ("HK" $! nil _ with "[//] H").
+      by iApply ("HK" $! acc with "[//] [//]").
+    - destruct pending as [|it post] => //.
+      set pre := removelast (it :: post). set itl := List.last post it.
+      have Hsplit : it :: post = pre ++ [itl].
+      { rewrite /pre /itl.
+        have -> : List.last post it = List.last (it :: post) it by destruct post.
+        by apply app_removelast_last. }
+      have Hlen : length pre = length post.
+      { move: (f_equal length Hsplit). rewrite length_app /=. lia. }
+      iApply mwp_tau; first done. iNext.
+      rewrite Hsplit rev_app_distr /= /wp.WPE.Mseq /wp.WPE.Mbind /wp.WPE.Mmap.
+      iApply (item_sound with "M H"); first done.
+      iIntros (p f) "H". wp_tau. rewrite removelast_app // /= app_nil_r -Hlen.
+      iApply (IH pre with "M H"); first by move: Hn => /= [->].
+      iIntros (ts F Hts) "Q". iIntros (acc' Hins Hfree).
+      iApply ("HK" with "[%] Q [%] [%]").
+      + by rewrite /= Hts.
+      + have Hl : length pre = length (rev ts).
+        { rewrite length_rev Hts Hlen. by move: Hn => /= [->]. }
+        by rewrite Hins /= Hl firstn_all skipn_all.
+      + by rewrite Hfree.
+  Qed.
+
+  Lemma eval_items_rl_sound tu tu' ρ ls items fin Q K Φ :
+    sub_module tu tu' -> ls = map (item_m tu ρ) items ->
+    denoteModule tu' -∗ WPE.eval evaluation_order.rl ls Q -∗
+    (∀ acc, Q (acc_insert acc nil) (acc_free acc 1) -∗
+       WPm (Fargs evaluation_order.rl tu' ρ nil acc fin, K) Φ) -∗
+    WPm (Fargs evaluation_order.rl tu' ρ items nil fin, K) Φ.
+  Proof.
+    iIntros (Hsub ->) "#M H HK". rewrite /= /wp.WPE.Mmap -map_rev.
+    iApply (args_rl_sound with "M H"); first done.
+    iIntros (ts F _) "Q". iIntros (acc' Hins Hfree).
+    iApply "HK". by rewrite Hins Hfree.
   Qed.
 
   (** The call: the items, the call step, then the immediate destructions.

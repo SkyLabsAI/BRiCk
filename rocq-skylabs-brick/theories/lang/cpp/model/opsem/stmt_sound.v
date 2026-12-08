@@ -17,6 +17,7 @@ Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.array_sound.
+Require Import skylabs.lang.cpp.model.opsem.ref_sound.
 
 #[local] Set Printing Coercions.
 #[local] Open Scope free_scope.
@@ -151,6 +152,37 @@ Section with_cpp.
     rewrite Kagain_eq /Klabel. by destruct rt.
   Qed.
 
+  (** A local variable of class type ([plan_decl_class]). The machine
+      allocates the storage and keeps it ([Aalloc_obj]); the initializer
+      ([wp_init]) gets it. A class object without an initializer loops
+      ([default_initialize] is [False] for it). *)
+  Lemma decl_class_sound tu tu' ρ x qty init k K Φ :
+    sub_module tu tu' ->
+    scalar_type qty = None -> array_scalar qty = None ->
+    (if (decompose_type qty).2 is Tnamed _ then True else False) ->
+    denoteModule tu' -∗ wp_decl tu ρ (Dvar x qty init) k -∗
+    (∀ ρ' free, k ρ' free -∗ WPm (Fret (Renv ρ' free), K) Φ) -∗
+    WPm (Fdecl tu' ρ (Dvar x qty init), K) Φ.
+  Proof.
+    iIntros (Hsub Hs Ha Hn) "#M H HK".
+    destruct (decompose_type qty) as [cv t] eqn:Hd; simpl in Hn.
+    have [cls ?] : exists cls, t = Tnamed cls by destruct t; try done; eauto.
+    subst t.
+    have Hp : plan σ (Fdecl tu' ρ (Dvar x qty init), K) = plan_decl_class tu' ρ x qty cls init K.
+    { by rewrite /= Hs Ha Hd. }
+    destruct init as [e|]; last by iApply mwp_loop; rewrite Hp.
+    iApply mwp_alloc_obj; first by rewrite Hp. iIntros "!>" (p).
+    rewrite /=. iSpecialize ("H" $! p).
+    rewrite /wp_initialize qual_norm_decompose_type Hd /=.
+    iDestruct (wp_initialize_unqualified_elim_aggregate _ _ _ _ qty with "H") as "H"; [|done|].
+    { have := decompose_type_equiv qty. rewrite Hd /=. by symmetry. }
+    rewrite wp_init_unseal.
+    iApply ("H" $! tu' with "[//] M [//]").
+    iIntros (free) "_ H". wp_tau.
+    iApply (interp_sound with "M H"); first done.
+    iIntros "H". wp_tau. by iApply "HK".
+  Qed.
+
   Lemma decl_sound tu tu' ρ d k K Φ :
     sub_module tu tu' ->
     denoteModule tu' -∗ wp_decl tu ρ d k -∗
@@ -162,8 +194,10 @@ Section with_cpp.
     rewrite /=.
     destruct (scalar_type qty) as [[ty c]|] eqn:Hst; last first.
     { (* A local array of scalars. *)
-      destruct (array_scalar qty) as [[[ety0 c] sz]|] eqn:Ha;
-        last by iApply mwp_loop; rewrite /= Hst Ha.
+      destruct (array_scalar qty) as [[[ety0 c] sz]|] eqn:Ha; last first.
+      { destruct (decompose_type qty) as [cv t] eqn:Hd.
+        destruct t; try by iApply (decl_ref_sound with "M H HK"); rewrite ?Hd.
+        by iApply (decl_class_sound with "M H HK"); rewrite ?Hd. }
       by iApply (decl_array_sound with "M H HK"). }
     destruct init as [e|].
     - iApply mwp_alloc; first by rewrite /= Hst. iIntros "!>" (p) "Hp".
@@ -396,7 +430,7 @@ Section with_cpp.
     intros tu ρ e Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (scalar_type (get_return_type ρ)) as [[ty c]|] eqn:Hst;
-      last by iApply mwp_loop; rewrite /= Hst.
+      last by iApply (return_other_sound with "M H HK").
     iApply mwp_alloc; first by rewrite /= Hst. iIntros "!>" (p) "Hp".
     iSpecialize ("H" $! p).
     iApply (initialize_sound with "M H [Hp]"); first done.
