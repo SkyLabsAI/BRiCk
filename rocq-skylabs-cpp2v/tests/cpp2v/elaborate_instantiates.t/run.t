@@ -89,3 +89,12 @@ specialization for it.
   cpp2v -v -check-types -o reinstantiate_17_cpp.v reinstantiate.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix reinstantiate_17_cpp.v
   $ rocq c reinstantiate_check.v
+
+The definition of [X1]'s copy constructor fails when clang resolves the
+exception specification of [Z<Impl>]'s copy constructor.  cpp2v undoes this
+resolution.  Otherwise clang does not report the error again, and the
+definition of [X2]'s copy constructor succeeds, although it is ill-formed.
+  $ check_cpp2v spec_resolution.cpp
+  cpp2v -v -check-types -o spec_resolution_17_cpp.v spec_resolution.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix spec_resolution_17_cpp.v
+  $ rocq c spec_resolution_check.v
