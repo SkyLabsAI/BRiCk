@@ -66,19 +66,31 @@ Section lifting.
     - iModIntro. iFrame "Hm". by iApply "IH".
   Qed.
 
-  (** An identity change ([Aident], [mem_interp_identity]). The machine can
-      loop at this step, as at [Aclaim_obj]. *)
+  (** An identity change ([Aident], [mem_interp_identity]). At [IOinit] the
+      machine can loop, as at [Aclaim_obj]. At [IOrevert] and [IOsettle] the
+      step exists ([mem_interp_identity_exists]). *)
   Lemma mwp_ident c op cls p c' Φ :
     plan σ c = Aident op cls p c' ->
     ident_pre (genv_tu σ) op cls p -∗
     ▷ (ident_post (genv_tu σ) op cls p -∗ WPm c' Φ) -∗ WPm c Φ.
   Proof.
-    iIntros (Hp) "P H". iLöb as "IH". iApply mwp_lift; first by rewrite Hp.
+    iIntros (Hp) "P H".
+    destruct op as [| |]; last 2 first.
+    1,2: iApply mwp_lift; first by rewrite Hp.
+    1,2: iIntros (m) "Hm";
+         iDestruct (mem_interp_identity_exists with "Hm P") as %[m1 Hm1]; first done.
+    1,2: iApply fupd_mask_intro; first set_solver; iIntros "Hclose".
+    1,2: iSplit; first by iPureIntro; exists c', m1; rewrite /mstep Hp /=.
+    1,2: iIntros "!>" (c1 m'); rewrite /mstep Hp /=.
+    1,2: iIntros ([Ha ->]); iMod "Hclose" as "_".
+    1,2: iMod (mem_interp_identity _ _ _ _ _ Ha with "Hm P") as "[$ Q]".
+    1,2: iModIntro; by iApply ("H" with "Q").
+    iLöb as "IH". iApply mwp_lift; first by rewrite Hp.
     iIntros (m) "Hm". iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
     iSplit. { iPureIntro. exists c, m. rewrite /mstep Hp /=. by right. }
     iIntros "!>" (c1 m'). rewrite /mstep Hp /=.
     iIntros ([[Ha ->]|[-> ->]]); iMod "Hclose" as "_".
-    - iMod (mem_interp_identity with "Hm P") as "[$ Q]"; first done.
+    - iMod (mem_interp_identity _ _ _ _ _ Ha with "Hm P") as "[$ Q]".
       iModIntro. by iApply ("H" with "Q").
     - iModIntro. iFrame "Hm". by iApply ("IH" with "P H").
   Qed.

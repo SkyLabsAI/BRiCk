@@ -281,6 +281,27 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     mem_claim_obj σ m ty p m' ->
     ⎡mem_interp m⎤ -∗ ⎡mem_interp m⎤ ∗ type_ptr ty p
 
+  (** The <<std::type_info>> objects ([Ftypeinfo], <<typeid>>). Why a
+      model can satisfy this law:
+      - The memory has a fixed table of objects with static storage
+        duration: one object for each type [ty] of [typeid_ok], at distinct
+        addresses, never modified and never freed ([expr.typeid]/1).
+      - [mem_type_info σ m ty t p] holds only if [p] is the table entry of
+        [ty] and [t] is, up to qualifiers, the class type of these objects.
+        Then [type_ptr t p] holds forever, thus [reference_to t p]
+        ([reference_to_intro]: the object is strictly valid and aligned).
+      - [type_infoR] is a parameter of the logic with only the instances
+        [Persistent] and [Affine]. The model interprets [p |-> type_infoR
+        ty] as the persistent fact "[p] is the table entry of [ty]".
+        One entry has one type; thus the spec of
+        <<std::type_info::operator==>> ([specs/type_info.v]) agrees with
+        the comparison of addresses.
+      Both results are persistent: the law moves no ownership, and
+      [mem_interp m] stays. *)
+; mem_interp_type_info : forall m ty t p,
+    mem_type_info σ m ty t p ->
+    ⎡mem_interp m⎤ -∗ ⎡mem_interp m⎤ ∗ p |-> type_infoR ty ∗ reference_to t p
+
   (** A deallocation of the storage of a class object needs the full
       ownership of the storage. The model frees the block when [p] is the
       start of an allocated block; else it keeps the bytes and makes them
@@ -360,8 +381,10 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
       ([mem_derivation]) of the object of class [cls] at [p] and of its base
       subobjects. The law takes the full tokens before the change
       ([ident_pre]) and gives the tokens after the change ([ident_post]).
-      The machine can also loop at this step, thus the law applies only when
-      [mem_identity] holds.
+      For [IOinit] the machine can also loop at this step, thus the law
+      applies only when [mem_identity] holds. For [IOrevert] and [IOsettle]
+      the machine has no step if [mem_identity] has no result, and the next
+      law [mem_interp_identity_exists] gives a result.
 
       Why a memory model can satisfy this law, with the model of
       [mem_interp_derivation] (the map [vt] and the view camera):
@@ -382,14 +405,17 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
         functions) comes from [iss]. No ownership is duplicated: the law
         takes the tokens of the bases and gives one token for each
         subobject.
-      - [IOrevert]: the inverse. The logic gives the full fragment of [cls]
-        itself back; the step removes [(p, cls)] from [iss], and the model
+      - [IOrevert]: the inverse. [mem_identity] holds if [(p, cls)] is in
+        [iss] or [cls] has no virtual functions (else no step: for example
+        after the end of the lifetime). The logic gives the full fragment of
+        [cls] itself back; the step removes [(p, cls)] from [iss], and the model
         changes the fragments of the bases to the path [nil] (as
         [mdc_path_forget]). The step can keep or remove the entries of
         [vt]: the view relation does not constrain the path [nil].
       - [IOsettle]: as [IOinit], for the base [cls] at [p], with the token
         of [cls] itself in the logic (the [true] of [unsettledR]); [iss]
-        does not change.
+        does not change. [mem_identity] holds if [(p, cls)] is in [iss] or
+        [cls] has no virtual functions (else no step).
       - Fuel: the tokens use the fuel of [derivationsR] for [genv_tu σ];
         without enough fuel they are an [ERROR] ([False]), and the law holds
         trivially. *)
@@ -397,6 +423,123 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     mem_identity σ m op cls p m' ->
     ⎡mem_interp m⎤ -∗ ident_pre (genv_tu σ) op cls p ==∗
     ⎡mem_interp m'⎤ ∗ ident_post (genv_tu σ) op cls p
+
+  (** The steps [IOrevert] and [IOsettle] exist when the program has the
+      tokens before the change. Why the model of [mem_interp_identity]
+      satisfies it: [ident_pre] has the full fragment of [cls] itself at
+      [p] if [cls] has virtual functions ([derivationsR tu true],
+      [unsettledR tu true]); the model creates such a fragment only with
+      [(p, cls)] in [iss], and [mem_interp m] owns [● iss], thus [(p, cls)]
+      is in [iss], and [mem_identity] has a result. The law moves no
+      ownership. *)
+; mem_interp_identity_exists : forall m op cls p,
+    op <> IOinit ->
+    ⎡mem_interp m⎤ -∗ ident_pre (genv_tu σ) op cls p -∗
+    [| exists m', mem_identity σ m op cls p m' |]
+
+  (** A new-expression creates an object of the scalar type [aty] in the
+      storage at [ps] ([Anew], [wp_operand_new],
+      [wp_operand_non_allocating_new]). The program gives the storage
+      ([blockR] of the size of [aty], aligned for [aty]); it gets an
+      uninitialized object at [pobj], [provides_storage ps pobj aty] and the
+      full new token of the object. The step can also loop (as [Aalloc]),
+      thus the law has no existence part.
+
+      Why a memory model can satisfy this law:
+      - The memory has a map [nt] of the new objects: from [pobj] to the
+        record [d = new_token.mk aty ps 0] and a state (live or ended).
+        [mem_interp m] owns the authoritative part of [nt]. [new_token.R q
+        d] at [pobj] is a fragment with the fraction [q] and an agreement
+        on [d] at [pobj], together with the persistent
+        [provides_storage d.(storage_ptr) pobj d.(alloc_ty)], the fact that
+        [size_of d.(alloc_ty)] exists, and [d.(overhead) = 0] for a type
+        that is not an array. These give [Observe_provides_storage],
+        [Observe_type_size] and [new_token_non_array_0_overhead]; the
+        fraction and the agreement give [R_frac] and [R_agree].
+      - [mem_new_obj σ m aty ps pobj m'] holds only if [pobj] has the
+        address of [ps] and a new allocation ID (thus [pobj] is not in
+        [nt]: the full token is new, and two full tokens at one pointer do
+        not occur). [m'] adds [pobj] to [nt] (live). The model makes
+        [provides_storage ps pobj aty] true for this pair. This agrees with
+        [provides_storage_same_address] and with the validity and the
+        non-null axioms: [blockR] of a positive size gives a valid [ps]
+        that is not null ([nullptr_blockR]), and a scalar has a positive
+        size.
+      - The bytes of [blockR] become the object at [pobj] ([tptsto] with
+        [Vundef], as for [mem_interp_alloc]). The law takes [alignedR] for
+        [aty], thus [pobj] is aligned and [tptsto_type_ptr] holds. No
+        ownership is duplicated: the law takes the bytes and gives one
+        object.
+      - The axiom [end_provides_storage] (a ghost update from the object
+        back to [blockR]) agrees: it does not change [nt], and the object
+        stays live in [nt]. The machine does not run delete-expressions
+        yet: the map [nt] is for a future law that gives the storage back
+        at a delete-expression. *)
+; mem_interp_new_obj : forall m aty ty c ps pobj m' sz al,
+    mem_new_obj σ m aty ps pobj m' ->
+    scalar_type aty = Some (ty, c) -> size_of σ aty = Some sz -> align_of aty = Some al ->
+    ⎡mem_interp m⎤ -∗ _at ps (blockR sz (cQp.mut 1)) -∗ _at ps (alignedR al) ==∗
+    ⎡mem_interp m'⎤ ∗ provides_storage ps pobj aty ∗ tptsto ty (cQp.mut 1) pobj Vundef ∗
+    _at pobj (new_token.R 1 (new_token.mk aty ps 0))
+
+  (** A load of the bit-field [f] of a run gives the value of the field in
+      the run predicate ([bitfieldsR]). Any fraction is sufficient. This is
+      the analog of [mem_interp_load] for a bit-field.
+
+      Why a memory model can satisfy this law and the next one, together
+      with the axioms of [bitfieldsR] ([logic/bitfield.v]):
+      - The memory has a partial map [bf] from triples [(p, cls, run)] to
+        pairs [(cs, mm)]: the <<const>> flags and the values of the fields of
+        the run. [mem_bf_load σ m p cls run f z] is
+        [exists cs mm, bf m !! (p, cls, run) = Some (cs, mm) /\ mm !! f = Some z].
+        Thus the relation is deterministic.
+      - [mem_interp m] owns the authoritative part [● bf m] of a view camera.
+        The fragment at [(p, cls, run)] is a fraction and an agreement on a
+        pair [(cs, mm)]. The view relation: each fragment agrees with
+        [bf m]. [p |-> bitfieldsR cls run q cs mm] is the fragment
+        [(q, (cs, mm))] at [(p, cls, run)] with the pure fact
+        [bitfield.wf (genv_tu σ) cls run cs mm].
+      - [bitfieldsR_timeless]: the camera is discrete.
+        [bitfieldsR_fractional], [bitfieldsR_frac_valid]: the fraction.
+        [bitfieldsR_agree]: the agreement. [bitfieldsR_wf]: the pure fact.
+      - The map [bf] is separate from the bytes of the objects. No axiom
+        relates [bitfieldsR] to the bytes, to [anyR] or to [tblockR], and
+        no law of this class creates or deletes a run. Thus the machine
+        cannot create an object with bit-fields, and the program can only
+        use the runs that it has at the start.
+      - This law: the fragment agrees with [bf m], thus [mm !! f = Some z]
+        gives the load of [z], and only of [z]. *)
+; mem_interp_bf_load : forall m (p : ptr) (cls : globname) (run : ident) (q : Qp)
+      (cs : gmap ident bool) (mm : gmap ident Z) (f : ident) (z : Z),
+    mm !! f = Some z ->
+    ⎡mem_interp m⎤ -∗ p |-> bitfieldsR cls run q cs mm -∗
+    [| (exists z', mem_bf_load σ m p cls run f z') /\
+       (forall z', mem_bf_load σ m p cls run f z' -> z' = z) |]
+
+  (** A store to the bit-field [f] of a run needs the full run ([q = 1]), a
+      field that is not <<const>> and a value in the range of the field. The
+      run predicate then has the new value. This is the analog of
+      [mem_interp_store] for a bit-field; the machine reduces the value to
+      the width of the field before the store ([bitfield.trunc]).
+
+      Why the model of [mem_interp_bf_load] satisfies it:
+      [mem_bf_store σ m p cls run f z m'] holds when
+      [bf m !! (p, cls, run) = Some (cs, mm)] and [m'] is [m] with
+      [bf m' !! (p, cls, run) = Some (cs, <[f := z]> mm)]. The full fragment
+      excludes other fragments at [(p, cls, run)], thus the model updates
+      [●] and [◯] together (a frame-preserving update). The new values are
+      well formed ([bitfield.wf]): [f] is in [dom cs] (its flag is
+      [Some false]), and [z] is in the range of the description of [f]. The
+      flags do not change. The law moves no ownership. *)
+; mem_interp_bf_store : forall m (p : ptr) (cls : globname) (run : ident)
+      (cs : gmap ident bool) (mm : gmap ident Z) (f : ident) (info : BitfieldInfo) (z : Z),
+    cs !! f = Some false ->
+    bitfield_lookup (genv_tu σ) cls f = Some info ->
+    bitfield.in_range info.(bf_signed) info.(bf_width) z ->
+    ⎡mem_interp m⎤ -∗ p |-> bitfieldsR cls run 1 cs mm -∗
+    [| exists m', mem_bf_store σ m p cls run f z m' |] ∗
+    (∀ m', [| mem_bf_store σ m p cls run f z m' |] ==∗
+       ⎡mem_interp m'⎤ ∗ p |-> bitfieldsR cls run 1 cs (<[f := z]> mm))
 }.
 #[global] Arguments StateInterp {_ _ _} _ {_}.
 #[global] Arguments mem_interp {_ _ _ _ _ _} _.

@@ -206,11 +206,12 @@ Section with_cpp.
   (** ** Casts of glvalues to a base or a derived class *)
 
   (** The step of [plan_glcast]: the operand as a glvalue, then the
-      offset. The rule gives [reference_to] of the result. *)
+      offset. The rule gives [reference_to] of the result, thus the check
+      [mem_ref] of the step holds ([mem_interp_ref]). *)
   Lemma glcast_sound tu tu' ρ (e : Expr) (ty : type) (E : Expr) vc (off : offset)
       (Q : ptr -> FreeTemps -> epred) K Φ :
     sub_module tu tu' ->
-    plan σ (Feval vc tu' ρ E, K) = plan_glcast tu' ρ (Some off) e K ->
+    plan σ (Feval vc tu' ρ E, K) = plan_glcast tu' ρ ty (Some off) e K ->
     ty_eq (type_of E) ty ->
     denoteModule tu' -∗
     wp_glval tu ρ e (fun addr free => reference_to ty (addr ,, off) ** Q (addr ,, off) free) -∗
@@ -221,8 +222,11 @@ Section with_cpp.
     destruct (valcat_of e) eqn:Hvc.
     2: by iApply mwp_loop; rewrite Hp /plan_glcast /glval_cat Hvc.
     all: iApply mwp_tau; first by rewrite Hp /plan_glcast /glval_cat Hvc.
-    all: iNext; iApply ("H" $! tu' with "[//] M"); iIntros (p free) "_ [R Q]".
-    all: wp_tau; iApply ("HK" with "[R] Q").
+    all: iNext; iApply ("H" $! tu' with "[//] M"); iIntros (p free) "_ [#R Q]".
+    all: iApply mwp_mem; first done.
+    all: iSplit; first by iIntros (m) "Hm"; iDestruct (mem_interp_ref with "Hm R") as %Hr;
+           iPureIntro; split; [by split|]; move=> c' [_ ->].
+    all: iNext; iApply ("HK" with "[R] Q").
     all: by iApply (reference_to_ty_eq with "R").
   Qed.
 

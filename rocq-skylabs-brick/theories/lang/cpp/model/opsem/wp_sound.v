@@ -58,31 +58,19 @@ Section with_cpp.
     (∀ v f, k1 v f -∗ k2 v f) ⊢ wp_xval tu1 ρ e k1 -∗ wp_xval tu2 ρ e k2.
   Proof. intros. rewrite wp_xval_unseal. exact: wp_glval_m_frame. Qed.
 
-  (** ** [wp_bitfield_glval]
-
-  Bit-fields are not supported. Thus, each of these rules holds because the
-  model is the weakest precondition of a loop. *)
+  (** ** [wp_bitfield_glval] *)
 
   Lemma wp_bitfield_glval_shift_sound : RULE (@wp_bitfield_glval_shift).
-  Proof.
-    intros. rewrite wp_bitfield_glval_unseal. iIntros "_".
-    iApply wp_bitfield_glval_m_intro.
-  Qed.
+  Proof. intros. rewrite wp_bitfield_glval_unseal. apply wp_bitfield_glval_m_shift. Qed.
 
   Lemma wp_bitfield_glval_models_sound : RULE (@wp_bitfield_glval_models).
-  Proof.
-    intros. rewrite wp_bitfield_glval_unseal. iIntros "_".
-    iApply wp_bitfield_glval_m_intro.
-  Qed.
+  Proof. intros. rewrite wp_bitfield_glval_unseal. apply wp_bitfield_glval_m_models. Qed.
 
   Lemma wp_bitfield_glval_frame_sound : forall tu1 tu2 ρ e k1 k2,
     sub_module tu1 tu2 ->
     (∀ v f, k1 v f -∗ k2 v f)
     ⊢ wp_bitfield_glval tu1 ρ e k1 -∗ wp_bitfield_glval tu2 ρ e k2.
-  Proof.
-    intros. rewrite wp_bitfield_glval_unseal. iIntros "_ _".
-    iApply wp_bitfield_glval_m_intro.
-  Qed.
+  Proof. intros. rewrite wp_bitfield_glval_unseal. exact: wp_bitfield_glval_m_frame. Qed.
 
   (** ** [wp_init] *)
 

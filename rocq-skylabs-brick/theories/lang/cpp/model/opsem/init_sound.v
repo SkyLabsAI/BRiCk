@@ -4,10 +4,10 @@
  * See the LICENSE-BedRock file in the repository root for details.
  *)
 
-(** * Soundness of the rules for initialization and bit-fields
+(** * Soundness of the rules for initialization
 
-The machine loops on [Finit] and on [Floop] (class-type initialization and
-bit-fields are not supported). Each rule below holds vacuously. *)
+The machine loops on [Finit] for the forms of this file. Each rule below
+holds vacuously. The rules for bit-fields are in [bitfield_sound.v]. *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 
@@ -31,9 +31,6 @@ Section with_cpp.
   #[local] Ltac init_loop :=
     intros; rewrite wp_init_unseal; iIntros "_"; iIntros (tu' Hsub) "#M"; iIntros (ty' Hty K Φ) "HK";
     iApply mwp_loop; done.
-
-  #[local] Ltac bf_loop :=
-    intros; rewrite wp_bitfield_glval_unseal; iIntros "_" (K Φ); iApply mwp_loop; done.
 
   Lemma wp_init_string_sound : RULE (@wp_init_string).
   Proof. init_loop. Qed.
@@ -87,32 +84,5 @@ Section with_cpp.
 
   Lemma wp_init_initlist_std_scalar_sound : RULE (@wp_init_initlist_std_scalar).
   Proof. init_loop. Qed.
-
-  Lemma wp_bitfield_glval_member_sound : RULE (@wp_bitfield_glval_member).
-  Proof. bf_loop. Qed.
-
-  Lemma wp_bitfield_glval_glvalue_sound : RULE (@wp_bitfield_glval_glvalue).
-  Proof. bf_loop. Qed.
-
-  Lemma wp_bitfield_glval_clean_sound : RULE (@wp_bitfield_glval_clean).
-  Proof. bf_loop. Qed.
-
-  Lemma wp_bitfield_glval_comma_sound : RULE (@wp_bitfield_glval_comma).
-  Proof. bf_loop. Qed.
-
-  Lemma wp_bitfield_glval_condition_sound : RULE (@wp_bitfield_glval_condition).
-  Proof. bf_loop. Qed.
-
-  Lemma wp_bitfield_glval_assign_sound : RULE (@wp_bitfield_glval_assign).
-  Proof. bf_loop. Qed.
-
-  Lemma wp_bitfield_glval_bop_assign_sound : RULE (@wp_bitfield_glval_bop_assign).
-  Proof. bf_loop. Qed.
-
-  Lemma wp_bitfield_glval_preinc_sound : RULE (@wp_bitfield_glval_preinc).
-  Proof. bf_loop. Qed.
-
-  Lemma wp_bitfield_glval_predec_sound : RULE (@wp_bitfield_glval_predec).
-  Proof. bf_loop. Qed.
 
 End with_cpp.

@@ -314,10 +314,14 @@ Section with_cpp.
   Definition wp_lval_m := wp_glval_m VCl.
   Definition wp_xval_m := wp_glval_m VCx.
 
-  (** Bit-fields are not supported: the machine loops. *)
+  (** A glvalue that can be a bit-field gives the result [Rbf]. There is
+      no typing fact ([wp_bitfield_glval] has no [well_typed] rule): the
+      frames that use the result check the bit-field. *)
   Definition wp_bitfield_glval_m (tu : translation_unit) (ρ : region) (e : Expr)
       (Q : ptr * option bf_designator -> FreeTemps -> epred) : mpred :=
-    ∀ K Φ, WPm (Floop, K) Φ.
+    ∀ tu', [| sub_module tu tu' |] -∗ denoteModule tu' -∗ ∀ K Φ,
+      (∀ p od free, Q (p, od) free -∗ WPm (Fret (Rbf p od free), K) Φ) -∗
+      WPm (Fbf tu' ρ e, K) Φ.
 
   (** The quantification over the types [ty'] gives [wp_init_type_equiv]. *)
   Definition wp_init_m (tu : translation_unit) (ρ : region) (ty : exprtype)
@@ -458,8 +462,31 @@ Section with_cpp.
 
   (** *** [wp_bitfield_glval] *)
 
-  Lemma wp_bitfield_glval_m_intro tu ρ e Q : ⊢ wp_bitfield_glval_m tu ρ e Q.
-  Proof. iIntros (K Φ). by iApply mwp_loop. Qed.
+  Lemma wp_bitfield_glval_m_shift tu ρ e Q :
+    (|={⊤}=> wp_bitfield_glval_m tu ρ e (fun r free => |={⊤}=> Q r free))
+    ⊢ wp_bitfield_glval_m tu ρ e Q.
+  Proof.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_fupd. iMod "H".
+    iModIntro. iApply ("H" $! tu' with "[//] M"). iIntros (p od free) ">Q".
+    iApply ("HK" with "Q").
+  Qed.
+
+  Lemma wp_bitfield_glval_m_models tu ρ e Q :
+    (denoteModule tu -∗ wp_bitfield_glval_m tu ρ e Q) ⊢ wp_bitfield_glval_m tu ρ e Q.
+  Proof.
+    iIntros "H" (tu' Hsub) "#M". iApply ("H" with "[] [//] M").
+    by iApply (denoteModule_weaken with "M").
+  Qed.
+
+  Lemma wp_bitfield_glval_m_frame tu1 tu2 ρ e Q1 Q2 :
+    sub_module tu1 tu2 ->
+    (∀ r free, Q1 r free -∗ Q2 r free)
+    ⊢ wp_bitfield_glval_m tu1 ρ e Q1 -∗ wp_bitfield_glval_m tu2 ρ e Q2.
+  Proof.
+    iIntros (Hsub) "HQ H". iIntros (tu' Hsub') "#M". iIntros (K Φ) "HK".
+    iApply ("H" $! tu' with "[%] M"); first by etrans.
+    iIntros (p od free) "Q". iApply "HK". by iApply "HQ".
+  Qed.
 
   (** *** [wp_init] *)
 

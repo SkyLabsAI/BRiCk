@@ -45,6 +45,7 @@ Require Import skylabs.lang.cpp.model.opsem.model_sig.
 Require skylabs.lang.cpp.model.opsem.array_sound.
 Require skylabs.lang.cpp.model.opsem.atomic_sound.
 Require skylabs.lang.cpp.model.opsem.aux_sound.
+Require skylabs.lang.cpp.model.opsem.bitfield_sound.
 Require skylabs.lang.cpp.model.opsem.builtin_sound.
 Require skylabs.lang.cpp.model.opsem.call_sound.
 Require skylabs.lang.cpp.model.opsem.class_call_sound.
@@ -59,7 +60,9 @@ Require skylabs.lang.cpp.model.opsem.expr_sound.
 Require skylabs.lang.cpp.model.opsem.func_sound.
 Require skylabs.lang.cpp.model.opsem.init_sound.
 Require skylabs.lang.cpp.model.opsem.mcall_sound.
+Require skylabs.lang.cpp.model.opsem.new_delete_sound.
 Require skylabs.lang.cpp.model.opsem.ref_sound.
+Require skylabs.lang.cpp.model.opsem.rtti_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_switch_sound.
 Require skylabs.lang.cpp.model.opsem.subobj_sound.

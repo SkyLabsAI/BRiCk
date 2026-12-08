@@ -15,9 +15,9 @@ the proof [X_sound] from a file [model/opsem/*_sound.v]. For a form that the
 machine does not support, the proof is vacuous: the machine loops (see the
 [*_sound.v] files).
 
-Number of lemmas [X_sound] that this file uses and that are admitted: 10.
+Number of lemmas [X_sound] that this file uses and that are admitted: 14.
 See the [TODO(discrepancy)] comments in the [*_sound.v] files. The lemmas
-are: [wp_operand_call], [wp_operand_cast_base2derived], [wp_operand_cast_derived2base], [wp_operand_cast_null], [wp_operand_cast_null2memberptr], [wp_operand_cast_null_int], [wp_operand_implicit_init], [wp_operand_member_call], [wp_operand_operator_call], [wp_operand_this].
+are: [wp_lval_cast_dynamic_ref], [wp_operand_call], [wp_operand_cast_base2derived], [wp_operand_cast_derived2base], [wp_operand_cast_dynamic_ptr], [wp_operand_cast_dynamic_void], [wp_operand_cast_null], [wp_operand_cast_null2memberptr], [wp_operand_cast_null_int], [wp_operand_implicit_init], [wp_operand_member_call], [wp_operand_operator_call], [wp_operand_this], [wp_xval_cast_dynamic_ref].
 Number of lemmas of this file that are admitted because they have no
 soundness lemma: 1. The lemmas are: [end_provides_storage].
 
@@ -54,6 +54,7 @@ Require Import skylabs.lang.cpp.model.opsem.model_sig.
 Require skylabs.lang.cpp.model.opsem.array_sound.
 Require skylabs.lang.cpp.model.opsem.atomic_sound.
 Require skylabs.lang.cpp.model.opsem.aux_sound.
+Require skylabs.lang.cpp.model.opsem.bitfield_sound.
 Require skylabs.lang.cpp.model.opsem.builtin_sound.
 Require skylabs.lang.cpp.model.opsem.call_sound.
 Require skylabs.lang.cpp.model.opsem.class_call_sound.
@@ -68,7 +69,9 @@ Require skylabs.lang.cpp.model.opsem.expr_sound.
 Require skylabs.lang.cpp.model.opsem.func_sound.
 Require skylabs.lang.cpp.model.opsem.init_sound.
 Require skylabs.lang.cpp.model.opsem.mcall_sound.
+Require skylabs.lang.cpp.model.opsem.new_delete_sound.
 Require skylabs.lang.cpp.model.opsem.ref_sound.
+Require skylabs.lang.cpp.model.opsem.rtti_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_sound.
 Require skylabs.lang.cpp.model.opsem.stmt_switch_sound.
 Require skylabs.lang.cpp.model.opsem.subobj_sound.
@@ -1328,7 +1331,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
       | _, _ => ERROR "dynamic_cast: not a cast between pointers to classes"
       end
       |-- wp_operand (Ecast (Cdynamic (Tptr ty)) e) Q.
-    Proof. exact: unsupported_sound.wp_operand_cast_dynamic_ptr_sound. Qed.
+    Proof. exact: rtti_sound.wp_operand_cast_dynamic_ptr_sound. Qed.
 
     (** To <<cv void*>>: the most-derived object ([expr.dynamic.cast]/8). *)
     Lemma wp_operand_cast_dynamic_void : forall e ty Q,
@@ -1345,7 +1348,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
       | _, _ => ERROR "dynamic_cast: not a cast from a pointer to a class to a pointer to void"
       end
       |-- wp_operand (Ecast (Cdynamic (Tptr ty)) e) Q.
-    Proof. exact: unsupported_sound.wp_operand_cast_dynamic_void_sound. Qed.
+    Proof. exact: rtti_sound.wp_operand_cast_dynamic_void_sound. Qed.
 
     (** To a reference. A failing cast throws <<std::bad_cast>>
         ([expr.dynamic.cast]/10), and exceptions are not supported: that case
@@ -1363,7 +1366,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
       | _, _ => ERROR "dynamic_cast: not a cast between glvalues of class type"
       end
       |-- wp_lval (Ecast (Cdynamic (Tref ty)) e) Q.
-    Proof. exact: unsupported_sound.wp_lval_cast_dynamic_ref_sound. Qed.
+    Proof. exact: rtti_sound.wp_lval_cast_dynamic_ref_sound. Qed.
 
     Lemma wp_xval_cast_dynamic_ref : forall e ty Q,
       match drop_qualifiers (type_of e), drop_qualifiers ty with
@@ -1378,7 +1381,7 @@ Module ExprModel (M : OPSEM_MODEL) : Expr.
       | _, _ => ERROR "dynamic_cast: not a cast between glvalues of class type"
       end
       |-- wp_xval (Ecast (Cdynamic (Trv_ref ty)) e) Q.
-    Proof. exact: unsupported_sound.wp_xval_cast_dynamic_ref_sound. Qed.
+    Proof. exact: rtti_sound.wp_xval_cast_dynamic_ref_sound. Qed.
 
     (** the ternary operator [_ ? _ : _] has the value category
      * of the "then" and "else" expressions (which must be the same).

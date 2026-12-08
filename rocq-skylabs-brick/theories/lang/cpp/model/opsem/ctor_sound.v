@@ -355,12 +355,13 @@ Section with_cpp.
       rewrite /member_init.
       destruct (List.filter _ inits) as [|i [|i' is']] eqn:Hfl => //=.
       + case/bind_Some => it' [Hits [<-]].
-        iIntros "#M [Hp F] H HK". wp_tau.
+        iIntros "#M [Hp F] H HK".
         destruct (fld_of_inv _ _ Hk) as [(ty & c & Hs & ->)|(c0 & Hs & Hm & ->)].
-        * iMod (default_initialize_scalar with "H Hp") as "H"; first done.
+        * iApply mwp_tau; first by rewrite /= Hs. iNext.
+          iMod (default_initialize_scalar with "H Hp") as "H"; first done.
           rewrite interp_unfold /=. iMod "H".
           iApply (IH with "M F H HK"); done.
-        * rewrite Hm default_initialize_unfold /=. by iMod "H".
+        * iApply mwp_loop. by rewrite /= Hs.
       + have Hi := filter_member_init _ _ _ _ Hfl.
         destruct (init_path i) as [|x| |] eqn:Hpath => //=.
         all: try by case/bind_Some => ? [_ ?].
