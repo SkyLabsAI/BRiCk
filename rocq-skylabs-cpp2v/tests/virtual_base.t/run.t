@@ -8,16 +8,49 @@ the other casts keep their path, and the file type-checks.
   rocq c -w -notation-overridden -w -notation-incompatible-prefix test_17_cpp.v
 
 Each unsupported cast is logged at its site, so a cast that becomes
-unsupported, or stops being so, changes this list. Without elaboration only
-the members the test uses are defined.
+unsupported, or stops being so, changes this list. Also without
+elaboration, cpp2v defines the defaulted members that clang declares, so the
+list has the casts in these members.
 
   $ cpp2v --no-elaborate -vv -o sites.v test.cpp -- -std=c++17 2>&1 | grep 'unsupported cast' | sed 's|<.*/|<|'
   unsupported cast through a class with virtual bases (at <test.cpp:4:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:4:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:4:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:4:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:4:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:4:8>)
   unsupported cast through a class with virtual bases (at <test.cpp:10:24>)
+  unsupported cast through a class with virtual bases (at <test.cpp:8:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:8:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:15:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:15:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:15:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:15:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:15:8>)
   unsupported cast through a class with virtual bases (at <test.cpp:15:8>)
   unsupported cast through a class with virtual bases (at <test.cpp:16:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:16:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:20:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:20:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:20:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:20:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:20:8>)
   unsupported cast through a class with virtual bases (at <test.cpp:20:8>)
   unsupported cast through a class with virtual bases (at <test.cpp:21:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:21:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:21:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:21:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:21:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:21:8>)
   unsupported cast through a class with virtual bases (at <test.cpp:22:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:22:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:32:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:32:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:32:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:32:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:32:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:32:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:32:8>)
+  unsupported cast through a class with virtual bases (at <test.cpp:32:8>)
   unsupported cast through a class with virtual bases (at <test.cpp:33:36>)
   unsupported cast through a class with virtual bases (at <test.cpp:33:46, col:64>)
