@@ -61,17 +61,21 @@ Unsupported Features
        assembly, SEH (``__try``)
      - Rejected by ``cpp2v``
      - Any statement kind that ``cpp2v`` has no printer for is fatal.
-   * - Bitfields
+   * - Bit-fields of :cpp:`bool`, character or enumeration type, wider than
+       their type, or :cpp:`mutable`; bit-fields of unions and of class
+       templates
      - Opaque record
-     - A record with a bit-field becomes an *opaque boundary* (``Gopaque``):
-       ``cpp2v`` keeps its size, alignment, destructor, and
+     - A class with such a bit-field becomes an *opaque boundary*
+       (``Gopaque``): ``cpp2v`` keeps its size, alignment, destructor, and
        :cpp:`operator delete`, but not its members or bases. Callers can own
        such an object through an abstract ``Rep``, pass it by value, and
        destroy it. Accessing its members, verifying its member functions,
        ``anyR``, changing its :cpp:`const`-ness, and :cpp:`delete` are not
        supported. Records that also have a virtual base, and C records, remain
-       unsupported declarations.
-       `BRiCk#307 <https://github.com/SkyLabsAI/BRiCk/issues/307>`_
+       unsupported declarations. Other bit-fields are supported: they are
+       members of the class, owned per memory location by ``bitfieldsR``.
+       `BRiCk#307 <https://github.com/SkyLabsAI/BRiCk/issues/307>`_,
+       `BRiCk#539 <https://github.com/SkyLabsAI/BRiCk/issues/539>`_
    * - :cpp:`virtual` inheritance (virtual base classes)
      - Unsupported declaration
      - This includes standard types built on it, e.g. :cpp:`std::basic_ostream`.

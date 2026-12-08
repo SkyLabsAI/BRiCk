@@ -14,6 +14,7 @@ Require Import skylabs.lang.cpp.logic.heap_pred.aggregate.
 Require Import skylabs.lang.cpp.logic.heap_pred.tptsto.
 Require Import skylabs.lang.cpp.logic.heap_pred.uninit.
 Require Import skylabs.lang.cpp.logic.heap_pred.prim.
+Require Import skylabs.lang.cpp.logic.heap_pred.bitfield.
 
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
@@ -70,8 +71,31 @@ Section with_cpp.
   Qed.
   (* END UPSTREAM *)
 
+  (** [run_fs r] is the set of the named bit-fields of the run [r]. *)
+  Definition run_fs (r : list Member) : gset ident :=
+    list_to_set (fst <$> run_fields r).
+
+  (** [bitfield_runsR cls ms q] is fraction [q] of the bit-fields of the
+      members [ms] of class [cls], with any values: one [bitfieldsR] for
+      each named run (see [bitfield_runs]). *)
+  Definition bitfield_runsR (cls : globname) (ms : list Member) (q : cQp.t) : Rep :=
+    [** list] r ∈ bitfield_runs ms,
+      if run_name r is Some run then Exists m, bitfieldsR cls run q (run_fs r) m else emp.
+
+  #[global] Instance bitfield_runsR_timeless cls ms q : Timeless (bitfield_runsR cls ms q).
+  Proof.
+    rewrite /bitfield_runsR. apply big_sepL_timeless => ???. case_match; apply _.
+  Qed.
+
+  #[global] Instance bitfield_runsR_cfractional cls ms : CFractional (bitfield_runsR cls ms).
+  Proof.
+    rewrite /bitfield_runsR. eapply cfractional_big_sepL => ??.
+    case_match; apply _.
+  Qed.
+
   (** [struct_def R cls st q] is the ownership of the class where [R ty q] is
-      owned for each field and base class
+      owned for each field and base class, and [q] of each run of
+      bit-fields (with any values)
 
       TODO: the use of [nil] in [derivationR] is justified only because it can
             be weakened, but this should probably be changed so that it tracks
@@ -84,9 +108,12 @@ Section with_cpp.
     ([** list] base ∈ st.(s_bases),
        _base cls base.1 |-> R (Tnamed base.1) q) **
     ([** list] fld ∈ st.(s_fields),
-      let f := Field cls fld.(mem_name) in
-      let qt := mut_type fld q in
-      _field f |-> R qt.2 qt.1) **
+      if mem_is_object fld then
+        let f := Field cls fld.(mem_name) in
+        let qt := mut_type fld q in
+        _field f |-> R qt.2 qt.1
+      else emp) **
+    bitfield_runsR cls st.(s_fields) q **
     (if has_vtable st then derivationR cls nil q else emp) **
     structR cls q.
 
@@ -256,6 +283,7 @@ Section with_cpp.
       { rewrite /struct_defR.
         repeat eapply cfractional_sep; refine _.
         { eapply cfractional_big_sepL; intros.
+          case_match; last refine _.
           eapply _offsetR_cfractional.
           red. intros. rewrite mut_type_plus. rewrite Trec.
           erewrite (mut_type_plus_2 _ q1 _).
@@ -302,7 +330,7 @@ Section with_cpp.
         iApply "B"; iFrame.
       + have->: (types tu' !! gn = Some (Gstruct s)) by apply (sub_module_preserves_gstruct _ _ _ _ H H0).
         rewrite /struct_defR !_offsetR_sep.
-        iIntros "[X [Y [$ $]]]".
+        iIntros "[X [Y [Z [$ $]]]]".
         iSplitL "X".
         { iStopProof. induction (s_bases s); simpl; eauto.
           iIntros "[#[X Y] [B C]]".
@@ -311,11 +339,12 @@ Section with_cpp.
           { iApply "Y"; eauto. }
           iApply IHl.
           iFrame "#∗". }
+        iSplitR "Z"; last by iExact "Z".
         { iStopProof. induction (s_fields s); simpl; eauto.
           iIntros "[#[X Y] [B C]]".
-          rewrite !_offsetR_sep !_offsetR_offsetR.
+          rewrite !_offsetR_sep.
           iSplitL "B".
-          { iApply "Y"; eauto. }
+          { case_match; last done. rewrite !_offsetR_offsetR. iApply "Y"; eauto. }
           iApply IHl.
           iFrame "#∗". }
     - iApply IHty; eauto.
@@ -492,13 +521,19 @@ Section with_cpp.
             { iIntros "_"; iExists 0%nat; done. }
             { rewrite IHl; clear IHl.
               iIntros "[A B]"; iDestruct "B" as (f') "B".
-              destruct a;
-                (iDestruct "A" as (f) "A";
+              destruct a as [b|m]; first (iDestruct "A" as (f) "A";
                 iExists (max f f');
                 iSplitL "A";
                   [ iApply everywhereR_f_mono'; [ | eauto ]; lia
                   | iStopProof; f_equiv; do 2 intro;
-                    case_match; apply everywhereR_f_mono'; lia ]). } } }
+                    repeat case_match; try reflexivity; apply everywhereR_f_mono'; lia ]).
+              simpl. destruct (mem_is_object m) eqn:Hm; first (iDestruct "A" as (f) "A";
+                iExists (max f f');
+                iSplitL "A";
+                  [ iApply everywhereR_f_mono'; [ | eauto ]; lia
+                  | iStopProof; f_equiv; do 2 intro;
+                    repeat case_match; try reflexivity; apply everywhereR_f_mono'; lia ]).
+              iExists f'. iFrame. } } }
         { iIntros "A".
           iDestruct (IHty with "A") as (f) "A".
           iExists f.

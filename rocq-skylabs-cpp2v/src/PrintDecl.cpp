@@ -404,6 +404,12 @@ static fmt::Formatter &printAnonymousFieldName(CoqPrinter &print,
             return print.output() << field.getFieldIndex();
         }
     }
+    // An unnamed bit-field: BRiCk identifies fields by name, so give it a
+    // distinct one. It is never accessed (see [member_ident] in BRiCk).
+    if (field.isBitField()) {
+        guard::ctor _(print, "field_name.Anon", false);
+        return print.output() << field.getFieldIndex();
+    }
     if (auto rec = getTypeAsRecord(field)) {
         return cprint.printName(print, rec, loc::of(field), false);
     } else {
@@ -546,6 +552,45 @@ static const char *unsupportedUnderAligned(const UnderAlignedField &f) {
     return "under-aligned fields of this type are not supported";
 }
 
+static unsigned bitWidth(const FieldDecl &field, const ASTContext &ctxt) {
+#if 20 <= CLANG_VERSION_MAJOR
+    return field.getBitWidthValue();
+#else
+    return field.getBitWidthValue(ctxt);
+#endif
+}
+
+/// Whether BRiCk models accesses to the named bit-field [field]: it is not
+/// `mutable` (a `mutable` field would share its memory location with
+/// `const` ones), it has a possibly cv-qualified standard signed or
+/// unsigned integer type, and it is no wider than that type (wider bit-fields
+/// have padding bits). This must agree with [bitfield_signed] in BRiCk, which
+/// sees the type that [bitfieldType] gives. This excludes `bool`, enumerations,
+/// extended integer types, plain `char` (whose values BRiCk represents with
+/// [Vchar], not [Vint]) and the other character types.
+static bool supportedBitField(const FieldDecl &field, const ASTContext &ctxt) {
+    if (field.isMutable())
+        return false;
+    auto bt = field.getType().getCanonicalType()->getAs<BuiltinType>();
+    if (!bt)
+        return false;
+    switch (bt->getKind()) {
+    case BuiltinType::SChar:
+    case BuiltinType::UChar:
+    case BuiltinType::Short:
+    case BuiltinType::UShort:
+    case BuiltinType::Int:
+    case BuiltinType::UInt:
+    case BuiltinType::Long:
+    case BuiltinType::ULong:
+    case BuiltinType::LongLong:
+    case BuiltinType::ULongLong:
+        return bitWidth(field, ctxt) <= ctxt.getTypeSize(field.getType());
+    default:
+        return false;
+    }
+}
+
 static fmt::Formatter &printFields(const RecordDecl &decl,
                                    const ASTRecordLayout *layout,
                                    CoqPrinter &print, ClangPrinter &cprint) {
@@ -553,27 +598,33 @@ static fmt::Formatter &printFields(const RecordDecl &decl,
     return print.list(decl.fields(), [&](auto field) {
         if (!field)
             fatal(cprint, loc::of(decl), "null field");
-        if (field->isBitField())
-            fatal(cprint, loc::of(field), "bit fields are not supported");
-
         guard::ctor _(print, "mkMember", i != 0);
         cprint.printFieldName(print, *field, loc::of(field)) << fmt::nbsp;
         auto &ctxt = cprint.getContext();
-        auto under =
-            layout ? underAlignedField(*field, i, *layout, ctxt) : std::nullopt;
+        // A bit-field has no address, so it cannot be under-aligned.
+        auto under = layout && !field->isBitField()
+                         ? underAlignedField(*field, i, *layout, ctxt)
+                         : std::nullopt;
         if (under) {
             if (auto msg = unsupportedUnderAligned(*under))
                 fatal(cprint, loc::of(field), msg);
             auto align = ctxt.toCharUnitsFromBits(under->align).getQuantity();
             cprint.printRealignedQualType(print, field->getType(), align,
                                           loc::of(field));
-        } else
+        } else if (field->isBitField())
+            cprint.printQualType(print, bitfieldType(*field), loc::of(field));
+        else
             cprint.printQualType(print, field->getType(), loc::of(field));
         print.output() << fmt::nbsp;
         print.boolean(field->isMutable()) << fmt::nbsp;
         printFieldInitializer(print, *field, cprint) << fmt::nbsp;
         auto li = layout ? layout->getFieldOffset(i++) : 0;
-        printLayoutInfo(print, li);
+        printLayoutInfo(print, li) << fmt::nbsp;
+        // [mem_bitfield]: the width of a bit-field.
+        if (field->isBitField())
+            print.output() << "(Some " << bitWidth(*field, ctxt) << "%N)";
+        else
+            print.none();
     });
     return print.output();
 }
@@ -844,10 +895,19 @@ static fmt::Formatter &printCUnion(CoqPrinter &print, const RecordDecl &decl,
 static const char *supportedRecord(const RecordDecl &decl,
                                    const ASTContext &ctxt) {
     for (auto f : decl.fields()) {
-        if (f->isBitField())
-            return "bitfields are not supported";
         if (f->isInvalidDecl())
             return "invalid field";
+        if (!f->isBitField())
+            continue;
+        // Bit-fields are members of the [Struct] (see [mem_bitfield] and
+        // [bitfield_runs] in BRiCk). A record with a bit-field that BRiCk
+        // does not support stays opaque (see [opaqueRecord]).
+        if (decl.isUnion())
+            return "bit-fields of unions are not supported";
+        if (decl.isDependentContext())
+            return "bit-fields of templated classes are not supported";
+        if (f->getIdentifier() && !supportedBitField(*f, ctxt))
+            return "this kind of bit-field is not supported";
     }
     if (!decl.isCompleteDefinition() || decl.isDependentContext())
         return nullptr;
@@ -860,9 +920,10 @@ static const char *supportedRecord(const RecordDecl &decl,
     const auto &layout = ctxt.getASTRecordLayout(&decl);
     unsigned index = 0;
     for (auto f : decl.fields()) {
-        if (auto under = underAlignedField(*f, index, layout, ctxt))
-            if (auto msg = unsupportedUnderAligned(*under))
-                return msg;
+        if (!f->isBitField())
+            if (auto under = underAlignedField(*f, index, layout, ctxt))
+                if (auto msg = unsupportedUnderAligned(*under))
+                    return msg;
         ++index;
     }
     return nullptr;
@@ -894,6 +955,31 @@ static const char *supportedRecord(const CXXRecordDecl &decl,
         if (recordAlign % baseAlign != 0 || offset % baseAlign != 0)
             return "under-aligned base classes are not supported";
     }
+    // A bit-field must not share a byte with the data of a base class: BRiCk
+    // gives the bits of a run to the run alone (see [bitfieldsR]). The
+    // Itanium C++ ABI never places a bit-field in the tail padding of a base
+    // (section 2.4, II), so this only checks the layout we print.
+    unsigned index = 0;
+    for (auto f : decl.fields()) {
+        if (f->isBitField() && bitWidth(*f, ctxt) != 0) {
+            const auto start = layout.getFieldOffset(index);
+            for (auto base : decl.bases()) {
+                auto rd = base.getType()->getAsCXXRecordDecl();
+                if (!rd || rd->isEmpty())
+                    continue;
+                const auto end = ctxt.toBits(
+                    layout.getBaseClassOffset(rd) +
+                    ctxt.getASTRecordLayout(rd).getDataSize());
+                const auto bstart = ctxt.toBits(layout.getBaseClassOffset(rd));
+                const auto fend = start + bitWidth(*f, ctxt);
+                // [start / 8, (fend + 7) / 8) are the bytes of the bit-field.
+                if (start / 8 * 8 < end && bstart < (fend + 7) / 8 * 8)
+                    return "bit-fields sharing a byte with a base class are "
+                           "not supported";
+            }
+        }
+        ++index;
+    }
     return nullptr;
 }
 
@@ -906,6 +992,8 @@ static const char *supportedRecord(const CXXRecordDecl &decl,
 /// bring any back. It qualifies only if the metadata we print is honest
 /// without the body: here, a complete, non-dependent, well-formed record
 /// that has a bit-field, no virtual base, and no <<trivial_abi>> attribute.
+/// Records whose bit-fields BRiCk supports are not opaque: they are printed
+/// with their bit-fields as members (see [supportedRecord]).
 /// Records with virtual bases stay unsupported: their size as a base-class
 /// subobject differs from their <<sizeof>>. <<trivial_abi>> stays unsupported
 /// because it changes argument lifetime even when the body is hidden (see
@@ -925,117 +1013,6 @@ static bool opaqueRecord(const CXXRecordDecl &decl) {
     return bitfield;
 }
 
-static unsigned bitWidth(const FieldDecl &field, const ASTContext &ctxt) {
-#if 20 <= CLANG_VERSION_MAJOR
-    return field.getBitWidthValue();
-#else
-    return field.getBitWidthValue(ctxt);
-#endif
-}
-
-/// Whether BRiCk models accesses to the named bit-field [field]: it is not
-/// `mutable` (a `mutable` field would share its memory location with
-/// `const` ones), it has a possibly cv-qualified standard signed or
-/// unsigned integer type, and it is no wider than that type (wider
-/// bit-fields have padding bits). This excludes `bool`, enumerations,
-/// extended integer types, plain `char` (whose values BRiCk represents with
-/// [Vchar], not [Vint]) and the other character types.
-static bool supportedBitField(const FieldDecl &field, const ASTContext &ctxt) {
-    if (field.isMutable())
-        return false;
-    auto bt = field.getType().getCanonicalType()->getAs<BuiltinType>();
-    if (!bt)
-        return false;
-    switch (bt->getKind()) {
-    case BuiltinType::SChar:
-    case BuiltinType::UChar:
-    case BuiltinType::Short:
-    case BuiltinType::UShort:
-    case BuiltinType::Int:
-    case BuiltinType::UInt:
-    case BuiltinType::Long:
-    case BuiltinType::ULong:
-    case BuiltinType::LongLong:
-    case BuiltinType::ULongLong:
-        return bitWidth(field, ctxt) <= ctxt.getTypeSize(field.getType());
-    default:
-        return false;
-    }
-}
-
-/// Print [o_bitfields]: the supported bit-fields of [decl], each with its
-/// [BitfieldInfo] (see syntax/translation_unit.v).
-///
-/// A memory location ("run") is a maximal sequence of adjacent bit-fields of
-/// nonzero width ([intro.memory]/3); a zero-width bit-field or any other
-/// member ends it. Unnamed bit-fields belong to their run but get no entry.
-/// A run is named after its first named bit-field, and gets entries only if
-/// all of its named bit-fields are supported (see [supportedBitField]).
-///
-/// Bit-fields of unions get no entries. Neither does a run that starts the
-/// record when the record has a non-empty base: whether it continues a run
-/// of the base is not settled here, so we leave it out.
-static fmt::Formatter &printBitFields(CoqPrinter &print,
-                                      const CXXRecordDecl &decl,
-                                      ClangPrinter &cprint,
-                                      const ASTContext &ctxt) {
-    // (field, first named field of its run)
-    std::vector<std::pair<const FieldDecl *, const FieldDecl *>> entries;
-    if (!decl.isUnion()) {
-        bool afterBase = false;
-        for (auto base : decl.bases()) {
-            auto rd = base.getType()->getAsCXXRecordDecl();
-            if (!rd || !rd->isEmpty())
-                afterBase = true;
-        }
-
-        std::vector<const FieldDecl *> run;
-        bool runSupported = true;
-        auto endRun = [&]() {
-            if (runSupported) {
-                const FieldDecl *head = nullptr;
-                for (auto f : run) {
-                    if (!f->getIdentifier())
-                        continue;
-                    if (!head)
-                        head = f;
-                    entries.emplace_back(f, head);
-                }
-            }
-            run.clear();
-            runSupported = true;
-        };
-
-        bool first = true;
-        for (auto f : decl.fields()) {
-            if (f->isBitField() && bitWidth(*f, ctxt) != 0) {
-                if (run.empty() && first && afterBase)
-                    runSupported = false;
-                if (f->getIdentifier() && !supportedBitField(*f, ctxt))
-                    runSupported = false;
-                run.push_back(f);
-            } else {
-                endRun();
-            }
-            first = false;
-        }
-        endRun();
-    }
-
-    return print.list(entries, [&](auto entry) {
-        auto field = entry.first;
-        guard::tuple _(print);
-        print.str(field->getName()) << fmt::tuple_sep;
-        guard::ctor _2(print, "Build_BitfieldInfo", false);
-        print.str(entry.second->getName()) << fmt::nbsp;
-        print.output() << bitWidth(*field, ctxt) << fmt::nbsp
-                       << (field->getType()->isSignedIntegerType() ? "Signed"
-                                                                   : "Unsigned")
-                       << fmt::nbsp;
-        cprint.printQualType(print, field->getType(), loc::of(field));
-    });
-}
-
 static bool printOpaqueRecord(CoqPrinter &print, const CXXRecordDecl &decl,
                               ClangPrinter &cprint, const ASTContext &ctxt,
                               const char *msg) {
@@ -1053,12 +1030,15 @@ static bool printOpaqueRecord(CoqPrinter &print, const CXXRecordDecl &decl,
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::nbsp;
-    print.str(msg) << fmt::nbsp;
-    printBitFields(print, decl, cprint, ctxt);
+    print.str(msg);
     return true;
 }
 
 } // namespace
+
+QualType bitfieldType(const FieldDecl &field) {
+    return field.getType().getCanonicalType();
+}
 
 std::optional<uint64_t> realignedFieldAlign(const ASTContext &ctxt,
                                             const FieldDecl &field) {

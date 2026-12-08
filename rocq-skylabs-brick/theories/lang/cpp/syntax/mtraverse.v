@@ -529,7 +529,8 @@ End WithAlignment.
         <*> traverseT m.(mem_type)
         <*> mret m.(mem_mutable)
         <*> traverse (T:=eta option) traverseE m.(mem_init)
-        <*> mret m.(mem_layout).
+        <*> mret m.(mem_layout)
+        <*> mret m.(mem_bitfield).
 
     Definition traverseUnion (u : Union) : F Union :=
       Build_Union
@@ -560,8 +561,7 @@ End WithAlignment.
         <$> traverseN o.(o_dtor)
         <*> mret o.(o_trivially_destructible)
         <*> traverse (T:=eta option) traverseN o.(o_delete)
-        <*> mret o.(o_reason)
-        <*> mret o.(o_bitfields).
+        <*> mret o.(o_reason).
 
     Definition traverseGD (gd : GlobDecl) : F GlobDecl :=
       match gd with
