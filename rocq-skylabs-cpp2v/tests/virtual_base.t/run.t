@@ -15,7 +15,8 @@ file type-checks.
 No conversion here is unsupported: the copy constructors convert to the
 virtual base VB, and those of F and G also to their non-virtual bases M, L and
 R; X converts to and from NB; LA converts to A0, a base of its virtual base
-VA. Without elaboration only the members the test uses are defined.
+VA. Also without elaboration, cpp2v defines the defaulted members that clang
+declares, so the counts include the conversions in these members.
 
   $ cpp2v --no-elaborate -vv -o sites.v test.cpp -- -std=c++17 2>&1 | grep 'unsupported cast'
   [1]
