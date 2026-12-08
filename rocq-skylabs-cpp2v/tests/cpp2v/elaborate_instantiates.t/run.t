@@ -107,3 +107,26 @@ constructor too: it calls [W<int>]'s copy constructor, so it is ill-formed.
   cpp2v -v -check-types -o nested_definition_17_cpp.v nested_definition.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix nested_definition_17_cpp.v
   $ rocq c nested_definition_check.v
+
+SkyLabsAI/BRiCk#632: the unused defaulted members of a class with a member
+of an incomplete type.  Clang accepts these files, and so must cpp2v.  The
+definitions of the move constructor, the move assignment, the destructor and
+the default constructor are ill-formed, because [Element] and [Camera] stay
+incomplete.
+  $ check_cpp2v incomplete_move.cpp
+  cpp2v -v -check-types -o incomplete_move_17_cpp.v incomplete_move.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix incomplete_move_17_cpp.v
+  $ check_cpp2v incomplete_move_assign.cpp
+  cpp2v -v -check-types -o incomplete_move_assign_17_cpp.v incomplete_move_assign.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix incomplete_move_assign_17_cpp.v
+  $ check_cpp2v incomplete_dtor.cpp
+  cpp2v -v -check-types -o incomplete_dtor_17_cpp.v incomplete_dtor.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix incomplete_dtor_17_cpp.v
+  $ check_cpp2v incomplete_default_ctor.cpp
+  cpp2v -v -check-types -o incomplete_default_ctor_17_cpp.v incomplete_default_ctor.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix incomplete_default_ctor_17_cpp.v
+
+[NodeTemplate] is complete at the end of the translation unit, so the default
+constructor of [Sequence] is valid.  The output does not type-check because
+of SkyLabsAI/BRiCk#659, so only run cpp2v.
+  $ cpp2v_command -o incomplete_later.v incomplete_later.cpp -- -std=c++17
