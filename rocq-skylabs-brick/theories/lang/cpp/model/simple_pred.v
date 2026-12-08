@@ -347,6 +347,8 @@ End SimpleCPP_VIRTUAL.
 Module SimpleCPP.
   Include SimpleCPP_BASE.
   Include SimpleCPP_VIRTUAL.
+  (** [Rep] and its definitions for the pointers of this model. *)
+  Include REP_DEFS PTRS_IMPL.
 
   Definition runtime_val := runtime_val'.
 
@@ -2326,10 +2328,11 @@ Module SimpleCPP.
 
 End SimpleCPP.
 
-Module Type SimpleCPP_INTF := CPP_LOGIC_CLASS <+ CPP_LOGIC PTRS_IMPL VALUES_DEFS_IMPL.
+Module Type SimpleCPP_INTF :=
+  CPP_LOGIC_CLASS <+ REP_DEFS PTRS_IMPL <+ CPP_LOGIC PTRS_IMPL VALUES_DEFS_IMPL.
 Module L <: SimpleCPP_INTF := SimpleCPP.
 
-Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
+Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
   Import SimpleCPP.
 
   Notation strict_valid_ptr := (_valid_ptr Strict).

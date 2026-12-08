@@ -64,10 +64,16 @@ Lemma nonptr_prim_type_erase_qualifiers : forall (ty : type),
     nonptr_prim_type ty = nonptr_prim_type (erase_qualifiers ty).
 Proof. induction ty; simpl; eauto. Qed.
 
+(**
+[CPP_LOGIC] takes the definitions of [Rep] for its pointer type as the
+parameter [RD] (see [REP_DEFS] in [rep_defs.v]). Thus it can declare a
+predicate as a representation predicate, and state laws with [|->].
+*)
 Module Type CPP_LOGIC
   (Import P : PTRS_INTF)
   (Import INTF : VALUES_INTF_FUNCTOR P)
-  (Import CC : CPP_LOGIC_CLASS).
+  (Import CC : CPP_LOGIC_CLASS)
+  (Import RD : REP_DEFS P CC).
 
   Implicit Types (p : ptr).
 
@@ -889,7 +895,8 @@ Module Type VALID_PTR_AXIOMS
   (Import P : PTRS_INTF)
   (Import INTF : VALUES_INTF_FUNCTOR P)
   (Import CC : CPP_LOGIC_CLASS)
-  (Import CPP : CPP_LOGIC P INTF CC).
+  (Import RD : REP_DEFS P CC)
+  (Import CPP : CPP_LOGIC P INTF CC RD).
 
   Implicit Types (p : ptr).
 
@@ -1001,10 +1008,10 @@ Module Type VALID_PTR_AXIOMS
   End with_cpp.
 End VALID_PTR_AXIOMS.
 
-Declare Module L : CPP_LOGIC PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC.
+Declare Module L : CPP_LOGIC PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC REP.
 Export L.
 
-Declare Module Export VALID_PTR : VALID_PTR_AXIOMS PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC L.
+Declare Module Export VALID_PTR : VALID_PTR_AXIOMS PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC REP L.
 
 Section valid_ptr_code.
   Context `{cpp_logic} {σ}.
