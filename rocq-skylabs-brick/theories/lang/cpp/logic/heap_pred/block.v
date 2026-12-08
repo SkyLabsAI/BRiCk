@@ -10,7 +10,7 @@ Require Import skylabs.lang.cpp.logic.heap_pred.null.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.any.
 
-Import rep_defs.INTERNAL. (* for access to [unfold_at] *)
+Import rep_defs.REP.INTERNAL. (* for access to [unfold_at] *)
 
 
 #[local] Set Printing Coercions.

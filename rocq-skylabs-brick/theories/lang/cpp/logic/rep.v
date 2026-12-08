@@ -206,7 +206,7 @@ Section with_cpp.
     split; intro; rewrite /=. by rewrite !monPred_at_affinely monPred_at_pure /=.
   Qed.
 
-  Import rep_defs.INTERNAL.
+  Import rep_defs.REP.INTERNAL.
 
   #[global] Instance _offsetR_ne o n : Proper (dist n ==> dist n) (_offsetR o).
   Proof. unfold_at. solve_proper. Qed.
