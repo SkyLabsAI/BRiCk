@@ -1124,10 +1124,25 @@ static bool hasPotentiallyOverlappingField(const CXXMethodDecl &decl) {
     return false;
 }
 
+/// Print the body of a defaulted special member that clang did not define.
+/// cpp2v tries to define every such member at the end of the translation
+/// unit (see `ToCoqConsumer::defineDeferredDefaults`), so its definition is
+/// ill-formed here, or cpp2v did not try it.  `Defaulted` has the meaning of
+/// the definition, so print no body.  In a template, the member has no
+/// definition yet, and `Defaulted` only says that it is defaulted.
+static fmt::Formatter &printUndefinedDefault(CoqPrinter &print,
+                                             const FunctionDecl &decl) {
+    if (decl.isDependentContext())
+        return print.output() << "(Some Defaulted)";
+    return print.none();
+}
+
 /// Print the body of a union's defaulted copy/move operation.
 static fmt::Formatter &printDefaultedUnionCopyOrMove(CoqPrinter &print,
                                                      const CXXMethodDecl &decl,
                                                      ClangPrinter &cprint) {
+    if (!decl.hasBody())
+        return printUndefinedDefault(print, decl);
     if (hasPotentiallyOverlappingField(decl)) {
         unsupported(cprint, loc::of(decl),
                     "copy/move of a union with a [[no_unique_address]] member");
@@ -1193,7 +1208,7 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
         guard::ctor _(print, orDefaultBodyCtorName(decl));
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
@@ -1332,7 +1347,7 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
         printInitializerList(print, decl, cprint) << fmt::tuple_sep;
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
@@ -1373,7 +1388,7 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
         guard::ctor _(print, "UserDefined");
         return cprint.printStmt(print, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
