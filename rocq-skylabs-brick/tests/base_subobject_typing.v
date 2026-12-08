@@ -49,17 +49,24 @@ Section concrete_model.
   Let σ : genv := bad_base_env.
   #[local] Existing Instance σ.
 
+  (** [type_ptr] has the creation token of the object as a conjunct. Thus
+      each typing lemma below takes the token ([created_own]) of its
+      complete object; the owner of [created_auth] makes it
+      ([created_auth_alloc]), thus the premises of [old_base_rule_refuted]
+      are satisfiable. *)
   Lemma bad_derived_typed aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ∗
+    created_own (alloc_ptr aid 8) "Derived"%cpp_type ⊢
     type_ptr "Derived"%cpp_type (alloc_ptr aid 8).
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "[#B #Ko]". rewrite /type_ptr.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
     iSplit.
     { iPureIntro. exists 1%N. split; [apply bad_derived_align|apply aligned_ptr_min]. }
     iSplit; first (iPureIntro; exists 1%N; apply bad_derived_size).
+    rewrite bi.sep_assoc. iSplit; last by iApply obj_token_intro.
     rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
@@ -99,10 +106,11 @@ Section concrete_model.
       (old_rule : forall derived base p,
         class_derives derived [base] ->
         type_ptr (Tnamed derived) p ⊢ type_ptr (Tnamed base) (p ,, o_base σ derived base)) aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢ False.
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ∗
+    created_own (alloc_ptr aid 8) "Derived"%cpp_type ⊢ False.
   Proof.
-    intros Haid. iIntros "#B".
-    iDestruct (bad_derived_typed aid Haid with "B") as "T".
+    intros Haid. iIntros "[#B #Ko]".
+    iDestruct (bad_derived_typed aid Haid with "[$B $Ko]") as "T".
     iDestruct (old_rule _ _ _ bad_base_derives with "T") as "TB".
     iDestruct (type_ptr_strict_valid with "TB") as "V".
     by iApply (bad_base_not_strict with "B V").
@@ -169,10 +177,11 @@ Section ordinary_base_model.
   (** Starting at the base address, move back to the derived object. The
       guarded upcast below cancels that path completely. *)
   Lemma derived_backwards_typed aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ∗
+    created_own (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived") "Derived"%cpp_type ⊢
     type_ptr "Derived"%cpp_type (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived").
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "[#B #Ko]". rewrite /type_ptr.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       rewrite _dot.unlock /DOT_dot /= in E. injection E as E. contradiction. }
@@ -180,6 +189,7 @@ Section ordinary_base_model.
     { iPureIntro. exists 1%N. split; last apply aligned_ptr_min.
       apply align_of_named. vm_compute. reflexivity. }
     iSplit; first (iPureIntro; exists 4%N; vm_compute; reflexivity).
+    rewrite bi.sep_assoc. iSplit; last by iApply obj_token_intro.
     rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     have Hz : parent_offset σ "Derived" "Base" = Some 2%Z.
     { rewrite parent_offset.unlock. vm_compute. reflexivity. }
@@ -204,7 +214,8 @@ Section ordinary_base_model.
   Qed.
 
   Lemma checked_base_cancels aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ∗
+    created_own (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived") "Derived"%cpp_type ⊢
     type_ptr "Base"%cpp_type (alloc_ptr aid 8).
   Proof.
     intros Haid. iIntros "B".
@@ -218,7 +229,8 @@ Section ordinary_base_model.
   Qed.
 
   Lemma checked_base_one_past aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ∗
+    created_own (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived") "Derived"%cpp_type ⊢
     _valid_ptr pred.Relaxed (alloc_ptr aid 8 ,, o_sub σ "Base"%cpp_type 1).
   Proof.
     intros Haid. iIntros "B".
@@ -226,10 +238,11 @@ Section ordinary_base_model.
     by iApply (type_ptr_valid_plus_one with "T").
   Qed.
   Lemma ordinary_derived_typed aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 4 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 4 ∗
+    created_own (alloc_ptr aid 8) "Derived"%cpp_type ⊢
     type_ptr "Derived"%cpp_type (alloc_ptr aid 8).
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "[#B #Ko]". rewrite /type_ptr.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
@@ -237,6 +250,7 @@ Section ordinary_base_model.
     { iPureIntro. exists 1%N. split; last apply aligned_ptr_min.
       apply align_of_named. vm_compute. reflexivity. }
     iSplit; first (iPureIntro; exists 4%N; vm_compute; reflexivity).
+    rewrite bi.sep_assoc. iSplit; last by iApply obj_token_intro.
     rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 4 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
@@ -253,7 +267,8 @@ Section ordinary_base_model.
   Qed.
 
   Lemma checked_nonzero_base aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 4 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 4 ∗
+    created_own (alloc_ptr aid 8) "Derived"%cpp_type ⊢
     type_ptr "Base"%cpp_type (alloc_ptr aid 8 ,, o_base σ "Derived" "Base").
   Proof.
     intros Haid. iIntros "B".
