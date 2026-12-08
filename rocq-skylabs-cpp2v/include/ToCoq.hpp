@@ -78,9 +78,19 @@ public:
 
     virtual void
     FunctionDefinitionInstantiated(const clang::FunctionDecl *D) override {
-        if (speculative_instantiations_)
-            speculative_instantiations_->push_back(
+        if (speculation_)
+            speculation_->instantiated.push_back(
                 const_cast<clang::FunctionDecl *>(D));
+    }
+
+    // Clang calls this before it changes the type of [D] and of its
+    // redeclarations.
+    virtual void ResolvedExceptionSpec(const clang::FunctionDecl *D) override {
+        if (speculation_)
+            for (auto *redecl : D->redecls())
+                speculation_->old_types.emplace_back(
+                    const_cast<clang::FunctionDecl *>(redecl),
+                    redecl->getType());
     }
 
 private:
@@ -113,7 +123,15 @@ private:
     DeferredDefaults deferred_defaults_;
     // The scope of the translation unit, for [defineDeferredDefaults].
     clang::Scope *tu_scope_ = nullptr;
-    // The function definitions that clang instantiates while
-    // [defineIfValid] runs.
-    std::vector<clang::FunctionDecl *> *speculative_instantiations_ = nullptr;
+    // The changes that clang makes to other functions while [defineIfValid]
+    // runs.  If the definition fails, [defineIfValid] undoes them.
+    struct Speculation {
+        // The function definitions that clang instantiates.
+        std::vector<clang::FunctionDecl *> instantiated;
+        // The types of the functions whose exception specification clang
+        // resolves, before the resolution.
+        std::vector<std::pair<clang::FunctionDecl *, clang::QualType>>
+            old_types;
+    };
+    Speculation *speculation_ = nullptr;
 };
