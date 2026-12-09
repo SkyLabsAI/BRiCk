@@ -144,12 +144,12 @@ Section concrete_model.
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) None ∗
     val_ (alloc_ptr aid 8) v q ∗ has_type_or_undef v Tbyte ⊢
-    tptsto Tbyte q (alloc_ptr aid 8 ,, o_field σ f) v.
+    (alloc_ptr aid 8 ,, o_field σ f) |-> tptstoR Tbyte q v.
   Proof.
     intros Haid Hf. iIntros "(#B & M & V & Hv)".
     iDestruct (zero_field_typed_congruence aid f Haid Hf with "B") as "C".
-    iApply (tptsto_ptr_congP_transport with "C").
-    iApply tptsto_ghost_intro; first done.
+    iApply (_at_tptstoR_ptr_congP_transport with "C").
+    iApply _at_tptstoR_ghost_intro; first done.
     iFrame "M V Hv". by iApply root_byte_typed.
   Qed.
 
@@ -158,12 +158,12 @@ Section concrete_model.
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) (Some a) ∗
     encodes Tbyte v vs ∗ bytes a vs q ∗ vbytes a vs (cfrac.cQp.frac q) ∗ has_type_or_undef v Tbyte ⊢
-    tptsto Tbyte q (alloc_ptr aid 8 ,, o_field σ f) v.
+    (alloc_ptr aid 8 ,, o_field σ f) |-> tptstoR Tbyte q v.
   Proof.
     intros Haid Hf. iIntros "(#B & M & E & Bytes & VBytes & Hv)".
     iDestruct (zero_field_typed_congruence aid f Haid Hf with "B") as "C".
-    iApply (tptsto_ptr_congP_transport with "C").
-    iApply (tptsto_physical_intro Tbyte q (alloc_ptr aid 8) v a vs); first done.
+    iApply (_at_tptstoR_ptr_congP_transport with "C").
+    iApply (_at_tptstoR_physical_intro Tbyte q (alloc_ptr aid 8) v a vs); first done.
     iFrame "M E Bytes VBytes Hv". by iApply root_byte_typed.
   Qed.
 
@@ -172,24 +172,24 @@ Section concrete_model.
     blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) None ∗
     val_ (alloc_ptr aid 8) before 1$m ∗ has_type_or_undef before Tbyte ∗
     has_type_or_undef after Tbyte ⊢
-    |==> tptsto Tbyte 1$m (alloc_ptr aid 8 ,, o_field σ f) after.
+    |==> (alloc_ptr aid 8 ,, o_field σ f) |-> tptstoR Tbyte 1$m after.
   Proof.
     intros Haid Hf. iIntros "(#B & #M & V & Hbefore & Hafter)".
     iDestruct (ghost_alias_cell aid f 1$m before Haid Hf with "[$B $M $V $Hbefore]") as "T".
-    iApply (tptsto_ghost_update with "[$T $Hafter M]").
+    iApply (_at_tptstoR_ghost_update with "[$T $Hafter M]").
     rewrite /mem_inj_own -(zero_field_storage_key aid f Hf). iExact "M".
   Qed.
 
   Lemma alias_byte_value_agree p1 p2 q1 q2 v1 v2 :
     ptr_cong σ p1 p2 ->
-    tptsto Tbyte q1 p1 v1 ∗ tptsto Tbyte q2 p2 v2 ⊢ ⌜v1 = v2⌝.
+    p1 |-> tptstoR Tbyte q1 v1 ∗ p2 |-> tptstoR Tbyte q2 v2 ⊢ ⌜v1 = v2⌝.
   Proof.
     intros Hcong. iIntros "(T1 & T2)".
-    iDestruct (tptsto_type_ptr with "T1") as "#P1".
-    iDestruct (tptsto_type_ptr with "T2") as "#P2".
+    iDestruct (_at_tptstoR_type_ptr with "T1") as "#P1".
+    iDestruct (_at_tptstoR_type_ptr with "T2") as "#P2".
     iAssert (ptr_congP σ p1 p2) as "C".
     { iFrame "P1 P2". done. }
-    iDestruct (tptsto_ptr_congP_transport with "C T1") as "T1".
-    iDestruct (tptsto_agree with "T1 T2") as %E. done.
+    iDestruct (_at_tptstoR_ptr_congP_transport with "C T1") as "T1".
+    iDestruct (_at_tptstoR_agree with "T1 T2") as %E. done.
   Qed.
 End concrete_model.

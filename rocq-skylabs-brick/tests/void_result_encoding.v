@@ -48,10 +48,10 @@ Section with_genv.
   Example physical_void_result_cell p a q :
     type_ptr Tvoid p ** mem_inj_own p (Some a) **
     bytes a [Rundef] q ** vbytes a [Rundef] (cQp.frac q)
-    |-- tptsto Tvoid q p VALUES_DEFS_IMPL.Vvoid.
+    |-- p |-> tptstoR Tvoid q VALUES_DEFS_IMPL.Vvoid.
   Proof.
     iIntros "(#T & I & B & V)".
-    iApply tptsto_physical_intro; first done.
+    iApply _at_tptstoR_physical_intro; first done.
     iFrame "T I B V". iSplit.
     - iPureIntro. by split.
     - iLeft. iApply has_type_prop_has_type_noptr; first done.
@@ -61,10 +61,10 @@ Section with_genv.
   (* Register-only results use ghost cells and retain their value ownership. *)
   Example ghost_void_result_cell p q :
     type_ptr Tvoid p ** mem_inj_own p None ** val_ p VALUES_DEFS_IMPL.Vvoid q
-    |-- tptsto Tvoid q p VALUES_DEFS_IMPL.Vvoid.
+    |-- p |-> tptstoR Tvoid q VALUES_DEFS_IMPL.Vvoid.
   Proof.
     iIntros "(#T & I & V)".
-    iApply tptsto_ghost_intro; first done.
+    iApply _at_tptstoR_ghost_intro; first done.
     iFrame "T I V".
     iLeft. iApply has_type_prop_has_type_noptr; first done.
     iPureIntro. by rewrite VALUES_DEFS_IMPL.has_type_prop_void.

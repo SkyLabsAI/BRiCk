@@ -427,8 +427,7 @@ Section with_cpp.
   Proof.
     rewrite anyR.unlock everywhereR_unfold /primitiveR /= !_at_exists.
     iIntros "#C (%v & B)". iExists v.
-    rewrite !_at_tptstoR.
-    by iApply (tptsto_ptr_congP_transport with "C B").
+    by iApply (_at_tptstoR_ptr_congP_transport with "C B").
   Qed.
 
 End with_cpp.

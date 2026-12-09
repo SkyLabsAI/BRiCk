@@ -32,7 +32,7 @@ Definition rawsR `{Σ : cpp_logic, σ : genv} (q : cQp.t) (rs : list raw_byte) :
   arrayR Tbyte (rawR q) rs.
 
 (*
-TODO: The axioms here should be at the level of [tptsto], stated in
+TODO: The axioms here should be at the level of [tptstoR], stated in
 pred.v, and proved in simple_pred.v with the properties of [primR] and
 [anyR] derived.
 
@@ -40,7 +40,7 @@ pred.v, and proved in simple_pred.v with the properties of [primR] and
 Axiom primR_to_rawsR : ∀ `{Σ : cpp_logic, σ : genv} ty q v,
   primR ty q v -|-
   Exists rs, [| raw_bytes_of_val σ ty v rs |] ** type_ptrR ty ** rawsR q rs.
-(* ^^ TODO: rewrite this in terms of [tptsto] *)
+(* ^^ TODO: rewrite this in terms of [tptstoR] *)
 
 Definition decodes {σ : genv} (endianness : endian) (sgn : signed) (l : list N) (z : Z) : Prop :=
   List.Forall (fun v => has_type_prop (Vn v) Tbyte) l /\
@@ -217,20 +217,20 @@ Section with_Σ.
     eauto using val_related_Vraw.
   Qed.
 
-  Lemma rawR_tptsto_acc (p : ptr) q r :
+  Lemma rawR_tptstoR_acc (p : ptr) q r :
     p |-> rawR q r |--
-      Exists v', [| val_related Tbyte (Vraw r) v' |] ** tptsto Tbyte q p v' **
-      (Forall p' q' v', [| val_related Tbyte (Vraw r) v' |] -* tptsto Tbyte q' p' v' -* p' |-> rawR q' r).
+      Exists v', [| val_related Tbyte (Vraw r) v' |] ** p |-> tptstoR Tbyte q v' **
+      (Forall (p' : ptr) q' v', [| val_related Tbyte (Vraw r) v' |] -* p' |-> tptstoR Tbyte q' v' -* p' |-> rawR q' r).
   Proof.
-    rewrite rawR.unlock. by rewrite tptsto_fuzzyR_tptsto_acc.
+    rewrite rawR.unlock. by rewrite tptsto_fuzzyR_tptstoR_acc.
   Qed.
 
   Lemma rawR_ptr_congP_transport p1 p2 q r :
     ptr_congP σ p1 p2 |-- p1 |-> rawR q r -* p2 |-> rawR q r.
   Proof.
     iIntros "#P R".
-    iDestruct (rawR_tptsto_acc with "R") as "(%v' & V & R & HR)".
-    iDestruct (tptsto_ptr_congP_transport with "P R") as "R".
+    iDestruct (rawR_tptstoR_acc with "R") as "(%v' & V & R & HR)".
+    iDestruct (_at_tptstoR_ptr_congP_transport with "P R") as "R".
     iApply ("HR" with "V R").
   Qed.
 

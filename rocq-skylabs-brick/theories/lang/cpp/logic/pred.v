@@ -68,6 +68,10 @@ Proof. induction ty; simpl; eauto. Qed.
 [CPP_LOGIC] takes the definitions of [Rep] for its pointer type as the
 parameter [RD] (see [REP_DEFS] in [rep_defs.v]). Thus it can declare a
 predicate as a representation predicate, and state laws with [|->].
+
+A predicate [fooR] that is a [Rep] has its laws on the [Rep] when that is
+possible. A law that also needs the pointer [p], for example for a predicate
+that is not a [Rep], is on [p |-> fooR ...]; its name starts with [_at_].
 *)
 Module Type CPP_LOGIC
   (Import P : PTRS_INTF)
@@ -160,7 +164,7 @@ Module Type CPP_LOGIC
 
        In the future, [has_type (Vref (x ., ``::C::r``)) (Tref (Tref Tint))]
        may not hold since [Tref (Tref Tint)] is not a valid C++ type. The
-       current blocker to this is that we use [tptsto] to represent
+       current blocker to this is that we use [tptstoR] to represent
        ownership of references. This would need to change.
 
        Note that the following code is (currently?) legal according to our
@@ -223,7 +227,7 @@ Module Type CPP_LOGIC
       (** The introduction and elimination forms are not the same
           to avoid using [has_type] as types that are not C++ types.
           In practice, the only way to prove a [reference_to] is to have
-          a [tptsto] assertion.
+          a [tptstoR] assertion.
 
           **A note on 0-sized objects**
           0-sized objects are problematic from the point of view of C++ (they are not
@@ -268,36 +272,35 @@ Module Type CPP_LOGIC
   End with_cpp_logic.
 
     (** *** Typed points-to predicate.
-    Fact [tptsto t q p v] asserts the following things:
+    Fact [p |-> tptstoR ty q v] asserts the following things:
     1. Pointer [p] points to value [v].
     2. We have fractional ownership [q] (in the separation logic sense).
-    3. Pointer [p] points to a memory location with C++ type [t].
+    3. Pointer [p] points to a memory location with C++ type [ty].
     However:
     1. Value [v] need not be initialized.
-    2. Hence, [v] might not satisfy [has_type_prop t v].
+    2. Hence, [v] might not satisfy [has_type_prop ty v].
 
-    [tptsto] is only used to represent memory cells that contain
+    [tptstoR] is only used to represent memory cells that contain
     values representable as a single [val]. This includes:
     - value types (see [is_value_type]), and
     - reference types. Note that all gl-values, i.e. x-values ([Trv_ref])
       and l-values ([Tref]), are represented using [Tref].
-    These requirements justify the axiom [tptsto_valid_type].
+    These requirements justify the axiom [tptstoR_heap_type].
 
     We use this predicate both for pointers to actual memory and for pointers to
     C++ locations that are not stored in memory (as an optimization).
+
+    The theory of [tptstoR] is in [heap_pred/tptsto.v].
     *)
-    Parameter tptsto : forall `{cpp_logic} {σ}
-      (t : Rtype) (q : cQp.t) (a : ptr) (v : val), mpred.
+    Parameter tptstoR : forall `{Σ : cpp_logic} {σ : genv}
+      (ty : Rtype) (q : cQp.t) (v : val), Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance tptsto_valid_type
-      : forall (t : Rtype) (q : cQp.t) (a : ptr) (v : val),
-        Observe [| is_heap_type t |] (tptsto t q a v).
-
-    Axiom tptsto_nonnull : forall {σ} ty q a,
-      tptsto ty q nullptr a |-- False.
+    #[global] Declare Instance tptstoR_heap_type
+      : forall (ty : Rtype) (q : cQp.t) (v : val),
+        Observe [| is_heap_type ty |] (tptstoR ty q v).
 
     (** The points-to of [Trealigned n ty] is that of [ty] when the pointer
         has both alignments, as for [type_ptr_realigned]. For instance, an
@@ -305,32 +308,35 @@ Module Type CPP_LOGIC
         <<typedef int X32 __attribute__((aligned(32)))>>, and a variable of
         type <<X32>> through an <<int*>>. [is_heap_type (Trealigned n ty)]
         restricts [ty] to the scalar types [Trealigned] can wrap. *)
-    Axiom tptsto_realigned : forall {σ} n ty q p v,
-      [| aligned_ptr_ty ty p |] ** tptsto (Trealigned n ty) q p v -|-
+    Axiom _at_tptstoR_realigned : forall {σ} n ty q p v,
+      [| aligned_ptr_ty ty p |] ** p |-> tptstoR (Trealigned n ty) q v -|-
       [| aligned_ptr_ty (Trealigned n ty) p /\ is_heap_type (Trealigned n ty) |] **
-        tptsto ty q p v.
+        p |-> tptstoR ty q v.
 
-    #[global] Declare Instance tptsto_timeless : Timeless4 tptsto.
-    #[global] Declare Instance tptsto_cfractional {σ} ty : CFractional2 (tptsto ty).
+    #[global] Declare Instance tptstoR_timeless : forall {σ} ty q v,
+      Timeless (tptstoR ty q v).
+    #[global] Declare Instance tptstoR_cfractional : forall {σ} ty,
+      CFractional1 (tptstoR ty).
 
-    #[global] Declare Instance tptsto_cfrac_valid {σ} t : CFracValid2 (tptsto t).
+    #[global] Declare Instance tptstoR_cfrac_valid : forall {σ} ty,
+      CFracValid1 (tptstoR ty).
 
-    #[global] Declare Instance tptsto_welltyped : forall {σ} p ty q v,
-      Observe (has_type_or_undef v ty) (tptsto ty q p v).
+    #[global] Declare Instance tptstoR_welltyped : forall {σ} ty q v,
+      Observe (pureR (has_type_or_undef v ty)) (tptstoR ty q v).
 
-    #[global] Declare Instance tptsto_reference_to : forall {σ} p ty q v,
-      Observe (reference_to ty p) (tptsto ty q p v).
+    #[global] Declare Instance _at_tptstoR_reference_to : forall {σ} p ty q v,
+      Observe (reference_to ty p) (p |-> tptstoR ty q v) | 100.
 
     (**
-    NOTE: We'll eventually need the stronger [tptsto_learn : ∀ {σ} ty
-    q1 q2 p v1 v2, <absorb> (tptsto ty q1 p v1) //\\ <absorb> (tptsto
-    ty q2 p v2) |-- [! v1 = v2 !]] but setting up the proof in
+    NOTE: We'll eventually need the stronger [tptstoR_learn : ∀ {σ} ty
+    q1 q2 v1 v2, <absorb> (tptstoR ty q1 v1) //\\ <absorb> (tptstoR
+    ty q2 v2) |-- [! v1 = v2 !]] but setting up the proof in
     [simple_pred] now would be a bit of a digression.
     *)
-    #[global] Declare Instance tptsto_agree : forall {σ} ty q1 q2 p v1 v2,
+    #[global] Declare Instance tptstoR_agree : forall {σ} ty q1 q2 v1 v2,
       Observe2 [| v1 = v2 |]
-               (tptsto ty q1 p v1)
-               (tptsto ty q2 p v2).
+               (tptstoR ty q1 v1)
+               (tptstoR ty q2 v2).
 
     End with_cpp_logic.
 
@@ -359,12 +365,12 @@ Module Type CPP_LOGIC
     simplify stating rules for pointer comparison. *)
     Axiom nullptr_live : |-- live_ptr nullptr.
 
-    Axiom tptsto_live : forall {σ} ty (q : cQp.t) p v,
-      tptsto ty q p v |-- live_ptr p ** True.
+    Axiom _at_tptstoR_live : forall {σ} ty (q : cQp.t) p v,
+      p |-> tptstoR ty q v |-- live_ptr p ** True.
 
-    (** Two [tptsto] facts at the same address own the same bytes, so their
+    (** Two [tptstoR] facts at the same address own the same bytes, so their
         fractions add up to at most 1.
-        - [tptsto] is for scalar objects. They have a non-zero size and are
+        - [tptstoR] is for scalar objects. They have a non-zero size and are
           not bit-fields, and a scalar is not nested within another scalar.
           Two such objects whose lifetimes overlap occupy disjoint bytes
           (https://eel.is/c++draft/intro.object#10).
@@ -374,11 +380,11 @@ Module Type CPP_LOGIC
           does, so that two of them at one address also have fractions that
           add up to at most 1.
         - Placement [new] consumes the ownership of the storage, so the
-          storage and the new object do not both have [tptsto]. *)
-    Axiom tptsto_same_address_frac : forall {σ} ty1 ty2 q1 q2 p1 p2 v1 v2,
+          storage and the new object do not both have [tptstoR]. *)
+    Axiom _at_tptstoR_same_address_frac : forall {σ} ty1 ty2 q1 q2 p1 p2 v1 v2,
       same_address p1 p2 ->
       Observe2 [| (cQp.frac q1 + cQp.frac q2 ≤ 1)%Qp |]
-        (tptsto ty1 q1 p1 v1) (tptsto ty2 q2 p2 v2).
+        (p1 |-> tptstoR ty1 q1 v1) (p2 |-> tptstoR ty2 q2 v2).
 
   End with_cpp_logic.
 
@@ -625,8 +631,8 @@ Module Type CPP_LOGIC
     Axiom type_ptr_off_nonnull : forall ty p o,
       type_ptr ty (p ,, o) |-- [| p <> nullptr |].
 
-    #[global] Declare Instance tptsto_type_ptr : forall ty q p v,
-      Observe (type_ptr ty p) (tptsto ty q p v).
+    Axiom _at_tptstoR_type_ptr : forall ty q p v,
+      Observe (type_ptr ty p) (p |-> tptstoR ty q v).
 
     (* All objects in the C++ abstract machine have a size;
        but [size_of] is an approximation to that size and sometimes it is not
@@ -763,7 +769,7 @@ Module Type CPP_LOGIC
     Definition ptr_congP (σ : genv) (p1 p2 : ptr) : mpred :=
       [| ptr_cong σ p1 p2 |] ** type_ptr Tbyte p1 ** type_ptr Tbyte p2.
 
-    (* All [tptsto Tbyte] facts can be transported over [ptr_congP] [ptr]s.
+    (* All [tptstoR Tbyte] facts can be transported over [ptr_congP] [ptr]s.
 
        High level meaning:
        In the C++ object model, a single byte of storage can be accessed through different pointers,
@@ -775,7 +781,7 @@ Module Type CPP_LOGIC
        and the other half of the ownership can live at [c ,, _field "::C" "x"].
 
        The standard justifies this as follows:
-       1) (cf. [tptsto] comment) [tptsto ty q p v] ensures that [p] points to a memory
+       1) (cf. [tptstoR] comment) [p |-> tptstoR ty q v] ensures that [p] points to a memory
           location with C++ type [ty] and which has some value [v].
        2) (cf. [Section type_ptr_object_representation]) [type_ptr Tbyte] holds for all of the
           bytes (i.e. the "object reprsentation") constituting well-typed C++ objects.
@@ -783,10 +789,10 @@ Module Type CPP_LOGIC
           out [rawR]/[RAW_BYTES]:
           a) all values [v] can be converted into (potentially many) [raw_byte]s -
              which capture its "object representation"
-          b) all [tptsto ty] facts can be shattered into (potentially many)
-             [tptsto Tbyte _ _ (Vraw _)] facts corresponding to its "object representation"
-       4) [tptsto Tbyte _ _ (Vraw _)] can be transported over [ptr_congP] [ptr]s:
-          a) [tptso Tbyte _ _ (Vraw _)] facts deal with the "object representation" directly
+          b) all [tptstoR ty] facts can be shattered into (potentially many)
+             [tptstoR Tbyte _ (Vraw _)] facts corresponding to its "object representation"
+       4) [tptstoR Tbyte _ (Vraw _)] can be transported over [ptr_congP] [ptr]s:
+          a) [tptstoR Tbyte _ (Vraw _)] facts deal with the "object representation" directly
              and thus permit erasing the structure of pointers in favor of reasoning about
              relative byte offsets from a shared [ptr]-prefix.
           b) the [ptr]s are [ptr_congP] so we know that:
@@ -798,10 +804,10 @@ Module Type CPP_LOGIC
      *)
     (* TODO: improve our axiomatic support for raw values - including "shattering"
        non-raw values into their constituent raw pieces - to enable deriving
-       [tptsto_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
+       [_at_tptstoR_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
      *)
-    Axiom tptsto_ptr_congP_transport : forall {σ} q p1 p2 v,
-      ptr_congP σ p1 p2 |-- tptsto Tbyte q p1 v -* tptsto Tbyte q p2 v.
+    Axiom _at_tptstoR_ptr_congP_transport : forall {σ} q p1 p2 v,
+      ptr_congP σ p1 p2 |-- p1 |-> tptstoR Tbyte q v -* p2 |-> tptstoR Tbyte q v.
 
     (**
      ** Deducing pointer equalities
@@ -848,7 +854,7 @@ Module Type CPP_LOGIC
         Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
 
     (** The padding of an object is owned memory, so the allocation of the
-        object is live. Like [tptsto_live], this gives liveness only in an
+        object is live. Like [_at_tptstoR_live], this gives liveness only in an
         absorbing context, because [live_ptr] is not persistent. *)
     Axiom struct_padding_live : forall p cls q,
       struct_padding p cls q |-- live_ptr p ** True.
@@ -1381,40 +1387,9 @@ Section with_cpp.
   Definition valid_live_ptr p : mpred := _valid_live_ptr Relaxed p.
   Definition strict_valid_live_ptr p : mpred := _valid_live_ptr Strict p.
 
-  #[global] Instance tptsto_as_cfractional ty : AsCFractional2 (tptsto ty).
-  Proof. solve_as_cfrac. Qed.
-
   #[global] Instance mdc_path_as_cfractional this mdc :
     AsCFractional1 (mdc_path this mdc).
   Proof. solve_as_cfrac. Qed.
-
-  #[global] Instance tptsto_observe_nonnull t q p v :
-    Observe [| p <> nullptr |] (tptsto t q p v).
-  Proof.
-    apply: observe_intro.
-    destruct (decide (p = nullptr)); subst; last by eauto.
-    rewrite {1}tptsto_nonnull. exact: bi.False_elim.
-  Qed.
-
-  Lemma tptsto_disjoint ty c1 c2 q p v1 v2 :
-    tptsto ty (cQp.mk c1 1) p v1 ** tptsto ty (cQp.mk c2 q) p v2 |-- False.
-  Proof.
-    iIntros "[T1 T2]".
-    iDestruct (tptsto_agree with "T1 T2") as %->.
-    iCombine "T1 T2" as "T".
-    by iDestruct (cfrac_valid_2 with "T") as %?%Qp.not_add_le_l.
-  Qed.
-
-  (** Full ownership of a scalar excludes other ownership at the same address
-      ([tptsto_same_address_frac]). *)
-  Lemma tptsto_same_address_excl ty1 ty2 q p1 p2 v1 v2 :
-    same_address p1 p2 ->
-    tptsto ty1 1$m p1 v1 ** tptsto ty2 q p2 v2 |-- False.
-  Proof.
-    iIntros (Hsa) "[T1 T2]".
-    have ? := tptsto_same_address_frac ty1 ty2 1$m q p1 p2 v1 v2 Hsa.
-    by iDestruct (observe_2 [| _ |] with "T1 T2") as %?%Qp.not_add_le_l.
-  Qed.
 
   (** Equal offsets keep equal addresses. *)
   Lemma same_address_offset p1 p2 o z :

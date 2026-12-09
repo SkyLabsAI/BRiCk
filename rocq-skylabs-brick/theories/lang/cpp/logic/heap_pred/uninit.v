@@ -45,7 +45,7 @@ Section with_cpp.
   Proof. rewrite uninitR.unlock. solve_cfrac_valid. Qed.
 
   Lemma uninitR_tptstoR ty q : uninitR ty q -|- tptstoR ty q Vundef.
-  Proof. by rewrite uninitR.unlock tptstoR.unlock. Qed.
+  Proof. by rewrite uninitR.unlock. Qed.
 
   #[global]
   Instance uninitR_type_ptr_observe ty q : Observe (type_ptrR ty) (uninitR ty q).

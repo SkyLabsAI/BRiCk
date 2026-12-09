@@ -196,8 +196,8 @@ Section defs.
   Proof.
     intros. rewrite -wp_const_value_type_intro//.
     case_match; first done. iIntros "(%v & R & HQ)".
-    iDestruct (primR_tptsto_acc with "R") as "(%v' & V & R & HR)".
-    iExists v'. rewrite !_at_tptstoR. iFrame "R". iIntros "R".
+    iDestruct (primR_tptstoR_acc with "R") as "(%v' & V & R & HR)".
+    iExists v'. iFrame "R". iIntros "R".
     iApply "HQ". iApply ("HR" with "V R").
   Qed.
 
