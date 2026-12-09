@@ -1235,12 +1235,12 @@ Qed.
     normalized to [Tref].
 
     Concrete examples of the above are:
-    - <<const int x = 1>>           -- [tptsto "int" 1$c _ 1]
-    - <<const int* x = nullptr>>    -- [tptsto "int*" 1$m _ nullptr]
-    - <<int* const x = nullptr>>    -- [tptsto "int*" 1$c _ nullptr]
-    - <<volatile int x = 0>>        -- not represted using [tptsto]
-    - <<volatile int* p = nullptr>> -- [tptsto "int*" 1$m _ nullptr]
-    - <<int&& r = ..>>              -- [tptsto "int&" 1$m _ _]
+    - <<const int x = 1>>           -- [tptstoR "int" 1$c 1]
+    - <<const int* x = nullptr>>    -- [tptstoR "int*" 1$m nullptr]
+    - <<int* const x = nullptr>>    -- [tptstoR "int*" 1$c nullptr]
+    - <<volatile int x = 0>>        -- not represted using [tptstoR]
+    - <<volatile int* p = nullptr>> -- [tptstoR "int*" 1$m nullptr]
+    - <<int&& r = ..>>              -- [tptstoR "int&" 1$m _]
  *)
 (** [unrealign t] drops the [Trealigned] wrapper of [t]'s element type,
     giving the type of an expression that names an object of type [t]: Clang
