@@ -349,6 +349,7 @@ Module SimpleCPP.
   Include SimpleCPP_VIRTUAL.
   (** [Rep] and its definitions for the pointers of this model. *)
   Include REP_DEFS PTRS_IMPL.
+  Include REP_THEORY PTRS_IMPL.
 
   Definition runtime_val := runtime_val'.
 
