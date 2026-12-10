@@ -1743,32 +1743,37 @@ Module SimpleCPP.
 
     (* todo(gmm): this isn't accurate, but it is sufficient to show that the axioms are
     instantiatable. *)
-    Definition mdc_path {_ : genv} (this : globname) (most_derived : list globname)
-               (q : cQp.t) (p : ptr) : mpred :=
-      strict_valid_ptr p ** derivation_own p q this most_derived.
+    Definition derivationR {_ : genv} (cls : globname) (mdc : list globname)
+               (q : cQp.t) : Rep :=
+      as_Rep (fun p => strict_valid_ptr p ** derivation_own p q cls mdc).
 
-    Instance mdc_path_cfractional this mdc : CFractional1 (mdc_path this mdc) := _.
-    Lemma mdc_path_cfrac_valid : forall cls path,
-      CFracValid1 (mdc_path cls path).
-    Proof. intros cls path. solve_cfrac_valid. Qed.
-    Instance mdc_path_timeless this mdc q p : Timeless (mdc_path this mdc q p) := _.
-    Instance mdc_path_strict_valid this mdc q p : Observe (strict_valid_ptr p) (mdc_path this mdc q p).
-    Proof. refine _. Qed.
-    Instance mdc_path_agree cls1 cls2 q1 q2 p mdc1 mdc2 :
-      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |] (mdc_path cls1 mdc1 q1 p) (mdc_path cls2 mdc2 q2 p).
+    Instance derivationR_cfractional cls mdc : CFractional (derivationR cls mdc).
+    Proof. rewrite /derivationR. apply _. Qed.
+    Instance derivationR_cfrac_valid cls mdc : CFracValid0 (derivationR cls mdc).
+    Proof. rewrite /derivationR. solve_cfrac_valid. Qed.
+    Instance derivationR_timeless cls mdc q : Timeless (derivationR cls mdc q).
+    Proof. rewrite /derivationR. apply _. Qed.
+    Instance _at_derivationR_strict_valid this mdc q p :
+      Observe (strict_valid_ptr p) (p |-> derivationR this mdc q).
+    Proof. rewrite /derivationR _at_as_Rep. apply _. Qed.
+    Instance derivationR_agree cls1 cls2 q1 q2 mdc1 mdc2 :
+      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |]
+        (derivationR cls1 mdc1 q1) (derivationR cls2 mdc2 q2).
     Proof.
-      rewrite /mdc_path.
+      rewrite /derivationR. apply as_Rep_only_provable_observe_2 => p.
+      apply observe_2_intro_only_provable.
       iIntros "[_ A] [_ B]".
       iDestruct (observe_2 [| _ = _ |] with "A B") as %Heq; inversion Heq; eauto.
     Qed.
 
-    (** this allows you to forget an object mdc_path, necessary for doing
+    (** this allows you to forget an object derivation, necessary for doing
         placement [new] over an existing object.
      *)
-    Theorem mdc_path_forget : forall mdc this p,
-        mdc_path this mdc 1$m p |-- |={↑pred_ns}=> mdc_path this nil 1$m p.
+    Theorem derivationR_forget : forall mdc this,
+        derivationR this mdc 1$m |-- |={↑pred_ns}=> derivationR this nil 1$m.
     Proof.
-      rewrite /mdc_path; intros.
+      intros. apply Rep_entails_at => p.
+      rewrite _at_fupd /derivationR !_at_as_Rep.
       iIntros "[$ D]".
       iDestruct (own_update with "D") as ">$"; eauto.
       by apply singleton_update, cmra_update_exclusive.

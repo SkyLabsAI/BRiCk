@@ -389,12 +389,12 @@ Module Type CPP_LOGIC
 
   End with_cpp_logic.
 
-    (** [mdc_path σ this mdc q p] state that [p] is a pointer to a (live)
+    (** [p |-> derivationR this mdc q] states that [p] is a pointer to a (live)
         object of type [this] that is part of an object that can be reached
-        using the *path* [mdc]. The ownership [mdc_path] is only exposed to
+        using the *path* [mdc]. The ownership [derivationR] is only exposed to
         the program for an object of class <<C>> if <<C>> has <<virtual>>
         methods (or base classes, which are not currently supported).
-        - if [mdc = []] then this object mdc_path is not initialized yet,
+        - if [mdc = []] then the derivation of this object is not initialized yet,
           e.g. because its base classes are still being constructed.
         - otherwise, [mdc] is the *path* from the most derived class to this
           object. For example, suppose you have:
@@ -414,44 +414,48 @@ Module Type CPP_LOGIC
           for a fully constructed object of type `D` (at pointer [d]), you would
           have:
           [[
-          mdc_path "::B" ["::D","::B"]      1 (d ., _base "::B") **
-          mdc_path "::A" ["::D","::B","::A"] 1 (d ,, _base "::B" ,, _base "::A") **
-          mdc_path "::A" ["::D","::C","::A"] 1 (d ,, _base "::C" ,, _base "::A")
+          (d ., _base "::B") |-> derivationR "::B" ["::D","::B"] 1 **
+          (d ,, _base "::B" ,, _base "::A") |-> derivationR "::A" ["::D","::B","::A"] 1 **
+          (d ,, _base "::C" ,, _base "::A") |-> derivationR "::A" ["::D","::C","::A"] 1
           ]]
           in the partially constructed state, where "::D" has not yet been constructed
           but the base classes have been, you have the following:
           [[
-          mdc_path "::B" ["::B"]      1 (d ., _base "::B") **
-          mdc_path "::A" ["::B","::A"] 1 (d ,, _base "::B" ,, _base "::A") **
-          mdc_path "::A" ["::C","::A"] 1 (d ,, _base "::C" ,, _base "::A")
+          (d ., _base "::B") |-> derivationR "::B" ["::B"] 1 **
+          (d ,, _base "::B" ,, _base "::A") |-> derivationR "::A" ["::B","::A"] 1 **
+          (d ,, _base "::C" ,, _base "::A") |-> derivationR "::A" ["::C","::A"] 1
           ]]
-          Note that you do not get [mdc_path "::D" [] 1 d] at this point, you
-          get [mdc_path "::D" ["::D"] 1 d] when you update all the other paths
+          Note that you do not get [d |-> derivationR "::D" [] 1] at this point, you
+          get [d |-> derivationR "::D" ["::D"] 1] when you update all the other paths
           (but not atomically).
 
-        [mdc_path] is primarily used to dispatch <<virtual>> function calls.
+        [derivationR] is primarily used to dispatch <<virtual>> function calls.
         Compilers can use the ownership here to represent dynamic dispatch
         tables.
      *)
-    Parameter mdc_path : forall `{cpp_logic} {σ}
-        (this : globname) (most_derived : list globname),
-        cQp.t -> ptr -> mpred.
+    Parameter derivationR : forall `{Σ : cpp_logic} {σ : genv}
+        (cls : globname) (mdc : list globname), cQp.t -> Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance mdc_path_cfractional this mdc : CFractional1 (mdc_path this mdc).
-    #[global] Declare Instance mdc_path_cfrac_valid cls path : CFracValid1 (mdc_path cls path).
-    #[global] Declare Instance mdc_path_timeless : Timeless4 (mdc_path).
-    #[global] Declare Instance mdc_path_strict_valid this mdc q p : Observe (strict_valid_ptr p) (mdc_path this mdc q p).
-    #[global] Declare Instance mdc_path_agree cls1 cls2 q1 q2 p mdc1 mdc2 :
-      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |] (mdc_path cls1 mdc1 q1 p) (mdc_path cls2 mdc2 q2 p).
+    #[global] Declare Instance derivationR_cfractional : forall cls mdc,
+      CFractional (derivationR cls mdc).
+    #[global] Declare Instance derivationR_cfrac_valid : forall cls mdc,
+      CFracValid0 (derivationR cls mdc).
+    #[global] Declare Instance derivationR_timeless : forall cls mdc q,
+      Timeless (derivationR cls mdc q).
+    #[global] Declare Instance _at_derivationR_strict_valid : forall this mdc q p,
+      Observe (strict_valid_ptr p) (p |-> derivationR this mdc q).
+    #[global] Declare Instance derivationR_agree : forall cls1 cls2 q1 q2 mdc1 mdc2,
+      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |]
+        (derivationR cls1 mdc1 q1) (derivationR cls2 mdc2 q2).
 
-    (** this allows you to forget an object mdc_path, necessary for doing
+    (** this allows you to forget an object derivation, necessary for doing
         placement [new] over an existing object.
      *)
-    Axiom mdc_path_forget : forall σ mdc this p,
-        mdc_path this mdc 1$m p |-- |={↑pred_ns}=> mdc_path this nil 1$m p.
+    Axiom derivationR_forget : forall σ mdc this,
+        derivationR this mdc 1$m |-- |={↑pred_ns}=> derivationR this nil 1$m.
 
   End with_cpp_logic.
 
@@ -1387,10 +1391,6 @@ Section with_cpp.
     _valid_ptr vt p ∗ live_ptr p.
   Definition valid_live_ptr p : mpred := _valid_live_ptr Relaxed p.
   Definition strict_valid_live_ptr p : mpred := _valid_live_ptr Strict p.
-
-  #[global] Instance mdc_path_as_cfractional this mdc :
-    AsCFractional1 (mdc_path this mdc).
-  Proof. solve_as_cfrac. Qed.
 
   (** Equal offsets keep equal addresses. *)
   Lemma same_address_offset p1 p2 o z :

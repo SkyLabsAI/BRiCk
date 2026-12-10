@@ -110,7 +110,7 @@ settled token, and [nil] for an unsettled one.  A token with the empty path
 gives virtual dispatch nothing to dispatch on ([resolve_virtual] requires a
 non-empty path), so an unsettled subobject supports conversions but no virtual
 calls.  [struct_defR] holds such tokens before construction, and
-[mdc_path_forget] produces them.
+[derivationR_forget] produces them.
 *)
 Definition settle_path (settled : bool) (path : list globname) : list globname :=
   if settled then path else nil.
