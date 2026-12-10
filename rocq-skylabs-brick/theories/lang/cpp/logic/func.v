@@ -466,6 +466,12 @@ Section with_cpp.
   Qed.
 End with_cpp.
 
+Module Type FUNC_F
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import BUILTINS : BUILTINS_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY).
 
 #[local] Arguments wpi : simpl never.
 
@@ -1546,3 +1552,4 @@ Definition dtor_ok `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
   □ Forall (Q : ptr -> mpred) vals,
   spec.(fs_spec) vals Q -* wp_dtor tu dtor vals Q.
 
+End FUNC_F.

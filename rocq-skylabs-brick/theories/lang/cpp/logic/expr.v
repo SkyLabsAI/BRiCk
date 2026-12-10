@@ -28,6 +28,7 @@ Require Import skylabs.lang.cpp.logic.translation_unit.
 Require Import skylabs.lang.cpp.logic.dispatch.
 Require Import skylabs.lang.cpp.logic.dynamic_cast.
 Require Import skylabs.lang.cpp.logic.func.
+Require Import skylabs.lang.cpp.logic.wp_logic.
 Require Import skylabs.iris.extra.bi.errors.
 
 #[local] Arguments ERROR {_ _} _%_bs.
@@ -122,7 +123,9 @@ Definition fill_initlist (desiredsz : N) (es : list Expr) (f : Expr) : list Expr
   let actualsz := N.of_nat (length es) in
   es ++ replicateN (desiredsz - actualsz) f.
 
-Module Type Expr.
+Module Type Expr
+    (Import WPE : WPE_SIG)
+    (Import L : WP_LOGIC WPE).
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
   #[local] Open Scope free_scope.
@@ -2491,7 +2494,7 @@ Module Type Expr.
   End with_resolve__arrayloop.
 End Expr.
 
-Declare Module E : Expr.
+Declare Module E : Expr WPE WPL.
 
 Export E.
 

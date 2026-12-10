@@ -17,6 +17,8 @@ Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.const.
 
+Module Type INITIALIZERS_F (Import WPE : WPE_SIG) (Import CONST : CONST_SIG) (Import DESTROY : DESTROY_F WPE CONST).
+
 #[local] Set Printing Coercions.
 
 (**
@@ -1030,3 +1032,5 @@ Section wp_initialize.
   #[global] Instance wpi_proper : WPI equiv.
   Proof. intros * Q1 Q2 HQ. by split'; apply wpi_mono; rewrite HQ. Qed.
 End wp_initialize.
+
+End INITIALIZERS_F.

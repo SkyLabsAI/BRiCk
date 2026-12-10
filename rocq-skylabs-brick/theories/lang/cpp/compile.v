@@ -14,7 +14,10 @@
 
 Require Import skylabs.lang.cpp.syntax.
 Require Import skylabs.lang.cpp.logic.
+Require Import skylabs.lang.cpp.logic.wp_logic.
 Require Import skylabs.lang.cpp.semantics.
+
+Module Type COMPILE_SIG (Import WPE : WPE_SIG) (Import L : WP_LOGIC WPE).
 
 Section with_Σ.
   Context `{Σ : cpp_logic}.
@@ -53,3 +56,11 @@ Section with_Σ.
   (* END COMPILE SNIPPET *)
 
 End with_Σ.
+
+End COMPILE_SIG.
+
+(** The parameters and axioms of BRiCk, for the program logic of BRiCk
+    ([WPL] of [logic/wp_logic.v]). *)
+Module Export COMPILE <: COMPILE_SIG WPE WPL.
+  Include COMPILE_SIG WPE WPL.
+End COMPILE.

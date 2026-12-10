@@ -12,6 +12,7 @@ Require Export skylabs.lang.cpp.logic.rep_proofmode.
 Require Export skylabs.lang.cpp.logic.cptr.
 Require Export skylabs.lang.cpp.logic.wp.
 Require Export skylabs.lang.cpp.logic.const.
+Require Export skylabs.lang.cpp.logic.wp_logic.
 Require Export skylabs.lang.cpp.logic.destroy.
 Require Export skylabs.lang.cpp.logic.call.
 Require Export skylabs.lang.cpp.logic.operator.

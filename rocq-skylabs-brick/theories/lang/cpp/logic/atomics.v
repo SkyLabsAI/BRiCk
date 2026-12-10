@@ -14,8 +14,11 @@ Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.heap_pred.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.call.
+Require Import skylabs.lang.cpp.logic.wp_logic.
 
 Export skylabs.iris.extra.bi.atomic1.
+
+Module Type ATOMICS_SIG (Import WPE : WPE_SIG) (Import L : WP_LOGIC WPE).
 
 #[local] Open Scope Z_scope.
 
@@ -575,3 +578,11 @@ Section with_Σ.
   Definition AU1_atom_nand_fetch_cst
     := AU1_atom_xxx_fetch_cst _ _ wp_atom_nand_fetch_cst.
 End with_Σ.
+
+End ATOMICS_SIG.
+
+(** The parameters and axioms of BRiCk, for the program logic of BRiCk
+    ([WPL] of [wp_logic.v]). *)
+Module Export ATOMICS <: ATOMICS_SIG WPE WPL.
+  Include ATOMICS_SIG WPE WPL.
+End ATOMICS.

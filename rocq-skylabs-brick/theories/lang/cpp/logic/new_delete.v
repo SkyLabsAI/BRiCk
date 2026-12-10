@@ -21,6 +21,7 @@ Require Import skylabs.lang.cpp.logic.call.
 Require Import skylabs.lang.cpp.logic.translation_unit.
 
 Require Import skylabs.lang.cpp.logic.const.
+Require Import skylabs.lang.cpp.logic.wp_logic.
 
 Notation Talign_val_t := "enum std::align_val_t"%cpp_type.
 Notation Tdestroying_delete_t := "std::destroying_delete_t"%cpp_type.
@@ -283,7 +284,9 @@ Module new_token.
   End with_cpp_logic.
 End new_token.
 
-Module Type Expr__newdelete.
+Module Type Expr__newdelete
+    (Import WPE : WPE_SIG)
+    (Import L : WP_LOGIC WPE).
 
 Ltac do_frame :=
   repeat match goal with
@@ -1075,6 +1078,6 @@ Ltac do_frame :=
   End delete.
 End Expr__newdelete.
 
-Declare Module E__newdelete : Expr__newdelete.
+Declare Module E__newdelete : Expr__newdelete WPE WPL.
 
 Export E__newdelete.

@@ -42,6 +42,7 @@ Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.expr.
 Require Import skylabs.lang.cpp.logic.bitfield.
+Require Import skylabs.lang.cpp.logic.wp_logic.
 
 #[local] Open Scope free_scope.
 
@@ -150,7 +151,10 @@ Section access.
     end.
 End access.
 
-Module Type Expr__bitfield.
+Module Type Expr__bitfield
+    (Import WPE : WPE_SIG)
+    (Import L : WP_LOGIC WPE)
+    (Import E : Expr WPE L).
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
 
@@ -278,6 +282,6 @@ Module Type Expr__bitfield.
   End with_resolve.
 End Expr__bitfield.
 
-Declare Module E__bitfield : Expr__bitfield.
+Declare Module E__bitfield : Expr__bitfield WPE WPL E.
 
 Export E__bitfield.

@@ -131,6 +131,8 @@ Section defs.
       end%I.
 End defs.
 
+Module Type CONST_SIG.
+
 Section defs.
   Context `{Σ : cpp_logic, σ : genv}.
   Implicit Types (ty : decltype) (Q : epred).
@@ -369,3 +371,4 @@ End defs.
 Notation wp_make_const tu := (wp_const tu 1$m 1$c).
 Notation wp_make_mutable tu := (wp_const tu 1$c 1$m).
 
+End CONST_SIG.

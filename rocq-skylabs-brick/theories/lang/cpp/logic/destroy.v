@@ -228,6 +228,8 @@ Section prim.
   Proof. solve_shift_fupd wp_destroy_prim_shift. Qed.
 End prim.
 
+Module Type DESTROY_F (Import WPE : WPE_SIG) (Import CONST : CONST_SIG).
+
 (** ** Invoking destructors *)
 (*
 [wp_destructor ty dtor this Q] is the weakest pre-condition of
@@ -1326,3 +1328,5 @@ Section temps.
   End proofmode.
 End temps.
 #[global] Hint Resolve interp_intro_id : core.
+
+End DESTROY_F.
