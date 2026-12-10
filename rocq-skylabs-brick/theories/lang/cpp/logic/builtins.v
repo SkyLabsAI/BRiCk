@@ -63,7 +63,7 @@ Section specs.
     Q (Vint (leading_zeros (int_rank.bitsize sz) n)).
 End specs.
 
-Module Type BUILTINS_SIG.
+Module Type BUILTINS_BASE.
 
 (** ** Wp Semantics for builtins *)
 (**
@@ -178,6 +178,9 @@ Section wp_builtin.
           (Vptr res :: nil) Q.
 
 End wp_builtin.
+End BUILTINS_BASE.
+
+Module Type BUILTINS_DERIVED (Import B : BUILTINS_BASE).
 
 #[local] Arguments ERROR {_ _} _%_bs : assert.
 
@@ -336,4 +339,6 @@ Section with_Σ.
   Proof. done. Qed.
 End with_Σ.
 
-End BUILTINS_SIG.
+End BUILTINS_DERIVED.
+
+Module Type BUILTINS_SIG := BUILTINS_BASE <+ BUILTINS_DERIVED.
