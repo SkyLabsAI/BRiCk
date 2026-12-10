@@ -104,9 +104,9 @@ Section with_resolve.
            else FreeTemps.delete None ty p >*> free)%free.
   #[global] Arguments wp_arg _ _ _ /.
 
-  Lemma wp_arg_frame : forall ty e, |-- wp.WPE.Mframe (wp_arg ty e) (wp_arg ty e).
+  Lemma wp_arg_frame : forall ty e, |-- wp.Mframe (wp_arg ty e) (wp_arg ty e).
   Proof.
-    rewrite /wp.WPE.Mframe; intros.
+    rewrite /wp.Mframe; intros.
     iIntros (??) "X Y %p".
     iSpecialize ("Y" $! p).
     iRevert "Y".
@@ -132,7 +132,7 @@ Section with_resolve.
      different ways that it can be used, e.g. to evaluate the object in [o.f()] (which is evaluated
      as a gl-value) or to evaluate the function in [f()] (which is evaluated as a pointer-typed operand).
    *)
-  Definition wp_args (eo : evaluation_order.t) (pre : list (wp.WPE.M ptr))
+  Definition wp_args (eo : evaluation_order.t) (pre : list (wp.M ptr))
       (ts_ar : list decltype * function_arity) (es : list Expr)
       (Q : list ptr -> list ptr -> FreeTemps -> FreeTemps -> mpred) : mpred :=
     (let '(ts,ar) := ts_ar in
@@ -156,7 +156,7 @@ Section with_resolve.
       False)%I.
 
   Lemma wp_args_frame_strong : forall eo pres ts_ar es Q Q',
-      ([∗list] m ∈ pres, wp.WPE.Mframe m m)%I
+      ([∗list] m ∈ pres, wp.Mframe m m)%I
       |-- (Forall ps vs ifree free,
         [| length ps = length pres |] -*
         [| if ts_ar.2 is Ar_Variadic then
@@ -213,7 +213,7 @@ Section with_resolve.
   Qed.
 
   Lemma wp_args_frame : forall eo pres ts_ar es Q Q',
-      ([∗list] m ∈ pres, wp.WPE.Mframe m m)%I
+      ([∗list] m ∈ pres, wp.Mframe m m)%I
       |-- (Forall ps vs ifree free, Q ps vs ifree free -* Q' ps vs ifree free) -*
           wp_args eo pres ts_ar es Q -* wp_args eo pres ts_ar es Q'.
   Proof.

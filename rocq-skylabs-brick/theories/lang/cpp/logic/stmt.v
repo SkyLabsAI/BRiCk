@@ -18,6 +18,77 @@ Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.initializers.
 Require Import skylabs.iris.extra.bi.errors.
 
+Definition pre_stmt (init : option Stmt) (decl : option VarDecl) : option (list Stmt) :=
+  match init , decl with
+  | None , None      => None
+  | Some s , None    => Some [s]
+  | None , Some vd   => Some [Sdecl [vd]]
+  | Some s , Some vd => Some [s; Sdecl [vd]]
+  end.
+
+(* compute the [Prop] that is known if this switch branch is taken *)
+Definition wp_switch_branch (s : SwitchBranch) (v : Z) : Prop :=
+  match s with
+  | Exact i => v = i
+  | Range low high => low <= v <= high
+  end%Z.
+
+Fixpoint get_cases (ls : list Stmt) : list SwitchBranch :=
+  match ls with
+  | Scase sb :: ls =>
+    sb :: get_cases ls
+  | _ :: ls => get_cases ls
+  | nil => nil
+  end.
+
+Definition default_from_cases (ls : list SwitchBranch) (v : Z) : Prop :=
+  (fold_right (fun sb P => ~wp_switch_branch sb v /\ P) True ls).
+
+(** apply the [wp] calculation to the body of a switch
+
+    NOTE that the semantics of [switch] statements is *very* conservative in the
+    current setup. In particular.
+
+      1. We do not support using a [case] to jump over a variable declaration
+      2. We do not support [case] statements that jump into the bodies of loops,
+         i.e. Duft's device.
+
+    Supporting 1 should not be difficult in principle.
+    Full support for 2 seems to require a more sophisticated setup for [wp].
+    In other work, this sort of thing is handled as essentially unstructured
+    programs.
+
+    We interpret the semantics of [wp_switch_block] by el
+ *)
+Fixpoint wp_switch_block (Ldef : option (Z -> Prop)) (ls : list Stmt)
+  : option (list ((Z -> Prop) * list Stmt)) :=
+  match ls with
+  | Scase sb :: ls =>
+    (fun x => (wp_switch_branch sb, ls) :: x) <$> wp_switch_block Ldef ls
+  | Sdefault :: ls =>
+    match Ldef with
+    | None =>
+      (* NOTE in this case there were multiple [default] statements which is
+         not legal *)
+      None
+    | Some def =>
+      (fun x => (def, ls) :: x) <$> wp_switch_block None ls
+    end
+  | s :: ls' =>
+    (* NOTE for a declaration, labeled or not, this check ensures that we
+       never case past it, which could be problematic from a soundness
+       point of view. *)
+    if (if is_decl s then no_case (Sseq ls') else no_case s) then
+      wp_switch_block Ldef ls'
+    else
+      None
+  | nil =>
+    match Ldef with
+    | None => Some nil
+    | Some def => Some ((def, nil) :: nil)
+    end
+  end.
+
 Module Type Stmt.
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
 
@@ -888,14 +959,6 @@ Module Type Stmt.
 
     (** * <<if>> *)
 
-    Definition pre_stmt (init : option Stmt) (decl : option VarDecl) : option (list Stmt) :=
-      match init , decl with
-      | None , None      => None
-      | Some s , None    => Some [s]
-      | None , Some vd   => Some [Sdecl [vd]]
-      | Some s , Some vd => Some [s; Sdecl [vd]]
-      end.
-
     Axiom wp_if : forall ρ init decl e thn els Q,
         match pre_stmt init decl with
         | None =>
@@ -1172,70 +1235,6 @@ Module Type Stmt.
         wp ρ s Q |-- wp ρ (Slabeled l s) Q.
 
     (** * <<switch>> *)
-
-    (* compute the [Prop] that is known if this switch branch is taken *)
-    Definition wp_switch_branch (s : SwitchBranch) (v : Z) : Prop :=
-      match s with
-      | Exact i => v = i
-      | Range low high => low <= v <= high
-      end%Z.
-
-    Fixpoint get_cases (ls : list Stmt) : list SwitchBranch :=
-      match ls with
-      | Scase sb :: ls =>
-        sb :: get_cases ls
-      | _ :: ls => get_cases ls
-      | nil => nil
-      end.
-
-    Definition default_from_cases (ls : list SwitchBranch) (v : Z) : Prop :=
-      (fold_right (fun sb P => ~wp_switch_branch sb v /\ P) True ls).
-
-
-    (** apply the [wp] calculation to the body of a switch
-
-        NOTE that the semantics of [switch] statements is *very* conservative in the
-        current setup. In particular.
-
-          1. We do not support using a [case] to jump over a variable declaration
-          2. We do not support [case] statements that jump into the bodies of loops,
-             i.e. Duft's device.
-
-        Supporting 1 should not be difficult in principle.
-        Full support for 2 seems to require a more sophisticated setup for [wp].
-        In other work, this sort of thing is handled as essentially unstructured
-        programs.
-
-        We interpret the semantics of [wp_switch_block] by el
-     *)
-    Fixpoint wp_switch_block (Ldef : option (Z -> Prop)) (ls : list Stmt)
-      : option (list ((Z -> Prop) * list Stmt)) :=
-      match ls with
-      | Scase sb :: ls =>
-        (fun x => (wp_switch_branch sb, ls) :: x) <$> wp_switch_block Ldef ls
-      | Sdefault :: ls =>
-        match Ldef with
-        | None =>
-          (* NOTE in this case there were multiple [default] statements which is
-             not legal *)
-          None
-        | Some def =>
-          (fun x => (def, ls) :: x) <$> wp_switch_block None ls
-        end
-      | s :: ls' =>
-        (* NOTE for a declaration, labeled or not, this check ensures that we
-           never case past it, which could be problematic from a soundness
-           point of view. *)
-        if (if is_decl s then no_case (Sseq ls') else no_case s) then
-          wp_switch_block Ldef ls'
-        else
-          None
-      | nil =>
-        match Ldef with
-        | None => Some nil
-        | Some def => Some ((def, nil) :: nil)
-        end
-      end.
 
     Definition Kswitch_inner (k : Kpred) (rt : ReturnType) : mpred :=
       match rt with

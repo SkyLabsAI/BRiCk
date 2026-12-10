@@ -96,20 +96,28 @@ with typeid_ok_arg (a : temp_arg) : bool :=
   | _ => false
   end.
 
-Module Type Expr__typeid.
+(** The predicate for <<std::type_info>> objects. It does not use the weakest
+    preconditions. Thus it is not in the module type [Expr__typeid]: each
+    module of that type uses this declaration.
 
-  (** [p |-> type_infoR ty]: [p] is a <<std::type_info>> object that
-      represents the type [ty]. <<std::type_info>> objects have static storage
-      duration and are never modified, hence [Persistent]. Several objects may
-      represent the same type ([expr.typeid]/1 does not promise one object
-      per type). *)
-  Parameter type_infoR : forall `{Σ : cpp_logic} {σ : genv}, type -> Rep.
+    [p |-> type_infoR ty]: [p] is a <<std::type_info>> object that
+    represents the type [ty]. <<std::type_info>> objects have static storage
+    duration and are never modified, hence [Persistent]. Several objects may
+    represent the same type ([expr.typeid]/1 does not promise one object
+    per type). *)
+Parameter type_infoR : forall `{Σ : cpp_logic} {σ : genv}, type -> Rep.
+
+Section type_infoR.
+  Context `{Σ : cpp_logic} {resolve : genv}.
+
+  #[global] Declare Instance type_infoR_persistent ty : Persistent (type_infoR ty).
+  #[global] Declare Instance type_infoR_affine ty : Affine (type_infoR ty).
+End type_infoR.
+
+Module Type Expr__typeid.
 
   Section with_resolve.
     Context `{Σ : cpp_logic} {resolve : genv}.
-
-    #[global] Declare Instance type_infoR_persistent ty : Persistent (type_infoR ty).
-    #[global] Declare Instance type_infoR_affine ty : Affine (type_infoR ty).
 
     Variables (tu : translation_unit) (ρ : region).
 
