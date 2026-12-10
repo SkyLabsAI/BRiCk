@@ -366,8 +366,15 @@ Section with_cpp.
   (** The machine does not support the builtin functions: it loops where the
       rules of BRiCk use [wp_builtin]. Thus the trivial model is
       sufficient. *)
-  Definition wp_builtin_m (b : BuiltinFn) (fty : functype) (args : list val)
+  Definition wp_builtin_m_def (b : BuiltinFn) (fty : functype) (args : list val)
       (Q : val -> epred) : mpred := True.
+  (** The model is sealed. Thus [wp_builtin_m b fty args Q] and
+      [wp_builtin_m b fty args Q'] are not convertible, as for the parameter
+      [wp_builtin]. *)
+  Definition wp_builtin_m_aux : seal (@wp_builtin_m_def). Proof. by eexists. Qed.
+  Definition wp_builtin_m := wp_builtin_m_aux.(unseal).
+  Definition wp_builtin_m_eq : @wp_builtin_m = @wp_builtin_m_def :=
+    wp_builtin_m_aux.(seal_eq).
 
   (** The model of [wp_atom]: the operation that [atom_decode] gives is one
       machine step ([Aatom], [Fatom]). The fancy updates before and after
@@ -415,6 +422,11 @@ Section with_cpp.
     iIntros (v free) "T Q". iApply ("HK" with "T"). by iApply "HQ".
   Qed.
 
+  #[global] Instance wp_operand_m_ne n :
+    Proper (eq ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ (dist n)) ==> dist n)
+      wp_operand_m.
+  Proof. intros ?? -> ?? -> ?? -> Q1 Q2 HQ. rewrite /wp_operand_m. solve_proper. Qed.
+
   Lemma wp_operand_m_well_typed tu ρ e Q :
     wp_operand_m tu ρ e (fun v free => has_type v (type_of e) -∗ Q v free)
     ⊢ wp_operand_m tu ρ e Q.
@@ -460,6 +472,11 @@ Section with_cpp.
     iApply ("HK" with "T"). by iApply "Q".
   Qed.
 
+  #[global] Instance wp_glval_m_ne vc n :
+    Proper (eq ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ (dist n)) ==> dist n)
+      (wp_glval_m vc).
+  Proof. intros ?? -> ?? -> ?? -> Q1 Q2 HQ. rewrite /wp_glval_m. solve_proper. Qed.
+
   (** *** [wp_bitfield_glval] *)
 
   Lemma wp_bitfield_glval_m_shift tu ρ e Q :
@@ -487,6 +504,11 @@ Section with_cpp.
     iApply ("H" $! tu' with "[%] M"); first by etrans.
     iIntros (p od free) "Q". iApply "HK". by iApply "HQ".
   Qed.
+
+  #[global] Instance wp_bitfield_glval_m_ne n :
+    Proper (eq ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ (dist n)) ==> dist n)
+      wp_bitfield_glval_m.
+  Proof. intros ?? -> ?? -> ?? -> Q1 Q2 HQ. rewrite /wp_bitfield_glval_m. solve_proper. Qed.
 
   (** *** [wp_init] *)
 
@@ -535,6 +557,15 @@ Section with_cpp.
       iIntros (free) "T Q". iApply ("HK" with "[T] Q").
       iIntros (ty'' Hty''). iApply "T". iPureIntro. by etrans. }
     move=> Hty. iSplit; iApply Hgen; done.
+  Qed.
+
+  #[global] Instance wp_init_m_ne n :
+    Proper (eq ==> eq ==> equiv ==> eq ==> eq ==> pointwise_relation _ (dist n) ==> dist n)
+      wp_init_m.
+  Proof.
+    intros ?? -> ?? -> t1 t2 Ht ?? -> ?? -> Q1 Q2 HQ.
+    etrans; first (apply equiv_dist; exact: wp_init_m_type_equiv).
+    rewrite /wp_init_m. solve_proper.
   Qed.
 
   (** *** [wp] *)
@@ -613,28 +644,17 @@ Section with_cpp.
     wp_fptr_m ft fp args Q -∗
     (∀ r, Q r -∗ WPm (Fret (Robj r), K) Φ) -∗ WPm (Fcall ft fp args, K) Φ.
   Proof. iIntros ">[_ H] HK". by iApply "H". Qed.
+
+  (** *** [wp_builtin] *)
+
+  Lemma wp_builtin_m_intro P b fty args Q : P ⊢ wp_builtin_m b fty args Q.
+  Proof. rewrite wp_builtin_m_eq. by iIntros. Qed.
+
+  Lemma wp_builtin_m_frame b fty args Q Q' :
+    (∀ v, Q v -∗ Q' v) ⊢ wp_builtin_m b fty args Q -∗ wp_builtin_m b fty args Q'.
+  Proof. rewrite wp_builtin_m_eq. by iIntros. Qed.
+
+  Lemma wp_builtin_m_shift b fty args Q :
+    (|={⊤}=> wp_builtin_m b fty args (fun v => |={⊤}=> Q v)) ⊢ wp_builtin_m b fty args Q.
+  Proof. apply wp_builtin_m_intro. Qed.
 End with_cpp.
-
-(** ** The model as the definition of the weakest preconditions
-
-In BRiCk, the weakest preconditions are parameters of the module [WPE]
-([logic/wp.v]). A module of Rocq cannot give definitions for the parameters
-of another module after the fact. Thus, this class states that the parameters
-are the definitions of this file. The files of this directory prove the
-axioms of BRiCk from this class.
-
-To complete the port, replace the parameters in [logic/wp.v] with these
-definitions (or make [WPE] the application of a functor to this model).
-Then, each instance of this class is by reflexivity. *)
-Class WpModel `{!cpp_logic thread_info Σ} {σ : genv} {MM : MachineMem}
-    {SI : StateInterp σ} : Prop :=
-{ wp_operand_unseal : @wp_operand _ _ _ σ = wp_operand_m
-; wp_lval_unseal : @wp_lval _ _ _ σ = wp_lval_m
-; wp_xval_unseal : @wp_xval _ _ _ σ = wp_xval_m
-; wp_bitfield_glval_unseal : @wp_bitfield_glval _ _ _ σ = wp_bitfield_glval_m
-; wp_init_unseal : @wp_init _ _ _ σ = wp_init_m
-; wp_unseal : @wp _ _ _ σ = wp_m
-; wp_fptr_unseal : @wp_fptr _ _ _ σ = wp_fptr_m
-; wp_const_unseal : (fun tu => @wp_const _ _ _ tu σ) = wp_const_m
-; wp_builtin_unseal : @wp_builtin _ _ _ σ = wp_builtin_m
-; wp_atom_unseal : wp_atom (resolve:=σ) = wp_atom_m }.

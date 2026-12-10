@@ -4,48 +4,46 @@
  * See the LICENSE-BedRock file in the repository root for details.
  *)
 
-(** * Soundness of the rules for [wp_const]
+(** * The axioms of [logic/const.v] for the model of [wp_const]
 
-Each lemma of this file has the statement of an axiom of [logic/const.v].
-The model [wp_const_m] gives [wp_const] an elimination: the machine changes
-the constness of a scalar object in one step ([Fconst]). *)
+Each lemma of this file is an axiom of the module type [CONST_SIG], with
+[wp_const_m] in the place of [wp_const]. The module [ConstModel]
+([wpe_model.v]) uses them. *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 
 Require Import skylabs.lang.cpp.logic.
-Require Import skylabs.lang.cpp.model.opsem.sound_base.
+Require Import skylabs.lang.cpp.model.opsem.machine.
+Require Import skylabs.lang.cpp.model.opsem.state_interp.
+Require Import skylabs.lang.cpp.model.opsem.wp_model.
 
 #[local] Set Printing Coercions.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
   Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {WM : WpModel}.
 
-  #[local] Set Default Proof Using "WM".
-
-  Lemma wp_const_unfold tu from to p ty Q :
-    wp_const tu from to p ty Q = wp_const_m tu from to p ty Q.
-  Proof. by rewrite -wp_const_unseal. Qed.
-
-  Lemma wp_const_frame_sound tu tu' f t a ty Q Q' :
+  Lemma wp_const_m_frame tu tu' f t a ty Q Q' :
     type_table_le tu.(types) tu'.(types) ->
-    (Q -∗ Q') ⊢ wp_const tu f t a ty Q -∗ wp_const tu' f t a ty Q'.
+    (Q -∗ Q') ⊢ wp_const_m tu f t a ty Q -∗ wp_const_m tu' f t a ty Q'.
   Proof.
-    intros _. rewrite !wp_const_unfold. iIntros "HQ H" (K Φ) "HK".
+    intros _. iIntros "HQ H" (K Φ) "HK".
     iApply "H". iIntros "Q". iApply "HK". by iApply "HQ".
   Qed.
 
-  Lemma wp_const_shift_sound tu f t a ty Q :
-    (|={⊤}=> wp_const tu f t a ty (|={⊤}=> Q)) ⊢ wp_const tu f t a ty Q.
+  Lemma wp_const_m_shift tu f t a ty Q :
+    (|={⊤}=> wp_const_m tu f t a ty (|={⊤}=> Q)) ⊢ wp_const_m tu f t a ty Q.
   Proof.
-    rewrite !wp_const_unfold. iIntros "H" (K Φ) "HK". iMod "H".
+    iIntros "H" (K Φ) "HK". iMod "H".
     iApply "H". iIntros ">Q". by iApply "HK".
   Qed.
-  Lemma wp_const_intro_sound :
-    ltac:(let T := type of (@wp_const_intro thread_info Σ CL σ) in exact T).
+
+  (** [wp_const_body] is local to [logic/const.v]. Thus the full name. *)
+  Lemma wp_const_m_intro tu f t a ty Q :
+    Reduce (skylabs.lang.cpp.logic.const.wp_const_body (wp_const_m tu) tu f t a ty Q)
+    ⊢ wp_const_m tu f t a ty Q.
   Proof.
-    intros tu f t a ty Q. rewrite (wp_const_unfold tu f t a ty Q). iIntros "H" (K Φ) "HK".
+    iIntros "H" (K Φ) "HK".
     destruct (decompose_type ty) as [cv rty] eqn:Hd.
     destruct (q_const cv) eqn:Hc.
     { iMod "H". iApply mwp_tau; first by rewrite /= /plan_const Hd Hc.
@@ -64,10 +62,4 @@ Section with_cpp.
     { by rewrite /= /plan_const Hd Hc Hs bool_decide_true. }
     iIntros "!> Hp". iMod ("H" with "Hp") as "Q". by iApply "HK".
   Qed.
-
-  (** The statements agree with the axioms of [logic/const.v]. *)
-  Goal ltac:(let T := type of (@wp_const_frame thread_info Σ CL σ) in exact T).
-  Proof. exact: wp_const_frame_sound. Qed.
-  Goal ltac:(let T := type of (@wp_const_shift thread_info Σ CL σ) in exact T).
-  Proof. exact: wp_const_shift_sound. Qed.
 End with_cpp.
