@@ -226,6 +226,7 @@ Section defs.
   Definition fs_entails_fupd (P Q : function_spec) : Prop := |-- fs_impl_fupd P Q.
 End defs.
 
+Module Type CPTR_F (Import WPE : WPE_SIG).
 
 Section defs.
   Context `{Σ : cpp_logic}.
@@ -333,3 +334,10 @@ End with_cpp.
 #[global] Instance Affine_spec `{cpp_logic} {resolve:genv} p s :
   Affine (_at p (cptrR s)) := _.
 
+End CPTR_F.
+
+(** The instance for BRiCk. [Include] of a module type declares its
+    parameters and axioms, and defines the rest. *)
+Module Export cptr <: CPTR_F WPE.
+  Include CPTR_F WPE.
+End cptr.

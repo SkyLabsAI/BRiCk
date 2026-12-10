@@ -122,7 +122,12 @@ Definition fill_initlist (desiredsz : N) (es : list Expr) (f : Expr) : list Expr
   let actualsz := N.of_nat (length es) in
   es ++ replicateN (desiredsz - actualsz) f.
 
-Module Type Expr.
+Module Type Expr
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import CALL : CALL_F WPE CONST DESTROY INITIALIZERS).
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
   #[local] Open Scope free_scope.
@@ -2491,7 +2496,7 @@ Module Type Expr.
   End with_resolve__arrayloop.
 End Expr.
 
-Declare Module E : Expr.
+Declare Module E : Expr WPE const destroy initializers call.
 
 Export E.
 

@@ -283,7 +283,12 @@ Module new_token.
   End with_cpp_logic.
 End new_token.
 
-Module Type Expr__newdelete.
+Module Type Expr__newdelete
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import CALL : CALL_F WPE CONST DESTROY INITIALIZERS).
 
 Ltac do_frame :=
   repeat match goal with
@@ -1075,6 +1080,6 @@ Ltac do_frame :=
   End delete.
 End Expr__newdelete.
 
-Declare Module E__newdelete : Expr__newdelete.
+Declare Module E__newdelete : Expr__newdelete WPE const destroy initializers call.
 
 Export E__newdelete.

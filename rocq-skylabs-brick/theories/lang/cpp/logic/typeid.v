@@ -114,7 +114,7 @@ Section type_infoR.
   #[global] Declare Instance type_infoR_affine ty : Affine (type_infoR ty).
 End type_infoR.
 
-Module Type Expr__typeid.
+Module Type Expr__typeid (Import WPE : WPE_SIG).
 
   Section with_resolve.
     Context `{Σ : cpp_logic} {resolve : genv}.
@@ -153,6 +153,6 @@ Module Type Expr__typeid.
   End with_resolve.
 End Expr__typeid.
 
-Declare Module E__typeid : Expr__typeid.
+Declare Module E__typeid : Expr__typeid WPE.
 
 Export E__typeid.

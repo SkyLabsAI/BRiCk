@@ -16,6 +16,7 @@ Require Import skylabs.lang.cpp.logic.heap_pred.
 Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.initializers.
+Require Import skylabs.lang.cpp.logic.const.
 Require Import skylabs.iris.extra.bi.errors.
 
 Definition pre_stmt (init : option Stmt) (decl : option VarDecl) : option (list Stmt) :=
@@ -89,7 +90,11 @@ Fixpoint wp_switch_block (Ldef : option (Z -> Prop)) (ls : list Stmt)
     end
   end.
 
-Module Type Stmt.
+Module Type Stmt
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY).
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
 
   (** weakest pre-condition for statements
@@ -1301,6 +1306,6 @@ Module Type Stmt.
 
 End Stmt.
 
-Declare Module S : Stmt.
+Declare Module S : Stmt WPE const destroy initializers.
 
 Export S.

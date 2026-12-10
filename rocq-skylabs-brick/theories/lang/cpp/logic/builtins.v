@@ -63,6 +63,8 @@ Section specs.
     Q (Vint (leading_zeros (int_rank.bitsize sz) n)).
 End specs.
 
+Module Type BUILTINS_SIG.
+
 (** ** Wp Semantics for builtins *)
 (**
 NOTE: we use a non-standard calling convention where values are passed
@@ -334,3 +336,10 @@ Section with_Σ.
   Proof. done. Qed.
 End with_Σ.
 
+End BUILTINS_SIG.
+
+(** The instance for BRiCk. [Include] of a module type declares its
+    parameters and axioms, and defines the rest. *)
+Module Export builtins <: BUILTINS_SIG.
+  Include BUILTINS_SIG.
+End builtins.

@@ -10,6 +10,8 @@ Require Import skylabs.lang.cpp.logic.pred.
 Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.heap_pred.
 Require Import skylabs.lang.cpp.logic.wp.
+Require Import skylabs.lang.cpp.logic.const.
+Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.initializers.
 Require Import skylabs.prelude.letstar.
 
@@ -61,6 +63,12 @@ Definition setup_args (ts : list decltype) (ar : function_arity) (es : list Expr
     | Ar_Definite => None
     | Ar_Variadic => Some normal_params
     end).
+
+Module Type CALL_F
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY).
 
 (**
   BEGIN destruction-of-function-arguments
@@ -288,3 +296,11 @@ Section receive.
     rewrite /init_receive. iIntros "X Y Z"; iApply "X"; iApply "Y"; done.
   Qed.
 End receive.
+
+End CALL_F.
+
+(** The instance for BRiCk. [Include] of a module type declares its
+    parameters and axioms, and defines the rest. *)
+Module Export call <: CALL_F WPE const destroy initializers.
+  Include CALL_F WPE const destroy initializers.
+End call.

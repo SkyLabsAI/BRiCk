@@ -42,6 +42,9 @@ Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.expr.
 Require Import skylabs.lang.cpp.logic.bitfield.
+Require Import skylabs.lang.cpp.logic.const.
+Require Import skylabs.lang.cpp.logic.initializers.
+Require Import skylabs.lang.cpp.logic.call.
 
 #[local] Open Scope free_scope.
 
@@ -150,7 +153,13 @@ Section access.
     end.
 End access.
 
-Module Type Expr__bitfield.
+Module Type Expr__bitfield
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import CALL : CALL_F WPE CONST DESTROY INITIALIZERS)
+    (Import E : Expr WPE CONST DESTROY INITIALIZERS CALL).
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
 
@@ -278,6 +287,6 @@ Module Type Expr__bitfield.
   End with_resolve.
 End Expr__bitfield.
 
-Declare Module E__bitfield : Expr__bitfield.
+Declare Module E__bitfield : Expr__bitfield WPE const destroy initializers call E.
 
 Export E__bitfield.

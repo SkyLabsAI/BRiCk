@@ -14,7 +14,20 @@
 
 Require Import skylabs.lang.cpp.syntax.
 Require Import skylabs.lang.cpp.logic.
+Require Import skylabs.lang.cpp.logic.const.
+Require Import skylabs.lang.cpp.logic.builtins.
+Require Import skylabs.lang.cpp.logic.destroy.
+Require Import skylabs.lang.cpp.logic.initializers.
+Require Import skylabs.lang.cpp.logic.func.
 Require Import skylabs.lang.cpp.semantics.
+
+Module Type COMPILE_SIG
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import BUILTINS : BUILTINS_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import FUNC : FUNC_F WPE CONST BUILTINS DESTROY INITIALIZERS).
 
 Section with_Σ.
   Context `{Σ : cpp_logic}.
@@ -53,3 +66,10 @@ Section with_Σ.
   (* END COMPILE SNIPPET *)
 
 End with_Σ.
+
+End COMPILE_SIG.
+
+(** The parameters and axioms of BRiCk, for the instances of BRiCk. *)
+Module Export COMPILE <: COMPILE_SIG WPE const builtins destroy initializers func.
+  Include COMPILE_SIG WPE const builtins destroy initializers func.
+End COMPILE.
