@@ -131,7 +131,7 @@ Section defs.
       end%I.
 End defs.
 
-Module Type CONST_SIG.
+Module Type CONST_BASE.
 
 Section defs.
   Context `{Σ : cpp_logic, σ : genv}.
@@ -168,6 +168,9 @@ Section defs.
     Reduce (wp_const_body (wp_const tu) tu f t a ty Q)
     |-- wp_const tu f t a ty Q.
 End defs.
+End CONST_BASE.
+
+Module Type CONST_DERIVED (Import B : CONST_BASE).
 
 Section defs.
   Context `{Σ : cpp_logic, σ : genv}.
@@ -371,7 +374,9 @@ End defs.
 Notation wp_make_const tu := (wp_const tu 1$m 1$c).
 Notation wp_make_mutable tu := (wp_const tu 1$c 1$m).
 
-End CONST_SIG.
+End CONST_DERIVED.
+
+Module Type CONST_SIG := CONST_BASE <+ CONST_DERIVED.
 
 (** The instance for BRiCk. [Include] of a module type declares its
     parameters and axioms, and defines the rest. *)
