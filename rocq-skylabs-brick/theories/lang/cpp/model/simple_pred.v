@@ -1501,64 +1501,88 @@ Module SimpleCPP.
     Proof. by rewrite code_own_strict_valid strict_valid_valid. Qed.
     Typeclasses Opaque code_own.
 
-    (** Code assertions are closed under [ObjValue_ler]: [code_at f p]
+    (** Code assertions are closed under [ObjValue_ler]: [p |-> code_atR f]
         holds if [p] runs code described by some [f' ≥ f]. *)
-    Definition code_at {_ : genv} (f : Func) (p : ptr) : mpred :=
-      Exists f', [| ObjValue_ler (Ofunction f) (Ofunction f') |] ** code_own p (inl (inl (inl f'))).
-    Definition method_at {_ : genv} (m : Method) (p : ptr) : mpred :=
-      Exists m', [| ObjValue_ler (Omethod m) (Omethod m') |] ** code_own p (inl (inl (inr m'))).
-    Definition ctor_at {_ : genv} (c : Ctor) (p : ptr) : mpred :=
-      Exists c', [| ObjValue_ler (Oconstructor c) (Oconstructor c') |] ** code_own p (inl (inr c')).
-    Definition dtor_at {_ : genv} (d : Dtor) (p : ptr) : mpred :=
-      Exists d', [| ObjValue_ler (Odestructor d) (Odestructor d') |] ** code_own p (inr d').
+    Definition code_atR {_ : genv} (f : Func) : Rep :=
+      as_Rep (fun p => Exists f', [| ObjValue_ler (Ofunction f) (Ofunction f') |] ** code_own p (inl (inl (inl f')))).
+    Definition method_atR {_ : genv} (m : Method) : Rep :=
+      as_Rep (fun p => Exists m', [| ObjValue_ler (Omethod m) (Omethod m') |] ** code_own p (inl (inl (inr m')))).
+    Definition ctor_atR {_ : genv} (c : Ctor) : Rep :=
+      as_Rep (fun p => Exists c', [| ObjValue_ler (Oconstructor c) (Oconstructor c') |] ** code_own p (inl (inr c'))).
+    Definition dtor_atR {_ : genv} (d : Dtor) : Rep :=
+      as_Rep (fun p => Exists d', [| ObjValue_ler (Odestructor d) (Odestructor d') |] ** code_own p (inr d')).
 
-    Instance code_at_persistent : forall f p, Persistent (code_at f p) := _.
-    Instance code_at_affine : forall f p, Affine (code_at f p) := _.
-    Instance code_at_timeless : forall f p, Timeless (code_at f p) := _.
+    Instance code_atR_persistent : forall f, Persistent (code_atR f) := _.
+    Instance code_atR_affine : forall f, Affine (code_atR f) := _.
+    Instance code_atR_timeless : forall f, Timeless (code_atR f) := _.
 
-    Instance method_at_persistent : forall f p, Persistent (method_at f p) := _.
-    Instance method_at_affine : forall f p, Affine (method_at f p) := _.
-    Instance method_at_timeless : forall f p, Timeless (method_at f p) := _.
+    Instance method_atR_persistent : forall f, Persistent (method_atR f) := _.
+    Instance method_atR_affine : forall f, Affine (method_atR f) := _.
+    Instance method_atR_timeless : forall f, Timeless (method_atR f) := _.
 
-    Instance ctor_at_persistent : forall f p, Persistent (ctor_at f p) := _.
-    Instance ctor_at_affine : forall f p, Affine (ctor_at f p) := _.
-    Instance ctor_at_timeless : forall f p, Timeless (ctor_at f p) := _.
+    Instance ctor_atR_persistent : forall f, Persistent (ctor_atR f) := _.
+    Instance ctor_atR_affine : forall f, Affine (ctor_atR f) := _.
+    Instance ctor_atR_timeless : forall f, Timeless (ctor_atR f) := _.
 
-    Instance dtor_at_persistent : forall f p, Persistent (dtor_at f p) := _.
-    Instance dtor_at_affine : forall f p, Affine (dtor_at f p) := _.
-    Instance dtor_at_timeless : forall f p, Timeless (dtor_at f p) := _.
+    Instance dtor_atR_persistent : forall f, Persistent (dtor_atR f) := _.
+    Instance dtor_atR_affine : forall f, Affine (dtor_atR f) := _.
+    Instance dtor_atR_timeless : forall f, Timeless (dtor_atR f) := _.
 
-    Axiom code_at_live   : forall f p, code_at f p |-- p |-> liveR.
-    Axiom method_at_live : forall f p, method_at f p |-- p |-> liveR.
-    Axiom ctor_at_live   : forall f p, ctor_at f p |-- p |-> liveR.
-    Axiom dtor_at_live   : forall f p, dtor_at f p |-- p |-> liveR.
+    Axiom code_atR_live   : forall f, code_atR f |-- liveR.
+    Axiom method_atR_live : forall f, method_atR f |-- liveR.
+    Axiom ctor_atR_live   : forall f, ctor_atR f |-- liveR.
+    Axiom dtor_atR_live   : forall f, dtor_atR f |-- liveR.
 
     Section with_genv.
-      Lemma code_at_strict_valid f p : code_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma method_at_strict_valid f p : method_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma ctor_at_strict_valid f p : ctor_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma dtor_at_strict_valid f p : dtor_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
+      Lemma _at_code_atR_strict_valid f p : p |-> code_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /code_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_method_atR_strict_valid f p : p |-> method_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /method_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_ctor_atR_strict_valid f p : p |-> ctor_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /ctor_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_dtor_atR_strict_valid f p : p |-> dtor_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /dtor_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
 
-      Lemma code_at_mono f f' p :
+      Lemma code_atR_mono f f' :
         ObjValue_ler (Ofunction f) (Ofunction f') ->
-        code_at f' p |-- code_at f p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma method_at_mono m m' p :
+        code_atR f' |-- code_atR f.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /code_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma method_atR_mono m m' :
         ObjValue_ler (Omethod m) (Omethod m') ->
-        method_at m' p |-- method_at m p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma ctor_at_mono c c' p :
+        method_atR m' |-- method_atR m.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /method_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma ctor_atR_mono c c' :
         ObjValue_ler (Oconstructor c) (Oconstructor c') ->
-        ctor_at c' p |-- ctor_at c p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma dtor_at_mono d d' p :
+        ctor_atR c' |-- ctor_atR c.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /ctor_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma dtor_atR_mono d d' :
         ObjValue_ler (Odestructor d) (Odestructor d') ->
-        dtor_at d' p |-- dtor_at d p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
+        dtor_atR d' |-- dtor_atR d.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /dtor_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
     End with_genv.
 
     (** physical representation of pointers.

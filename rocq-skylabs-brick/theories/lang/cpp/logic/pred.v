@@ -463,44 +463,44 @@ Module Type CPP_LOGIC
       note that in the presence of code-loading, function calls will
       require an extra side-condition that the code is loaded.
      *)
-    Parameter code_at : forall `{cpp_logic} {σ},
-      Func -> ptr -> mpred.
-    Parameter method_at : forall `{cpp_logic} {σ},
-      Method -> ptr -> mpred.
-    Parameter ctor_at : forall `{cpp_logic} {σ},
-      Ctor -> ptr -> mpred.
-    Parameter dtor_at : forall `{cpp_logic} {σ},
-      Dtor -> ptr -> mpred.
+    Parameter code_atR : forall `{cpp_logic} {σ},
+      Func -> Rep.
+    Parameter method_atR : forall `{cpp_logic} {σ},
+      Method -> Rep.
+    Parameter ctor_atR : forall `{cpp_logic} {σ},
+      Ctor -> Rep.
+    Parameter dtor_atR : forall `{cpp_logic} {σ},
+      Dtor -> Rep.
 
 
     Section with_genv.
       Context `{cpp_logic} {σ}.
 
-      #[global] Declare Instance code_at_persistent : forall f p, Persistent (code_at f p).
-      #[global] Declare Instance code_at_affine : forall f p, Affine (code_at f p).
-      #[global] Declare Instance code_at_timeless : forall f p, Timeless (code_at f p).
+      #[global] Declare Instance code_atR_persistent : forall f, Persistent (code_atR f).
+      #[global] Declare Instance code_atR_affine : forall f, Affine (code_atR f).
+      #[global] Declare Instance code_atR_timeless : forall f, Timeless (code_atR f).
 
-      #[global] Declare Instance method_at_persistent : forall f p, Persistent (method_at f p).
-      #[global] Declare Instance method_at_affine : forall f p, Affine (method_at f p).
-      #[global] Declare Instance method_at_timeless : forall f p, Timeless (method_at f p).
+      #[global] Declare Instance method_atR_persistent : forall f, Persistent (method_atR f).
+      #[global] Declare Instance method_atR_affine : forall f, Affine (method_atR f).
+      #[global] Declare Instance method_atR_timeless : forall f, Timeless (method_atR f).
 
-      #[global] Declare Instance ctor_at_persistent : forall f p, Persistent (ctor_at f p).
-      #[global] Declare Instance ctor_at_affine : forall f p, Affine (ctor_at f p).
-      #[global] Declare Instance ctor_at_timeless : forall f p, Timeless (ctor_at f p).
+      #[global] Declare Instance ctor_atR_persistent : forall f, Persistent (ctor_atR f).
+      #[global] Declare Instance ctor_atR_affine : forall f, Affine (ctor_atR f).
+      #[global] Declare Instance ctor_atR_timeless : forall f, Timeless (ctor_atR f).
 
-      #[global] Declare Instance dtor_at_persistent : forall f p, Persistent (dtor_at f p).
-      #[global] Declare Instance dtor_at_affine : forall f p, Affine (dtor_at f p).
-      #[global] Declare Instance dtor_at_timeless : forall f p, Timeless (dtor_at f p).
+      #[global] Declare Instance dtor_atR_persistent : forall f, Persistent (dtor_atR f).
+      #[global] Declare Instance dtor_atR_affine : forall f, Affine (dtor_atR f).
+      #[global] Declare Instance dtor_atR_timeless : forall f, Timeless (dtor_atR f).
 
-      Axiom code_at_live   : forall f p,   code_at f p |-- p |-> liveR.
-      Axiom method_at_live : forall f p, method_at f p |-- p |-> liveR.
-      Axiom ctor_at_live   : forall f p,   ctor_at f p |-- p |-> liveR.
-      Axiom dtor_at_live   : forall f p,   dtor_at f p |-- p |-> liveR.
+      Axiom code_atR_live   : forall f,   code_atR f |-- liveR.
+      Axiom method_atR_live : forall f, method_atR f |-- liveR.
+      Axiom ctor_atR_live   : forall f,   ctor_atR f |-- liveR.
+      Axiom dtor_atR_live   : forall f,   dtor_atR f |-- liveR.
 
-      Axiom code_at_strict_valid   : forall f p,   code_at f p |-- strict_valid_ptr p.
-      Axiom method_at_strict_valid : forall f p, method_at f p |-- strict_valid_ptr p.
-      Axiom ctor_at_strict_valid   : forall f p,   ctor_at f p |-- strict_valid_ptr p.
-      Axiom dtor_at_strict_valid   : forall f p,   dtor_at f p |-- strict_valid_ptr p.
+      Axiom _at_code_atR_strict_valid : forall f (p : ptr), p |-> code_atR f |-- strict_valid_ptr p.
+      Axiom _at_method_atR_strict_valid : forall f (p : ptr), p |-> method_atR f |-- strict_valid_ptr p.
+      Axiom _at_ctor_atR_strict_valid : forall f (p : ptr), p |-> ctor_atR f |-- strict_valid_ptr p.
+      Axiom _at_dtor_atR_strict_valid : forall f (p : ptr), p |-> dtor_atR f |-- strict_valid_ptr p.
 
     End with_genv.
 
@@ -512,18 +512,18 @@ Module Type CPP_LOGIC
     Section with_cpp_logic.
       Context `{cpp_logic} {σ}.
 
-      Axiom code_at_mono : forall f f' p,
+      Axiom code_atR_mono : forall f f',
         ObjValue_ler (Ofunction f) (Ofunction f') ->
-        code_at f' p |-- code_at f p.
-      Axiom method_at_mono : forall m m' p,
+        code_atR f' |-- code_atR f.
+      Axiom method_atR_mono : forall m m',
         ObjValue_ler (Omethod m) (Omethod m') ->
-        method_at m' p |-- method_at m p.
-      Axiom ctor_at_mono : forall c c' p,
+        method_atR m' |-- method_atR m.
+      Axiom ctor_atR_mono : forall c c',
         ObjValue_ler (Oconstructor c) (Oconstructor c') ->
-        ctor_at c' p |-- ctor_at c p.
-      Axiom dtor_at_mono : forall d d' p,
+        ctor_atR c' |-- ctor_atR c.
+      Axiom dtor_atR_mono : forall d d',
         ObjValue_ler (Odestructor d) (Odestructor d') ->
-        dtor_at d' p |-- dtor_at d p.
+        dtor_atR d' |-- dtor_atR d.
     End with_cpp_logic.
 
   Section with_cpp_logic.
@@ -1024,14 +1024,14 @@ Declare Module Export VALID_PTR : VALID_PTR_AXIOMS PTRS_INTF_AXIOM VALUES_INTF_A
 Section valid_ptr_code.
   Context `{cpp_logic} {σ}.
 
-  Lemma code_at_valid   : forall f p,   code_at f p |-- valid_ptr p.
-  Proof. intros. rewrite code_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma method_at_valid : forall f p, method_at f p |-- valid_ptr p.
-  Proof. intros. rewrite method_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma ctor_at_valid   : forall f p,   ctor_at f p |-- valid_ptr p.
-  Proof. intros. rewrite ctor_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma dtor_at_valid   : forall f p,   dtor_at f p |-- valid_ptr p.
-  Proof. intros. rewrite dtor_at_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_code_atR_valid : forall f (p : ptr), p |-> code_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_code_atR_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_method_atR_valid : forall f (p : ptr), p |-> method_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_method_atR_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_ctor_atR_valid : forall f (p : ptr), p |-> ctor_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_ctor_atR_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_dtor_atR_valid : forall f (p : ptr), p |-> dtor_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_dtor_atR_strict_valid; apply strict_valid_valid. Qed.
 End valid_ptr_code.
 
 mlock Definition exposed_ptr `{cpp_logic} p : mpred :=

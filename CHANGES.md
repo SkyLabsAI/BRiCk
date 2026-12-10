@@ -10,6 +10,18 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.10: `CPP_LOGIC` has the `Rep`s `code_atR`, `method_atR`, `ctor_atR`
+and `dtor_atR` in place of the `mpred`s `code_at`, `method_at`, `ctor_at` and
+`dtor_at`. Write `p |-> code_atR f` where `code_at f p` was. The laws are on
+the `Rep`: `code_atR_persistent`, `_affine`, `_timeless`, `code_atR_live`
+(was `code_at_live`) and `code_atR_mono` (was `code_at_mono`, no pointer
+argument). The laws on the pointer, because `strict_valid_ptr` is an `mpred`,
+are `_at_code_atR_strict_valid` (was `code_at_strict_valid`) and
+`_at_code_atR_valid` (was `code_at_valid`). The axioms of `compile.v` are
+`_at_code_atR_ok` (was `code_at_ok`) with `p |-> code_atR f` as premise. The
+same holds for `method`, `ctor` and `dtor`. `denoteSymbol` uses `code_atR f`
+without `as_Rep`. The model supplies the four `Rep`s as definitions.
+
 2026.12.10: `CPP_LOGIC` has the `Rep` `liveR` in place of the `mpred`
 `live_ptr`. Write `p |-> liveR` where `live_ptr p` was. The laws are
 `_at_liveR_nullptr` (was `nullptr_live`), `tptstoR_live`, `structR_live` and
