@@ -51,7 +51,7 @@ Section live_rep.
   (* Use: liveness of [p] from a field of [p], keeping the field. *)
   Goal ∀ (p : ptr) f q v (Q : mpred),
     (p ,, _field f |-> primR Tint q v -∗ Q) ⊢
-    p ,, _field f |-> primR Tint q v -∗ <absorb> live_ptr p ∧ Q.
+    p ,, _field f |-> primR Tint q v -∗ <absorb> (p |-> liveR) ∧ Q.
   Proof.
     iIntros (p f q v Q) "HQ R". iSplit.
     - iApply (live_rep_offset with "R").

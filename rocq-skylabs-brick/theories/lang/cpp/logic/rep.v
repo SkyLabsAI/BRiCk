@@ -488,6 +488,9 @@ Module Type REP_THEORY (Import P : PTRS_INTF) (Import CC : CPP_LOGIC_CLASS) (Imp
     Lemma _at_affinely_if b (p : ptr) R : p |-> <affine>?b R -|- <affine>?b p |-> R.
     Proof. by destruct b => //; rewrite !_at_eq monPred_at_affinely. Qed.
 
+    Lemma _at_absorbingly p R : p |-> <absorb> R -|- <absorb> p |-> R.
+    Proof. by rewrite !_at_loc monPred_at_absorbingly. Qed.
+
     Lemma _at_later p R : p |-> |> R -|- |> p |-> R.
     Proof. by rewrite !_at_eq; rewrite monPred_at_later. Qed.
 
