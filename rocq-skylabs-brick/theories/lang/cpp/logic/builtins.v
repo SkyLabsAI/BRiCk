@@ -13,6 +13,7 @@ Require Import skylabs.prelude.arith.builtins.
 Require Import skylabs.lang.cpp.logic.pred.
 Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.heap_pred.
+Require Import skylabs.lang.cpp.logic.core_string.
 Require Import skylabs.lang.cpp.logic.wp.
 
 #[local] Arguments ERROR {_ _} _%_bs : assert.
@@ -162,6 +163,48 @@ Section wp_builtin.
       provides_storage res newp ty ** (provides_storage res newp ty -* Q (Vptr newp))
       |-- wp_builtin "__builtin_launder" (Tfunction (Tptr Tvoid) (Tptr Tvoid :: nil))
           (Vptr res :: nil) Q.
+
+  (** [__builtin_cpu_supports(feature)] queries whether the runtime CPU
+      supports the named feature (Clang [BuiltinsX86.def] declares it with
+      type [bool(const char * )]).
+
+      Frontend validation vs. logical precondition: Clang validates at compile
+      time that the argument is a string literal (rejecting non-literal
+      [const char *] expressions and [nullptr], and warning on unrecognized
+      feature names) and lowers the call to a runtime feature-flag check rather
+      than reading the string dynamically. This rule applies to
+      frontend-accepted calls; the [string_bytesR] premise is a conservative
+      ownership precondition matching the emitted [Estring] argument and
+      precluding null-pointer calls if instantiated directly.
+
+      The nondeterministic [Forall b : bool] postcondition is a conservative
+      abstraction for verifying both dispatch branches; a [true] result does
+      not itself assert an ISA execution capability (clients justifying target-
+      specific instructions must supply an explicit capability assumption). *)
+  Axiom wp_cpu_supports : forall (p : ptr) (q : cQp.t) (s : literal_string.t) Q,
+      p |-> string_bytesR char_type.Cchar q s **
+      (Forall b : bool,
+         p |-> string_bytesR char_type.Cchar q s -* Q (Vbool b))
+      |-- wp_builtin "__builtin_cpu_supports"
+            (Tfunction Tbool (Tptr (Tconst Tchar) :: nil))
+            (Vptr p :: nil) Q.
+
+  (** Convenience wrapper for string-literal call sites where the literal's
+      read-only storage is returned to the abstract machine after the call. *)
+  Lemma wp_cpu_supports_literal (p : ptr) (q : Qp) (s : literal_string.t) Q :
+      □ (Forall t : Qp,
+           (p |-> string_bytesR char_type.Cchar (cQp.const t) s ={top}=∗ emp)) **
+      p |-> string_bytesR char_type.Cchar (cQp.const q) s **
+      (Forall b : bool, Q (Vbool b))
+      |-- wp_builtin "__builtin_cpu_supports"
+            (Tfunction Tbool (Tptr (Tconst Tchar) :: nil))
+            (Vptr p :: nil) Q.
+  Proof.
+    iIntros "(#Hret & Hs & HQ)".
+    iApply wp_builtin_shift. iModIntro.
+    iApply wp_cpu_supports. iFrame "Hs". iIntros (b) "Hs".
+    iMod ("Hret" with "Hs") as "_". iModIntro. iApply "HQ".
+  Qed.
 
 End wp_builtin.
 
