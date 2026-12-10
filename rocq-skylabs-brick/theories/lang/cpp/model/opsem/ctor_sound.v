@@ -34,9 +34,16 @@ Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.array_sound.
 Require Import skylabs.lang.cpp.model.opsem.call_sound.
-Require Import skylabs.lang.cpp.model.opsem.const_sound.
 Require Import skylabs.lang.cpp.model.opsem.func_sound.
 Require Import skylabs.lang.cpp.model.opsem.subobj_sound.
+(* For the module types of the parameters of the functor. *)
+Require Import skylabs.lang.cpp.model.opsem.ref_sound.
+
+Module Type ctor_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import Core : SOUND_CORE Mem Env)
+    (Import func_sound : func_sound_F Mem Env)
+    (Import subobj_sound : subobj_sound_F Mem Env Core).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
 
 #[local] Set Printing Coercions.
 #[local] Arguments type_of_value : simpl never.
@@ -74,10 +81,8 @@ Qed.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -134,7 +139,7 @@ Section with_cpp.
       iIntros "!>". wp_tau. done.
   Qed.
 
-  Lemma wp_init_constructor_sound : RULE (@wp_init_constructor).
+  Lemma wp_init_constructor : RULE (@E_rules.wp_init_constructor).
   Proof.
     intros tu ρ cls ty cv this cnd es Q Hd. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -158,7 +163,7 @@ Section with_cpp.
     move: Hg => /andb_prop [/bool_decide_eq_true Hlen Hsc].
     iApply mwp_claim_obj; first by rewrite Hp.
     iIntros "!> #T B".
-    rewrite wp_args_definite //= /wp.WPE.nd_seqs.
+    rewrite wp_args_definite //= /wp.nd_seqs.
     have -> : map (fun '(t, e) => item_m tu ρ (CIarg t e)) (combine ts es) =
               map (item_m tu ρ) (map (fun '(t, e) => CIarg t e) (combine ts es)).
     { rewrite map_map. by apply map_ext => -[t e]. }
@@ -241,10 +246,10 @@ Section with_cpp.
     by iApply (return_void_sound with "HK"); first by left.
   Qed.
 
-  Lemma dtor_at_ok_sound tu :
+  Lemma dtor_at_ok tu :
     tu ⊧ σ -> forall (d : Dtor) (p : ptr),
     dtor_at d p ⊢ ∀ ls Q, wp_dtor tu d ls Q -∗ wp_fptr (type_of_value (Odestructor d)) p ls Q.
-  Proof using WM MD.
+  Proof.
     intros Hmod d p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
     iModIntro. iSplit.
     { iPureIntro. rewrite /type_of_value /=. by eexists (d_cc d), Ar_Definite, _, _. }
@@ -278,10 +283,6 @@ Section with_cpp.
       destruct rt; try by iDestruct "Q" as "[]".
       all: iApply (dtor_epilog_sound with "Q HK"); [exact: Hsub|done..|by auto].
   Qed.
-
-  (** The statement agrees with the axiom of [compile.v]. *)
-  Goal ltac:(let T := type of (@dtor_at_ok thread_info Σ CL σ) in exact T).
-  Proof using WM MD. exact: dtor_at_ok_sound. Qed.
 
   (** The binding of the parameters of a constructor ([bind_sound]). *)
   Lemma cbind_sound tu ts args (ρ : option ptr -> region) racc cls (thisp : ptr) items body
@@ -417,10 +418,10 @@ Section with_cpp.
     by iApply type_ptr_reference_to.
   Qed.
 
-  Lemma ctor_at_ok_sound tu :
+  Lemma ctor_at_ok tu :
     tu ⊧ σ -> forall (c : Ctor) (p : ptr),
     ctor_at c p ⊢ ∀ ls Q, wp_ctor tu c ls Q -∗ wp_fptr (type_of_value (Oconstructor c)) p ls Q.
-  Proof using WM MD.
+  Proof.
     intros Hmod c p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
     iModIntro. iSplit.
     { iPureIntro. rewrite /type_of_value /=. by eexists (c_cc c), (c_arity c), _, _. }
@@ -474,10 +475,6 @@ Section with_cpp.
     all: iMod "Q"; iApply (return_void_sound with "HK Q"); by auto.
   Qed.
 
-  (** The statement agrees with the axiom of [compile.v]. *)
-  Goal ltac:(let T := type of (@ctor_at_ok thread_info Σ CL σ) in exact T).
-  Proof using WM MD. exact: ctor_at_ok_sound. Qed.
-
   (** The initialization of the fields in order ([wp_each] and [Feach]). *)
   Lemma each_sound tu tu' ρ cls (thisp : ptr) fields flds es free Q K Φ :
     sub_module tu tu' -> FIELDS fields = Some flds -> length es = length fields ->
@@ -504,7 +501,7 @@ Section with_cpp.
       iApply (IH with "M F H HK"); [done|by move: Hlen => /= [->]].
   Qed.
 
-  Lemma wp_init_initlist_struct_sound : RULE (@wp_init_initlist_struct).
+  Lemma wp_init_initlist_struct : RULE (@E_rules.wp_init_initlist_struct).
   Proof.
     intros tu ρ cls base cv es ty Q Hd. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -548,7 +545,7 @@ Section with_cpp.
   (** This rule stays vacuous: the type is an array type, and [plan_init]
       loops on an [Econstructor] that does not initialize a class object.
       The machine does not support arrays of class type. *)
-  Lemma wp_init_default_array_sound : RULE (@wp_init_default_array).
+  Lemma wp_init_default_array : RULE (@E_rules.wp_init_default_array).
   Proof.
     intros tu ρ ty ety sz base cnd args Q _. rewrite wp_init_unseal.
     iIntros "_" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -559,3 +556,5 @@ Section with_cpp.
     have H := decompose_type_named_equiv _ _ _ _ Hty' Hd. by simpl in H.
   Qed.
 End with_cpp.
+
+End ctor_sound_F.

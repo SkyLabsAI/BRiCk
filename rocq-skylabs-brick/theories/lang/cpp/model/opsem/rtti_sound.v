@@ -30,6 +30,11 @@ Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.expr_cast_sound.
 
+Module Type rtti_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import aux_sound : aux_sound_F Mem Env)
+    (Import expr_cast_sound : expr_cast_sound_F Mem Env aux_sound).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 #[local] Arguments ERROR {_ _} _%_bs.
 #[local] Arguments UNSUPPORTED {_ _} _%_bs.
@@ -37,10 +42,8 @@ Require Import skylabs.lang.cpp.model.opsem.expr_cast_sound.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -172,12 +175,12 @@ Section with_cpp.
       derive it ([derivationR] gives only [svalidR] at [p], nothing at
       [p ,, off]). A null result needs [has_type (Vptr nullptr) (Tptr ty)],
       which needs an alignment of [ty] (the gap of
-      [wp_operand_cast_null_sound] in [expr_cast_sound.v]). The smallest fix
+      [wp_operand_cast_null] in [expr_cast_sound.v]). The smallest fix
       to BRiCk: give [has_type (Vptr (p ,, off)) (Tptr ty) ** Q (Vptr (p ,,
       off)) free], as [wp_operand_cast_base2derived] does, and make
       [has_type_ptr'] accept the null pointer at each pointer type. The
       machine part is [wp_operand_cast_dynamic_ptr_typed_sound]. *)
-  Lemma wp_operand_cast_dynamic_ptr_sound : RULE (@wp_operand_cast_dynamic_ptr).
+  Lemma wp_operand_cast_dynamic_ptr : RULE (@E_rules.wp_operand_cast_dynamic_ptr).
   Proof.
     intros tu ρ e ty Q.
   Admitted.
@@ -226,12 +229,12 @@ Section with_cpp.
   Qed.
 
   (** TODO(discrepancy): the same gap as
-      [wp_operand_cast_dynamic_ptr_sound] for the result that is not null:
+      [wp_operand_cast_dynamic_ptr] for the result that is not null:
       the rule does not give [has_type (Vptr (p ,, base_to_derived
       most_derived path)) (Tptr ty)]. (The null result is typed: <<void>>
       has an alignment.) The smallest fix to BRiCk: give that [has_type] to
       [Q]. The machine part is [wp_operand_cast_dynamic_void_typed_sound]. *)
-  Lemma wp_operand_cast_dynamic_void_sound : RULE (@wp_operand_cast_dynamic_void).
+  Lemma wp_operand_cast_dynamic_void : RULE (@E_rules.wp_operand_cast_dynamic_void).
   Proof.
     intros tu ρ e ty Q.
   Admitted.
@@ -358,14 +361,14 @@ Section with_cpp.
       BRiCk: give [reference_to ty (p ,, off) ** Q (p ,, off) free], as
       [wp_lval_cast_base2derived] does. The machine part is
       [wp_lval_cast_dynamic_ref_typed_sound]. *)
-  Lemma wp_lval_cast_dynamic_ref_sound : RULE (@wp_lval_cast_dynamic_ref).
+  Lemma wp_lval_cast_dynamic_ref : RULE (@E_rules.wp_lval_cast_dynamic_ref).
   Proof.
     intros tu ρ e ty Q.
   Admitted.
 
-  (** TODO(discrepancy): the same gap as [wp_lval_cast_dynamic_ref_sound].
+  (** TODO(discrepancy): the same gap as [wp_lval_cast_dynamic_ref].
       The machine part is [wp_xval_cast_dynamic_ref_typed_sound]. *)
-  Lemma wp_xval_cast_dynamic_ref_sound : RULE (@wp_xval_cast_dynamic_ref).
+  Lemma wp_xval_cast_dynamic_ref : RULE (@E_rules.wp_xval_cast_dynamic_ref).
   Proof.
     intros tu ρ e ty Q.
   Admitted.
@@ -391,7 +394,7 @@ Section with_cpp.
       + iFrame "Hm". by iApply mwp_loop.
   Qed.
 
-  Lemma wp_lval_typeid_type_sound : RULE (@wp_lval_typeid_type).
+  Lemma wp_lval_typeid_type : RULE (@E__typeid.wp_lval_typeid_type).
   Proof.
     intros tu ρ ty t Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -443,7 +446,7 @@ Section with_cpp.
       iApply ("HK" with "[R] Q"). by rewrite (reference_to_ty_eq _ _ _ Hty).
   Qed.
 
-  Lemma wp_lval_typeid_expr_sound : RULE (@wp_lval_typeid_expr).
+  Lemma wp_lval_typeid_expr : RULE (@E__typeid.wp_lval_typeid_expr).
   Proof.
     intros tu ρ e t Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -460,3 +463,5 @@ Section with_cpp.
     all: by iApply (typeid_ret_sound with "H HK").
   Qed.
 End with_cpp.
+
+End rtti_sound_F.

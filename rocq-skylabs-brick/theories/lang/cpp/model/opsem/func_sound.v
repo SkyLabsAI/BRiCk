@@ -6,9 +6,11 @@
 
 (** * Soundness of the rules for the code of functions
 
-Each lemma of this file has the statement of an axiom of [compile.v]: the
-weakest precondition of a function ([wp_func]) gives the weakest precondition
-of its code ([wp_fptr]). *)
+The lemma [code_at_ok] proves the axiom [code_at_ok] of [compile.v]: the
+weakest precondition of a function ([wp_func]) gives the weakest
+precondition of its code ([wp_fptr]). The check [<: COMPILE_SIG] of
+[OpsemModel] ([sound_all.v]) compares its statement with the axiom. The
+other axioms of [compile.v] are in [mcall_sound.v] and [ctor_sound.v]. *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.iris.extra.bi.errors.
@@ -16,16 +18,21 @@ Require Import skylabs.iris.extra.bi.errors.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.compile.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
-Require Import skylabs.lang.cpp.model.opsem.const_sound.
+
+Module Type func_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
 
 #[local] Set Printing Coercions.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM MD".
+  (** The weakest precondition [wp_const] is its model. *)
+  Lemma wp_const_unfold tu from to p ty Q :
+    wp_const tu from to p ty Q = wp_const_m tu from to p ty Q.
+  Proof. by rewrite -wp_const_unseal. Qed.
+
 
   (** [o] is code with a body. *)
   Definition has_body (o : ObjValue) : Prop :=
@@ -88,7 +95,7 @@ Section with_cpp.
     (∀ m, ⎡mem_interp m⎤ -∗ [| exists o', mem_code σ fp o' /\ ObjValue_ler o o' |]) ∧
     ▷ (denoteModule (genv_tu σ) -∗ WPm (enter_code σ o args K) Φ)
     ⊢ WPm (Fcall ft fp args, K) Φ.
-  Proof using MD.
+  Proof.
     iIntros (Hft Hb) "H". iApply mwp_lift_nomem; first done.
     iSplit.
     { iIntros (m) "Hm". iDestruct "H" as "[H _]".
@@ -114,7 +121,7 @@ Section with_cpp.
     (∀ ρ' consts, Q ρ' consts -∗
        WPm (Fbind nil nil ρ' (rev consts ++ racc) body ret, K) Φ) -∗
     WPm (Fbind ts args (ρ None) racc body ret, K) Φ.
-  Proof using WM.
+  Proof.
     elim: ts args ρ racc Q => [|[x ty] ts IH] [|p args] ρ racc Q /=.
     - iIntros "Q HK". by iApply ("HK" $! _ nil with "Q").
     - iIntros "Q". by iDestruct (ERROR_elim with "Q") as "[]".
@@ -136,7 +143,7 @@ Section with_cpp.
     wp_make_mutables tu consts Q -∗
     (Q -∗ WPm (Fmutables suffix, K) Φ) -∗
     WPm (Fmutables (rev consts ++ suffix), K) Φ.
-  Proof using WM.
+  Proof.
     elim: consts suffix Q => [|[p ty] consts IH] suffix Q /=.
     - iIntros "Q HK". by iApply "HK".
     - iIntros "W HK". rewrite -app_assoc /=. iApply (IH with "W"). iIntros "W".
@@ -145,7 +152,7 @@ Section with_cpp.
   Qed.
 
 
-  Lemma code_at_ok_sound tu :
+  Lemma code_at_ok tu :
     tu ⊧ σ -> forall (f : Func) (p : ptr),
     code_at f p
     ⊢ ∀ ls Q, wp_func tu f ls Q -∗ wp_fptr (type_of_value (Ofunction f)) p ls Q.
@@ -187,10 +194,8 @@ Section with_cpp.
     all: iExists Vundef; iSplit; first done.
     all: by rewrite _at_tptstoR.
   Qed.
-  (* [ctor_at_ok_sound] and [dtor_at_ok_sound] are in [ctor_sound.v]. *)
-
-  (** The statements agree with the axioms of [compile.v]. *)
-  Goal ltac:(let T := type of (@code_at_ok thread_info Σ CL σ) in exact T).
-  Proof. exact: code_at_ok_sound. Qed.
+  (* [ctor_at_ok] and [dtor_at_ok] are in [ctor_sound.v]. *)
 
 End with_cpp.
+
+End func_sound_F.

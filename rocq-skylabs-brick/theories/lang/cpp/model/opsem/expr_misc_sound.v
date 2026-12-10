@@ -22,14 +22,16 @@ Require Import skylabs.lang.cpp.logic.layout.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 
+Module Type expr_misc_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import aux_sound : aux_sound_F Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -37,7 +39,7 @@ Section with_cpp.
 
   (** ** Explicit casts of glvalues *)
 
-  Lemma wp_lval_explicit_cast_sound : RULE (@wp_lval_explicit_cast).
+  Lemma wp_lval_explicit_cast : RULE (@E_rules.wp_lval_explicit_cast).
   Proof.
     intros tu ρ s t e Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -49,7 +51,7 @@ Section with_cpp.
     iApply ("HK" with "[R] Q"). by iApply (reference_to_ty_eq with "R").
   Qed.
 
-  Lemma wp_xval_explicit_cast_sound : RULE (@wp_xval_explicit_cast).
+  Lemma wp_xval_explicit_cast : RULE (@E_rules.wp_xval_explicit_cast).
   Proof.
     intros tu ρ s t e Q. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -64,7 +66,7 @@ Section with_cpp.
   (** ** Opaque references *)
 
   (** The machine reads the variable [localname.opaque n]. *)
-  Lemma wp_lval_opaque_ref_sound : RULE (@wp_lval_opaque_ref).
+  Lemma wp_lval_opaque_ref : RULE (@E_rules.wp_lval_opaque_ref).
   Proof.
     intros tu n ρ t Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -77,7 +79,7 @@ Section with_cpp.
     iApply ("HK" with "[R] Q"). by iApply (reference_to_ty_eq with "R").
   Qed.
 
-  Lemma wp_xval_opaque_ref_sound : RULE (@wp_xval_opaque_ref).
+  Lemma wp_xval_opaque_ref : RULE (@E_rules.wp_xval_opaque_ref).
   Proof.
     intros tu n ρ t Q. rewrite wp_xval_unseal wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -120,8 +122,8 @@ Section with_cpp.
     iIntros (free) "Q". wp_tau. by iApply ("HK" with "Q").
   Qed.
 
-  Lemma wp_lval_condition2_sound : RULE (@wp_lval_condition2).
-  Proof using WM MD.
+  Lemma wp_lval_condition2 : RULE (@E_rules.wp_lval_condition2).
+  Proof.
     intros tu ρ n ty common tst th el Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCl (Eif2 n common tst th el ty)) eqn:Hok;
@@ -137,8 +139,8 @@ Section with_cpp.
     all: iApply ("HK" with "[T] Q"); by iApply (reference_to_ty_eq with "T").
   Qed.
 
-  Lemma wp_xval_condition2_sound : RULE (@wp_xval_condition2).
-  Proof using WM MD.
+  Lemma wp_xval_condition2 : RULE (@E_rules.wp_xval_condition2).
+  Proof.
     intros tu ρ n ty common tst th el Q. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCx (Eif2 n common tst th el ty)) eqn:Hok;
@@ -154,8 +156,8 @@ Section with_cpp.
     all: iApply ("HK" with "[T] Q"); by iApply (reference_to_ty_eq with "T").
   Qed.
 
-  Lemma wp_operand_condition2_sound : RULE (@wp_operand_condition2).
-  Proof using WM MD.
+  Lemma wp_operand_condition2 : RULE (@E_rules.wp_operand_condition2).
+  Proof.
     intros tu ρ n ty common tst th el Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Eif2 n common tst th el ty)) eqn:Hok;
@@ -175,7 +177,7 @@ Section with_cpp.
 
   (** ** Initializer lists of scalars *)
 
-  Lemma wp_operand_initlist_default_sound : RULE (@wp_operand_initlist_default).
+  Lemma wp_operand_initlist_default : RULE (@E_rules.wp_operand_initlist_default).
   Proof.
     intros tu ρ t Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -192,7 +194,7 @@ Section with_cpp.
     iPureIntro. by apply has_type_prop_drop_qualifiers.
   Qed.
 
-  Lemma wp_operand_initlist_prim_sound : RULE (@wp_operand_initlist_prim).
+  Lemma wp_operand_initlist_prim : RULE (@E_rules.wp_operand_initlist_prim).
   Proof.
     intros tu ρ t e Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -251,7 +253,7 @@ Section with_cpp.
     all: iApply (has_type_ty_eq _ Tvoid); [done|rewrite has_type_void; by iPureIntro].
   Qed.
 
-  Lemma wp_operand_pseudo_destructor_sound : RULE (@wp_operand_pseudo_destructor).
+  Lemma wp_operand_pseudo_destructor : RULE (@E_rules.wp_operand_pseudo_destructor).
   Proof.
     intros tu ρ e t Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -261,7 +263,7 @@ Section with_cpp.
     - move=> Hvc. by rewrite /= Ht Hvc.
   Qed.
 
-  Lemma wp_operand_pseudo_destructor_arrow_sound : RULE (@wp_operand_pseudo_destructor_arrow).
+  Lemma wp_operand_pseudo_destructor_arrow : RULE (@E_rules.wp_operand_pseudo_destructor_arrow).
   Proof.
     intros tu ρ e t ety Hety Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -273,7 +275,7 @@ Section with_cpp.
 
   (** ** Initializations by a subexpression *)
 
-  Lemma wp_init_comma_sound : RULE (@wp_init_comma).
+  Lemma wp_init_comma : RULE (@E_rules.wp_init_comma).
   Proof.
     intros. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -283,8 +285,8 @@ Section with_cpp.
     wp_tau. iApply ("HK" with "T Q").
   Qed.
 
-  Lemma wp_init_condition_sound : RULE (@wp_init_condition).
-  Proof using WM MD.
+  Lemma wp_init_condition : RULE (@E_rules.wp_init_condition).
+  Proof.
     intros. rewrite wp_init_unseal wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
     wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ H". iIntros (w Hw).
@@ -295,7 +297,7 @@ Section with_cpp.
     all: wp_tau; iApply ("HK" with "T Q").
   Qed.
 
-  Lemma wp_init_explicit_cast_sound : RULE (@wp_init_explicit_cast).
+  Lemma wp_init_explicit_cast : RULE (@E_rules.wp_init_explicit_cast).
   Proof.
     intros. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -303,3 +305,5 @@ Section with_cpp.
     iApply ("HK" with "T Q").
   Qed.
 End with_cpp.
+
+End expr_misc_sound_F.

@@ -15,16 +15,14 @@ Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 
+Module Type expr_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
-
-  (** The proofs use [WM]. A proof that uses [MD] or [OM] says so
-      ([Proof using WM MD OM]). *)
-  #[local] Set Default Proof Using "WM".
+  Context {σ : genv}.
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -32,7 +30,7 @@ Section with_cpp.
 
   (** ** Literals *)
 
-  Lemma wp_operand_bool_sound : RULE (@wp_operand_bool).
+  Lemma wp_operand_bool : RULE (@E_rules.wp_operand_bool).
   Proof.
     intros tu ρ b Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -40,7 +38,7 @@ Section with_cpp.
     rewrite has_type_nonptr //. iPureIntro. apply has_type_prop_bool. by eauto.
   Qed.
 
-  Lemma wp_operand_int_sound : RULE (@wp_operand_int).
+  Lemma wp_operand_int : RULE (@E_rules.wp_operand_int).
   Proof.
     intros tu ρ n ty Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -54,7 +52,7 @@ Section with_cpp.
     iPureIntro. by apply has_type_prop_drop_qualifiers.
   Qed.
 
-  Lemma wp_operand_char_sound : RULE (@wp_operand_char).
+  Lemma wp_operand_char : RULE (@E_rules.wp_operand_char).
   Proof.
     intros tu ρ c cty Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -65,7 +63,7 @@ Section with_cpp.
     iApply has_type_prop_has_type_noptr; first done. done.
   Qed.
 
-  Lemma wp_null_sound : RULE (@wp_null).
+  Lemma wp_null : RULE (@E_rules.wp_null).
   Proof.
     intros tu ρ Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -75,8 +73,8 @@ Section with_cpp.
 
   (** ** Unary operators *)
 
-  Lemma wp_operand_unop_sound : RULE (@wp_operand_unop).
-  Proof using WM MD OM.
+  Lemma wp_operand_unop : RULE (@E_rules.wp_operand_unop).
+  Proof.
     intros tu ρ o e ty Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Eunop o e ty)) eqn:Hok;
@@ -105,7 +103,7 @@ Section with_cpp.
 
   (** ** Lvalue-to-rvalue conversion *)
 
-  Lemma wp_operand_cast_l2r_sound : RULE (@wp_operand_cast_l2r).
+  Lemma wp_operand_cast_l2r : RULE (@E_rules.wp_operand_cast_l2r).
   Proof.
     intros tu ρ e Q. rewrite wp_operand_unseal /wp_glval.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -148,3 +146,5 @@ Section with_cpp.
       iApply (Hk with "H HK").
   Qed.
 End with_cpp.
+
+End expr_sound_F.

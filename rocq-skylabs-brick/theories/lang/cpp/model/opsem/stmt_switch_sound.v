@@ -25,6 +25,15 @@ Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.stmt_sound.
+(* For the module types of the parameters of the functor. *)
+Require Import skylabs.lang.cpp.model.opsem.array_sound.
+Require Import skylabs.lang.cpp.model.opsem.ref_sound.
+Require Import skylabs.lang.cpp.model.opsem.call_sound.
+
+Module Type stmt_switch_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import Core : SOUND_CORE Mem Env)
+    (Import stmt_sound : stmt_sound_F Mem Env Core).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
 
 #[local] Set Printing Coercions.
 #[local] Open Scope free_scope.
@@ -107,16 +116,14 @@ Qed.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
     ltac:(let T := type of (ax thread_info Σ CL σ) in exact T) (only parsing).
 
-  Lemma wp_switch_sound : RULE (@wp_switch).
+  Lemma wp_switch : RULE (@S_rules.wp_switch).
   Proof.
     intros tu ρ init decl e b Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -143,3 +150,5 @@ Section with_cpp.
     destruct rt; wp_tau; by iApply ("HK" with "[//] Q").
   Qed.
 End with_cpp.
+
+End stmt_switch_sound_F.

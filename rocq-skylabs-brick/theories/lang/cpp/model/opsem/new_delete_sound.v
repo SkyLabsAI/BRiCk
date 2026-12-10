@@ -6,7 +6,7 @@
 
 (** * Soundness of the rules for new-expressions and delete-expressions
 
-Each lemma [X_sound] of this file has the statement of the axiom [X] of
+Each soundness lemma [X] of this file has the statement of the axiom [X] of
 [logic/new_delete.v] ([RULE]). The machine supports the objects of scalar
 type ([scalar_type]):
 
@@ -24,12 +24,19 @@ Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.call_sound.
+(* For the module types of the parameters of the functor. *)
+Require Import skylabs.lang.cpp.model.opsem.array_sound.
+Require Import skylabs.lang.cpp.model.opsem.ref_sound.
+
+Module Type new_delete_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import Core : SOUND_CORE Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
 
 #[local] Set Printing Coercions.
 
 (** ** Facts about types *)
 
-Lemma scalar_type_erase ty rty c : scalar_type ty = Some (rty, c) -> rty = erase_qualifiers ty.
+Lemma scalar_type_erase_eq ty rty c : scalar_type ty = Some (rty, c) -> rty = erase_qualifiers ty.
 Proof.
   rewrite /scalar_type (erase_qualifiers_decompose_type ty).
   destruct (decompose_type ty) as [cv t]; simpl.
@@ -78,10 +85,8 @@ End with_cpp.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -133,7 +138,7 @@ Section with_cpp.
     iAssert (has_type (Vptr pobj) (Tptr aty)) as "#HT".
     { rewrite has_type_ptr'. iSplit; first by iApply type_ptr_valid.
       iDestruct (type_ptr_aligned_pure with "TP") as %Ha. iPureIntro.
-      apply aligned_ptr_ty_erase_qualifiers. by rewrite -(scalar_type_erase _ _ _ Hs). }
+      apply aligned_ptr_ty_erase_qualifiers. by rewrite -(scalar_type_erase_eq _ _ _ Hs). }
     destruct oinit as [init|]; simpl.
     - iApply (initialize_sound with "M H [T]"); first done.
       { iIntros (ty' c' Hs'). rewrite Hs in Hs'. by case: Hs' => <- _. }
@@ -185,7 +190,7 @@ Section with_cpp.
       iIntros "Q". wp_tau. by iApply "HK". }
   Qed.
 
-  Lemma wp_operand_new_sound : RULE (@wp_operand_new).
+  Lemma wp_operand_new : RULE (@E__newdelete.wp_operand_new).
   Proof.
     intros ρ tu oinit new_fn pa new_args aty Q targs nfty Htargs sz al Hsz Hal.
     rewrite wp_operand_unseal. iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -213,7 +218,7 @@ Section with_cpp.
     by rewrite -(alignedR_divide_weaken _ al (new_storage_alignment_divide tu new_fn.1 aty al Hal)).
   Qed.
 
-  Lemma wp_operand_non_allocating_new_sound : RULE (@wp_operand_non_allocating_new).
+  Lemma wp_operand_non_allocating_new : RULE (@E__newdelete.wp_operand_non_allocating_new).
   Proof.
     intros ρ tu oinit new_fn storage_expr aty Q nfty Hargs.
     rewrite wp_operand_unseal. iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -255,3 +260,5 @@ Section with_cpp.
     iApply (new_tail_sound with "M B A H HK"); done.
   Qed.
 End with_cpp.
+
+End new_delete_sound_F.

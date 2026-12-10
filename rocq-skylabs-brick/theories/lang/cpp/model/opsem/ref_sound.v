@@ -26,6 +26,11 @@ Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.array_sound.
 
+Module Type ref_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import aux_sound : aux_sound_F Mem Env)
+    (Import array_sound : array_sound_F Mem Env aux_sound).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 #[local] Open Scope free_scope.
 
@@ -55,10 +60,8 @@ End ref_typed.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -265,7 +268,7 @@ Section with_cpp.
     subst ty. by rewrite -reference_to_erase.
   Qed.
 
-  Lemma wp_lval_temp_sound : RULE (@wp_lval_temp).
+  Lemma wp_lval_temp : RULE (@E_rules.wp_lval_temp).
   Proof.
     intros tu ρ e Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -278,7 +281,7 @@ Section with_cpp.
     by rewrite (reference_to_ty_eq _ _ _ Hty).
   Qed.
 
-  Lemma wp_xval_temp_sound : RULE (@wp_xval_temp).
+  Lemma wp_xval_temp : RULE (@E_rules.wp_xval_temp).
   Proof.
     intros tu ρ e Q. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -291,3 +294,5 @@ Section with_cpp.
     by rewrite (reference_to_ty_eq _ _ _ Hty).
   Qed.
 End with_cpp.
+
+End ref_sound_F.

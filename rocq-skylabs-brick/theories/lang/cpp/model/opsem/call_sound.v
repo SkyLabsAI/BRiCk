@@ -17,6 +17,14 @@ Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.ref_sound.
+(* For the module types of the parameters of the functor. *)
+Require Import skylabs.lang.cpp.model.opsem.array_sound.
+
+Module Type call_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import aux_sound : aux_sound_F Mem Env)
+    (array_sound : array_sound_F Mem Env aux_sound)
+    (Import ref_sound : ref_sound_F Mem Env aux_sound array_sound).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
 
 #[local] Set Printing Coercions.
 
@@ -98,10 +106,8 @@ Proof. rewrite /evaluation_order.order_of. by case_match. Qed.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -188,7 +194,7 @@ Section with_cpp.
     sub_module tu tu' ->
     forall n pending acc, n = length pending ->
     denoteModule tu' -∗
-    WPE.nd_seqs' n (map (item_m tu ρ) pending)
+    wp.nd_seqs' n (map (item_m tu ρ) pending)
       (fun ts F => Q (acc_insert acc ts) (acc_free acc F)) -∗
     (∀ acc', Q (acc_insert acc' nil) (acc_free acc' 1) -∗
        WPm (Fargs evaluation_order.nd tu' ρ nil acc' fin, K) Φ) -∗
@@ -202,7 +208,7 @@ Section with_cpp.
       iSpecialize ("H" $! (map (item_m tu ρ) pre) (map (item_m tu ρ) post)
                      (item_m tu ρ it) with "[%]").
       { by rewrite -(map_cons (item_m tu ρ)) Hsplit map_app. }
-      rewrite /wp.WPE.Mbind /wp.WPE.Mmap length_map -map_app.
+      rewrite /wp.Mbind /wp.Mmap length_map -map_app.
       iApply (item_sound with "M H"); first done.
       iIntros (p f) "H". wp_tau.
       iApply (IH (pre ++ post) ((length pre, p, f) :: acc) with "M H HK").
@@ -213,7 +219,7 @@ Section with_cpp.
   Lemma wp_args_definite tu ρ eo pre ts es Q :
     length ts = length es ->
     wp_args tu ρ eo pre (ts, Ar_Definite) es Q ⊣⊢
-    WPE.eval eo (pre ++ map (fun '(t, e) => item_m tu ρ (CIarg t e)) (combine ts es))
+    wp.eval eo (pre ++ map (fun '(t, e) => item_m tu ρ (CIarg t e)) (combine ts es))
       (fun ps fs =>
          let '(pre', ps') := split_at (length pre) ps in
          Q pre' ps'
@@ -229,7 +235,7 @@ Section with_cpp.
   Lemma eval_items_sound tu tu' ρ eo ls items fin Q K Φ :
     sub_module tu tu' -> eo <> evaluation_order.rl -> items <> nil ->
     ls = map (item_m tu ρ) items ->
-    denoteModule tu' -∗ WPE.eval eo ls Q -∗
+    denoteModule tu' -∗ wp.eval eo ls Q -∗
     (∀ acc, Q (acc_insert acc nil) (acc_free acc 1) -∗
        WPm (Fargs evaluation_order.nd tu' ρ nil acc fin, K) Φ) -∗
     WPm (Fargs eo tu' ρ items nil fin, K) Φ.
@@ -239,7 +245,7 @@ Section with_cpp.
                 with "M H HK").
       by rewrite length_map.
     - destruct items as [|it post] => //=.
-      wp_tau. rewrite /wp.WPE.Mbind /wp.WPE.Mmap.
+      wp_tau. rewrite /wp.Mbind /wp.Mmap.
       iApply (item_sound with "M H"); first done.
       iIntros (p f) "H". wp_tau.
       iApply (args_nd_sound _ _ _ _ _ _ _ Hsub (length (map (item_m tu ρ) post))
@@ -253,7 +259,7 @@ Section with_cpp.
     sub_module tu tu' ->
     forall pending acc (Q' : list ptr -> FreeTemps.t -> epred),
     denoteModule tu' -∗
-    WPE.seqs (map (item_m tu ρ) (rev pending)) Q' -∗
+    wp.seqs (map (item_m tu ρ) (rev pending)) Q' -∗
     (∀ ts F, [| length ts = length pending |] -∗ Q' ts F -∗ ∀ acc',
        [| acc_insert acc' nil = acc_insert acc (rev ts) |] -∗
        [| acc_free acc' 1 = acc_free acc F |] -∗
@@ -273,7 +279,7 @@ Section with_cpp.
       have Hlen : length pre = length post.
       { move: (f_equal length Hsplit). rewrite length_app /=. lia. }
       iApply mwp_tau; first done. iNext.
-      rewrite Hsplit rev_app_distr /= /wp.WPE.Mseq /wp.WPE.Mbind /wp.WPE.Mmap.
+      rewrite Hsplit rev_app_distr /= /wp.Mseq /wp.Mbind /wp.Mmap.
       iApply (item_sound with "M H"); first done.
       iIntros (p f) "H". wp_tau. rewrite removelast_app // /= app_nil_r -Hlen.
       iApply (IH pre with "M H"); first by move: Hn => /= [->].
@@ -288,12 +294,12 @@ Section with_cpp.
 
   Lemma eval_items_rl_sound tu tu' ρ ls items fin Q K Φ :
     sub_module tu tu' -> ls = map (item_m tu ρ) items ->
-    denoteModule tu' -∗ WPE.eval evaluation_order.rl ls Q -∗
+    denoteModule tu' -∗ wp.eval evaluation_order.rl ls Q -∗
     (∀ acc, Q (acc_insert acc nil) (acc_free acc 1) -∗
        WPm (Fargs evaluation_order.rl tu' ρ nil acc fin, K) Φ) -∗
     WPm (Fargs evaluation_order.rl tu' ρ items nil fin, K) Φ.
   Proof.
-    iIntros (Hsub ->) "#M H HK". rewrite /= /wp.WPE.Mmap -map_rev.
+    iIntros (Hsub ->) "#M H HK". rewrite /= /wp.Mmap -map_rev.
     iApply (args_rl_sound with "M H"); first done.
     iIntros (ts F _) "Q". iIntros (acc' Hins Hfree).
     iApply "HK". by rewrite Hins Hfree.
@@ -381,7 +387,7 @@ Section with_cpp.
 
   (** ** The rules *)
 
-  Lemma wp_lval_call_sound : RULE (@wp_lval_call).
+  Lemma wp_lval_call : RULE (@E_rules.wp_lval_call).
   Proof.
     intros tu ρ f es Q ty. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -391,7 +397,7 @@ Section with_cpp.
     iIntros "Ref". iApply ("HK" with "Ref Q").
   Qed.
 
-  Lemma wp_xval_call_sound : RULE (@wp_xval_call).
+  Lemma wp_xval_call : RULE (@E_rules.wp_xval_call).
   Proof.
     intros tu ρ f es Q ty. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -426,7 +432,15 @@ Section with_cpp.
   ([initializedR ty q v] is [has_type v ty] with [tptsto_fuzzyR ty q v]).
   [wp_operand_call_typed_sound] proves the rule with this fix.
   *)
-  Lemma wp_operand_call_sound : RULE (@wp_operand_call).
+  Lemma wp_operand_call : RULE (@E_rules.wp_operand_call).
   Proof.
   Admitted.
 End with_cpp.
+
+End call_sound_F.
+
+(** The files that most of the other files use, as one module type. Thus a
+    functor takes one parameter for them. *)
+Module Type SOUND_CORE (Mem : OPSEM_MEM) (Env : OPSEM_ENV Mem) :=
+  aux_sound_F Mem Env <+ array_sound_F Mem Env <+ ref_sound_F Mem Env
+  <+ call_sound_F Mem Env.

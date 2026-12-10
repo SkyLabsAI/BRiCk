@@ -12,6 +12,7 @@ Require Import skylabs.lang.cpp.logic.
 Require Export skylabs.lang.cpp.model.opsem.machine.
 Require Export skylabs.lang.cpp.model.opsem.state_interp.
 Require Export skylabs.lang.cpp.model.opsem.wp_model.
+Require Export skylabs.lang.cpp.model.opsem.opsem_env.
 
 #[local] Set Printing Coercions.
 
@@ -43,6 +44,11 @@ Proof. rewrite /ty_eq. apply bool_decide_pack. by rewrite erase_drop_qualifiers.
 
 Lemma ty_eq_drop_r t : ty_eq t (drop_qualifiers t).
 Proof. apply ty_eq_sym, ty_eq_drop_l. Qed.
+
+(** ** Enumerations *)
+
+(** The type is not an enumeration. *)
+Definition not_enum (t : type) : Prop := forall nm, t <> Tenum nm.
 
 Section val_related.
   Context {σ : genv}.

@@ -35,6 +35,10 @@ Require Import skylabs.lang.cpp.logic.dispatch.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 
+Module Type subobj_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import aux_sound : aux_sound_F Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 (** The fields of a class of [struct_fields]. *)
@@ -89,8 +93,8 @@ Section forget.
   Qed.
 
   Lemma derivs_forget tu f ib cls path path' (p : ptr) :
-    p |-> skylabs.lang.cpp.logic.func.derivationsR' tu (cQp.mut 1) true f ib cls path
-    ⊢ |={⊤}=> p |-> skylabs.lang.cpp.logic.func.derivationsR' tu (cQp.mut 1) false f ib cls path'.
+    p |-> func.derivationsR' tu (cQp.mut 1) true f ib cls path
+    ⊢ |={⊤}=> p |-> func.derivationsR' tu (cQp.mut 1) false f ib cls path'.
   Proof.
     elim: f ib cls path path' p => [|f IH] ib cls path path' p /=; first by iIntros "$".
     destruct (types tu !! cls) as [[]|]; try by iIntros "$".
@@ -110,10 +114,8 @@ End forget.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The destruction of a class field ([destroy_val], [wp_destroy_named],
       [wp_destructor]): the call of the destructor, then the deallocation
@@ -230,7 +232,7 @@ Section with_cpp.
     all: by iApply (reference_to_ty_eq with "R").
   Qed.
 
-  Lemma wp_lval_cast_derived2base_sound : RULE (@wp_lval_cast_derived2base).
+  Lemma wp_lval_cast_derived2base : RULE (@E_rules.wp_lval_cast_derived2base).
   Proof.
     intros tu ρ e ty path Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -244,7 +246,7 @@ Section with_cpp.
     by rewrite /= Hok /plan_derived2base Hd Hb Hoff.
   Qed.
 
-  Lemma wp_xval_cast_derived2base_sound : RULE (@wp_xval_cast_derived2base).
+  Lemma wp_xval_cast_derived2base : RULE (@E_rules.wp_xval_cast_derived2base).
   Proof.
     intros tu ρ e ty path Q. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -258,7 +260,7 @@ Section with_cpp.
     by rewrite /= Hok /plan_derived2base Hd Hb Hoff.
   Qed.
 
-  Lemma wp_lval_cast_base2derived_sound : RULE (@wp_lval_cast_base2derived).
+  Lemma wp_lval_cast_base2derived : RULE (@E_rules.wp_lval_cast_base2derived).
   Proof.
     intros tu ρ e ty path Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -272,7 +274,7 @@ Section with_cpp.
     by rewrite /= Hok /plan_base2derived Hd Hb Hoff.
   Qed.
 
-  Lemma wp_xval_cast_base2derived_sound : RULE (@wp_xval_cast_base2derived).
+  Lemma wp_xval_cast_base2derived : RULE (@E_rules.wp_xval_cast_base2derived).
   Proof.
     intros tu ρ e ty path Q. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -358,3 +360,5 @@ Section with_cpp.
     by iApply (dbases_sound with "H HK").
   Qed.
 End with_cpp.
+
+End subobj_sound_F.

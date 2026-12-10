@@ -15,12 +15,15 @@ Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 
+Module Type expr_binop_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 (** ** Scalar types *)
 
 (** The machine stores a scalar object at its type without qualifiers. *)
-Lemma scalar_type_erase t ty c :
+Lemma scalar_type_erased t ty c :
   scalar_type (erase_qualifiers t) = Some (ty, c) ->
   ty = erase_qualifiers t /\ c = false /\
   decompose_type (erase_qualifiers t) = (QM, erase_qualifiers t) /\
@@ -105,8 +108,7 @@ Section arith.
 
   (** The conversions of [semantics/cast.v] depend on the unit only through
       [representation_type] and [language_version] (as in
-      [expr_cast_sound.v]). *)
-  Definition not_enum (t : type) : Prop := forall nm, t <> Tenum nm.
+      [expr_cast_sound.v]). [not_enum] is in [sound_base.v]. *)
 
   Lemma representation_type_sub tu tu' ty :
     sub_module tu tu' -> not_enum (representation_type tu ty) ->
@@ -287,7 +289,7 @@ Section machine.
     case Hpf: (is_ptr_type (unrealign_head (type_of l))).
     { case Ho: (to_operator_equal o) => [oo|]; last by left.
       case Hs: (scalar_type _) => [[sty c]|]; last by left.
-      have [? [? _]] := scalar_type_erase _ _ _ Hs; subst sty c.
+      have [? [? _]] := scalar_type_erased _ _ _ Hs; subst sty c.
       case Har: (arith_type (type_of r));
         last by left; case: (convert_type_op _ _ _ _) => [[[??]?]|].
       rewrite (convert_type_op_ptr_sub_module tu tu') //; last by apply Is_true_true.
@@ -307,7 +309,7 @@ Section machine.
       by rewrite /language_version (abi_compat _ _ Hsub). }
     case Ho: (to_operator_equal o) => [oo|]; last by left.
     case Hs: (scalar_type _) => [[sty c]|]; last by left.
-    have [? [? _]] := scalar_type_erase _ _ _ Hs; subst sty c.
+    have [? [? _]] := scalar_type_erased _ _ _ Hs; subst sty c.
     case Ha: (arith_type (unrealign_head (type_of l)) && arith_type (type_of r));
       last by left; case: (convert_type_op _ _ _ _) => [[[??]?]|] //; rewrite Ha.
     move: (Ha) => /andb_true_iff [/Is_true_true Hf /Is_true_true Hr].
@@ -346,7 +348,7 @@ Section machine.
   Proof.
     move=> Hsub. rewrite /plan_incdec.
     case Hs: (scalar_type _) => [[sty c]|]; last by left; case: (is_ptr_type _).
-    have [? [? _]] := scalar_type_erase _ _ _ Hs; subst sty c.
+    have [? [? _]] := scalar_type_erased _ _ _ Hs; subst sty c.
     have Hu := scalar_type_unrealign _ _ _ Hs. rewrite Hu.
     case Hptr: (is_ptr_type (erase_qualifiers (type_of e))).
     { right; right. split_and!; try done. all: by apply Is_true_true. }
@@ -362,12 +364,7 @@ End machine.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {OP : OperatorPtr} {WM : WpModel}.
-
-  (** The proofs use [WM]. A proof that uses [MD] or [OM] says so
-      ([Proof using WM MD OM]). *)
-  #[local] Set Default Proof Using "WM".
+  Context {σ : genv}.
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -400,8 +397,8 @@ Section with_cpp.
       increment of a type without an integral promotion (for
       example a floating-point type); an object of a [Trealigned] type. *)
 
-  Lemma wp_operand_binop_sound : RULE (@wp_operand_binop).
-  Proof using WM MD OM OP.
+  Lemma wp_operand_binop : RULE (@E_rules.wp_operand_binop).
+  Proof.
     intros tu ρ o oo e1 e2 ty Q Hoo. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Ebinop o e1 e2 ty)) eqn:Hok;
@@ -451,12 +448,12 @@ Section with_cpp.
     scalar_type (erase_qualifiers t) = Some (ty, c) ->
     p |-> anyR (erase_qualifiers t) q ⊢ ∃ v, tptsto (erase_qualifiers t) q p v.
   Proof.
-    move=> /scalar_type_erase [_ [_ [Hdec Hval]]].
+    move=> /scalar_type_erased [_ [_ [Hdec Hval]]].
     rewrite anyR_tptstoR_val // Hdec /= qualify_mut erase_qualifiers_idemp _at_exists.
     f_equiv=> v. by rewrite _at_tptstoR.
   Qed.
 
-  Lemma wp_lval_assign_sound : RULE (@wp_lval_assign).
+  Lemma wp_lval_assign : RULE (@E_rules.wp_lval_assign).
   Proof.
     intros tu ρ ty l r Q. rewrite wp_lval_unseal wp_operand_unseal /wp_lval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -473,7 +470,7 @@ Section with_cpp.
     destruct (scalar_type (erase_qualifiers ty)) as [[ty' c]|] eqn:Hs;
       last by iApply mwp_loop; rewrite /= Hs.
     iDestruct (_at_anyR_scalar with "A") as (v0) "A"; first done.
-    move: (Hs) => /scalar_type_erase [? [? _]]; subst.
+    move: (Hs) => /scalar_type_erased [? [? _]]; subst.
     iApply (mwp_store _ _ _ _ _ _ v0 rv with "[] A").
     { by rewrite /= Hs. }
     { by rewrite -Hr -val_related_erase. }
@@ -524,7 +521,7 @@ Section with_cpp.
       case is not possible ([OperatorPtr]). *)
   Lemma eval_binop_ptr_has_type tu o t1 t2 t v1 v2 v :
     is_ptr_type t -> eval_binop tu o t1 t2 t v1 v2 v ⊢ has_type v t.
-  Proof using OP.
+  Proof.
     move=> /is_ptr_type_drop [t' Hd]. iIntros "[%Hp | E]".
     - exfalso. exact: eval_binop_pure_nonptr Hp Hd.
     - by iDestruct (eval_binop_impure_well_typed with "E") as "(_ & _ & $)".
@@ -541,7 +538,7 @@ Section with_cpp.
     sub_module tu tu' -> val_related t1 v1 w1 -> val_related t2 v2 w2 ->
     eval_binop tu o t1 t2 t v1 v2 v ∧ ▷ WPm (Fret (Rval v 1), K) Φ -∗
     WPm (Fret (Rval w1 f), KFbinop1 tu' o t1 t2 t w2 :: K) Φ.
-  Proof using WM MD OM.
+  Proof.
     iIntros (Hsub Hw1 Hw2) "H".
     iApply (mwp_mem _ _ (Fret (Rval v 1), K)); first done.
     iSplit; last by iDestruct "H" as "[_ $]".
@@ -555,8 +552,8 @@ Section with_cpp.
     move=> c' [v'' [Hv'' ->]]. by rewrite (m_binop_det _ _ _ _ _ _ _ _ _ _ _ Hv'' Hb).
   Qed.
 
-  Lemma wp_lval_bop_assign_sound : RULE (@wp_lval_bop_assign).
-  Proof using WM MD OM OP.
+  Lemma wp_lval_bop_assign : RULE (@E_rules.wp_lval_bop_assign).
+  Proof.
     intros tu ρ ty o oo l r Q Hoo. rewrite wp_lval_unseal wp_operand_unseal /wp_lval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCl (Eassign_op o l r ty)) eqn:Hok;
@@ -684,7 +681,7 @@ Section with_cpp.
     (∀ w, [| val_related ty v w |] -∗ has_type v ty -∗ R -∗
        WPm (Fret (if pre then Rloc p free else Rval w free), K) Φ) -∗
     WPm (Fret (Rloc p free), KFincdec tu' o ty ty ity pre :: K) Φ.
-  Proof using WM MD OM.
+  Proof.
     iIntros (Hsub Hmod Hs Hty Hity Hp) "H HK".
     rewrite (inc_dec_op_arith _ _ _ ity); [|exact: arith_type_is_arithmetic|done].
     iAssert (has_type v ty) as "#Tv".
@@ -737,7 +734,7 @@ Section with_cpp.
     (∀ w, [| val_related ty v w |] -∗ has_type v ty -∗ R -∗
        WPm (Fret (if pre then Rloc p free else Rval w free), K) Φ) -∗
     WPm (Fret (Rloc p free), KFincdec_ptr tu' o ty pre :: K) Φ.
-  Proof using WM MD OM OP.
+  Proof.
     iIntros (Hsub Hptr) "H HK".
     have [Hpt Hat] := is_ptr_type_pointer _ Hptr.
     rewrite /inc_dec_op Hat Hpt.
@@ -768,7 +765,7 @@ Section with_cpp.
        if static_ok VCl e0 then plan_incdec tu' ρ o e true K else Aloop) ->
     (static_ok VCl e0 -> ty_eq (type_of e0) (type_of e)) ->
     pre_op tu ρ o ty e Q ⊢ wp_lval tu ρ e0 Q.
-  Proof using WM MD OM OP.
+  Proof.
     move=> Hplan Hok0. rewrite /pre_op wp_lval_unseal /wp_lval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCl e0) eqn:Hok;
@@ -793,7 +790,7 @@ Section with_cpp.
        if static_ok VCo e0 then plan_incdec tu' ρ o e false K else Aloop) ->
     (static_ok VCo e0 -> ty_eq (type_of e0) (type_of e)) ->
     post_op tu ρ o ty e Q ⊢ wp_operand tu ρ e0 Q.
-  Proof using WM MD OM OP.
+  Proof.
     move=> Hplan Hok0. rewrite /post_op wp_lval_unseal wp_operand_unseal /wp_lval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo e0) eqn:Hok;
@@ -816,23 +813,25 @@ Section with_cpp.
     all: iPureIntro; apply: val_related_ty_eq Hw; exact: ty_eq_sym.
   Qed.
 
-  Lemma wp_lval_preinc_sound : RULE (@wp_lval_preinc).
-  Proof using WM MD OM OP.
+  Lemma wp_lval_preinc : RULE (@E_rules.wp_lval_preinc).
+  Proof.
     intros tu ρ e ty Q. apply pre_op_sound; first done. by move=> H; exact H.
   Qed.
 
-  Lemma wp_lval_predec_sound : RULE (@wp_lval_predec).
-  Proof using WM MD OM OP.
+  Lemma wp_lval_predec : RULE (@E_rules.wp_lval_predec).
+  Proof.
     intros tu ρ e ty Q. apply pre_op_sound; first done. by move=> H; exact H.
   Qed.
 
-  Lemma wp_operand_postinc_sound : RULE (@wp_operand_postinc).
-  Proof using WM MD OM OP.
+  Lemma wp_operand_postinc : RULE (@E_rules.wp_operand_postinc).
+  Proof.
     intros tu ρ e ty Q. apply post_op_sound; first done. by move=> H; exact H.
   Qed.
 
-  Lemma wp_operand_postdec_sound : RULE (@wp_operand_postdec).
-  Proof using WM MD OM OP.
+  Lemma wp_operand_postdec : RULE (@E_rules.wp_operand_postdec).
+  Proof.
     intros tu ρ e ty Q. apply post_op_sound; first done. by move=> H; exact H.
   Qed.
 End with_cpp.
+
+End expr_binop_sound_F.

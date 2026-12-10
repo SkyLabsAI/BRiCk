@@ -14,14 +14,15 @@ Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 
+Module Type init_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -32,57 +33,59 @@ Section with_cpp.
     intros; rewrite wp_init_unseal; iIntros "_"; iIntros (tu' Hsub) "#M"; iIntros (ty' Hty K Φ) "HK";
     iApply mwp_loop; done.
 
-  Lemma wp_init_string_sound : RULE (@wp_init_string).
+  Lemma wp_init_string : RULE (@E_rules.wp_init_string).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_binop_spaceship_sound : RULE (@wp_init_binop_spaceship).
+  Lemma wp_init_binop_spaceship : RULE (@E_rules.wp_init_binop_spaceship).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_cast_noop_sound : RULE (@wp_init_cast_noop).
+  Lemma wp_init_cast_noop : RULE (@E_rules.wp_init_cast_noop).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_cast_user_sound : RULE (@wp_init_cast_user).
+  Lemma wp_init_cast_user : RULE (@E_rules.wp_init_cast_user).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_cast_ctor_sound : RULE (@wp_init_cast_ctor).
+  Lemma wp_init_cast_ctor : RULE (@E_rules.wp_init_cast_ctor).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_implicit_sound : RULE (@wp_init_implicit).
+  Lemma wp_init_implicit : RULE (@E_rules.wp_init_implicit).
   Proof. init_loop. Qed.
 
-  (* [wp_init_call_sound] is in [class_call_sound.v]. *)
+  (* [wp_init_call] is in [class_call_sound.v]. *)
 
-  (* [wp_init_member_call_sound] and [wp_init_operator_call_sound] are in
+  (* [wp_init_member_call] and [wp_init_operator_call] are in
      [class_call_sound.v]. *)
 
-  (* [wp_init_clean_sound] is in [class_call_sound.v]. *)
+  (* [wp_init_clean] is in [class_call_sound.v]. *)
 
-  (* [wp_init_constructor_sound] is in [ctor_sound.v]. *)
+  (* [wp_init_constructor] is in [ctor_sound.v]. *)
 
-  Lemma wp_init_inherited_constructor_sound : RULE (@wp_init_inherited_constructor).
+  Lemma wp_init_inherited_constructor : RULE (@E_rules.wp_init_inherited_constructor).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_lambda_sound : RULE (@wp_init_lambda).
+  Lemma wp_init_lambda : RULE (@E_rules.wp_init_lambda).
   Proof. init_loop. Qed.
 
-  (* [wp_init_initlist_array_sound], [wp_init_implicit_init_array_sound] and
-     [wp_init_initlist_struct_sound] are in [array_sound.v]. *)
+  (* [wp_init_initlist_array], [wp_init_implicit_init_array] and
+     [wp_init_initlist_struct] are in [array_sound.v]. *)
 
-  (* [wp_init_default_array_sound] is in [ctor_sound.v]. *)
+  (* [wp_init_default_array] is in [ctor_sound.v]. *)
 
-  Lemma wp_init_initlist_union_sound : RULE (@wp_init_initlist_union).
+  Lemma wp_init_initlist_union : RULE (@E_rules.wp_init_initlist_union).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_initlist_std_sound : RULE (@wp_init_initlist_std).
+  Lemma wp_init_initlist_std : RULE (@E_rules.wp_init_initlist_std).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_arrayloop_init_sound : RULE (@wp_init_arrayloop_init).
+  Lemma wp_init_arrayloop_init : RULE (@E_rules.wp_init_arrayloop_init).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_condition2_sound : RULE (@wp_init_condition2).
+  Lemma wp_init_condition2 : RULE (@E_rules.wp_init_condition2).
   Proof. init_loop. Qed.
 
-  Lemma wp_init_initlist_std_scalar_sound : RULE (@wp_init_initlist_std_scalar).
+  Lemma wp_init_initlist_std_scalar : RULE (@E_rules.wp_init_initlist_std_scalar).
   Proof. init_loop. Qed.
 
 End with_cpp.
+
+End init_sound_F.

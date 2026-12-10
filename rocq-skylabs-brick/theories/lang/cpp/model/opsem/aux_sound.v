@@ -16,6 +16,9 @@ Require Import skylabs.iris.extra.bi.errors.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 
+Module Type aux_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 (** ** Lifting lemmas for the objects of class type *)
@@ -151,10 +154,8 @@ End lifting.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The destruction of a scalar object ([destroy_val]) gives back the full
       ownership of the object at the type that the machine frees. *)
@@ -430,3 +431,5 @@ Section with_cpp.
       iApply (IHqty with "H Hp"). by rewrite /scalar_type Hd.
   Qed.
 End with_cpp.
+
+End aux_sound_F.

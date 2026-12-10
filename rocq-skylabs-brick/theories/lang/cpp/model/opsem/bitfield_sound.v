@@ -39,6 +39,12 @@ Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.expr_binop_sound.
 Require Import skylabs.lang.cpp.model.opsem.expr_agg_sound.
 
+Module Type bitfield_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import aux_sound : aux_sound_F Mem Env)
+    (Import expr_binop_sound : expr_binop_sound_F Mem Env)
+    (Import expr_agg_sound : expr_agg_sound_F Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 (** ** Values of bit-fields *)
@@ -151,12 +157,7 @@ End lifting.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
-
-  (** The proofs use [WM]. A proof that uses [MD] or [OM] says so
-      ([Proof using WM MD OM]). *)
-  #[local] Set Default Proof Using "WM".
+  Context {σ : genv}.
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -215,7 +216,7 @@ Section with_cpp.
 
   (** ** Glvalues *)
 
-  Lemma wp_bitfield_glval_member_sound : RULE (@wp_bitfield_glval_member).
+  Lemma wp_bitfield_glval_member : RULE (@E__bitfield.wp_bitfield_glval_member).
   Proof.
     intros tu ρ arrow a f ty vc cv cls info Q Hagg Hlk Hok.
     rewrite wp_bitfield_glval_unseal.
@@ -240,7 +241,7 @@ Section with_cpp.
       all: wp_tau; by iApply "HK".
   Qed.
 
-  Lemma wp_bitfield_glval_glvalue_sound : RULE (@wp_bitfield_glval_glvalue).
+  Lemma wp_bitfield_glval_glvalue : RULE (@E__bitfield.wp_bitfield_glval_glvalue).
   Proof.
     intros tu ρ e Q. rewrite wp_bitfield_glval_unseal /wp_glval.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -252,7 +253,7 @@ Section with_cpp.
     all: wp_tau; by iApply "HK".
   Qed.
 
-  Lemma wp_bitfield_glval_clean_sound : RULE (@wp_bitfield_glval_clean).
+  Lemma wp_bitfield_glval_clean : RULE (@E__bitfield.wp_bitfield_glval_clean).
   Proof.
     intros tu ρ e Q. rewrite wp_bitfield_glval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -261,7 +262,7 @@ Section with_cpp.
     iIntros "Q". wp_tau. iApply ("HK" with "Q").
   Qed.
 
-  Lemma wp_bitfield_glval_comma_sound : RULE (@wp_bitfield_glval_comma).
+  Lemma wp_bitfield_glval_comma : RULE (@E__bitfield.wp_bitfield_glval_comma).
   Proof.
     intros tu ρ e1 e2 Q. rewrite wp_bitfield_glval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -271,8 +272,8 @@ Section with_cpp.
     wp_tau. iApply ("HK" with "Q").
   Qed.
 
-  Lemma wp_bitfield_glval_condition_sound : RULE (@wp_bitfield_glval_condition).
-  Proof using WM MD.
+  Lemma wp_bitfield_glval_condition : RULE (@E__bitfield.wp_bitfield_glval_condition).
+  Proof.
     intros tu ρ ty tst th el Q. rewrite wp_bitfield_glval_unseal wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau.
@@ -288,7 +289,7 @@ Section with_cpp.
 
   (** ** Assignment *)
 
-  Lemma wp_bitfield_glval_assign_sound : RULE (@wp_bitfield_glval_assign).
+  Lemma wp_bitfield_glval_assign : RULE (@E__bitfield.wp_bitfield_glval_assign).
   Proof.
     intros tu ρ ty l r Q. rewrite wp_bitfield_glval_unseal wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -310,7 +311,7 @@ Section with_cpp.
         last by iApply mwp_loop; rewrite /= Hs.
       iDestruct "H" as "[A HQ]".
       iDestruct (_at_anyR_scalar with "A") as (v0) "A"; first done.
-      move: (Hs) => /scalar_type_erase [? [? _]]; subst.
+      move: (Hs) => /scalar_type_erased [? [? _]]; subst.
       iApply (mwp_store _ _ _ _ _ _ v0 rv with "[] A").
       { by rewrite /= Hs. }
       { by rewrite -Hr -val_related_erase. }
@@ -325,31 +326,31 @@ Section with_cpp.
   glvalues that can be bit-fields ([plan_bf], [plan_operand]). Each of these
   rules holds vacuously. *)
 
-  Lemma wp_bitfield_glval_bop_assign_sound : RULE (@wp_bitfield_glval_bop_assign).
+  Lemma wp_bitfield_glval_bop_assign : RULE (@E__bitfield.wp_bitfield_glval_bop_assign).
   Proof.
     intros. rewrite wp_bitfield_glval_unseal.
     iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". by iApply mwp_loop.
   Qed.
 
-  Lemma wp_bitfield_glval_preinc_sound : RULE (@wp_bitfield_glval_preinc).
+  Lemma wp_bitfield_glval_preinc : RULE (@E__bitfield.wp_bitfield_glval_preinc).
   Proof.
     intros. rewrite /bf_pre_op wp_bitfield_glval_unseal.
     iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". by iApply mwp_loop.
   Qed.
 
-  Lemma wp_bitfield_glval_predec_sound : RULE (@wp_bitfield_glval_predec).
+  Lemma wp_bitfield_glval_predec : RULE (@E__bitfield.wp_bitfield_glval_predec).
   Proof.
     intros. rewrite /bf_pre_op wp_bitfield_glval_unseal.
     iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". by iApply mwp_loop.
   Qed.
 
-  Lemma wp_operand_postinc_bitfield_sound : RULE (@wp_operand_postinc_bitfield).
+  Lemma wp_operand_postinc_bitfield : RULE (@E__bitfield.wp_operand_postinc_bitfield).
   Proof.
     intros. rewrite wp_operand_unseal.
     iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". by iApply mwp_loop.
   Qed.
 
-  Lemma wp_operand_postdec_bitfield_sound : RULE (@wp_operand_postdec_bitfield).
+  Lemma wp_operand_postdec_bitfield : RULE (@E__bitfield.wp_operand_postdec_bitfield).
   Proof.
     intros. rewrite wp_operand_unseal.
     iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". by iApply mwp_loop.
@@ -357,7 +358,7 @@ Section with_cpp.
 
   (** ** Load *)
 
-  Lemma wp_operand_cast_l2r_bitfield_sound : RULE (@wp_operand_cast_l2r_bitfield).
+  Lemma wp_operand_cast_l2r_bitfield : RULE (@E__bitfield.wp_operand_cast_l2r_bitfield).
   Proof.
     intros tu ρ e Q. rewrite wp_operand_unseal wp_bitfield_glval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -404,3 +405,5 @@ Section with_cpp.
         * iPureIntro. apply: val_related_ty_eq Hw. exact: ty_eq_sym.
   Qed.
 End with_cpp.
+
+End bitfield_sound_F.

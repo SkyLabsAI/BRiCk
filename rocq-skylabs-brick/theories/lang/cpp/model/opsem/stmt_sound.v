@@ -18,6 +18,11 @@ Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.array_sound.
 Require Import skylabs.lang.cpp.model.opsem.ref_sound.
+Require Import skylabs.lang.cpp.model.opsem.call_sound.
+
+Module Type stmt_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import Core : SOUND_CORE Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
 
 #[local] Set Printing Coercions.
 #[local] Open Scope free_scope.
@@ -32,12 +37,7 @@ Definition not_goto (rt : ReturnType) : Prop :=
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
-
-  (** The proofs use [WM]. A proof that uses [MD] or [OM] says so
-      ([Proof using WM MD OM]). *)
-  #[local] Set Default Proof Using "WM".
+  Context {σ : genv}.
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -45,21 +45,21 @@ Section with_cpp.
 
   (** ** <<break>>, <<continue>> and <<return>> without a value *)
 
-  Lemma wp_break_sound : RULE (@wp_break).
+  Lemma wp_break : RULE (@S_rules.wp_break).
   Proof.
     intros tu ρ Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau. by iApply ("HK" with "[//] H").
   Qed.
 
-  Lemma wp_continue_sound : RULE (@wp_continue).
+  Lemma wp_continue : RULE (@S_rules.wp_continue).
   Proof.
     intros tu ρ Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau. by iApply ("HK" with "[//] H").
   Qed.
 
-  Lemma wp_return_void_sound : RULE (@wp_return_void).
+  Lemma wp_return_void : RULE (@S_rules.wp_return_void).
   Proof.
     intros tu ρ Q Hret. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -69,21 +69,21 @@ Section with_cpp.
 
   (** ** The frame rules for some outcomes *)
 
-  Lemma wp_break_frame_sound : RULE (@wp_break_frame).
+  Lemma wp_break_frame : RULE (@S_rules.wp_break_frame).
   Proof.
     intros tu ρ Q Q'. rewrite wp_unseal. iIntros "HQ".
     iApply wp_m_frame_may_exit; first reflexivity.
     iIntros (rt Hrt). simpl in Hrt. subst rt. iApply "HQ".
   Qed.
 
-  Lemma wp_continue_frame_sound : RULE (@wp_continue_frame).
+  Lemma wp_continue_frame : RULE (@S_rules.wp_continue_frame).
   Proof.
     intros tu ρ Q Q'. rewrite wp_unseal. iIntros "HQ".
     iApply wp_m_frame_may_exit; first reflexivity.
     iIntros (rt Hrt). simpl in Hrt. subst rt. iApply "HQ".
   Qed.
 
-  Lemma wp_return_frame_sound : RULE (@wp_return_frame).
+  Lemma wp_return_frame : RULE (@S_rules.wp_return_frame).
   Proof.
     intros tu ρ rv Q Q'. rewrite wp_unseal. iIntros "HQ".
     iApply wp_m_frame_may_exit; first reflexivity.
@@ -92,7 +92,7 @@ Section with_cpp.
     - subst rt. iApply "HQ".
   Qed.
 
-  Lemma wp_return_nrvo_frame_sound : RULE (@wp_return_nrvo_frame).
+  Lemma wp_return_nrvo_frame : RULE (@S_rules.wp_return_nrvo_frame).
   Proof.
     intros tu ρ x e Q Q'. rewrite wp_unseal. iIntros "HQ".
     iApply wp_m_frame_may_exit; first reflexivity.
@@ -103,7 +103,7 @@ Section with_cpp.
 
   (** ** Attributes and expressions *)
 
-  Lemma wp_attr_sound : RULE (@wp_attr).
+  Lemma wp_attr : RULE (@S_rules.wp_attr).
   Proof.
     intros tu ρ attrs s Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -111,7 +111,7 @@ Section with_cpp.
     iIntros (rt _) "Q". by iApply ("HK" with "[//] Q").
   Qed.
 
-  Lemma wp_expr_sound : RULE (@wp_expr).
+  Lemma wp_expr : RULE (@S_rules.wp_expr).
   Proof.
     intros tu ρ e Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -123,8 +123,8 @@ Section with_cpp.
 
   (** ** <<if>> *)
 
-  Lemma wp_if_sound : RULE (@wp_if).
-  Proof using WM MD.
+  Lemma wp_if : RULE (@S_rules.wp_if).
+  Proof.
     intros tu ρ init decl e thn els Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (pre_stmt init decl) as [ss|] eqn:Hpre.
@@ -270,7 +270,7 @@ Section with_cpp.
         all: iApply ("HK" with "[%] [H]"); [done|by iApply (Klabels_not_goto with "H")].
   Qed.
 
-  Lemma wp_seq_sound : RULE (@wp_seq).
+  Lemma wp_seq : RULE (@S_rules.wp_seq).
   Proof.
     intros tu ρ Q ss. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -293,7 +293,7 @@ Section with_cpp.
     all: iApply ("HK" with "[%] H"); apply Hs.
   Qed.
 
-  Lemma wp_while_unroll_sound : RULE (@wp_while_unroll).
+  Lemma wp_while_unroll : RULE (@S_rules.wp_while_unroll).
   Proof.
     intros tu ρ decl test body Q. rewrite /while_unroll wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -310,7 +310,7 @@ Section with_cpp.
     (∀ rt, [| may_exit (Sdo body test) rt |] -∗ Q rt -∗ WPm (Fret (Rstmt rt), K) Φ) -∗
     WPm (Feval VCo tu' ρ test,
          KFif (type_of test) tu' ρ Scontinue Sbreak :: KFloop tu' ρ (Sdo body test) :: K) Φ.
-  Proof using WM MD.
+  Proof.
     iIntros (Hsub) "#M H HK". rewrite /wp_test wp_operand_unseal.
     iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ H". iIntros (w Hw).
     destruct (is_true v) as [c|] eqn:Hc; last by iDestruct (ERROR_elim with "H") as "[]".
@@ -321,8 +321,8 @@ Section with_cpp.
     - by iApply ("HK" with "[//] H").
   Qed.
 
-  Lemma wp_do_unroll_sound : RULE (@wp_do_unroll).
-  Proof using WM MD.
+  Lemma wp_do_unroll : RULE (@S_rules.wp_do_unroll).
+  Proof.
     intros tu ρ body test Q. rewrite /do_unroll wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (rt _) "H".
@@ -365,7 +365,7 @@ Section with_cpp.
       wp_tau; by iApply "HK".
   Qed.
 
-  Lemma wp_for_unroll_sound : RULE (@wp_for_unroll).
+  Lemma wp_for_unroll : RULE (@S_rules.wp_for_unroll).
   Proof.
     intros tu ρ decl test incr body Q. rewrite /for_unroll wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -384,7 +384,7 @@ Section with_cpp.
       iIntros (rt) "H". iApply (loop_ret_sound _ _ _ (Sfor None _ test incr body) with "M HK H"); [done|by move=> ?].
   Qed.
 
-  Lemma wp_for_init_sound : RULE (@wp_for_init).
+  Lemma wp_for_init : RULE (@S_rules.wp_for_init).
   Proof.
     intros tu ρ init decl test incr body Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -394,7 +394,7 @@ Section with_cpp.
 
   (** ** Labels and <<switch>> *)
 
-  Lemma wp_labeled_sound : RULE (@wp_labeled).
+  Lemma wp_labeled : RULE (@S_rules.wp_labeled).
   Proof.
     intros tu ρ l s Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -403,20 +403,20 @@ Section with_cpp.
   Qed.
 
   (** The machine does not support <<goto>>: it loops on [Sgoto]. *)
-  Lemma wp_goto_sound : RULE (@wp_goto).
+  Lemma wp_goto : RULE (@S_rules.wp_goto).
   Proof.
     intros tu ρ l Q. rewrite wp_unseal.
     iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_". by iApply mwp_loop.
   Qed.
 
-  Lemma wp_case_sound : RULE (@wp_case).
+  Lemma wp_case : RULE (@S_rules.wp_case).
   Proof.
     intros tu ρ sb Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau. by iApply ("HK" with "[//] H").
   Qed.
 
-  Lemma wp_default_sound : RULE (@wp_default).
+  Lemma wp_default : RULE (@S_rules.wp_default).
   Proof.
     intros tu ρ Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -425,7 +425,7 @@ Section with_cpp.
 
   (** ** <<return>> with a value *)
 
-  Lemma wp_return_sound : RULE (@wp_return).
+  Lemma wp_return : RULE (@S_rules.wp_return).
   Proof.
     intros tu ρ e Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -442,10 +442,12 @@ Section with_cpp.
 
   (** The machine does not support the named return value optimization:
       it loops on [Sreturn_nrvo]. *)
-  Lemma wp_return_nrvo_sound : RULE (@wp_return_nrvo).
+  Lemma wp_return_nrvo : RULE (@S_rules.wp_return_nrvo).
   Proof.
     intros tu ρ x e Q. rewrite wp_unseal.
     iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_". by iApply mwp_loop.
   Qed.
 
 End with_cpp.
+
+End stmt_sound_F.

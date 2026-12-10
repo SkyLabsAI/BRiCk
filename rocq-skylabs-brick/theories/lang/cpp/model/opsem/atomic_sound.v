@@ -27,6 +27,26 @@ Require Import skylabs.lang.cpp.logic.atomics.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.expr_binop_sound.
 
+Module Type atomic_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import expr_binop_sound : expr_binop_sound_F Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
+(** The weakest precondition of the atomic builtins ([wp_atom] of
+    [logic/atomics.v]) is the definition of [wp_model.v].
+
+    TODO(discrepancy): [OpsemEnv] has no instance of this class. The
+    parameter [wp_atom] of BRiCk does not take the [cpp_logic] instance:
+    its type is [forall thread_info Σ, genv -> coPset -> ...], because its
+    declaration is in a section and its type does not mention the
+    instance. The model [wp_atom_m] uses the instance ([mem_interp],
+    [has_type]). Thus no definition of [wp_atom] is equal to the model for
+    each instance. The smallest fix to BRiCk: declare [wp_atom] with the
+    binder [`{Σ : cpp_logic}]. Then this equation is a field of [WpModel]
+    ([opsem_env.v]). The soundness lemmas of this file take this class as a
+    hypothesis. *)
+Class WpAtomModel `{!cpp_logic thread_info Σ} {σ : genv} : Prop :=
+{ wp_atom_unseal : wp_atom (resolve:=σ) = wp_atom_m }.
+
 #[local] Set Printing Coercions.
 
 (** For the types of [nonraw_type], [val_related] is the equality. *)
@@ -52,10 +72,11 @@ Qed.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {WM : WpModel}.
+  Context {σ : genv}.
+  (** The model does not give this hypothesis (see [WpAtomModel]). *)
+  Context {WA : WpAtomModel}.
+  #[local] Set Default Proof Using "WA".
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -125,7 +146,7 @@ Section with_cpp.
     if nonraw_type ty then Some (AOload pp) else None.
   Proof. rewrite /atom_decode. by case: (nonraw_type ty). Qed.
 
-  Lemma wp_atom_load_cst_sound : RULE (@wp_atom_load_cst).
+  Lemma wp_atom_load_cst : RULE (@atomics.wp_atom_load_cst).
   Proof.
     intros M memorder acc p Q. rewrite wp_atom_unseal. iIntros "[_ H]".
     destruct (atom_decode "__atomic_load_n" acc [p; memorder]) as [op|] eqn:Hd;
@@ -142,7 +163,7 @@ Section with_cpp.
   Qed.
 
   (** A store to [anyR] of a type of [atom_store_type]. *)
-  Lemma wp_atom_store_cst_sound : RULE (@wp_atom_store_cst).
+  Lemma wp_atom_store_cst : RULE (@atomics.wp_atom_store_cst).
   Proof.
     intros M memorder acc p Q v. rewrite wp_atom_unseal. iIntros "(_ & %Hv & H)".
     destruct (atom_decode "__atomic_store_n" acc [p; memorder; v]) as [op|] eqn:Hd;
@@ -171,7 +192,7 @@ Section with_cpp.
     - iApply "HQ". by iApply (tptsto_primR with "T Hpt").
   Qed.
 
-  Lemma wp_atom_exchange_n_cst_sound : RULE (@wp_atom_exchange_n_cst).
+  Lemma wp_atom_exchange_n_cst : RULE (@atomics.wp_atom_exchange_n_cst).
   Proof.
     intros M memorder acc p Q v. rewrite wp_atom_unseal. iIntros "(_ & %Hv & H)".
     destruct (atom_decode "__atomic_exchange_n" acc [p; memorder; v]) as [op|] eqn:Hd;
@@ -243,29 +264,29 @@ Section with_cpp.
     rewrite wp_atom_unseal; iIntros "(_ & H)";
     iApply (fetch_sound _ _ post f with "H"); reflexivity.
 
-  Lemma wp_atom_fetch_add_cst_sound : RULE (@wp_atom_fetch_add_cst).
+  Lemma wp_atom_fetch_add_cst : RULE (@atomics.wp_atom_fetch_add_cst).
   Proof. fetch_triv false Z.add. Qed.
-  Lemma wp_atom_fetch_sub_cst_sound : RULE (@wp_atom_fetch_sub_cst).
+  Lemma wp_atom_fetch_sub_cst : RULE (@atomics.wp_atom_fetch_sub_cst).
   Proof. fetch_triv false Z.sub. Qed.
-  Lemma wp_atom_fetch_and_cst_sound : RULE (@wp_atom_fetch_and_cst).
+  Lemma wp_atom_fetch_and_cst : RULE (@atomics.wp_atom_fetch_and_cst).
   Proof. fetch_triv false Z.land. Qed.
-  Lemma wp_atom_fetch_xor_cst_sound : RULE (@wp_atom_fetch_xor_cst).
+  Lemma wp_atom_fetch_xor_cst : RULE (@atomics.wp_atom_fetch_xor_cst).
   Proof. fetch_triv false Z.lxor. Qed.
-  Lemma wp_atom_fetch_or_cst_sound : RULE (@wp_atom_fetch_or_cst).
+  Lemma wp_atom_fetch_or_cst : RULE (@atomics.wp_atom_fetch_or_cst).
   Proof. fetch_triv false Z.lor. Qed.
-  Lemma wp_atom_fetch_nand_cst_sound : RULE (@wp_atom_fetch_nand_cst).
+  Lemma wp_atom_fetch_nand_cst : RULE (@atomics.wp_atom_fetch_nand_cst).
   Proof. fetch_triv false (fun a b => Z.lnot (Z.land a b)). Qed.
-  Lemma wp_atom_add_fetch_cst_sound : RULE (@wp_atom_add_fetch_cst).
+  Lemma wp_atom_add_fetch_cst : RULE (@atomics.wp_atom_add_fetch_cst).
   Proof. fetch_triv true Z.add. Qed.
-  Lemma wp_atom_sub_fetch_cst_sound : RULE (@wp_atom_sub_fetch_cst).
+  Lemma wp_atom_sub_fetch_cst : RULE (@atomics.wp_atom_sub_fetch_cst).
   Proof. fetch_triv true Z.sub. Qed.
-  Lemma wp_atom_and_fetch_cst_sound : RULE (@wp_atom_and_fetch_cst).
+  Lemma wp_atom_and_fetch_cst : RULE (@atomics.wp_atom_and_fetch_cst).
   Proof. fetch_triv true Z.land. Qed.
-  Lemma wp_atom_xor_fetch_cst_sound : RULE (@wp_atom_xor_fetch_cst).
+  Lemma wp_atom_xor_fetch_cst : RULE (@atomics.wp_atom_xor_fetch_cst).
   Proof. fetch_triv true Z.lxor. Qed.
-  Lemma wp_atom_or_fetch_cst_sound : RULE (@wp_atom_or_fetch_cst).
+  Lemma wp_atom_or_fetch_cst : RULE (@atomics.wp_atom_or_fetch_cst).
   Proof. fetch_triv true Z.lor. Qed.
-  Lemma wp_atom_nand_fetch_cst_sound : RULE (@wp_atom_nand_fetch_cst).
+  Lemma wp_atom_nand_fetch_cst : RULE (@atomics.wp_atom_nand_fetch_cst).
   Proof. fetch_triv true (fun a b => Z.lnot (Z.land a b)). Qed.
 
   (** ** The unsupported operations
@@ -283,20 +304,20 @@ Section with_cpp.
   #[local] Ltac atom_none :=
     intros; rewrite wp_atom_unseal /wp_atom_m decode_len; [by iIntros|simpl; lia|simpl; lia].
 
-  Lemma wp_atom_exchange_cst_sound : RULE (@wp_atom_exchange_cst).
+  Lemma wp_atom_exchange_cst : RULE (@atomics.wp_atom_exchange_cst).
   Proof. atom_none. Qed.
-  Lemma wp_atom_compare_exchange_n_cst_sound : RULE (@wp_atom_compare_exchange_n_cst).
+  Lemma wp_atom_compare_exchange_n_cst : RULE (@atomics.wp_atom_compare_exchange_n_cst).
   Proof. atom_none. Qed.
-  Lemma wp_atom_compare_exchange_n_cst_bool_sound : RULE (@wp_atom_compare_exchange_n_cst_bool).
+  Lemma wp_atom_compare_exchange_n_cst_bool : RULE (@atomics.wp_atom_compare_exchange_n_cst_bool).
   Proof. atom_none. Qed.
-  Lemma wp_atom_compare_exchange_n_cst_weak_sound : RULE (@wp_atom_compare_exchange_n_cst_weak).
+  Lemma wp_atom_compare_exchange_n_cst_weak : RULE (@atomics.wp_atom_compare_exchange_n_cst_weak).
   Proof. atom_none. Qed.
-  Lemma wp_atom_compare_exchange_n_cst_weak_bool_sound :
-    RULE (@wp_atom_compare_exchange_n_cst_weak_bool).
+  Lemma wp_atom_compare_exchange_n_cst_weak_bool :
+    RULE (@atomics.wp_atom_compare_exchange_n_cst_weak_bool).
   Proof. atom_none. Qed.
-  Lemma wp_atom_compare_exchange_cst_sound : RULE (@wp_atom_compare_exchange_cst).
+  Lemma wp_atom_compare_exchange_cst : RULE (@atomics.wp_atom_compare_exchange_cst).
   Proof. atom_none. Qed.
-  Lemma wp_atom_compare_exchange_cst_weak_sound : RULE (@wp_atom_compare_exchange_cst_weak).
+  Lemma wp_atom_compare_exchange_cst_weak : RULE (@atomics.wp_atom_compare_exchange_cst_weak).
   Proof. atom_none. Qed.
 
   (** ** The expression [Eatomic] *)
@@ -308,7 +329,7 @@ Section with_cpp.
     forall n pending acc, n = length pending ->
     List.Forall (fun e => nonraw_type (type_of e)) pending ->
     denoteModule tu' -∗
-    WPE.nd_seqs' n (map (wp_operand_m tu ρ) pending)
+    wp.nd_seqs' n (map (wp_operand_m tu ρ) pending)
       (fun vs F => Q (vacc_insert acc vs) (vacc_free acc F)) -∗
     (∀ acc', Q (vacc_insert acc' nil) (vacc_free acc' 1) -∗
        WPm (Fatom_args tu' ρ ao ty nil acc', K) Φ) -∗
@@ -322,7 +343,7 @@ Section with_cpp.
       iSpecialize ("H" $! (map (wp_operand_m tu ρ) pre) (map (wp_operand_m tu ρ) post)
                      (wp_operand_m tu ρ e) with "[%]").
       { by rewrite -(map_cons (wp_operand_m tu ρ)) Hsplit map_app. }
-      rewrite /wp.WPE.Mbind /wp.WPE.Mmap length_map -map_app.
+      rewrite /wp.Mbind /wp.Mmap length_map -map_app.
       rewrite Hsplit Forall_app Forall_cons in Hnr. destruct Hnr as (Hpre & He & Hpost).
       iApply ("H" $! tu' with "[//] M"). iIntros (v f) "_ H". iIntros (w Hw).
       rewrite -(val_related_nonraw _ _ _ He Hw). wp_tau.
@@ -331,7 +352,7 @@ Section with_cpp.
       + by apply Forall_app.
   Qed.
 
-  Lemma wp_operand_atomic_sound : RULE (@wp_operand_atomic).
+  Lemma wp_operand_atomic : RULE (@atomics.wp_operand_atomic).
   Proof.
     intros tu ρ ao es ty Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -343,7 +364,7 @@ Section with_cpp.
     destruct (ty_eq (type_of (Eatomic ao es ty)) (atom_ret_type ao acc)) eqn:Hret;
       last by iApply mwp_loop; rewrite /= Ha Hnr Hret.
     iApply mwp_tau; first by rewrite /= Ha Hnr Hret. iNext.
-    rewrite /WPE.eval /WPE.nd_seqs.
+    rewrite /wp.eval /wp.nd_seqs.
     iApply (atom_args_sound _ _ _ _ _ (fun vs free => wp_atom (resolve:=σ) ⊤ ao acc vs (fun v => Q v free)) _ _ Hsub (length (map (wp_operand_m tu ρ) es)) es nil
               with "M H"); first by rewrite length_map.
     { apply forallb_True. by rewrite Hnr. }
@@ -359,3 +380,5 @@ Section with_cpp.
     iApply (has_type_ty_eq _ (atom_ret_type ao acc)); [exact: Is_true_true_2 _ Hret|done].
   Qed.
 End with_cpp.
+
+End atomic_sound_F.

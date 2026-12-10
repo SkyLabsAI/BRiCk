@@ -30,6 +30,10 @@ Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 
+Module Type array_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import aux_sound : aux_sound_F Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 #[local] Open Scope free_scope.
 
@@ -121,10 +125,8 @@ End lifting.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -206,7 +208,7 @@ Section with_cpp.
       rewrite -N2Z.inj_succ. iApply (IH with "M H E HK").
   Qed.
 
-  Lemma wp_init_initlist_array_sound : RULE (@wp_init_initlist_array).
+  Lemma wp_init_initlist_array : RULE (@E_rules.wp_init_initlist_array).
   Proof.
     intros tu ρ ls fill ty ety sz base Q Harr. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -241,7 +243,7 @@ Section with_cpp.
       iIntros "!> Ei". iApply (IH with "T E"). iIntros "E". iApply "HK". iFrame.
   Qed.
 
-  Lemma wp_init_implicit_init_array_sound : RULE (@wp_init_implicit_init_array).
+  Lemma wp_init_implicit_init_array : RULE (@E_rules.wp_init_implicit_init_array).
   Proof.
     intros tu ρ sz ety base aty d Q Harr Hd cv ety'. subst cv ety'.
     rewrite wp_init_unseal.
@@ -274,7 +276,7 @@ Section with_cpp.
   (** The rule for [Einitlist] of a class type. The machine checks first
       that the type of the initializer is an array type ([plan_init]); for
       a class type it loops. *)
-  (* [wp_init_initlist_struct_sound] is in [ctor_sound.v]. *)
+  (* [wp_init_initlist_struct] is in [ctor_sound.v]. *)
 
   (** ** Declarations *)
 
@@ -324,3 +326,5 @@ Section with_cpp.
       iMod (interp_elim_id with "H") as "H". by iApply "HK".
   Qed.
 End with_cpp.
+
+End array_sound_F.

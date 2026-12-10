@@ -18,6 +18,10 @@ Require Import skylabs.lang.cpp.logic.dispatch.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 
+Module Type expr_cast_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import aux_sound : aux_sound_F Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 (** ** Monotonicity of the conversions
@@ -29,9 +33,6 @@ keeps the declarations of the enumerations and the ABI ([sub_module]). *)
 
 Section mono.
   Context {σ : genv}.
-
-  (** The type is not an enumeration. *)
-  Definition not_enum (t : type) : Prop := forall nm, t <> Tenum nm.
 
   Lemma representation_type_sub_module tu tu' ty :
     sub_module tu tu' -> not_enum (representation_type tu ty) ->
@@ -140,12 +141,7 @@ Proof. rewrite /is_float_type /nonptr_prim_type. by case: (drop_qualifiers ty). 
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
-
-  (** The proofs use [WM]. A proof that uses [MD] or [OM] says so
-      ([Proof using WM MD OM]). *)
-  #[local] Set Default Proof Using "WM".
+  Context {σ : genv}.
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -176,15 +172,15 @@ Section with_cpp.
       end) -∗
     (∀ b free, Q (Vbool b) free -∗ WPm (Fret (Rval (Vbool b) free), K) Φ) -∗
     WPm (Feval VCo tu' ρ e, KFtobool (type_of e) free1 :: K) Φ.
-  Proof using WM MD.
+  Proof.
     iIntros (Hsub) "#M H HK". iApply ("H" $! tu' with "[//] M").
     iIntros (v free2) "_ H". iIntros (w Hw).
     destruct (is_true v) as [b|] eqn:Hb; last by iDestruct (ERROR_elim with "H") as "[]".
     iApply truth_sound; [done|exact Hw|exact Hb|]. iNext. by iApply "HK".
   Qed.
 
-  Lemma wp_operand_seqand_sound : RULE (@wp_operand_seqand).
-  Proof using WM MD.
+  Lemma wp_operand_seqand : RULE (@E_rules.wp_operand_seqand).
+  Proof.
     intros tu ρ e1 e2 Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (v free1) "_ H". iIntros (w Hw).
@@ -198,8 +194,8 @@ Section with_cpp.
     - iApply ("HK" with "[] H"); last done. by iApply Hbool.
   Qed.
 
-  Lemma wp_operand_seqor_sound : RULE (@wp_operand_seqor).
-  Proof using WM MD.
+  Lemma wp_operand_seqor : RULE (@E_rules.wp_operand_seqor).
+  Proof.
     intros tu ρ e1 e2 Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (v free1) "_ H". iIntros (w Hw).
@@ -214,8 +210,8 @@ Section with_cpp.
   Qed.
   (** ** Conversions to [bool] *)
 
-  Lemma wp_operand_cast_int2bool_sound : RULE (@wp_operand_cast_int2bool).
-  Proof using WM MD.
+  Lemma wp_operand_cast_int2bool : RULE (@E_rules.wp_operand_cast_int2bool).
+  Proof.
     intros tu ρ e Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Ecast Cint2bool e)) eqn:Hok;
@@ -233,7 +229,7 @@ Section with_cpp.
     iNext. iApply ("HK" with "[] Q"); last done. by iApply has_type_bool_ty.
   Qed.
 
-  Lemma wp_operand_cast_ptr2bool_sound : RULE (@wp_operand_cast_ptr2bool).
+  Lemma wp_operand_cast_ptr2bool : RULE (@E_rules.wp_operand_cast_ptr2bool).
   Proof.
     intros tu ρ e Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -251,8 +247,8 @@ Section with_cpp.
 
   (** This proof does not use [OperatorMono]: [conv_int_sub_module] and
       [enum_conv_ok_sub_module] give the monotonicity. *)
-  Lemma wp_operand_cast_integral_sound : RULE (@wp_operand_cast_integral).
-  Proof using WM MD.
+  Lemma wp_operand_cast_integral : RULE (@E_rules.wp_operand_cast_integral).
+  Proof.
     intros tu ρ e t Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Ecast (Cintegral t) e)) eqn:Hok;
@@ -288,7 +284,7 @@ Section with_cpp.
     Q v' free -∗
     (has_type v' t -∗ Q v' free -∗ WPm (Fret (Rval v' free), K) Φ) -∗
     WPm (Fret (Rval w free), KFfloat tu' from t :: K) Φ.
-  Proof using WM MD.
+  Proof.
     iIntros (Hsub Hmod Hnp Hw Hc Hen) "Q HK".
     have Hc' := conv_float_sub_module _ _ _ _ _ _ Hsub Hc.
     have Hen' := enum_conv_ok_sub_module _ _ _ _ _ Hsub
@@ -302,8 +298,8 @@ Section with_cpp.
     by have [_ ?] := conv_float_well_typed _ _ _ _ Hmod Hc'.
   Qed.
 
-  Lemma wp_operand_cast_float2bool_sound : RULE (@wp_operand_cast_float2bool).
-  Proof using WM MD.
+  Lemma wp_operand_cast_float2bool : RULE (@E_rules.wp_operand_cast_float2bool).
+  Proof.
     intros tu ρ e Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Ecast Cfloat2bool e)) eqn:Hok;
@@ -319,8 +315,8 @@ Section with_cpp.
     by iApply (has_type_ty_eq _ Tbool).
   Qed.
 
-  Lemma wp_operand_cast_float2int_sound : RULE (@wp_operand_cast_float2int).
-  Proof using WM MD.
+  Lemma wp_operand_cast_float2int : RULE (@E_rules.wp_operand_cast_float2int).
+  Proof.
     intros tu ρ e t Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Ecast (Cfloat2int t) e)) eqn:Hok;
@@ -339,8 +335,8 @@ Section with_cpp.
   Lemma float_type_not_enum t nm : is_float_type t -> drop_qualifiers t <> Tenum nm.
   Proof. rewrite /is_float_type. by case: (drop_qualifiers t). Qed.
 
-  Lemma wp_operand_cast_int2float_sound : RULE (@wp_operand_cast_int2float).
-  Proof using WM MD.
+  Lemma wp_operand_cast_int2float : RULE (@E_rules.wp_operand_cast_int2float).
+  Proof.
     intros tu ρ e t Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Ecast (Cint2float t) e)) eqn:Hok;
@@ -357,8 +353,8 @@ Section with_cpp.
     by iApply (has_type_ty_eq _ t).
   Qed.
 
-  Lemma wp_operand_cast_float_sound : RULE (@wp_operand_cast_float).
-  Proof using WM MD.
+  Lemma wp_operand_cast_float : RULE (@E_rules.wp_operand_cast_float).
+  Proof.
     intros tu ρ e t Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCo (Ecast (Cfloat t) e)) eqn:Hok;
@@ -377,7 +373,7 @@ Section with_cpp.
 
   (** ** Bit casts *)
 
-  Lemma wp_operand_cast_bitcast_sound : RULE (@wp_operand_cast_bitcast).
+  Lemma wp_operand_cast_bitcast : RULE (@E_rules.wp_operand_cast_bitcast).
   Proof.
     intros tu ρ e t Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -393,7 +389,7 @@ Section with_cpp.
   Qed.
   (** ** Conversions to [void] *)
 
-  Lemma wp_operand_cast_tovoid_sound : RULE (@wp_operand_cast_tovoid).
+  Lemma wp_operand_cast_tovoid : RULE (@E_rules.wp_operand_cast_tovoid).
   Proof.
     intros tu ρ e Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -462,13 +458,13 @@ Section with_cpp.
       [has_type (Vptr p) (Tptr ty) -|- valid_ptr p ** [| p = nullptr \/ aligned_ptr_ty ty p |]].
       (The comment of [wp_operand_cast_null] already assumes
       [has_type v Tnullptr |-- has_type v (Tptr ty)].) *)
-  Lemma wp_operand_cast_null_sound : RULE (@wp_operand_cast_null).
+  Lemma wp_operand_cast_null : RULE (@E_rules.wp_operand_cast_null).
   Proof.
     intros tu ρ e ty Q Hp. apply: cast_null_sound.
   Admitted.
 
-  (** TODO(discrepancy): the same gap as [wp_operand_cast_null_sound]. *)
-  Lemma wp_operand_cast_null_int_sound : RULE (@wp_operand_cast_null_int).
+  (** TODO(discrepancy): the same gap as [wp_operand_cast_null]. *)
+  Lemma wp_operand_cast_null_int : RULE (@E_rules.wp_operand_cast_null_int).
   Proof.
     intros tu ρ e ty Q Hrep Hp. apply: cast_null_sound.
   Admitted.
@@ -509,12 +505,12 @@ Section with_cpp.
     iApply (zero_init_val_has_type tu'); done.
   Qed.
 
-  (** TODO(discrepancy): the same gap as [wp_operand_cast_null_sound]. For a
+  (** TODO(discrepancy): the same gap as [wp_operand_cast_null]. For a
       pointer type [Tptr ty'], [zero_init_val] gives the null pointer, and the
       logic has [has_type (Vptr nullptr) (Tptr ty')] only if [ty'] has an
       alignment. The proof covers the other types
       ([wp_operand_implicit_init_aligned_sound]). *)
-  Lemma wp_operand_implicit_init_sound : RULE (@wp_operand_implicit_init).
+  Lemma wp_operand_implicit_init : RULE (@E_rules.wp_operand_implicit_init).
   Proof.
     intros tu ρ ty v Q Hz. apply: wp_operand_implicit_init_aligned_sound; last done.
   Admitted.
@@ -539,21 +535,21 @@ Section with_cpp.
     - iPureIntro. apply: val_related_ty_eq Hw. exact: ty_eq_sym.
   Qed.
 
-  Lemma wp_operand_cast_user_sound : RULE (@wp_operand_cast_user).
+  Lemma wp_operand_cast_user : RULE (@E_rules.wp_operand_cast_user).
   Proof.
     intros tu ρ e Q. apply: passthrough_sound.
     - move=> tu' ρ' K Hok. by rewrite /= Hok.
     - by move=> /Is_true_true.
   Qed.
 
-  Lemma wp_operand_cast_ctor_sound : RULE (@wp_operand_cast_ctor).
+  Lemma wp_operand_cast_ctor : RULE (@E_rules.wp_operand_cast_ctor).
   Proof.
     intros tu ρ t e Q. apply: passthrough_sound.
     - move=> tu' ρ' K Hok. by rewrite /= Hok.
     - by move=> /Is_true_true.
   Qed.
 
-  Lemma wp_operand_explicit_cast_sound : RULE (@wp_operand_explicit_cast).
+  Lemma wp_operand_explicit_cast : RULE (@E_rules.wp_operand_explicit_cast).
   Proof.
     intros tu ρ c t e Q. apply: passthrough_sound.
     - move=> tu' ρ' K Hok. by rewrite /= Hok.
@@ -590,7 +586,7 @@ Section with_cpp.
       done.
   Qed.
 
-  Lemma wp_operand_cast_fun2ptr_cpp_sound : RULE (@wp_operand_cast_fun2ptr_cpp).
+  Lemma wp_operand_cast_fun2ptr_cpp : RULE (@E_rules.wp_operand_cast_fun2ptr_cpp).
   Proof.
     intros tu ρ e Q. rewrite wp_lval_unseal wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -603,7 +599,7 @@ Section with_cpp.
     iApply (has_type_ty_eq _ _ _ Hty). by iApply reference_to_has_type_ptr.
   Qed.
 
-  Lemma wp_operand_cast_array2ptr_sound : RULE (@wp_operand_cast_array2ptr).
+  Lemma wp_operand_cast_array2ptr : RULE (@E_rules.wp_operand_cast_array2ptr).
   Proof.
     intros tu ρ e Q. rewrite wp_operand_unseal /wp_glval.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -727,19 +723,19 @@ Section with_cpp.
     iApply (offset_ret_sound with "H HK"); [done|exact: val_related_unptr Hu' Hw|done].
   Qed.
 
-  (** TODO(discrepancy): the same gap as [wp_operand_cast_null_sound]. A null
+  (** TODO(discrepancy): the same gap as [wp_operand_cast_null]. A null
       operand gives the null pointer at [Tptr ty], and the logic has
       [has_type (Vptr nullptr) (Tptr ty)] only if [ty] has an alignment
       ([align_of_named] needs the layout of the class in [σ]). The proof
       covers the classes with an alignment ([cast_derived2base_sound] with
       [has_type_null_ok]). *)
-  Lemma wp_operand_cast_derived2base_sound : RULE (@wp_operand_cast_derived2base).
+  Lemma wp_operand_cast_derived2base : RULE (@E_rules.wp_operand_cast_derived2base).
   Proof.
     intros tu ρ e ty path Q. apply: cast_derived2base_sound.
   Admitted.
 
-  (** TODO(discrepancy): the same gap as [wp_operand_cast_derived2base_sound]. *)
-  Lemma wp_operand_cast_base2derived_sound : RULE (@wp_operand_cast_base2derived).
+  (** TODO(discrepancy): the same gap as [wp_operand_cast_derived2base]. *)
+  Lemma wp_operand_cast_base2derived : RULE (@E_rules.wp_operand_cast_base2derived).
   Proof.
     intros tu ρ e ty path Q. apply: cast_base2derived_sound.
   Admitted.
@@ -773,13 +769,13 @@ Section with_cpp.
       (Vmember_ptr cls None) (Tmember_pointer (Tnamed cls) ty)] (or the rule
       gives [has_type] of the result to [Q]). The machine part is
       [cast_null2memberptr_sound]. *)
-  Lemma wp_operand_cast_null2memberptr_sound : RULE (@wp_operand_cast_null2memberptr).
+  Lemma wp_operand_cast_null2memberptr : RULE (@E_rules.wp_operand_cast_null2memberptr).
   Proof.
     intros tu ρ cls e ty Q. apply: cast_null2memberptr_sound.
   Admitted.
   (** ** Builtin functions *)
 
-  Lemma wp_operand_cast_builtin2fun_cpp_sound : RULE (@wp_operand_cast_builtin2fun_cpp).
+  Lemma wp_operand_cast_builtin2fun_cpp : RULE (@E_rules.wp_operand_cast_builtin2fun_cpp).
   Proof.
     intros tu ρ cc ar ret args g Q ty e. rewrite wp_lval_unseal wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -795,3 +791,5 @@ Section with_cpp.
     exists 1%N. split; [exact: align_of_function|exact: aligned_ptr_min].
   Qed.
 End with_cpp.
+
+End expr_cast_sound_F.

@@ -30,15 +30,22 @@ Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.call_sound.
 Require Import skylabs.lang.cpp.model.opsem.func_sound.
 Require Import skylabs.lang.cpp.model.opsem.virt_sound.
+(* For the module types of the parameters of the functor. *)
+Require Import skylabs.lang.cpp.model.opsem.array_sound.
+Require Import skylabs.lang.cpp.model.opsem.ref_sound.
+
+Module Type mcall_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import Core : SOUND_CORE Mem Env)
+    (Import func_sound : func_sound_F Mem Env)
+    (Import virt_sound : virt_sound_F Mem Env Core).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
 
 #[local] Set Printing Coercions.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -46,10 +53,10 @@ Section with_cpp.
 
   (** ** The callee side *)
 
-  Lemma method_at_ok_sound tu :
+  Lemma method_at_ok tu :
     tu ⊧ σ -> forall (m : Method) (p : ptr),
     method_at m p ⊢ ∀ ls Q, wp_method tu m ls Q -∗ wp_fptr (type_of_value (Omethod m)) p ls Q.
-  Proof using WM MD.
+  Proof.
     intros Hmod m p. iIntros "#C" (ls Q) "W". rewrite wp_fptr_unseal /wp_fptr_m.
     iModIntro. iSplit.
     { iPureIntro. rewrite /type_of_value /=. by eexists (m_cc m), (m_arity m), _, _. }
@@ -86,10 +93,6 @@ Section with_cpp.
     all: by rewrite _at_tptstoR.
   Qed.
 
-  (** The statement agrees with the axiom of [compile.v]. *)
-  Goal ltac:(let T := type of (@method_at_ok thread_info Σ CL σ) in exact T).
-  Proof using WM MD. exact: method_at_ok_sound. Qed.
-
   (** ** [this] *)
 
   (** The rule [wp_operand_this], with [has_type] of the pointer in place of
@@ -117,7 +120,7 @@ Section with_cpp.
   place of [valid_ptr (_this ρ)] (it implies [valid_ptr] by [has_type_ptr']).
   [wp_operand_this_typed_sound] proves the rule with this fix.
   *)
-  Lemma wp_operand_this_sound : RULE (@wp_operand_this).
+  Lemma wp_operand_this : RULE (@E_rules.wp_operand_this).
   Proof.
   Admitted.
 
@@ -196,7 +199,7 @@ Section with_cpp.
     - by iApply (wp_emcall_static_sound with "M H HK").
   Qed.
 
-  Lemma wp_lval_member_call_sound : RULE (@wp_lval_member_call).
+  Lemma wp_lval_member_call : RULE (@E_rules.wp_lval_member_call).
   Proof.
     intros tu ρ arrow ct fty f obj es vc cv nm Q Hagg _. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -206,7 +209,7 @@ Section with_cpp.
     iIntros "Ref". iApply ("HK" with "Ref Q").
   Qed.
 
-  Lemma wp_xval_member_call_sound : RULE (@wp_xval_member_call).
+  Lemma wp_xval_member_call : RULE (@E_rules.wp_xval_member_call).
   Proof.
     intros tu ρ arrow ct fty f obj es vc cv nm Q Hagg _. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -241,7 +244,7 @@ Section with_cpp.
   of [tptsto_fuzzyR] in [operand_receive].
   [wp_operand_member_call_typed_sound] proves the rule with this fix.
   *)
-  Lemma wp_operand_member_call_sound : RULE (@wp_operand_member_call).
+  Lemma wp_operand_member_call : RULE (@E_rules.wp_operand_member_call).
   Proof.
   Admitted.
 
@@ -297,7 +300,7 @@ Section with_cpp.
     - by iApply mwp_loop; rewrite Hp.
   Qed.
 
-  Lemma wp_lval_operator_call_sound : RULE (@wp_lval_operator_call).
+  Lemma wp_lval_operator_call : RULE (@E_rules.wp_lval_operator_call).
   Proof.
     intros tu ρ oo oi es ty Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -307,7 +310,7 @@ Section with_cpp.
     iIntros "Ref". iApply ("HK" with "Ref Q").
   Qed.
 
-  Lemma wp_xval_operator_call_sound : RULE (@wp_xval_operator_call).
+  Lemma wp_xval_operator_call : RULE (@E_rules.wp_xval_operator_call).
   Proof.
     intros tu ρ oo oi es ty Q. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -337,7 +340,9 @@ Section with_cpp.
   [call_sound.v]). [wp_operand_operator_call_typed_sound] proves the rule
   with the fix ([initializedR] in [operand_receive]).
   *)
-  Lemma wp_operand_operator_call_sound : RULE (@wp_operand_operator_call).
+  Lemma wp_operand_operator_call : RULE (@E_rules.wp_operand_operator_call).
   Proof.
   Admitted.
 End with_cpp.
+
+End mcall_sound_F.

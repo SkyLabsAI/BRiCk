@@ -21,6 +21,9 @@ Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.model.opsem.sound_base.
 
+Module Type expr_agg_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
 #[local] Set Printing Coercions.
 
 Lemma agg_language_version_sub tu tu' :
@@ -41,12 +44,7 @@ Qed.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
-
-  (** The proofs use [WM]. A proof that uses [MD] or [OM] says so
-      ([Proof using WM MD OM]). *)
-  #[local] Set Default Proof Using "WM".
+  Context {σ : genv}.
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
@@ -129,7 +127,7 @@ Section with_cpp.
 
   (** ** Array subscripts *)
 
-  Lemma wp_lval_subscript_sound : RULE (@wp_lval_subscript).
+  Lemma wp_lval_subscript : RULE (@E_rules.wp_lval_subscript).
   Proof.
     intros tu ρ e side vc i t Q Hsch. rewrite wp_lval_unseal /wp_lval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -147,7 +145,7 @@ Section with_cpp.
       iApply (plan_subscript_sound with "Hb Hi H HK"); first done. done.
   Qed.
 
-  Lemma wp_xval_subscript_sound : RULE (@wp_xval_subscript).
+  Lemma wp_xval_subscript : RULE (@E_rules.wp_xval_subscript).
   Proof.
     intros tu ρ e side i t Q Hsch. rewrite wp_xval_unseal /wp_xval_m.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -235,7 +233,7 @@ Section with_cpp.
     all: by iApply (read_decl_obj_mem_sound _ e ty _ free Q _ _ Hty Hplan with "H HK").
   Qed.
 
-  Lemma wp_lval_member_sound : RULE (@wp_lval_member).
+  Lemma wp_lval_member : RULE (@E_rules.wp_lval_member).
   Proof.
     intros tu ρ arrow ty a m mut vc cv nm Q Hagg. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -259,7 +257,7 @@ Section with_cpp.
       all: by iApply (plan_member_sound with "H HK").
   Qed.
 
-  Lemma wp_xval_member_sound : RULE (@wp_xval_member).
+  Lemma wp_xval_member : RULE (@E_rules.wp_xval_member).
   Proof.
     intros tu ρ ty a m mut cv nm Q Hagg. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -306,7 +304,7 @@ Section with_cpp.
       all: wp_tau; by iApply "HK".
   Qed.
 
-  Lemma wp_operand_member_ignore_sound : RULE (@wp_operand_member_ignore).
+  Lemma wp_operand_member_ignore : RULE (@E_rules.wp_operand_member_ignore).
   Proof.
     intros tu ρ arrow obj e Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -315,7 +313,7 @@ Section with_cpp.
     iIntros (v free2) "T Q". iIntros (w Hw). wp_tau. by iApply ("HK" with "T Q").
   Qed.
 
-  Lemma wp_lval_member_ignore_sound : RULE (@wp_lval_member_ignore).
+  Lemma wp_lval_member_ignore : RULE (@E_rules.wp_lval_member_ignore).
   Proof.
     intros tu ρ arrow obj e Q. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -324,7 +322,7 @@ Section with_cpp.
     iIntros (p free2) "T Q". wp_tau. by iApply ("HK" with "T Q").
   Qed.
 
-  Lemma wp_xval_member_ignore_sound : RULE (@wp_xval_member_ignore).
+  Lemma wp_xval_member_ignore : RULE (@E_rules.wp_xval_member_ignore).
   Proof.
     intros tu ρ arrow obj e Q. rewrite wp_xval_unseal wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -333,3 +331,5 @@ Section with_cpp.
     iIntros (p free2) "T Q". wp_tau. by iApply ("HK" with "T Q").
   Qed.
 End with_cpp.
+
+End expr_agg_sound_F.

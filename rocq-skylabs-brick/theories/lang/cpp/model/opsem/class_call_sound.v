@@ -35,21 +35,31 @@ Require Import skylabs.lang.cpp.model.opsem.array_sound.
 Require Import skylabs.lang.cpp.model.opsem.call_sound.
 Require Import skylabs.lang.cpp.model.opsem.ctor_sound.
 Require Import skylabs.lang.cpp.model.opsem.virt_sound.
+(* For the module types of the parameters of the functor. *)
+Require Import skylabs.lang.cpp.model.opsem.ref_sound.
+Require Import skylabs.lang.cpp.model.opsem.func_sound.
+Require Import skylabs.lang.cpp.model.opsem.subobj_sound.
+
+Module Type class_call_sound_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import Core : SOUND_CORE Mem Env)
+    (func_sound : func_sound_F Mem Env)
+    (subobj_sound : subobj_sound_F Mem Env Core)
+    (Import ctor_sound : ctor_sound_F Mem Env Core func_sound subobj_sound)
+    (Import virt_sound : virt_sound_F Mem Env Core).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
 
 #[local] Set Printing Coercions.
 
 Section with_cpp.
   Context {thread_info : biIndex} {Σ : gFunctors} {CL : cpp_logic thread_info Σ}.
-  Context {σ : genv} {MM : MachineMem} {SI : StateInterp σ}.
-  Context {MD : MachineDet} {OM : OperatorMono} {WM : WpModel}.
+  Context {σ : genv}.
 
-  #[local] Set Default Proof Using "WM".
 
   (** The statement of the axiom [ax] of BRiCk. *)
   #[local] Notation RULE ax :=
     ltac:(let T := type of (ax thread_info Σ CL σ) in exact T) (only parsing).
 
-  Lemma wp_init_call_sound : RULE (@wp_init_call).
+  Lemma wp_init_call : RULE (@E_rules.wp_init_call).
   Proof.
     intros tu ρ f es Q addr ty. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -101,7 +111,7 @@ Section with_cpp.
   Qed.
   (** The temporaries of the initializer are destroyed at the end of the
       initialization ([KFinit_clean]). *)
-  Lemma wp_init_clean_sound : RULE (@wp_init_clean).
+  Lemma wp_init_clean : RULE (@E_rules.wp_init_clean).
   Proof.
     intros tu ρ ty e addr Q. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -226,7 +236,7 @@ Section with_cpp.
     by iApply type_ptr_reference_to.
   Qed.
 
-  Lemma wp_init_member_call_sound : RULE (@wp_init_member_call).
+  Lemma wp_init_member_call : RULE (@E_rules.wp_init_member_call).
   Proof.
     intros tu ρ arrow ct f fty es addr vc cv nm obj ty Q Hagg _. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -247,7 +257,7 @@ Section with_cpp.
       by rewrite /= /plan_imcall Hagg.
   Qed.
 
-  Lemma wp_init_operator_call_sound : RULE (@wp_init_operator_call).
+  Lemma wp_init_operator_call : RULE (@E_rules.wp_init_operator_call).
   Proof.
     intros tu ρ addr oo oi es ty Q. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
@@ -294,3 +304,5 @@ Section with_cpp.
     - by iApply mwp_loop; rewrite Hp.
   Qed.
 End with_cpp.
+
+End class_call_sound_F.
