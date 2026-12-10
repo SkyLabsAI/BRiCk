@@ -46,7 +46,7 @@ The [logic](logic) directory contains axiomatic semantics for C++.
 
 
 ## Compilation Axioms
-The [compile.v](compile.v) file contains the axioms about compilation: `code_at`/`method_at`/`ctor_at`/`dtor_at` connect `wp_func`/`wp_method`/`wp_ctor`/`wp_dtor` (defined in [logic/func.v](logic/func.v)) to `wp_fptr`.
+The [compile.v](compile.v) file contains the axioms about compilation: `_at_code_atR_ok`/`_at_method_atR_ok`/`_at_ctor_atR_ok`/`_at_dtor_atR_ok` (about `code_atR`/`method_atR`/`ctor_atR`/`dtor_atR`) connect `wp_func`/`wp_method`/`wp_ctor`/`wp_dtor` (defined in [logic/func.v](logic/func.v)) to `wp_fptr`.
 
 ## cpp2v Integration
 The [parser.v](parser.v) file sets up the environment needed for compiling the results of `cpp2v`.

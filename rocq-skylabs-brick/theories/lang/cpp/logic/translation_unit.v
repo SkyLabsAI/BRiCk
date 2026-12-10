@@ -46,22 +46,22 @@ Section with_cpp.
         | Ofunction f =>
           match f.(f_body) with
           | None => svalidR
-          | Some body => as_Rep (code_at f)
+          | Some body => code_atR f
           end
         | Omethod m =>
           match m.(m_body) with
           | None => svalidR
-          | Some body => as_Rep (method_at m)
+          | Some body => method_atR m
           end
         | Oconstructor c =>
           match c.(c_body) with
           | None => svalidR
-          | Some body => as_Rep (ctor_at c)
+          | Some body => ctor_atR c
           end
         | Odestructor d =>
           match d.(d_body) with
           | None => svalidR
-          | Some body => as_Rep (dtor_at d)
+          | Some body => dtor_atR d
           end
         end.
   #[global] Hint Opaque denoteSymbol : sl_opacity.
@@ -88,8 +88,8 @@ Section with_cpp.
     { rewrite _at_reference_toR reference_to_elim.
       case: (zero_sized_array t) => //= _. by iIntros "(_ & _ & _ & $)". }
     all: intros _; case_match; last by rewrite _at_svalidR.
-    all: rewrite !_at_as_Rep; auto using
-      code_at_strict_valid, method_at_strict_valid, ctor_at_strict_valid, dtor_at_strict_valid.
+    all: auto using
+      _at_code_atR_strict_valid, _at_method_atR_strict_valid, _at_ctor_atR_strict_valid, _at_dtor_atR_strict_valid.
   Qed.
 
   Lemma denoteSymbol_valid n o :
@@ -198,11 +198,11 @@ Section with_cpp.
       [|by rewrite _at_svalidR; apply denoteSymbol_strict_valid].
     all: rewrite /denoteSymbol; case_match eqn:Hb';
       [|by move: Hle => /=; rewrite Hb Hb'; repeat case_match].
-    all: rewrite !_at_as_Rep.
-    - exact: code_at_mono.
-    - exact: method_at_mono.
-    - exact: ctor_at_mono.
-    - exact: dtor_at_mono.
+    all: apply _at_mono.
+    - exact: code_atR_mono.
+    - exact: method_atR_mono.
+    - exact: ctor_atR_mono.
+    - exact: dtor_atR_mono.
   Qed.
 
   (** [denoteModule] is monotone along [sub_module]: a client of [all] can

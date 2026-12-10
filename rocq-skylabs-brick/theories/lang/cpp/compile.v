@@ -31,23 +31,23 @@ Section with_Σ.
       with [σ] (e.g. naming a different destructor for a class) would make
       [wp_func tu f] describe code other than what runs at [p].
    *)
-  Axiom code_at_ok : tu ⊧ σ -> forall (f : Func) p,
-      code_at f p
+  Axiom _at_code_atR_ok : tu ⊧ σ -> forall (f : Func) (p : ptr),
+      p |-> code_atR f
       |-- Forall ls Q, wp_func tu f ls Q -*
                        wp_fptr (Σ:=Σ) (type_of_value (Ofunction f)) p ls Q.
 
-  Axiom method_at_ok : tu ⊧ σ -> forall (m : Method) p,
-      method_at m p
+  Axiom _at_method_atR_ok : tu ⊧ σ -> forall (m : Method) (p : ptr),
+      p |-> method_atR m
       |-- Forall ls Q, wp_method tu m ls Q -*
                        wp_fptr (Σ:=Σ) (type_of_value (Omethod m)) p ls Q.
 
-  Axiom ctor_at_ok : tu ⊧ σ -> forall (c : Ctor) p,
-      ctor_at c p
+  Axiom _at_ctor_atR_ok : tu ⊧ σ -> forall (c : Ctor) (p : ptr),
+      p |-> ctor_atR c
       |-- Forall ls Q, wp_ctor tu c ls Q -*
                        wp_fptr (type_of_value (Oconstructor c)) p ls Q.
 
-  Axiom dtor_at_ok : tu ⊧ σ -> forall (d : Dtor) p,
-      dtor_at d p
+  Axiom _at_dtor_atR_ok : tu ⊧ σ -> forall (d : Dtor) (p : ptr),
+      p |-> dtor_atR d
       |-- Forall ls Q, wp_dtor tu d ls Q -*
                        wp_fptr (type_of_value (Odestructor d)) p ls Q.
   (* END COMPILE SNIPPET *)
