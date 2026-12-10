@@ -1777,10 +1777,10 @@ Module SimpleCPP.
     Definition tptstoR (ty : type) (q : cQp.t) (v : val) : Rep :=
       as_Rep (fun p =>
         [| p <> nullptr |] ** [| is_heap_type ty |] **
+        type_ptr ty p ** (* use the appropriate ghost state instead *)
+        has_type_or_undef v ty **
         Exists (oa : option addr),
-          type_ptr ty p ** (* use the appropriate ghost state instead *)
-          mem_inj_own p oa **
-          oaddr_encodes ty q oa p v ** has_type_or_undef v ty).
+          mem_inj_own p oa ** oaddr_encodes ty q oa p v).
     (* TODO: [tptstoR] should not include [type_ptr] wholesale, but its
     pieces in the new model, replacing [mem_inj_own], and [_at_tptstoR_type_ptr]
     should be proved properly. *)
@@ -1833,21 +1833,22 @@ Module SimpleCPP.
         p |-> tptstoR ty q v.
     Proof.
       rewrite /tptstoR !_at_as_Rep. iSplit.
-      - iIntros "(%Hal & %Hnn & %Hh & %oa & T & M & E & H)".
+      - iIntros "(%Hal & %Hnn & %Hh & T & H & %oa & M & E)".
         have [Hht _] := is_heap_type_realigned _ _ Hh.
         iDestruct (bi.equiv_entails_1_1 _ _ (type_ptr_realigned n ty p) with "[$T]")
           as "[%Hal' T]"; first by iPureIntro.
-        iRevert "E H".
         rewrite oaddr_encodes_realigned // /has_type_or_undef has_type_realigned.
-        iIntros "E H".
         iSplitR; first by iPureIntro. iSplitR; first by iPureIntro.
-        iSplitR; first by iPureIntro. iExists oa. iFrame.
-      - iIntros "([%Hal' %Hh] & %Hnn & %Hht & %oa & T & M & E & H)".
+        iSplitR; first by iPureIntro.
+        iFrame "T H". iExists oa. iFrame.
+      - iIntros "([%Hal' %Hh] & %Hnn & %Hht & T & H & %oa & M & E)".
         iDestruct (bi.equiv_entails_1_2 _ _ (type_ptr_realigned n ty p) with "[$T]")
           as "[%Hal T]"; first by iPureIntro.
         iSplitR; first by iPureIntro. iSplitR; first by iPureIntro.
-        iSplitR; first by iPureIntro. iExists oa.
-        rewrite oaddr_encodes_realigned // /has_type_or_undef has_type_realigned.
+        iSplitR; first by iPureIntro.
+        rewrite /has_type_or_undef has_type_realigned.
+        iFrame "T H". iExists oa.
+        rewrite oaddr_encodes_realigned //.
         iFrame.
     Qed.
 
@@ -1876,7 +1877,7 @@ Module SimpleCPP.
       iAssert [| p <> nullptr |] as %Hnn.
       { iDestruct "T" as "[$ _]". }
       rewrite /tptstoR _at_as_Rep. iSplit; first done. iSplit; first done.
-      iExists None. iFrame "T M Hv". iFrame "V".
+      iFrame "T Hv". iExists None. iFrame "M V".
     Qed.
 
     Lemma _at_tptstoR_physical_intro ty q p v a vs :
@@ -1889,7 +1890,7 @@ Module SimpleCPP.
       iAssert [| p <> nullptr |] as %Hnn.
       { iDestruct "T" as "[$ _]". }
       rewrite /tptstoR _at_as_Rep. iSplit; first done. iSplit; first done.
-      iExists (Some a). iFrame "T M Hv". iExists vs. iFrame.
+      iFrame "T Hv". iExists (Some a). iFrame "M". iExists vs. iFrame.
     Qed.
 
     Lemma _at_tptstoR_ghost_update ty p v v' :
@@ -1898,7 +1899,7 @@ Module SimpleCPP.
     Proof.
       iIntros "(#M & H & #Hv)".
       iEval (rewrite /tptstoR _at_as_Rep) in "H".
-      iDestruct "H" as (Hnn Hheap oa) "(#T & #M' & E & _)".
+      iDestruct "H" as (Hnn Hheap) "(#T & _ & %oa & #M' & E)".
       iDestruct (mem_inj_own_agree with "M M'") as %<-.
       iRename "E" into "V".
       iMod (val_update with "V") as "V".
@@ -1912,7 +1913,7 @@ Module SimpleCPP.
       ∃ oa, mem_inj_own p oa ∗ oaddr_encodes ty q oa p v.
     Proof.
       rewrite /tptstoR _at_as_Rep.
-      iDestruct 1 as (Hnn Hheap oa) "(_ & M & E & _)".
+      iDestruct 1 as (Hnn Hheap) "(_ & _ & %oa & M & E)".
       iExists oa. iFrame.
     Qed.
 
@@ -2277,10 +2278,10 @@ Module SimpleCPP.
       have Ekey := storage_key_cong σ p1 p2 Hdef Hcong.
       rewrite /tptstoR !_at_as_Rep.
       rewrite /mem_inj_own /oaddr_encodes /val_ /ghost_mem_own Ekey.
-      iIntros "(%Hnn & %Hheap & %oa & _ & Mem & Enc & Hval)".
+      iIntros "(%Hnn & %Hheap & _ & Hval & %oa & Mem & Enc)".
       iSplit; first (iDestruct "T2" as "[$ _]").
       iSplit; first done.
-      iExists oa. iFrame "T2 Mem Enc Hval".
+      iFrame "T2 Hval". iExists oa. iFrame "Mem Enc".
     Qed.
 
     Theorem tptstoR_welltyped : forall ty q (v : val),
