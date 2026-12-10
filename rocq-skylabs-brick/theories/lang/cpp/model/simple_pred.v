@@ -2317,20 +2317,19 @@ Module SimpleCPP.
 
   End with_cpp.
 
-    Axiom struct_padding : forall `{!cpp_logic thread_info Σ} {σ:genv},
-      ptr -> globname -> cQp.t -> mpred.
+    Parameter structR : forall `{!cpp_logic thread_info Σ} {σ:genv} (cls : globname) (q : cQp.t), Rep.
 
   Section with_cpp.
     Context `{cpp_logic}.
 
-    #[global] Declare Instance struct_padding_timeless {σ:genv} :  Timeless3 struct_padding.
-    #[global] Declare Instance struct_padding_fractional : forall {σ : genv} p cls, CFractional (struct_padding p cls).
-    #[global] Declare Instance struct_padding_frac_valid :  forall {σ : genv} p cls, CFracValid0 (struct_padding p cls).
+    #[global] Declare Instance structR_timeless {σ:genv} :  Timeless2 structR.
+    #[global] Declare Instance structR_fractional : forall {σ : genv} cls, CFractional (structR cls).
+    #[global] Declare Instance structR_frac_valid :  forall {σ : genv} cls, CFracValid0 (structR cls).
 
-    #[global] Declare Instance struct_padding_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
+    #[global] Declare Instance _at_structR_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
     (* Like [_at_tptstoR_live], an axiom of this model. *)
-    Axiom struct_padding_live : forall {σ : genv} p cls q,
-      struct_padding p cls q |-- live_ptr p ** True.
+    Axiom _at_structR_live : forall {σ : genv} p cls q,
+      p |-> structR cls q |-- live_ptr p ** True.
 
   End with_cpp.
 

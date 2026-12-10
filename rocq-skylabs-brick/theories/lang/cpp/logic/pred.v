@@ -234,7 +234,7 @@ Module Type CPP_LOGIC
           permitted by the standard, but they are supported by standard compilers).
           The problem with 0-sized objects is that they do not have a unique identity
           but the BRiCk semantics will give them an identity using
-          [struct_padding]/[union_padding].
+          [structR]/[unionR].
 
           Mitigation: We currently address this by forbidding reasoning about
                       constructors of 0-sized objects.
@@ -838,30 +838,29 @@ Module Type CPP_LOGIC
   End with_cpp_logic.
 
     (** Padding
-        [struct_padding] and [union_padding] represent the object state of an aggregate.
+        [structR] and [unionR] represent the object state of an aggregate.
         Ownership of this token implies that the object is a alive. They only given when
         an object is fully constructed, and are taken back at the end of the lifetime.
         This is related to the "construction state" in Tahina's work, i.e.
         <https://inria.hal.science/file/index/docid/674663/filename/cpp-construction.pdf>
      *)
-    Axiom struct_padding : forall `{cpp_logic} {σ},
-      ptr -> globname -> cQp.t -> mpred.
+    Parameter structR : forall `{cpp_logic} {σ : genv} (cls : globname) (q : cQp.t), Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance struct_padding_timeless : Timeless3 struct_padding.
-    #[global] Declare Instance struct_padding_fractional : forall p cls, CFractional (struct_padding p cls).
-    #[global] Declare Instance struct_padding_frac_valid : forall p cls, CFracValid0 (struct_padding p cls).
+    #[global] Declare Instance structR_timeless : Timeless2 structR.
+    #[global] Declare Instance structR_fractional : forall cls, CFractional (structR cls).
+    #[global] Declare Instance structR_frac_valid : forall cls, CFracValid0 (structR cls).
 
-    #[global] Declare Instance struct_padding_type_ptr_observe : forall p cls q,
-        Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
+    #[global] Declare Instance _at_structR_type_ptr_observe : forall p cls q,
+        Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
 
     (** The padding of an object is owned memory, so the allocation of the
         object is live. Like [_at_tptstoR_live], this gives liveness only in an
         absorbing context, because [live_ptr] is not persistent. *)
-    Axiom struct_padding_live : forall p cls q,
-      struct_padding p cls q |-- live_ptr p ** True.
+    Axiom _at_structR_live : forall p cls q,
+      p |-> structR cls q |-- live_ptr p ** True.
 
   End with_cpp_logic.
 
@@ -1474,13 +1473,6 @@ Section with_cpp.
   Lemma live_has_alloc_id p :
     live_ptr p ⊢ ∃ aid, [| ptr_alloc_id p = Some aid |] ∗ live_alloc_id aid.
   Proof. rewrite /live_ptr; iIntros. case: (ptr_alloc_id p) => /= [aid|]; eauto. Qed.
-
-  #[global] Instance struct_padding_as_fractional p cls : AsCFractional0 (struct_padding p cls).
-  Proof. solve_as_cfrac. Qed.
-  #[global] Instance struct_padding_valid_observe p q cls : Observe (strict_valid_ptr p) (struct_padding p cls q).
-  Proof. rewrite -type_ptr_strict_valid; apply _. Qed.
-  #[global] Instance struct_paddingR_valid_observe p q cls : Observe (valid_ptr p) (struct_padding p cls q).
-  Proof. rewrite -strict_valid_valid; apply _. Qed.
 
   #[global] Instance union_padding_as_fractional p cls : AsCFractional1 (union_padding p cls).
   Proof. solve_as_cfrac. Qed.

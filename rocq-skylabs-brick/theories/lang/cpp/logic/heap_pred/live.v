@@ -16,7 +16,7 @@ live: [p |-> R ⊢ <absorb> live_ptr p].
 
 - [live_ptr] is not persistent, so this cannot be an [Observe] instance.
 - The conclusion is absorbing, because the primitive axioms
-  ([_at_tptstoR_live], [struct_padding_live], [union_padding_live]) consume
+  ([_at_tptstoR_live], [_at_structR_live], [union_padding_live]) consume
   the points-to fact. A form that gives [R] back (such as
   [live_ptr p ** (live_ptr p -* p |-> R)]) does not follow from them.
 - Rules that need liveness ask for [<absorb> live_ptr p ∧ Q]. The client
