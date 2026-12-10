@@ -464,7 +464,7 @@ Module Type CPP_LOGIC
       note that in the presence of code-loading, function calls will
       require an extra side-condition that the code is loaded.
      *)
-    Parameter code_atR : forall `{cpp_logic} {σ},
+    Parameter func_atR : forall `{cpp_logic} {σ},
       Func -> Rep.
     Parameter method_atR : forall `{cpp_logic} {σ},
       Method -> Rep.
@@ -477,9 +477,9 @@ Module Type CPP_LOGIC
     Section with_genv.
       Context `{cpp_logic} {σ}.
 
-      #[global] Declare Instance code_atR_persistent : forall f, Persistent (code_atR f).
-      #[global] Declare Instance code_atR_affine : forall f, Affine (code_atR f).
-      #[global] Declare Instance code_atR_timeless : forall f, Timeless (code_atR f).
+      #[global] Declare Instance func_atR_persistent : forall f, Persistent (func_atR f).
+      #[global] Declare Instance func_atR_affine : forall f, Affine (func_atR f).
+      #[global] Declare Instance func_atR_timeless : forall f, Timeless (func_atR f).
 
       #[global] Declare Instance method_atR_persistent : forall f, Persistent (method_atR f).
       #[global] Declare Instance method_atR_affine : forall f, Affine (method_atR f).
@@ -493,12 +493,12 @@ Module Type CPP_LOGIC
       #[global] Declare Instance dtor_atR_affine : forall f, Affine (dtor_atR f).
       #[global] Declare Instance dtor_atR_timeless : forall f, Timeless (dtor_atR f).
 
-      Axiom code_atR_live   : forall f,   code_atR f |-- liveR.
+      Axiom func_atR_live   : forall f,   func_atR f |-- liveR.
       Axiom method_atR_live : forall f, method_atR f |-- liveR.
       Axiom ctor_atR_live   : forall f,   ctor_atR f |-- liveR.
       Axiom dtor_atR_live   : forall f,   dtor_atR f |-- liveR.
 
-      Axiom _at_code_atR_strict_valid : forall f (p : ptr), p |-> code_atR f |-- strict_valid_ptr p.
+      Axiom _at_func_atR_strict_valid : forall f (p : ptr), p |-> func_atR f |-- strict_valid_ptr p.
       Axiom _at_method_atR_strict_valid : forall f (p : ptr), p |-> method_atR f |-- strict_valid_ptr p.
       Axiom _at_ctor_atR_strict_valid : forall f (p : ptr), p |-> ctor_atR f |-- strict_valid_ptr p.
       Axiom _at_dtor_atR_strict_valid : forall f (p : ptr), p |-> dtor_atR f |-- strict_valid_ptr p.
@@ -513,9 +513,9 @@ Module Type CPP_LOGIC
     Section with_cpp_logic.
       Context `{cpp_logic} {σ}.
 
-      Axiom code_atR_mono : forall f f',
+      Axiom func_atR_mono : forall f f',
         ObjValue_ler (Ofunction f) (Ofunction f') ->
-        code_atR f' |-- code_atR f.
+        func_atR f' |-- func_atR f.
       Axiom method_atR_mono : forall m m',
         ObjValue_ler (Omethod m) (Omethod m') ->
         method_atR m' |-- method_atR m.
@@ -1025,8 +1025,8 @@ Declare Module Export VALID_PTR : VALID_PTR_AXIOMS PTRS_INTF_AXIOM VALUES_INTF_A
 Section valid_ptr_code.
   Context `{cpp_logic} {σ}.
 
-  Lemma _at_code_atR_valid : forall f (p : ptr), p |-> code_atR f |-- valid_ptr p.
-  Proof. intros. rewrite _at_code_atR_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_func_atR_valid : forall f (p : ptr), p |-> func_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_func_atR_strict_valid; apply strict_valid_valid. Qed.
   Lemma _at_method_atR_valid : forall f (p : ptr), p |-> method_atR f |-- valid_ptr p.
   Proof. intros. rewrite _at_method_atR_strict_valid; apply strict_valid_valid. Qed.
   Lemma _at_ctor_atR_valid : forall f (p : ptr), p |-> ctor_atR f |-- valid_ptr p.

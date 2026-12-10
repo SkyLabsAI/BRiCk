@@ -1501,9 +1501,9 @@ Module SimpleCPP.
     Proof. by rewrite code_own_strict_valid strict_valid_valid. Qed.
     Typeclasses Opaque code_own.
 
-    (** Code assertions are closed under [ObjValue_ler]: [p |-> code_atR f]
+    (** Code assertions are closed under [ObjValue_ler]: [p |-> func_atR f]
         holds if [p] runs code described by some [f' ≥ f]. *)
-    Definition code_atR {_ : genv} (f : Func) : Rep :=
+    Definition func_atR {_ : genv} (f : Func) : Rep :=
       as_Rep (fun p => Exists f', [| ObjValue_ler (Ofunction f) (Ofunction f') |] ** code_own p (inl (inl (inl f')))).
     Definition method_atR {_ : genv} (m : Method) : Rep :=
       as_Rep (fun p => Exists m', [| ObjValue_ler (Omethod m) (Omethod m') |] ** code_own p (inl (inl (inr m')))).
@@ -1512,9 +1512,9 @@ Module SimpleCPP.
     Definition dtor_atR {_ : genv} (d : Dtor) : Rep :=
       as_Rep (fun p => Exists d', [| ObjValue_ler (Odestructor d) (Odestructor d') |] ** code_own p (inr d')).
 
-    Instance code_atR_persistent : forall f, Persistent (code_atR f) := _.
-    Instance code_atR_affine : forall f, Affine (code_atR f) := _.
-    Instance code_atR_timeless : forall f, Timeless (code_atR f) := _.
+    Instance func_atR_persistent : forall f, Persistent (func_atR f) := _.
+    Instance func_atR_affine : forall f, Affine (func_atR f) := _.
+    Instance func_atR_timeless : forall f, Timeless (func_atR f) := _.
 
     Instance method_atR_persistent : forall f, Persistent (method_atR f) := _.
     Instance method_atR_affine : forall f, Affine (method_atR f) := _.
@@ -1528,15 +1528,15 @@ Module SimpleCPP.
     Instance dtor_atR_affine : forall f, Affine (dtor_atR f) := _.
     Instance dtor_atR_timeless : forall f, Timeless (dtor_atR f) := _.
 
-    Axiom code_atR_live   : forall f, code_atR f |-- liveR.
+    Axiom func_atR_live   : forall f, func_atR f |-- liveR.
     Axiom method_atR_live : forall f, method_atR f |-- liveR.
     Axiom ctor_atR_live   : forall f, ctor_atR f |-- liveR.
     Axiom dtor_atR_live   : forall f, dtor_atR f |-- liveR.
 
     Section with_genv.
-      Lemma _at_code_atR_strict_valid f p : p |-> code_atR f |-- strict_valid_ptr p.
+      Lemma _at_func_atR_strict_valid f p : p |-> func_atR f |-- strict_valid_ptr p.
       Proof.
-        rewrite /code_atR _at_as_Rep.
+        rewrite /func_atR _at_as_Rep.
         iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
       Qed.
       Lemma _at_method_atR_strict_valid f p : p |-> method_atR f |-- strict_valid_ptr p.
@@ -1555,11 +1555,11 @@ Module SimpleCPP.
         iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
       Qed.
 
-      Lemma code_atR_mono f f' :
+      Lemma func_atR_mono f f' :
         ObjValue_ler (Ofunction f) (Ofunction f') ->
-        code_atR f' |-- code_atR f.
+        func_atR f' |-- func_atR f.
       Proof.
-        iIntros (?). apply Rep_entails_at => p. rewrite /code_atR !_at_as_Rep.
+        iIntros (?). apply Rep_entails_at => p. rewrite /func_atR !_at_as_Rep.
         iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
       Qed.
       Lemma method_atR_mono m m' :
