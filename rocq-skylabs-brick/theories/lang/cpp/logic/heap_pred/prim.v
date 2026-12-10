@@ -40,24 +40,15 @@ mlock
 Definition primR `{Σ : cpp_logic, σ : genv} (ty : Rtype) (q : cQp.t) (v : val) : Rep :=
   [| ~~ is_raw v |] ** initializedR ty q v.
 
-(* TODO: documentation needed *)
-mlock Definition reference_toR `{Σ : cpp_logic, σ : genv} (ty : Rtype) : Rep :=
-  as_Rep (reference_to ty).
-
-#[global] Instance reference_toR_knoweldge `{Σ : cpp_logic, resolve : genv}
-  : Knowledge1 reference_toR.
-Proof. rewrite reference_toR.unlock; intros. split; refine _. Qed.
-#[global] Instance reference_toR_timeless `{Σ : cpp_logic, resolve : genv}
-  : Timeless1 reference_toR.
-Proof. rewrite reference_toR.unlock; intros. refine _. Qed.
-
+(* [reference_toR] is a parameter of [CPP_LOGIC]; [reference_to] is a sealed
+   definition in [pred.v]. *)
 
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
 
   Lemma _at_reference_toR ty (p : ptr) :
     p |-> reference_toR ty -|- reference_to ty p.
-  Proof. by rewrite reference_toR.unlock _at_as_Rep. Qed.
+  Proof. by rewrite reference_to.unlock. Qed.
 
   Lemma _at_initializedR (p : ptr) ty q v :
     p |-> initializedR ty q v -|- has_type v ty ** p |-> tptsto_fuzzyR ty q v.

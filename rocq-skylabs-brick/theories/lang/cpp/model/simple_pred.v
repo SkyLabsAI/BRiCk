@@ -2519,18 +2519,6 @@ Module SimpleCPP.
       has_type (Vptr p) (Tptr ty) -|- p |-> validR ** [| aligned_ptr_ty ty p |].
     Proof. rewrite _at__validR. apply has_type_ptr'. Qed.
 
-    Lemma _at_reference_to_intro ty p :
-      p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* reference_to ty p.
-    Proof. rewrite _at__validR. apply reference_to_intro. Qed.
-    Lemma _at_reference_to_elim ty p :
-      reference_to ty p |--
-        [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
-        p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
-    Proof.
-      rewrite reference_to_elim. destruct (zero_sized_array ty); simpl;
-        by rewrite !_at__validR.
-    Qed.
-
     Lemma _at_validR_alloc_id p :
       p |-> validR |-- [| is_Some (ptr_alloc_id p) |].
     Proof. rewrite _at__validR. apply valid_ptr_alloc_id. Qed.
@@ -2668,6 +2656,51 @@ Module SimpleCPP.
       apply observe_at => p. rewrite _at__type_ptrR. apply _at_unionR_type_ptr_observe.
     Qed.
   End type_ptr_rep.
+
+  Definition reference_toR `{cpp_logic} {σ : genv} (ty : Rtype) : Rep :=
+    as_Rep (reference_to ty).
+
+  Section reference_to_rep.
+    Context `{cpp_logic} {σ : genv}.
+
+    Lemma _at__reference_toR (p : ptr) ty :
+      p |-> reference_toR ty -|- reference_to ty p.
+    Proof. by rewrite /reference_toR _at_as_Rep. Qed.
+
+    #[global] Instance reference_toR_knowledge : Knowledge1 reference_toR.
+    Proof. rewrite /reference_toR. intros ty. split; apply _. Qed.
+    #[global] Instance reference_toR_timeless : Timeless1 reference_toR.
+    Proof. rewrite /reference_toR. intros ty. apply _. Qed.
+
+    Lemma _at_has_type_ref' (p : ptr) ty :
+      has_type (Vref p) (Tref ty) |-- p |-> reference_toR ty.
+    Proof. rewrite _at__reference_toR. apply has_type_ref'. Qed.
+    Lemma _at_has_type_rv_ref' (p : ptr) ty :
+      has_type (Vref p) (Trv_ref ty) |-- p |-> reference_toR ty.
+    Proof. rewrite _at__reference_toR. apply has_type_rv_ref'. Qed.
+
+    Lemma reference_toR_erase ty : reference_toR ty -|- reference_toR (erase_qualifiers ty).
+    Proof.
+      apply Rep_equiv_at => p. rewrite !_at__reference_toR. apply reference_to_erase.
+    Qed.
+
+    Lemma _at_reference_toR_intro ty (p : ptr) :
+      p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* p |-> reference_toR ty.
+    Proof. rewrite _at__reference_toR _at__validR. apply reference_to_intro. Qed.
+    Lemma _at_reference_toR_elim ty (p : ptr) :
+      p |-> reference_toR ty |--
+        [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
+        p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
+    Proof.
+      rewrite _at__reference_toR reference_to_elim.
+      destruct (zero_sized_array ty); simpl; by rewrite !_at__validR.
+    Qed.
+
+    Lemma tptstoR_reference_toR ty q v : Observe (reference_toR ty) (tptstoR ty q v).
+    Proof.
+      apply observe_at => p. rewrite _at__reference_toR. apply _at_tptstoR_reference_to.
+    Qed.
+  End reference_to_rep.
 
 End SimpleCPP.
 

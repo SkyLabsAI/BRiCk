@@ -10,6 +10,19 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.10: `CPP_LOGIC` has the `Rep` `reference_toR` in place of the `mpred`
+`reference_to`. The `mpred` `reference_to ty p` is now a sealed definition
+(`mlock`) in `pred.v`, `p |-> reference_toR ty`; use `reference_to.unlock` to
+unfold it. Every old law of `reference_to` is a lemma with the same name and
+statement (`has_type_ref'`, `reference_to_erase`, `reference_to_intro`,
+`reference_to_elim`, `_at_tptstoR_reference_to`, `reference_to_knowledge`,
+`reference_to_timeless`). The laws of `CPP_LOGIC` are `reference_toR_knowledge`,
+`reference_toR_timeless`, `reference_toR_erase`, `tptstoR_reference_toR` on the
+`Rep`, and `_at_has_type_ref'`, `_at_has_type_rv_ref'`,
+`_at_reference_toR_intro`, `_at_reference_toR_elim` on `p |-> reference_toR ty`.
+The sealed definition `reference_toR` in `heap_pred/prim.v` and
+`reference_toR.unlock` are gone; `reference_to.unlock` replaces the latter.
+
 2026.12.10: `CPP_LOGIC` has the `Rep` `type_ptrR` in place of the `mpred`
 `type_ptr`. The `mpred` `type_ptr ty p` is now a sealed definition (`mlock`)
 in `pred.v`, `p |-> type_ptrR ty`; use `type_ptr.unlock` to unfold it. Every
