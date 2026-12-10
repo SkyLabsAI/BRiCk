@@ -123,9 +123,824 @@ Definition fill_initlist (desiredsz : N) (es : list Expr) (f : Expr) : list Expr
   let actualsz := N.of_nat (length es) in
   es ++ replicateN (desiredsz - actualsz) f.
 
-Module Type Expr
+(** [EXPR_DEFS] has the definitions of [Expr]. It has no axioms.
+    A model instantiates it to state the rules that it proves. *)
+Module Type EXPR_DEFS
     (Import WPE : WPE_SIG)
     (Import L : WP_LOGIC WPE).
+  (* Needed for [Unfold wp_test] *)
+  #[local] Arguments wp_test [_ _ _ _] _ _ _.
+  #[local] Open Scope free_scope.
+
+  Section with_resolve.
+    Context `{Σ : cpp_logic} {resolve:genv}.
+    Variables (tu : translation_unit) (ρ : region).
+
+    #[local] Notation wp_lval := (wp_lval tu ρ).
+    #[local] Notation wp_xval := (wp_xval tu ρ).
+    #[local] Notation wp_operand := (wp_operand tu ρ).
+    #[local] Notation wp_initialize := (wp_initialize tu ρ).
+    #[local] Notation wp_test := (wp_test tu ρ).
+    #[local] Notation wp_discard := (wp_discard tu ρ).
+    #[local] Notation wp_glval := (wp_glval tu ρ).
+    #[local] Notation wp_args := (wp_args tu ρ).
+    #[local] Notation interp := (interp tu).
+
+    (** The value for the corresponding character literal.
+
+        Because characters are represented uniformly as [N] within the syntax,
+        special handling is necessary for the types <<signed char>> and <<unsigned char>>
+        which are both represented using [Vint].
+
+        The injection for <<unsigned char>> is trivial, but for <<signed char>>
+        we effectively interpret the value as an <<unsigned char>> and use
+        the casting logic to cast it to a <<signed char>>.
+     *)
+    Definition char_literal (char_type : type) : option (N -> val) :=
+      match char_type with
+      | Tchar_ _ => Some $ fun n => Vchar n
+      | Tnum int_rank.Ichar Unsigned => Some $ fun n => Vint $ Z.of_N n
+      | Tnum int_rank.Ichar Signed =>
+          let bits := bitsize.bitsN $ int_rank.bitsize int_rank.Ichar in
+          Some $ fun n => Vint $ of_char bits Unsigned bits Signed n
+      | _ => None
+      end.
+
+    (* The contents of an array initialized by a string literal with the given values.
+       The [ls] does *not* contain the trailing <<NULL>> value. *)
+    Definition fit_to_array (sz : N) (ls : list N) : option (list N) :=
+      if bool_decide (sz <= lengthN ls)%N
+      then None (* the string must fit in the array: <https://eel.is/c++draft/dcl.init.string#2> *)
+      else Some $ ls ++ replicateN (sz - lengthN ls)%N 0%N.
+
+    (* [read_decl p t Q] "returns" the reference referred to by
+       the pointer [p] when the declaration has type [t]. If the resulting value
+       is [r], then [has_type (Vref r) (Tref $ drop_references t)].
+
+       This logic encapsulates the handling of globals, locals, and members
+       that have reference type. In this case, the reference being returned
+       is the one that the reference location points to. If the location's
+       type is not a reference, then the pointer is returned *after* it is
+       checked to be strictly valid.
+     *)
+    Definition read_decl (p : ptr) (t : type) (Q : ptr -> mpred) :=
+      match drop_qualifiers t with
+      | Tref ty
+      | Trv_ref ty =>
+          Exists r,
+          (Exists q, p |-> primR (Tref $ erase_qualifiers ty) q (Vref r) ** True) //\\ Q r
+          (* The rules for [primR] guarantee [reference_to ty r] *)
+      | _ => reference_to (erase_qualifiers t) p ** Q p
+      end.
+
+    Definition read_arrow (arrow : bool) (e : Expr) (Q : ptr -> FreeTemps.t -> mpred) : mpred :=
+      (if arrow then
+         match unptr $ drop_qualifiers $ type_of e with
+         | Some t =>
+             letI* base, free := wp_operand e in
+             match base with
+             | Vptr p => reference_to (erase_qualifiers t) p ** Q p free
+             | _ => False
+             end
+         | _ => False
+         end
+       else
+         wp_glval e Q)%I.
+
+    Lemma read_arrow_frame arrow e Q Q' :
+      Forall p free, Q p free -* Q' p free
+      |-- read_arrow arrow e Q -* read_arrow arrow e Q'.
+    Proof.
+      rewrite /read_arrow.
+      iIntros "K".
+      case_match.
+      { case_match; try iIntros "[]".
+        iApply wp_operand_frame. reflexivity.
+        iIntros (??); case_match; eauto.
+        iIntros "[$ X]"; iApply "K"; iApply "X". }
+      { iApply wp_glval_frame; eauto. reflexivity. }
+    Qed.
+
+    (**
+       [Emember_ignore arrow obj e] represents:
+       - <<obj->e>> if <<arrow = true>>, or
+       - <<obj.e>> if <<arrow = false>>
+       in both cases, <<e>> is a global object, e.g. [Eenum_const] or [Eglobal].
+       The <<obj>> argument is evaluated but the value is not consumed.
+     *)
+
+    Definition wp_ignore_obj (arrow : bool) (e : Expr) (Q : FreeTemps.t -> mpred) : mpred :=
+      read_arrow arrow e (fun _ => Q).
+
+    Definition wp_ptr (vc : ValCat) (e : Expr) (Q : ptr -> FreeTemps.t -> epred) : mpred :=
+      match vc with
+      | Prvalue => wp_operand e $ fun v free => Exists p, [| v = Vptr p |] ** Q p free
+      | Lvalue => wp_lval e Q
+      | Xvalue => wp_xval e Q
+      end.
+
+    Lemma wp_ptr_frame vc e Q Q' :
+      Forall p free, Q p free -* Q' p free |-- wp_ptr vc e Q -* wp_ptr vc e Q'.
+    Proof.
+      rewrite /wp_ptr.
+      case_match; iIntros "X";
+        [ iApply wp_lval_frame
+        | iApply wp_operand_frame
+        | iApply wp_xval_frame ]; try reflexivity; eauto.
+      { iIntros (??) "Y"; iDestruct "Y" as (?) "[% Y]".
+        iExists _; iFrame "%". iApply "X"; eauto. }
+    Qed.
+
+    (* TOOD: This should be extended to support [Vchar] when <<e>> is a
+       character type. In this case, the result should be the result of
+       integral promotion.
+     *)
+    Definition wp_int (e : Expr) (Q : Z -> FreeTemps.t -> epred) : mpred :=
+      letI* v, free := wp_operand e in
+      Exists z, [| v = Vint z |] ** Q z free.
+
+    Lemma wp_int_frame e Q Q' :
+      Forall p free, Q p free -* Q' p free |-- wp_int e Q -* wp_int e Q'.
+    Proof.
+      rewrite /wp_int.
+      iIntros "X"; iApply wp_operand_frame; try reflexivity.
+      { iIntros (??) "Y"; iDestruct "Y" as (?) "[% Y]".
+        iExists _; iFrame "%". iApply "X"; eauto. }
+    Qed.
+
+    (* The semantics of pre- and post- increment/decrement.
+
+       NOTE: This function assumes that [ty1] is the LHS and that the result will
+             that type.
+
+       [pre_op] and [post_op] compute on an under-aligned object
+       ([Trealigned n t]) at its underlying type [t] ([unrealign_head]), and access
+       it at its own type.
+     *)
+    Definition inc_dec_op (op : BinOp) (ty : type) (v : val) : val -> mpred :=
+      if is_arithmetic ty then
+        match promote_integral tu ty with
+        | Some ity => fun v_result =>
+            Exists v' v'',
+              [| conv_int tu ty ity v v' |] **
+              eval_binop tu op ity ity ity v' (Vint 1) v'' **
+              [| conv_int tu ity ty v'' v_result |]
+        | None => fun _ => UNSUPPORTED ""
+        end
+      else if is_pointer ty then
+            (* use eval_binop_impure *)
+             fun v_result => eval_binop tu op ty Tint ty v (Vint 1) v_result
+      else fun _ => UNSUPPORTED "cast-op".
+
+    Definition pre_op (b : BinOp) (ty : type) (e : Expr) (Q : ptr -> FreeTemps.t -> mpred) : mpred :=
+      let ety := erase_qualifiers $ type_of e in
+      wp_lval e (fun a free => Exists v v',
+                   (inc_dec_op b (unrealign_head ety) v v' ** True) //\\
+                   (a |-> primR ety 1$m v **
+                      (a |-> primR ety 1$m v' -* Q a free))).
+
+    Definition post_op (b : BinOp) (ty : type) (e : Expr) (Q : val -> FreeTemps.t -> mpred) : mpred :=
+      let ety := erase_qualifiers $ type_of e in
+      wp_lval e (fun a free => Exists v v',
+                   (inc_dec_op b (unrealign_head ety) v v' ** True) //\\
+                   (a |-> primR ety 1$m v **
+                      (a |-> primR ety 1$m v' -* Q v free))).
+
+    Definition strong_ordering_result_name cmp_res : PrimString.string :=
+      match cmp_res with
+      | Lt => "less"
+      | Eq => "equal"
+      | Gt => "greater"
+      end.
+
+    Definition partial_ordering_result_name (cmp_res : option comparison) : PrimString.string :=
+      match cmp_res with
+      | Some Lt => "less"
+      | Some Eq => "equivalent"
+      | Some Gt => "greater"
+      | None => "unordered"
+      end.
+
+    Definition cmp_res_name (te1 : type) (v1 v2 : val) : option PrimString.string :=
+      match te1, v1, v2 with
+      | Tnum sz sgn, Vint a, Vint b =>
+        (* from arith_as *)
+        if bool_decide (int_rank.t_le int_rank.Iint sz) then
+          let cmp_res := Z.compare a b in
+          Some (strong_ordering_result_name cmp_res)
+        else
+          None
+      | Tfloat_ fty, Vfloat f a, Vfloat f' b =>
+        match decide (f = fty), decide (f' = fty) with
+        | left H, left H' =>
+          let a' := eq_rect f float_type.car a fty H in
+          let b' := eq_rect f' float_type.car b fty H' in
+          let cmp_res := float_value.value_compare a' b' in
+          Some (partial_ordering_result_name cmp_res)
+        | _, _ => None
+        end
+      | _, _, _ => None
+      end.
+
+    (*
+    Casts that occur in initialization expressions.
+    Since object has not truly been initialized yet, the [const]ness can change.
+    *)
+    Variant noop_cast_type : Set :=
+    | AddConst    (_ : type)
+    | RemoveConst (_ : type)
+    | Nothing. (* a real no-op *)
+
+    Definition classify_cast (from to : type) : option noop_cast_type :=
+      let '(from_cv, from_ty) := decompose_type from in
+      let '(to_cv, to_ty) := decompose_type to in
+      if bool_decide (erase_qualifiers from_ty = erase_qualifiers to_ty) then
+        if bool_decide (from_cv = to_cv) then
+          Some Nothing
+        else if bool_decide (from_cv = merge_tq QC to_cv) then
+               Some (RemoveConst from_ty)
+             else if bool_decide (to_cv = merge_tq QC from_cv) then
+                    Some (AddConst to_ty)
+                  else None
+      else None. (* conservatively fail *)
+
+    Record unsupported_init_noop_cast (e : Expr) (from to : type) : Set := {}.
+
+    Definition int2bool_not_num (v : val) : Set.
+    Proof. exact unit. Qed.
+
+    Definition ptr2bool_not_ptr (v : val) : Set.
+    Proof. exact unit. Qed.
+
+    (* Determine if a 0-constant of this type can be used as a pseudonym for <<nullptr>> *)
+    Definition can_represent_null (ty : type) : bool :=
+      match ty with
+      | Tnum _ _ => true
+      | _ => false
+      end.
+
+    Definition UNSUPPORTED_reinterpret_cast (ty1 ty2 : type) : mpred.
+    Proof. exact False%I. Qed.
+
+    (** the ternary operator [_ ? _ : _] has the value category
+     * of the "then" and "else" expressions (which must be the same).
+     * We express this with 4 rules, one for each of [wp_lval],
+     * [wp_operand], [wp_xval], and [wp_init].
+     *)
+    Definition wp_cond {T} (wp : Expr -> (T -> FreeTemps.t -> epred) -> mpred) : Prop :=
+      forall ty tst th el (Q : T -> FreeTemps -> mpred),
+        Unfold WPE.wp_test (wp_test tst (fun c free =>
+           if c
+           then wp th (fun v free' => Q v (free' >*> free))
+           else wp el (fun v free' => Q v (free' >*> free))))
+        |-- wp (Eif tst th el ty) Q.
+
+    (** Gets the type used in an expression like `sizeof` and `alignof` *)
+    Definition get_type (ety : type + Expr) : type :=
+      match ety with
+      | inl ty => ty
+      | inr e => type_of e
+      end.
+
+    (** [wp_call ooe pfty f es Q] calls [f] taking the arguments from the
+        evaluations of [es] and then acts like [Q].
+        [pfty] is the type that the call is being carried out using,
+        i.e. the syntactic type of the function (it is a pointer type).
+
+        NOTE that the AST *must* insert implicit casts for casting
+             qualifiers so that the types match up exactly up to top-level
+             qualifiers, e.g. <<foo(const int)>> will be passed a value of
+             type <<int>> (not <<const int>>). the issue with type-level
+             qualifiers is addressed through the use of [normalize_type]
+             below.
+     *)
+    Definition wp_call (ooe : evaluation_order.t) (pfty : type) (f : Expr) (es : list Expr)
+      (Q : ptr -> FreeTemps -> epred) : mpred :=
+      [| tu ⊧ resolve |] -*
+      match unptr pfty with
+      | Some fty =>
+        let fty := normalize_type fty in
+        match as_function fty with
+        | Some targs =>
+            let eval_f Q := wp_operand f (fun v fr => Exists fp, [| v = Vptr fp |] ** Q fp fr) in
+            letI* fps, vs, ifree, free :=
+               wp_args ooe [eval_f] (targs.(ft_params), targs.(ft_arity)) es in
+            match fps with
+            | [fp] => |> wp_fptr fty fp vs (fun v => interp ifree $ Q v free)
+            | _ => UNREACHABLE ("wp_args did not return a singleton list for pre", fps)
+            end
+        | _ => False
+        end
+      | None => False
+      end.
+
+    Lemma wp_call_frame eo pfty f es Q Q' :
+      Forall ps free, Q ps free -* Q' ps free |-- wp_call eo pfty f es Q -* wp_call eo pfty f es Q'.
+    Proof.
+      rewrite /wp_call.
+      case_match; eauto.
+      case_match; eauto.
+      iIntros "K X Y".
+      iSpecialize ("X" with "Y"); iRevert "X".
+      iApply wp_args_frame.
+      { simpl. iSplit; eauto.
+        iIntros (??) "K". iApply wp_operand_frame. reflexivity.
+        iIntros (??) "X". iDestruct "X" as (?) "[A B]".
+        iExists _; iFrame "A". iApply "K"; eauto. }
+      { iIntros (????).
+        repeat case_match; eauto.
+        iIntros "X"; iNext.
+        iRevert "X". iApply wp_fptr_frame.
+        iIntros (?). iApply interp_frame; iApply "K". }
+    Qed.
+
+    (** [dispatch ct] performs dispatch on the function with the call type.
+
+        Note that BRiCk considers [dispatch] to be something that occurs inside
+        the "function" (i.e. after function entry <https://eel.is/c++draft/expr.call#note-7>).
+        This aligns with the semantics of calling a [virtual] function through
+        a member pointer, e.g. [(obj.*foo)(a,b,c)] when [foo] is a pointer to
+        a [virtual] member function. The standard implementation of this pattern
+        is to have the representation of member function pointers be closures
+        that perform [virtual] resolution if necessary.
+     *)
+    Definition dispatch (ct : dispatch_type) (fty : functype) (fn : obj_name) (this_type : type)
+      (obj : ptr) (args : list ptr) (Q : ptr -> epred) : mpred :=
+      let fty := normalize_type fty in
+      match ct with
+      | Virtual =>
+          match decompose_type this_type with
+          | (tq, Tnamed cls) =>
+              letI* fimpl_addr, impl_class, thisp := resolve_virtual obj cls fn in
+              let this_type := tqualified tq (Tnamed impl_class) in
+              |> wp_mfptr this_type fty fimpl_addr (thisp :: args) Q
+          | _ => False
+          end
+      | Direct => |> wp_mfptr this_type fty (_global fn) (obj :: args) Q
+      | Static => |> wp_fptr fty (_global fn) args Q
+      end.
+
+    Lemma dispatch_frame ct fty fn this_type obj args Q Q' :
+      (Forall p, Q p -* Q' p)
+      |-- dispatch ct fty fn this_type obj args Q -*
+          dispatch ct fty fn this_type obj args Q'.
+    Proof.
+      rewrite /dispatch.
+      iIntros "Q".
+      repeat case_match; try iIntros "[]".
+      { iApply resolve_virtual_frame.
+        iIntros (???). iIntros "X"; iNext; iRevert "X"; iApply wp_mfptr_frame. eauto. }
+      { iIntros "X"; iNext; iRevert "X"; iApply wp_mfptr_frame. eauto. }
+      { iIntros "X"; iNext; iRevert "X"; iApply wp_fptr_frame. eauto. }
+    Qed.
+
+    (** [wp_mcall invoke ooe obj fty es Q] calls a member function on [obj].
+        The function being called is embedded in the [invoke] function which
+        handles the difference between virtual and direct dispatch.
+
+        NOTE that the AST *must* insert implicit casts for casting qualifiers so
+             that the types match up exactly up to top-level qualifiers, e.g.
+             [foo(const int)] will be passed a value of type [int] (not [const
+             int]). the issue with type-level qualifiers is addressed through
+             the use of [normalize_type] below. *)
+
+    Definition wp_mcall (arrow : bool) (invoke : ptr -> list ptr -> (ptr -> epred) -> mpred)
+      ooe (obj : Expr) (fty : functype) (es : list Expr)
+      (Q : ptr -> FreeTemps -> epred) : mpred :=
+      [| tu ⊧ resolve |] -*
+      let fty := normalize_type fty in
+      match args_for <$> as_function fty with
+      | Some targs =>
+        letI* this, args, ifree, free := wp_args ooe [read_arrow arrow obj] targs es in
+        match this with
+        | [this] => invoke this args (fun v => interp ifree $ Q v free)
+        | _ => False
+        end
+      | _ => False
+      end.
+
+    Lemma wp_mcall_frame arrow f this this_type fty es Q Q' :
+      Forall p free, Q p free -* Q' p free
+      |-- (Forall p ps Q Q', (Forall p, Q p -* Q' p) -* f p ps Q -* f p ps Q') -*
+          wp_mcall arrow f this this_type fty es Q -* wp_mcall arrow f this this_type fty es Q'.
+    Proof.
+      rewrite /wp_mcall.
+      case_match; eauto.
+      iIntros "Q f X Y".
+      iSpecialize ("X" with "Y"); iRevert "X".
+      iApply wp_args_frame.
+      { simpl. iSplitL; eauto. rewrite /wp.Mframe.
+        iIntros (??) "X". iApply read_arrow_frame. eauto. }
+      iIntros (????).
+      case_match; try iIntros "[]".
+      case_match; try iIntros "[]".
+      iApply "f". iIntros (?); iApply interp_frame; iApply "Q".
+    Qed.
+
+    (** [explicit_dtor_ok tu ct f]: the member call of [f] is not an explicit
+        destructor call (<<g.~G()>>, a [Direct] call of [Nscoped c Ndtor]) on a
+        class [c] with virtual bases, or on a class that [tu] does not know.
+        Such a call destroys the complete object, virtual bases included
+        ([class.dtor]/13), but the function of [c]'s destructor is the
+        destructor of a base subobject ([wp_dtor]), which leaves the virtual
+        bases alive. The call is not supported. *)
+    Definition explicit_dtor_ok (ct : dispatch_type) (f : obj_name) : bool :=
+      match ct, f with
+      | Direct, Nscoped c Ndtor =>
+          match tu.(types) !! c with
+          | Some (Gstruct _) | Some (Gunion _) | Some (Gopaque _) => true
+          | _ => false
+          end
+      | _, _ => true
+      end.
+
+    (** * Operator Calls
+        These are calls (or member calls) that are written as operators
+        and therefore have (potentially) different order-of-evaluation
+        than regular function or member calls.
+     *)
+    Definition wp_operator_call (oo : OverloadableOperator) (oi : operator_impl) (es : list Expr) Q :=
+      [| tu ⊧ resolve |] -*
+      match oi with
+      | operator_impl.Func f fty =>
+          let fty := normalize_type fty in
+          match args_for <$> as_function fty with
+          | Some targs =>
+            letI* fps, vs, ifree, free := wp_args (evaluation_order.order_of (language_version tu) oo) [] targs es in
+            |> wp_fptr fty (_global f) vs (fun v => interp ifree $ Q v free)
+          | None => False
+          end
+       | operator_impl.MFunc fn ct fty =>
+           match ct with
+           | Static =>
+               let fty := normalize_type fty in
+               match es, args_for <$> as_function fty with
+               | eobj :: es, Some targs =>
+                   let eval_obj : wp.M ptr :=
+                     fun K => wp_discard eobj (fun free => K invalid_ptr free)
+                   in
+                   letI* _fps, vs, ifree, free := wp_args (evaluation_order.order_of (language_version tu) oo) [eval_obj] targs es in
+                   |> wp_fptr fty (_global fn) vs (fun v => interp ifree $ Q v free)
+               | _, _ => False
+               end
+           | Direct
+           | Virtual =>
+               match es with
+               | eobj :: es =>
+                   wp_mcall false (dispatch ct fty fn (type_of eobj)) (evaluation_order.order_of (language_version tu) oo) eobj fty es Q
+               | _ => False
+               end
+           end
+      end%I.
+
+    Lemma wp_operator_call_frame oo oi es Q Q' :
+      (Forall p free, Q p free -* Q' p free) |-- wp_operator_call oo oi es Q -* wp_operator_call oo oi es Q'.
+    Proof.
+      rewrite /wp_operator_call.
+      iIntros "F X Y".
+      iSpecialize ("X" with "Y"); iRevert "X".
+      destruct oi as [f fty | fn ct fty]; simpl.
+      { repeat case_match; try iIntros "[]".
+        iApply wp_args_frame; eauto.
+        iIntros (????) "W !>"; iRevert "W".
+        iApply wp_fptr_frame. iIntros (?); iApply interp_frame.
+        iApply "F". }
+      destruct ct; simpl.
+      { destruct es as [|eobj es]; simpl; try iIntros "[]".
+        iApply (wp_mcall_frame with "F").
+        iIntros (????) "F".
+        by iApply dispatch_frame. }
+      { destruct es as [|eobj es]; simpl; try iIntros "[]".
+        iApply (wp_mcall_frame with "F").
+        iIntros (????) "F".
+        by iApply dispatch_frame. }
+      { destruct es as [|eobj es]; simpl; try iIntros "[]".
+        repeat case_match; try iIntros "[]".
+        iApply wp_args_frame.
+        { simpl. iSplitL; eauto. rewrite /wp.Mframe.
+          iIntros (??) "X". iApply wp_discard_frame; first reflexivity.
+          iIntros (?); iApply "X". }
+        iIntros (????) "W !>"; iRevert "W".
+        iApply wp_fptr_frame. iIntros (?); iApply interp_frame.
+        iApply "F". }
+    Qed.
+
+    #[local] Notation zero_init_val := (zero_init_val tu).
+
+    Lemma zero_init_val_is_scalar ty v : zero_init_val ty = Some v -> is_scalar_type ty = true.
+    Proof.
+      rewrite /zero_init_val/is_scalar_type/representation_type /=. destruct (drop_qualifiers ty) eqn:Hdrop => //; eauto.
+    Qed.
+
+    Lemma well_typed_zero_init_val (MOD : tu ⊧ resolve) : forall ty v,
+        zero_init_val ty = Some v -> has_type_prop v ty.
+    Proof.
+      rewrite /zero_init_val/representation_type. intros.
+      eapply has_type_prop_drop_qualifiers; revert H.
+      destruct (drop_qualifiers ty) eqn:Heq; simpl; try inversion 1; subst.
+      - apply has_nullptr_type.
+      - apply has_int_type. rewrite /bitsize.bound.
+        destruct sz, sgn; compute; intuition congruence.
+      - apply has_type_prop_char_0.
+      - eapply has_type_prop_enum.
+        clear H1. revert H.
+        rewrite /underlying_type/=.
+        destruct (tu.(types) !! gn) eqn:Hglobal => /= //; rewrite Hglobal /= //.
+        destruct g => /=//.
+        intros. do 4 eexists; split; eauto; split; eauto.
+        case_match; try congruence; inversion H; subst; simpl; split; try tauto.
+        + apply has_nullptr_type.
+        + apply has_int_type. rewrite /bitsize.bound; destruct sz,sgn; compute; intuition congruence.
+        + apply has_type_prop_char_0.
+        + apply has_type_prop_bool; eauto.
+        + apply has_float_type.
+        + eapply has_type_prop_nullptr; eauto.
+      - apply has_type_prop_bool. eauto.
+      - apply has_float_type.
+      - eapply has_type_prop_nullptr; eauto.
+    Qed.
+
+    Lemma zero_init_val_erase_drop ty :
+      zero_init_val (erase_qualifiers ty) = zero_init_val (drop_qualifiers ty).
+    Proof. by induction ty. Qed.
+
+    Definition type_of_ctor tu obj : option type :=
+      match tu.(symbols) !! obj with
+      | Some (Oconstructor ctor as v) => Some (type_of_value v)
+      | _ => None
+      end.
+
+    (** [wp_array_init ety base es idx free Q] initializes the elements of
+        the array at [base] starting at index [idx] with the initializers
+        [es], accumulating the temporaries created by the initializers into
+        [free] (the temporaries created so far), and passing all of them to
+        [Q] at the end.
+
+        NOTE: We nest the recursive calls to `wp_array_init` within the
+        continuation of the `wp_initialize` statement to reflect the fact
+        that the C++ Standard introduces sequence-points between all of
+        the elements of an initializer list
+        (c.f. http://eel.is/c++draft/dcl.init.list#4).
+
+        Sequencing does not end the lifetime of temporaries, though: the
+        temporaries created by an element's initializer live until the end
+        of the enclosing full-expression (c.f.
+        http://eel.is/c++draft/class.temporary#4), e.g. the whole
+        init-declarator for <<int arr[2] = { f().x, g() };>>. We therefore
+        thread the temporaries through to the continuation, exactly like
+        [wp_each] does for aggregate class initialization, rather than
+        destroying them (with [interp]) before evaluating the next element.
+     *)
+    Fixpoint wp_array_init (ety : type) (base : ptr) (es : list Expr) (idx : Z)
+      (free : FreeTemps) (Q : FreeTemps -> mpred) : mpred :=
+      match es with
+      | nil =>
+        Q free
+      | e :: rest =>
+         letI* free' := wp_initialize ety (base .[ erase_qualifiers ety ! idx ]) e in
+         wp_array_init ety base rest (Z.succ idx) (free' >*> free) Q
+      end.
+
+    Lemma wp_array_init_frame ety base : forall es ix free Q Q',
+      (Forall f, Q f -* Q' f)
+      |-- wp_array_init ety base es ix free Q -*
+          wp_array_init ety base es ix free Q'.
+    Proof.
+      induction es; simpl; intros; iIntros "X".
+      { iIntros "A"; iApply "X"; iApply "A"; done. }
+      { iApply wp_initialize_frame; [done|]. iIntros (?).
+        by iApply IHes. }
+    Qed.
+
+    (** NOTE this assumes that the C++ abstract machine already owns the array
+        that is being initialized, see [wp_init_initlist_array] *)
+    Definition wp_array_init_fill (ety : type) (base : ptr) (es : list Expr) (f : option Expr) (sz : N)
+               (Q : FreeTemps -> mpred) : mpred :=
+      let len := N.of_nat (length es) in
+      let Q free :=
+          base |-> type_ptrR (Tarray (erase_qualifiers ety) sz) -* Q free
+      in
+      match (len ?= sz)%N with
+      | Lt =>
+          match f with
+          | None => False
+          | Some fill => wp_array_init ety base (fill_initlist sz es fill) 0 FreeTemps.id Q
+          end
+      | Eq => wp_array_init ety base es 0 FreeTemps.id Q
+      (* <http://eel.is/c++draft/dcl.init.general#16.5>
+
+         Programs which contain more initializer expressions than
+         array-members are ill-formed.
+       *)
+      | Gt => False
+      end.
+
+    Lemma wp_array_init_fill_frame ety base es f sz Q Q' :
+      (Forall f, Q f -* Q' f)
+      |-- wp_array_init_fill ety base es f sz Q -*
+          wp_array_init_fill ety base es f sz Q'.
+    Proof.
+      rewrite /wp_array_init_fill.
+      case_match; eauto.
+      { iIntros "H"; iApply wp_array_init_frame.
+        iIntros (?) "A B"; iApply "H"; iApply "A"; done. }
+      { case_match; eauto.
+        iIntros "H".
+        iApply wp_array_init_frame.
+        iIntros (?) "A B"; iApply "H"; iApply "A"; done. }
+    Qed.
+
+    (** [is_array_of aty ety] checks that [aty] is a type representing an
+        array of [ety].
+     *)
+    Definition is_array_of (aty ety : type) : Prop :=
+      match aty with
+      | Tincomplete_array ety' => ety = ety'
+      | Tvariable_array ety' _ => ety = ety'
+      | Tarray ety' _ => ety = ety'
+      | _ => False
+      end.
+
+    Definition struct_inits (s : Struct) (es : list Expr) : option (list Initializer) :=
+      let info :=
+          map (fun b e => {| init_path := InitBase b.1
+                        ; init_init := e |}) s.(s_bases) ++
+          map (fun m e => {| init_path := InitField m.(mem_name)
+                        ; init_init := e |}) s.(s_fields)
+      in
+      if bool_decide (length info = length es) then
+        Some $ List.map (fun '(f,e) => f e) $ combine info es
+      else None.
+
+    Fixpoint wp_each (ps : list (ptr * type * Expr)) (free : FreeTemps.t)(Q : FreeTemps.t -> epred) : mpred :=
+      match ps with
+      | nil => Q free
+      | (p, t, e) :: ps =>
+          let* free' := wp_initialize t p e in
+          wp_each ps (free' >*> free) Q
+      end.
+
+    (** Like [wp_each] for the bases of [cls], each followed by
+        [wp_unsettle_identity], as in [wpi_bases]. *)
+    Fixpoint wp_each_base (cls : globname) (this : ptr) (bs : list (globname * Expr))
+        (free : FreeTemps.t) (Q : FreeTemps.t -> epred) : mpred :=
+      match bs with
+      | nil => Q free
+      | (b, e) :: bs =>
+          let* free' := wp_initialize (Tnamed b) (this ,, _base cls b) e in
+          wp_unsettle_identity (this ,, _base cls b) tu b
+            (wp_each_base cls this bs (free' >*> free) Q)
+      end.
+
+    Definition wp_struct_initlist (cls : globname) (s : Struct) (es : list Expr) (this : ptr)
+      (Q : FreeTemps.t -> epred) : mpred :=
+      (if bool_decide (length es = length s.(s_bases) + length s.(s_fields)) then
+         let* free :=
+           wp_each_base cls this ((fun '(b, e) => (b.1, e)) <$> combine s.(s_bases) es) FreeTemps.id in
+         let* := wp_init_identity this tu cls in
+         let* free :=
+           wp_each ((fun '(m, e) => (this ., (Field cls m.(mem_name)), m.(mem_type), e)) <$> (combine s.(s_fields) $ skipn (length s.(s_bases)) es)) free in
+         this |-> structR cls 1$m -* Q free
+       else False)%I.
+
+
+    (* The standard allows initializing unions in a variety of ways.
+       See <https://eel.is/c++draft/dcl.init.aggr#5>. However, the cpp2v
+       frontend desugars all of these to initialize exactly one element.
+     *)
+    Fixpoint find_member (fld : field_name.t) (ls : list Member) {struct ls} : option (nat * Member) :=
+      match ls with
+      | nil => None
+      | m :: ms =>
+          if bool_decide (m.(mem_name) = fld) then
+            Some (0, m)
+          else
+            first S <$> find_member fld ms
+      end.
+
+    Definition wp_union_initlist (cls : globname) (u : decl.Union)
+      (fld : field_name.t) (e : option Expr) (this : ptr)
+      (Q : FreeTemps.t -> epred) : mpred :=
+      match find_member fld u.(u_fields) with
+      | None => False (* UNSUPPORTED *)
+      | Some (n, m) =>
+          let field_ptr : ptr := this ., (Field cls fld) in
+          letI* free :=
+            match e with
+            | Some init => wp_initialize m.(mem_type) field_ptr init
+            | None => default_initialize tu m.(mem_type) field_ptr
+            end
+          in
+          this |-> unionR cls 1$m (Some n) -* Q free
+      end%I.
+
+    (** [wp_operands es Q] evaluates the operands [es] from left to right and
+        gives [Q] their values and their temporaries. The temporaries of a
+        later operand are destroyed first.
+
+        The elements of a braced-init-list are sequenced in this order
+        (<https://eel.is/c++draft/dcl.init.list#4>), and their temporaries live
+        until the end of the full-expression, as in [wp_array_init]. *)
+    Fixpoint wp_operands (es : list Expr) (Q : list val -> FreeTemps -> mpred) : mpred :=
+      match es with
+      | nil => Q nil FreeTemps.id
+      | e :: es =>
+          letI* v, free := wp_operand e in
+          wp_operands es (fun vs free' => Q (v :: vs) (free' >*> free))
+      end.
+
+    Lemma wp_operands_frame es : forall Q Q',
+      (Forall vs f, Q vs f -* Q' vs f)
+      |-- wp_operands es Q -* wp_operands es Q'.
+    Proof.
+      induction es; simpl; intros; iIntros "X".
+      { iIntros "A"; iApply "X"; iApply "A". }
+      { iApply wp_operand_frame; [done|]. iIntros (??).
+        iApply IHes. iIntros (??). iApply "X". }
+    Qed.
+
+  End with_resolve.
+
+  Section with_resolve__arrayloop.
+    Context `{Σ : cpp_logic} {σ : genv}.
+    Variable (tu : translation_unit).
+
+    #[local] Notation interp := (interp tu).
+
+    (* The following loop is essentially the following:
+       recursion of `sz`:
+       ```
+       Fixpoint _arrayloop_init
+                (ρ : region) (level : N)
+                (targetp : ptr) (init : Expr)
+                (ty : type) (Q : FreeTemps -> epred)
+                (sz : nat) (idx : N)
+                {struct sz}
+         : mpred :=
+         let loop_index := _local ρ (loop_index level) in
+         match sz with
+         | O => Q emp
+         | S sz' =>
+           _at loop_index (primR Tsize_t (1/2) idx) -*
+           wp_init ρ ty (Vptr $ _offset_ptr targetp $ o_sub resolve ty idx) init
+                   (fun free => free **
+                      _at loop_index (primR Tulonglong (1/2) idx) **
+                      _arrayloop_init level sz' ρ (S idx) targetp init ty Q)
+         end%I.
+       ```
+
+       We use `N.peano_rect` to avoid potentially building a large natural number.
+     *)
+    Definition _arrayloop_init
+               (ρ : region) (level : N)
+               (targetp : ptr) (init : Expr)
+               (ty : type) (Q : epred)
+               (* The arguments above this comment are constant throughout the recursion.
+
+                  The arguments below this line will change during the recursion.
+                *)
+               (sz : N) (idx : N)
+      : mpred :=
+      let loop_index := _local ρ (localname.arrayloop_index level) in
+      N.peano_rect (fun _ : N => N -> mpred)
+                   (fun _ => Q)
+                   (fun _ rest idx =>
+                      (* NOTE The abstract machine only provides 1/2 of the ownership
+                           to the program to make it read-only.
+                         NOTE that no "correct" program will ever modify this variable
+                           anyways. *)
+                      loop_index |-> primR Tsize_t 1$c idx -*
+                      wp_initialize tu ρ ty (targetp .[ erase_qualifiers ty ! idx ]) init
+                              (fun free => interp free $
+                                 loop_index |-> primR Tsize_t 1$c idx **
+                                 rest (N.succ idx))) sz idx.
+
+    (* This is here, rather than being next to [Eif] because the evaluation
+       requires extending the region (for the temporary)
+       NOTE that the clang documentation states that the 'else' branch is defined in
+       terms of the opaque value, but, it does not seem possible for the opaque value to
+       be used in this expression.
+     *)
+    Definition wp_cond2 {T} (wp : translation_unit -> region -> Expr -> (T -> FreeTemps.t -> epred) -> mpred) : Prop :=
+      forall tu ρ n ty common tst th el (Q : T -> FreeTemps -> mpred),
+        Forall p,
+           wp_initialize tu ρ (type_of common) p common (fun free =>
+           let ρ' := Rbind (localname.anon n) p ρ in
+           wp_test tu ρ' tst (fun c free'' =>
+             let free := (free'' >*> FreeTemps.delete None ty p >*> free)%free in
+             if c
+             then wp tu ρ' th (fun v free' => Q v (free' >*> free))
+             else wp tu ρ' el (fun v free' => Q v (free' >*> free))))
+        |-- wp tu ρ (Eif2 n common tst th el ty) Q.
+
+  End with_resolve__arrayloop.
+End EXPR_DEFS.
+
+(** [EXPR_RULES] has the axioms of [Expr] and the lemmas that use them. *)
+Module Type EXPR_RULES
+    (Import WPE : WPE_SIG)
+    (Import L : WP_LOGIC WPE)
+    (Import D : EXPR_DEFS WPE L).
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
   #[local] Open Scope free_scope.
@@ -161,6 +976,21 @@ Module Type Expr
     #[local] Notation interp := (interp tu).
 
     #[local] Notation size_of := (@size_of resolve) (only parsing).
+
+    #[local] Notation read_arrow := (read_arrow tu ρ).
+    #[local] Notation wp_ignore_obj := (wp_ignore_obj tu ρ).
+    #[local] Notation wp_ptr := (wp_ptr tu ρ).
+    #[local] Notation wp_int := (wp_int tu ρ).
+    #[local] Notation pre_op := (pre_op tu ρ).
+    #[local] Notation post_op := (post_op tu ρ).
+    #[local] Notation wp_cond := (wp_cond tu ρ).
+    #[local] Notation wp_call := (wp_call tu ρ).
+    #[local] Notation wp_mcall := (wp_mcall tu ρ).
+    #[local] Notation explicit_dtor_ok := (explicit_dtor_ok tu).
+    #[local] Notation wp_operator_call := (wp_operator_call tu ρ).
+    #[local] Notation wp_array_init_fill := (wp_array_init_fill tu ρ).
+    #[local] Notation wp_struct_initlist := (wp_struct_initlist tu ρ).
+    #[local] Notation wp_union_initlist := (wp_union_initlist tu ρ).
 
     (* enumeration constants are prvalues *)
     Axiom wp_operand_enum_const : forall gn id e Q,
@@ -239,33 +1069,6 @@ Module Type Expr
             Q p FreeTemps.id)
       |-- wp_lval (Estring chars (Tchar_ ct)) Q.
 
-    (** The value for the corresponding character literal.
-
-        Because characters are represented uniformly as [N] within the syntax,
-        special handling is necessary for the types <<signed char>> and <<unsigned char>>
-        which are both represented using [Vint].
-
-        The injection for <<unsigned char>> is trivial, but for <<signed char>>
-        we effectively interpret the value as an <<unsigned char>> and use
-        the casting logic to cast it to a <<signed char>>.
-     *)
-    Definition char_literal (char_type : type) : option (N -> val) :=
-      match char_type with
-      | Tchar_ _ => Some $ fun n => Vchar n
-      | Tnum int_rank.Ichar Unsigned => Some $ fun n => Vint $ Z.of_N n
-      | Tnum int_rank.Ichar Signed =>
-          let bits := bitsize.bitsN $ int_rank.bitsize int_rank.Ichar in
-          Some $ fun n => Vint $ of_char bits Unsigned bits Signed n
-      | _ => None
-      end.
-
-    (* The contents of an array initialized by a string literal with the given values.
-       The [ls] does *not* contain the trailing <<NULL>> value. *)
-    Definition fit_to_array (sz : N) (ls : list N) : option (list N) :=
-      if bool_decide (sz <= lengthN ls)%N
-      then None (* the string must fit in the array: <https://eel.is/c++draft/dcl.init.string#2> *)
-      else Some $ ls ++ replicateN (sz - lengthN ls)%N 0%N.
-
     (* Most string literals contain characters, but <<unsigned char>> and
        <<signed char>> are integral types and are therefore represented
        using [Vint].
@@ -303,26 +1106,6 @@ Module Type Expr
           valid_ptr (_this ρ) ** Q (Vptr $ _this ρ) FreeTemps.id
       |-- wp_operand (Ethis ty) Q.
 
-    (* [read_decl p t Q] "returns" the reference referred to by
-       the pointer [p] when the declaration has type [t]. If the resulting value
-       is [r], then [has_type (Vref r) (Tref $ drop_references t)].
-
-       This logic encapsulates the handling of globals, locals, and members
-       that have reference type. In this case, the reference being returned
-       is the one that the reference location points to. If the location's
-       type is not a reference, then the pointer is returned *after* it is
-       checked to be strictly valid.
-     *)
-    Definition read_decl (p : ptr) (t : type) (Q : ptr -> mpred) :=
-      match drop_qualifiers t with
-      | Tref ty
-      | Trv_ref ty =>
-          Exists r,
-          (Exists q, p |-> primR (Tref $ erase_qualifiers ty) q (Vref r) ** True) //\\ Q r
-          (* The rules for [primR] guarantee [reference_to ty r] *)
-      | _ => reference_to (erase_qualifiers t) p ** Q p
-      end.
-
     (* variables and global object references are lvalues *)
     Axiom wp_lval_var : forall ty x Q,
           read_decl (_local ρ x) ty (fun p => Q p FreeTemps.id)
@@ -337,34 +1120,6 @@ Module Type Expr
     Axiom wp_operand_global_member : forall ty cls nm Q,
           Q (Vmember_ptr cls $ Some nm) FreeTemps.id
       |-- wp_operand (Eglobal_member (Nscoped cls nm) ty) Q.
-
-    Definition read_arrow (arrow : bool) (e : Expr) (Q : ptr -> FreeTemps.t -> mpred) : mpred :=
-      (if arrow then
-         match unptr $ drop_qualifiers $ type_of e with
-         | Some t =>
-             letI* base, free := wp_operand e in
-             match base with
-             | Vptr p => reference_to (erase_qualifiers t) p ** Q p free
-             | _ => False
-             end
-         | _ => False
-         end
-       else
-         wp_glval e Q)%I.
-
-    Lemma read_arrow_frame arrow e Q Q' :
-      Forall p free, Q p free -* Q' p free
-      |-- read_arrow arrow e Q -* read_arrow arrow e Q'.
-    Proof.
-      rewrite /read_arrow.
-      iIntros "K".
-      case_match.
-      { case_match; try iIntros "[]".
-        iApply wp_operand_frame. reflexivity.
-        iIntros (??); case_match; eauto.
-        iIntros "[$ X]"; iApply "K"; iApply "X". }
-      { iApply wp_glval_frame; eauto. reflexivity. }
-    Qed.
 
     (* [Emember a f mut ty] is an lvalue by default except when
      * - where [m] is a member enumerator or a non-static member function, or
@@ -392,17 +1147,6 @@ Module Type Expr
       |-- wp_xval (Emember false a m mut ty) Q.
     (* <<e->f>> is never an xvalue because <<e>> must be a pointer *)
 
-    (**
-       [Emember_ignore arrow obj e] represents:
-       - <<obj->e>> if <<arrow = true>>, or
-       - <<obj.e>> if <<arrow = false>>
-       in both cases, <<e>> is a global object, e.g. [Eenum_const] or [Eglobal].
-       The <<obj>> argument is evaluated but the value is not consumed.
-     *)
-
-    Definition wp_ignore_obj (arrow : bool) (e : Expr) (Q : FreeTemps.t -> mpred) : mpred :=
-      read_arrow arrow e (fun _ => Q).
-
     Axiom wp_operand_member_ignore : forall arrow obj e Q,
             (letI* free1 := wp_ignore_obj arrow obj in
              letI* v , free2 := wp_operand e in
@@ -428,42 +1172,6 @@ Module Type Expr
         - a pointer (of value category Prvalue)
         - any array type (of value category GLvalue)
      *)
-
-    Definition wp_ptr (vc : ValCat) (e : Expr) (Q : ptr -> FreeTemps.t -> epred) : mpred :=
-      match vc with
-      | Prvalue => wp_operand e $ fun v free => Exists p, [| v = Vptr p |] ** Q p free
-      | Lvalue => wp_lval e Q
-      | Xvalue => wp_xval e Q
-      end.
-
-    Lemma wp_ptr_frame vc e Q Q' :
-      Forall p free, Q p free -* Q' p free |-- wp_ptr vc e Q -* wp_ptr vc e Q'.
-    Proof.
-      rewrite /wp_ptr.
-      case_match; iIntros "X";
-        [ iApply wp_lval_frame
-        | iApply wp_operand_frame
-        | iApply wp_xval_frame ]; try reflexivity; eauto.
-      { iIntros (??) "Y"; iDestruct "Y" as (?) "[% Y]".
-        iExists _; iFrame "%". iApply "X"; eauto. }
-    Qed.
-
-    (* TOOD: This should be extended to support [Vchar] when <<e>> is a
-       character type. In this case, the result should be the result of
-       integral promotion.
-     *)
-    Definition wp_int (e : Expr) (Q : Z -> FreeTemps.t -> epred) : mpred :=
-      letI* v, free := wp_operand e in
-      Exists z, [| v = Vint z |] ** Q z free.
-
-    Lemma wp_int_frame e Q Q' :
-      Forall p free, Q p free -* Q' p free |-- wp_int e Q -* wp_int e Q'.
-    Proof.
-      rewrite /wp_int.
-      iIntros "X"; iApply wp_operand_frame; try reflexivity.
-      { iIntros (??) "Y"; iDestruct "Y" as (?) "[% Y]".
-        iExists _; iFrame "%". iApply "X"; eauto. }
-    Qed.
 
     (* [Esubscript e i _] when one operand is an array lvalue or pointer.
      * Technically, [vc] is not permitted to be [Xvalue] in this rule.
@@ -550,37 +1258,6 @@ Module Type Expr
           Q v' free)
         |-- wp_operand (Eunop o e ty) Q.
 
-    (* The semantics of pre- and post- increment/decrement.
-
-       NOTE: This function assumes that [ty1] is the LHS and that the result will
-             that type.
-
-       [pre_op] and [post_op] compute on an under-aligned object
-       ([Trealigned n t]) at its underlying type [t] ([unrealign_head]), and access
-       it at its own type.
-     *)
-    Definition inc_dec_op (op : BinOp) (ty : type) (v : val) : val -> mpred :=
-      if is_arithmetic ty then
-        match promote_integral tu ty with
-        | Some ity => fun v_result =>
-            Exists v' v'',
-              [| conv_int tu ty ity v v' |] **
-              eval_binop tu op ity ity ity v' (Vint 1) v'' **
-              [| conv_int tu ity ty v'' v_result |]
-        | None => fun _ => UNSUPPORTED ""
-        end
-      else if is_pointer ty then
-            (* use eval_binop_impure *)
-             fun v_result => eval_binop tu op ty Tint ty v (Vint 1) v_result
-      else fun _ => UNSUPPORTED "cast-op".
-
-    Definition pre_op (b : BinOp) (ty : type) (e : Expr) (Q : ptr -> FreeTemps.t -> mpred) : mpred :=
-      let ety := erase_qualifiers $ type_of e in
-      wp_lval e (fun a free => Exists v v',
-                   (inc_dec_op b (unrealign_head ety) v v' ** True) //\\
-                   (a |-> primR ety 1$m v **
-                      (a |-> primR ety 1$m v' -* Q a free))).
-
     (** `++e`
         https://eel.is/c++draft/expr.pre.incr#1
      *)
@@ -592,13 +1269,6 @@ Module Type Expr
      *)
     Axiom wp_lval_predec : forall e ty Q,
         pre_op Bsub ty e Q |-- wp_lval (Epredec e ty) Q.
-
-    Definition post_op (b : BinOp) (ty : type) (e : Expr) (Q : val -> FreeTemps.t -> mpred) : mpred :=
-      let ety := erase_qualifiers $ type_of e in
-      wp_lval e (fun a free => Exists v v',
-                   (inc_dec_op b (unrealign_head ety) v v' ** True) //\\
-                   (a |-> primR ety 1$m v **
-                      (a |-> primR ety 1$m v' -* Q v free))).
 
     (** `e++`
         https://eel.is/c++draft/expr.post.incr#1
@@ -624,42 +1294,6 @@ Module Type Expr
                 (drop_qualifiers ty) v1 v2 v' ** True) //\\
             Q v' free)
         |-- wp_operand (Ebinop o e1 e2 ty) Q.
-
-    Definition strong_ordering_result_name cmp_res : PrimString.string :=
-      match cmp_res with
-      | Lt => "less"
-      | Eq => "equal"
-      | Gt => "greater"
-      end.
-
-    Definition partial_ordering_result_name (cmp_res : option comparison) : PrimString.string :=
-      match cmp_res with
-      | Some Lt => "less"
-      | Some Eq => "equivalent"
-      | Some Gt => "greater"
-      | None => "unordered"
-      end.
-
-    Definition cmp_res_name (te1 : type) (v1 v2 : val) : option PrimString.string :=
-      match te1, v1, v2 with
-      | Tnum sz sgn, Vint a, Vint b =>
-        (* from arith_as *)
-        if bool_decide (int_rank.t_le int_rank.Iint sz) then
-          let cmp_res := Z.compare a b in
-          Some (strong_ordering_result_name cmp_res)
-        else
-          None
-      | Tfloat_ fty, Vfloat f a, Vfloat f' b =>
-        match decide (f = fty), decide (f' = fty) with
-        | left H, left H' =>
-          let a' := eq_rect f float_type.car a fty H in
-          let b' := eq_rect f' float_type.car b fty H' in
-          let cmp_res := float_value.value_compare a' b' in
-          Some (partial_ordering_result_name cmp_res)
-        | _, _ => None
-        end
-      | _, _, _ => None
-      end.
 
     Axiom wp_init_binop_spaceship : forall e1 e2 ty (addr : ptr) Q,
       let te1 := drop_qualifiers (type_of e1) in
@@ -814,30 +1448,6 @@ Module Type Expr
         Clang states that these casts are only used for adding and removing [const].
      *)
 
-    (*
-    Casts that occur in initialization expressions.
-    Since object has not truly been initialized yet, the [const]ness can change.
-    *)
-    Variant noop_cast_type : Set :=
-    | AddConst    (_ : type)
-    | RemoveConst (_ : type)
-    | Nothing. (* a real no-op *)
-
-    Definition classify_cast (from to : type) : option noop_cast_type :=
-      let '(from_cv, from_ty) := decompose_type from in
-      let '(to_cv, to_ty) := decompose_type to in
-      if bool_decide (erase_qualifiers from_ty = erase_qualifiers to_ty) then
-        if bool_decide (from_cv = to_cv) then
-          Some Nothing
-        else if bool_decide (from_cv = merge_tq QC to_cv) then
-               Some (RemoveConst from_ty)
-             else if bool_decide (to_cv = merge_tq QC from_cv) then
-                    Some (AddConst to_ty)
-                  else None
-      else None. (* conservatively fail *)
-
-    Record unsupported_init_noop_cast (e : Expr) (from to : type) : Set := {}.
-
     (* When <<const>>ness changes in an initialization expression, it changes the
        <<const>>ness of the object that is being initialized. *)
     Axiom wp_init_cast_noop : forall ty e p Q,
@@ -867,9 +1477,6 @@ Module Type Expr
            reference_to ty p ** Q p free)
       |-- wp_xval (Ecast (Cnoop $ Trv_ref ty) e) Q.
 
-    Definition int2bool_not_num (v : val) : Set.
-    Proof. exact unit. Qed.
-
     Axiom wp_operand_cast_int2bool : forall e Q,
          (letI* v, free := wp_operand e in
           match v with
@@ -878,9 +1485,6 @@ Module Type Expr
           | _ => ERROR (int2bool_not_num v)
           end)
       |-- wp_operand (Ecast Cint2bool e) Q.
-
-    Definition ptr2bool_not_ptr (v : val) : Set.
-    Proof. exact unit. Qed.
 
     Axiom wp_operand_cast_ptr2bool : forall e Q,
          (letI* v, free := wp_operand e in
@@ -971,13 +1575,6 @@ Module Type Expr
             wp_discard e (Q (Vmember_ptr cls None))
         |-- wp_operand (Ecast (Cnull2memberptr $ Tmember_pointer (Tnamed cls) ty) e) Q.
 
-    (* Determine if a 0-constant of this type can be used as a pseudonym for <<nullptr>> *)
-    Definition can_represent_null (ty : type) : bool :=
-      match ty with
-      | Tnum _ _ => true
-      | _ => false
-      end.
-
     (* For backwards compatiblity, the C++ semantics allows treating 0-valued integer
        literals (of integral types) as synonymous with <<nullptr>>
        (cf. <https://en.cppreference.com/w/cpp/language/pointer#Null_pointers>).
@@ -1010,9 +1607,6 @@ Module Type Expr
        consistent? *)
     Axiom wp_init_cast_ctor : forall p t' t e Q,
         wp_init t p e Q |-- wp_init t p (Ecast (Cctor t') e) Q.
-
-    Definition UNSUPPORTED_reinterpret_cast (ty1 ty2 : type) : mpred.
-    Proof. exact False%I. Qed.
 
     (*
     (** https://eel.is/c++draft/expr.reinterpret.cast
@@ -1298,19 +1892,6 @@ Module Type Expr
       end
       |-- wp_xval (Ecast (Cdynamic (Trv_ref ty)) e) Q.
 
-    (** the ternary operator [_ ? _ : _] has the value category
-     * of the "then" and "else" expressions (which must be the same).
-     * We express this with 4 rules, one for each of [wp_lval],
-     * [wp_operand], [wp_xval], and [wp_init].
-     *)
-    Definition wp_cond {T} (wp : Expr -> (T -> FreeTemps.t -> epred) -> mpred) : Prop :=
-      forall ty tst th el (Q : T -> FreeTemps -> mpred),
-        Unfold WPE.wp_test (wp_test tst (fun c free =>
-           if c
-           then wp th (fun v free' => Q v (free' >*> free))
-           else wp el (fun v free' => Q v (free' >*> free))))
-        |-- wp (Eif tst th el ty) Q.
-
     Axiom wp_lval_condition : Reduce (wp_cond wp_lval).
     Axiom wp_xval_condition : Reduce (wp_cond wp_xval).
     Axiom wp_operand_condition : Reduce (wp_cond wp_operand).
@@ -1330,13 +1911,6 @@ Module Type Expr
         wp_operand e Q |-- wp_operand (Eimplicit e) Q.
     Axiom wp_init_implicit : forall ty e p Q,
         wp_init ty p e Q |-- wp_init ty p (Eimplicit e) Q.
-
-    (** Gets the type used in an expression like `sizeof` and `alignof` *)
-    Definition get_type (ety : type + Expr) : type :=
-      match ety with
-      | inl ty => ty
-      | inr e => type_of e
-      end.
 
     (** `sizeof(ty)`
         https://eel.is/c++draft/expr.sizeof#1 and https://eel.is/c++draft/expr.sizeof#2
@@ -1384,58 +1958,6 @@ Module Type Expr
         <http://www.open-std.org/jtc1/sc22/wg21/docs/papers/2016/p0145r3.pdf>
      *)
 
-    (** [wp_call ooe pfty f es Q] calls [f] taking the arguments from the
-        evaluations of [es] and then acts like [Q].
-        [pfty] is the type that the call is being carried out using,
-        i.e. the syntactic type of the function (it is a pointer type).
-
-        NOTE that the AST *must* insert implicit casts for casting
-             qualifiers so that the types match up exactly up to top-level
-             qualifiers, e.g. <<foo(const int)>> will be passed a value of
-             type <<int>> (not <<const int>>). the issue with type-level
-             qualifiers is addressed through the use of [normalize_type]
-             below.
-     *)
-    Definition wp_call (ooe : evaluation_order.t) (pfty : type) (f : Expr) (es : list Expr)
-      (Q : ptr -> FreeTemps -> epred) : mpred :=
-      [| tu ⊧ resolve |] -*
-      match unptr pfty with
-      | Some fty =>
-        let fty := normalize_type fty in
-        match as_function fty with
-        | Some targs =>
-            let eval_f Q := wp_operand f (fun v fr => Exists fp, [| v = Vptr fp |] ** Q fp fr) in
-            letI* fps, vs, ifree, free :=
-               wp_args ooe [eval_f] (targs.(ft_params), targs.(ft_arity)) es in
-            match fps with
-            | [fp] => |> wp_fptr fty fp vs (fun v => interp ifree $ Q v free)
-            | _ => UNREACHABLE ("wp_args did not return a singleton list for pre", fps)
-            end
-        | _ => False
-        end
-      | None => False
-      end.
-
-    Lemma wp_call_frame eo pfty f es Q Q' :
-      Forall ps free, Q ps free -* Q' ps free |-- wp_call eo pfty f es Q -* wp_call eo pfty f es Q'.
-    Proof.
-      rewrite /wp_call.
-      case_match; eauto.
-      case_match; eauto.
-      iIntros "K X Y".
-      iSpecialize ("X" with "Y"); iRevert "X".
-      iApply wp_args_frame.
-      { simpl. iSplit; eauto.
-        iIntros (??) "K". iApply wp_operand_frame. reflexivity.
-        iIntros (??) "X". iDestruct "X" as (?) "[A B]".
-        iExists _; iFrame "A". iApply "K"; eauto. }
-      { iIntros (????).
-        repeat case_match; eauto.
-        iIntros "X"; iNext.
-        iRevert "X". iApply wp_fptr_frame.
-        iIntros (?). iApply interp_frame; iApply "K". }
-    Qed.
-
     Axiom wp_lval_call : forall f (es : list Expr) Q (ty := type_of (Ecall f es)),
         wp_call (evaluation_order.order_of (language_version tu) OOCall) (type_of f) f es (fun res free =>
            Reduce (lval_receive ty res $ fun v => Q v free))
@@ -1457,106 +1979,6 @@ Module Type Expr
       |-- wp_init ty addr (Ecall f es) Q.
 
     (** * Member calls *)
-
-    (** [dispatch ct] performs dispatch on the function with the call type.
-
-        Note that BRiCk considers [dispatch] to be something that occurs inside
-        the "function" (i.e. after function entry <https://eel.is/c++draft/expr.call#note-7>).
-        This aligns with the semantics of calling a [virtual] function through
-        a member pointer, e.g. [(obj.*foo)(a,b,c)] when [foo] is a pointer to
-        a [virtual] member function. The standard implementation of this pattern
-        is to have the representation of member function pointers be closures
-        that perform [virtual] resolution if necessary.
-     *)
-    Definition dispatch (ct : dispatch_type) (fty : functype) (fn : obj_name) (this_type : type)
-      (obj : ptr) (args : list ptr) (Q : ptr -> epred) : mpred :=
-      let fty := normalize_type fty in
-      match ct with
-      | Virtual =>
-          match decompose_type this_type with
-          | (tq, Tnamed cls) =>
-              letI* fimpl_addr, impl_class, thisp := resolve_virtual obj cls fn in
-              let this_type := tqualified tq (Tnamed impl_class) in
-              |> wp_mfptr this_type fty fimpl_addr (thisp :: args) Q
-          | _ => False
-          end
-      | Direct => |> wp_mfptr this_type fty (_global fn) (obj :: args) Q
-      | Static => |> wp_fptr fty (_global fn) args Q
-      end.
-
-    Lemma dispatch_frame ct fty fn this_type obj args Q Q' :
-      (Forall p, Q p -* Q' p)
-      |-- dispatch ct fty fn this_type obj args Q -*
-          dispatch ct fty fn this_type obj args Q'.
-    Proof.
-      rewrite /dispatch.
-      iIntros "Q".
-      repeat case_match; try iIntros "[]".
-      { iApply resolve_virtual_frame.
-        iIntros (???). iIntros "X"; iNext; iRevert "X"; iApply wp_mfptr_frame. eauto. }
-      { iIntros "X"; iNext; iRevert "X"; iApply wp_mfptr_frame. eauto. }
-      { iIntros "X"; iNext; iRevert "X"; iApply wp_fptr_frame. eauto. }
-    Qed.
-
-    (** [wp_mcall invoke ooe obj fty es Q] calls a member function on [obj].
-        The function being called is embedded in the [invoke] function which
-        handles the difference between virtual and direct dispatch.
-
-        NOTE that the AST *must* insert implicit casts for casting qualifiers so
-             that the types match up exactly up to top-level qualifiers, e.g.
-             [foo(const int)] will be passed a value of type [int] (not [const
-             int]). the issue with type-level qualifiers is addressed through
-             the use of [normalize_type] below. *)
-
-    Definition wp_mcall (arrow : bool) (invoke : ptr -> list ptr -> (ptr -> epred) -> mpred)
-      ooe (obj : Expr) (fty : functype) (es : list Expr)
-      (Q : ptr -> FreeTemps -> epred) : mpred :=
-      [| tu ⊧ resolve |] -*
-      let fty := normalize_type fty in
-      match args_for <$> as_function fty with
-      | Some targs =>
-        letI* this, args, ifree, free := wp_args ooe [read_arrow arrow obj] targs es in
-        match this with
-        | [this] => invoke this args (fun v => interp ifree $ Q v free)
-        | _ => False
-        end
-      | _ => False
-      end.
-
-    Lemma wp_mcall_frame arrow f this this_type fty es Q Q' :
-      Forall p free, Q p free -* Q' p free
-      |-- (Forall p ps Q Q', (Forall p, Q p -* Q' p) -* f p ps Q -* f p ps Q') -*
-          wp_mcall arrow f this this_type fty es Q -* wp_mcall arrow f this this_type fty es Q'.
-    Proof.
-      rewrite /wp_mcall.
-      case_match; eauto.
-      iIntros "Q f X Y".
-      iSpecialize ("X" with "Y"); iRevert "X".
-      iApply wp_args_frame.
-      { simpl. iSplitL; eauto. rewrite /wp.Mframe.
-        iIntros (??) "X". iApply read_arrow_frame. eauto. }
-      iIntros (????).
-      case_match; try iIntros "[]".
-      case_match; try iIntros "[]".
-      iApply "f". iIntros (?); iApply interp_frame; iApply "Q".
-    Qed.
-
-    (** [explicit_dtor_ok tu ct f]: the member call of [f] is not an explicit
-        destructor call (<<g.~G()>>, a [Direct] call of [Nscoped c Ndtor]) on a
-        class [c] with virtual bases, or on a class that [tu] does not know.
-        Such a call destroys the complete object, virtual bases included
-        ([class.dtor]/13), but the function of [c]'s destructor is the
-        destructor of a base subobject ([wp_dtor]), which leaves the virtual
-        bases alive. The call is not supported. *)
-    Definition explicit_dtor_ok (ct : dispatch_type) (f : obj_name) : bool :=
-      match ct, f with
-      | Direct, Nscoped c Ndtor =>
-          match tu.(types) !! c with
-          | Some (Gstruct _) | Some (Gunion _) | Some (Gopaque _) => true
-          | _ => false
-          end
-      | _, _ => true
-      end.
 
     Axiom wp_lval_member_call : forall arrow ct fty f obj es vc cv nm Q,
         arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
@@ -1592,77 +2014,6 @@ Module Type Expr
            wp_mcall arrow (dispatch ct fty f $ tqualified cv (Tnamed nm)) (evaluation_order.order_of (language_version tu) OOCall) obj fty es in
          init_receive addr res $ Q free)
      |-- wp_init ty addr (Emember_call arrow (inl (f, ct, fty)) obj es) Q.
-
-    (** * Operator Calls
-        These are calls (or member calls) that are written as operators
-        and therefore have (potentially) different order-of-evaluation
-        than regular function or member calls.
-     *)
-    Definition wp_operator_call (oo : OverloadableOperator) (oi : operator_impl) (es : list Expr) Q :=
-      [| tu ⊧ resolve |] -*
-      match oi with
-      | operator_impl.Func f fty =>
-          let fty := normalize_type fty in
-          match args_for <$> as_function fty with
-          | Some targs =>
-            letI* fps, vs, ifree, free := wp_args (evaluation_order.order_of (language_version tu) oo) [] targs es in
-            |> wp_fptr fty (_global f) vs (fun v => interp ifree $ Q v free)
-          | None => False
-          end
-       | operator_impl.MFunc fn ct fty =>
-           match ct with
-           | Static =>
-               let fty := normalize_type fty in
-               match es, args_for <$> as_function fty with
-               | eobj :: es, Some targs =>
-                   let eval_obj : wp.M ptr :=
-                     fun K => wp_discard eobj (fun free => K invalid_ptr free)
-                   in
-                   letI* _fps, vs, ifree, free := wp_args (evaluation_order.order_of (language_version tu) oo) [eval_obj] targs es in
-                   |> wp_fptr fty (_global fn) vs (fun v => interp ifree $ Q v free)
-               | _, _ => False
-               end
-           | Direct
-           | Virtual =>
-               match es with
-               | eobj :: es =>
-                   wp_mcall false (dispatch ct fty fn (type_of eobj)) (evaluation_order.order_of (language_version tu) oo) eobj fty es Q
-               | _ => False
-               end
-           end
-      end%I.
-
-    Lemma wp_operator_call_frame oo oi es Q Q' :
-      (Forall p free, Q p free -* Q' p free) |-- wp_operator_call oo oi es Q -* wp_operator_call oo oi es Q'.
-    Proof.
-      rewrite /wp_operator_call.
-      iIntros "F X Y".
-      iSpecialize ("X" with "Y"); iRevert "X".
-      destruct oi as [f fty | fn ct fty]; simpl.
-      { repeat case_match; try iIntros "[]".
-        iApply wp_args_frame; eauto.
-        iIntros (????) "W !>"; iRevert "W".
-        iApply wp_fptr_frame. iIntros (?); iApply interp_frame.
-        iApply "F". }
-      destruct ct; simpl.
-      { destruct es as [|eobj es]; simpl; try iIntros "[]".
-        iApply (wp_mcall_frame with "F").
-        iIntros (????) "F".
-        by iApply dispatch_frame. }
-      { destruct es as [|eobj es]; simpl; try iIntros "[]".
-        iApply (wp_mcall_frame with "F").
-        iIntros (????) "F".
-        by iApply dispatch_frame. }
-      { destruct es as [|eobj es]; simpl; try iIntros "[]".
-        repeat case_match; try iIntros "[]".
-        iApply wp_args_frame.
-        { simpl. iSplitL; eauto. rewrite /wp.Mframe.
-          iIntros (??) "X". iApply wp_discard_frame; first reflexivity.
-          iIntros (?); iApply "X". }
-        iIntros (????) "W !>"; iRevert "W".
-        iApply wp_fptr_frame. iIntros (?); iApply interp_frame.
-        iApply "F". }
-    Qed.
 
     Axiom wp_operand_operator_call : forall oo oi es (ty := type_of $ Eoperator_call oo oi es) Q,
         (letI* res, free := wp_operator_call oo oi es in
@@ -1825,53 +2176,10 @@ Module Type Expr
 
     #[local] Notation zero_init_val := (zero_init_val tu).
 
-    Lemma zero_init_val_is_scalar ty v : zero_init_val ty = Some v -> is_scalar_type ty = true.
-    Proof.
-      rewrite /zero_init_val/is_scalar_type/representation_type /=. destruct (drop_qualifiers ty) eqn:Hdrop => //; eauto.
-    Qed.
-
-    Lemma well_typed_zero_init_val (MOD : tu ⊧ resolve) : forall ty v,
-        zero_init_val ty = Some v -> has_type_prop v ty.
-    Proof.
-      rewrite /zero_init_val/representation_type. intros.
-      eapply has_type_prop_drop_qualifiers; revert H.
-      destruct (drop_qualifiers ty) eqn:Heq; simpl; try inversion 1; subst.
-      - apply has_nullptr_type.
-      - apply has_int_type. rewrite /bitsize.bound.
-        destruct sz, sgn; compute; intuition congruence.
-      - apply has_type_prop_char_0.
-      - eapply has_type_prop_enum.
-        clear H1. revert H.
-        rewrite /underlying_type/=.
-        destruct (tu.(types) !! gn) eqn:Hglobal => /= //; rewrite Hglobal /= //.
-        destruct g => /=//.
-        intros. do 4 eexists; split; eauto; split; eauto.
-        case_match; try congruence; inversion H; subst; simpl; split; try tauto.
-        + apply has_nullptr_type.
-        + apply has_int_type. rewrite /bitsize.bound; destruct sz,sgn; compute; intuition congruence.
-        + apply has_type_prop_char_0.
-        + apply has_type_prop_bool; eauto.
-        + apply has_float_type.
-        + eapply has_type_prop_nullptr; eauto.
-      - apply has_type_prop_bool. eauto.
-      - apply has_float_type.
-      - eapply has_type_prop_nullptr; eauto.
-    Qed.
-
-    Lemma zero_init_val_erase_drop ty :
-      zero_init_val (erase_qualifiers ty) = zero_init_val (drop_qualifiers ty).
-    Proof. by induction ty. Qed.
-
     Axiom wp_operand_implicit_init : forall ty v Q,
           zero_init_val ty = Some v ->
           Q v FreeTemps.id
       |-- wp_operand (Eimplicit_init ty) Q.
-
-    Definition type_of_ctor tu obj : option type :=
-      match tu.(symbols) !! obj with
-      | Some (Oconstructor ctor as v) => Some (type_of_value v)
-      | _ => None
-      end.
 
     Axiom wp_init_constructor : forall cls ty cv (this : ptr) cnd es Q,
       decompose_type ty = (cv, Tnamed cls) ->
@@ -1926,97 +2234,6 @@ Module Type Expr
     Axiom wp_init_lambda : forall ty cls (this : ptr) es Q,
           wp_init ty this (Einitlist es None (Tnamed cls)) Q
       |-- wp_init ty this (Elambda cls es) Q.
-
-    (** [wp_array_init ety base es idx free Q] initializes the elements of
-        the array at [base] starting at index [idx] with the initializers
-        [es], accumulating the temporaries created by the initializers into
-        [free] (the temporaries created so far), and passing all of them to
-        [Q] at the end.
-
-        NOTE: We nest the recursive calls to `wp_array_init` within the
-        continuation of the `wp_initialize` statement to reflect the fact
-        that the C++ Standard introduces sequence-points between all of
-        the elements of an initializer list
-        (c.f. http://eel.is/c++draft/dcl.init.list#4).
-
-        Sequencing does not end the lifetime of temporaries, though: the
-        temporaries created by an element's initializer live until the end
-        of the enclosing full-expression (c.f.
-        http://eel.is/c++draft/class.temporary#4), e.g. the whole
-        init-declarator for <<int arr[2] = { f().x, g() };>>. We therefore
-        thread the temporaries through to the continuation, exactly like
-        [wp_each] does for aggregate class initialization, rather than
-        destroying them (with [interp]) before evaluating the next element.
-     *)
-    Fixpoint wp_array_init (ety : type) (base : ptr) (es : list Expr) (idx : Z)
-      (free : FreeTemps) (Q : FreeTemps -> mpred) : mpred :=
-      match es with
-      | nil =>
-        Q free
-      | e :: rest =>
-         letI* free' := wp_initialize ety (base .[ erase_qualifiers ety ! idx ]) e in
-         wp_array_init ety base rest (Z.succ idx) (free' >*> free) Q
-      end.
-
-    Lemma wp_array_init_frame ety base : forall es ix free Q Q',
-      (Forall f, Q f -* Q' f)
-      |-- wp_array_init ety base es ix free Q -*
-          wp_array_init ety base es ix free Q'.
-    Proof.
-      induction es; simpl; intros; iIntros "X".
-      { iIntros "A"; iApply "X"; iApply "A"; done. }
-      { iApply wp_initialize_frame; [done|]. iIntros (?).
-        by iApply IHes. }
-    Qed.
-
-    (** NOTE this assumes that the C++ abstract machine already owns the array
-        that is being initialized, see [wp_init_initlist_array] *)
-    Definition wp_array_init_fill (ety : type) (base : ptr) (es : list Expr) (f : option Expr) (sz : N)
-               (Q : FreeTemps -> mpred) : mpred :=
-      let len := N.of_nat (length es) in
-      let Q free :=
-          base |-> type_ptrR (Tarray (erase_qualifiers ety) sz) -* Q free
-      in
-      match (len ?= sz)%N with
-      | Lt =>
-          match f with
-          | None => False
-          | Some fill => wp_array_init ety base (fill_initlist sz es fill) 0 FreeTemps.id Q
-          end
-      | Eq => wp_array_init ety base es 0 FreeTemps.id Q
-      (* <http://eel.is/c++draft/dcl.init.general#16.5>
-
-         Programs which contain more initializer expressions than
-         array-members are ill-formed.
-       *)
-      | Gt => False
-      end.
-
-    Lemma wp_array_init_fill_frame ety base es f sz Q Q' :
-      (Forall f, Q f -* Q' f)
-      |-- wp_array_init_fill ety base es f sz Q -*
-          wp_array_init_fill ety base es f sz Q'.
-    Proof.
-      rewrite /wp_array_init_fill.
-      case_match; eauto.
-      { iIntros "H"; iApply wp_array_init_frame.
-        iIntros (?) "A B"; iApply "H"; iApply "A"; done. }
-      { case_match; eauto.
-        iIntros "H".
-        iApply wp_array_init_frame.
-        iIntros (?) "A B"; iApply "H"; iApply "A"; done. }
-    Qed.
-
-    (** [is_array_of aty ety] checks that [aty] is a type representing an
-        array of [ety].
-     *)
-    Definition is_array_of (aty ety : type) : Prop :=
-      match aty with
-      | Tincomplete_array ety' => ety = ety'
-      | Tvariable_array ety' _ => ety = ety'
-      | Tarray ety' _ => ety = ety'
-      | _ => False
-      end.
 
     (** Initializing an array using an initializer list.
         In the clang AST, the types [ty] and [Tarray ety sz] are now always the
@@ -2081,79 +2298,6 @@ Module Type Expr
            then wp_operand e Q
            else False)
       |-- wp_operand (Einitlist (e :: nil) None t) Q.
-
-    Definition struct_inits (s : Struct) (es : list Expr) : option (list Initializer) :=
-      let info :=
-          map (fun b e => {| init_path := InitBase b.1
-                        ; init_init := e |}) s.(s_bases) ++
-          map (fun m e => {| init_path := InitField m.(mem_name)
-                        ; init_init := e |}) s.(s_fields)
-      in
-      if bool_decide (length info = length es) then
-        Some $ List.map (fun '(f,e) => f e) $ combine info es
-      else None.
-
-    Fixpoint wp_each (ps : list (ptr * type * Expr)) (free : FreeTemps.t)(Q : FreeTemps.t -> epred) : mpred :=
-      match ps with
-      | nil => Q free
-      | (p, t, e) :: ps =>
-          let* free' := wp_initialize t p e in
-          wp_each ps (free' >*> free) Q
-      end.
-
-    (** Like [wp_each] for the bases of [cls], each followed by
-        [wp_unsettle_identity], as in [wpi_bases]. *)
-    Fixpoint wp_each_base (cls : globname) (this : ptr) (bs : list (globname * Expr))
-        (free : FreeTemps.t) (Q : FreeTemps.t -> epred) : mpred :=
-      match bs with
-      | nil => Q free
-      | (b, e) :: bs =>
-          let* free' := wp_initialize (Tnamed b) (this ,, _base cls b) e in
-          wp_unsettle_identity (this ,, _base cls b) tu b
-            (wp_each_base cls this bs (free' >*> free) Q)
-      end.
-
-    Definition wp_struct_initlist (cls : globname) (s : Struct) (es : list Expr) (this : ptr)
-      (Q : FreeTemps.t -> epred) : mpred :=
-      (if bool_decide (length es = length s.(s_bases) + length s.(s_fields)) then
-         let* free :=
-           wp_each_base cls this ((fun '(b, e) => (b.1, e)) <$> combine s.(s_bases) es) FreeTemps.id in
-         let* := wp_init_identity this tu cls in
-         let* free :=
-           wp_each ((fun '(m, e) => (this ., (Field cls m.(mem_name)), m.(mem_type), e)) <$> (combine s.(s_fields) $ skipn (length s.(s_bases)) es)) free in
-         this |-> structR cls 1$m -* Q free
-       else False)%I.
-
-
-    (* The standard allows initializing unions in a variety of ways.
-       See <https://eel.is/c++draft/dcl.init.aggr#5>. However, the cpp2v
-       frontend desugars all of these to initialize exactly one element.
-     *)
-    Fixpoint find_member (fld : field_name.t) (ls : list Member) {struct ls} : option (nat * Member) :=
-      match ls with
-      | nil => None
-      | m :: ms =>
-          if bool_decide (m.(mem_name) = fld) then
-            Some (0, m)
-          else
-            first S <$> find_member fld ms
-      end.
-
-    Definition wp_union_initlist (cls : globname) (u : decl.Union)
-      (fld : field_name.t) (e : option Expr) (this : ptr)
-      (Q : FreeTemps.t -> epred) : mpred :=
-      match find_member fld u.(u_fields) with
-      | None => False (* UNSUPPORTED *)
-      | Some (n, m) =>
-          let field_ptr : ptr := this ., (Field cls fld) in
-          letI* free :=
-            match e with
-            | Some init => wp_initialize m.(mem_type) field_ptr init
-            | None => default_initialize tu m.(mem_type) field_ptr
-            end
-          in
-          this |-> unionR cls 1$m (Some n) -* Q free
-      end%I.
 
     (** Using an initializer list to create a `struct`.
 
@@ -2241,31 +2385,6 @@ Module Type Expr
          wp_init ty base e Q)
       |-- wp_init ty base (Einitlist_std backing ty) Q.
 
-    (** [wp_operands es Q] evaluates the operands [es] from left to right and
-        gives [Q] their values and their temporaries. The temporaries of a
-        later operand are destroyed first.
-
-        The elements of a braced-init-list are sequenced in this order
-        (<https://eel.is/c++draft/dcl.init.list#4>), and their temporaries live
-        until the end of the full-expression, as in [wp_array_init]. *)
-    Fixpoint wp_operands (es : list Expr) (Q : list val -> FreeTemps -> mpred) : mpred :=
-      match es with
-      | nil => Q nil FreeTemps.id
-      | e :: es =>
-          letI* v, free := wp_operand e in
-          wp_operands es (fun vs free' => Q (v :: vs) (free' >*> free))
-      end.
-
-    Lemma wp_operands_frame es : forall Q Q',
-      (Forall vs f, Q vs f -* Q' vs f)
-      |-- wp_operands es Q -* wp_operands es Q'.
-    Proof.
-      induction es; simpl; intros; iIntros "X".
-      { iIntros "A"; iApply "X"; iApply "A". }
-      { iApply wp_operand_frame; [done|]. iIntros (??).
-        iApply IHes. iIntros (??). iApply "X". }
-    Qed.
-
   End with_resolve.
 
   (* `Earrayloop_init` needs to extend the region, so we need to start a new section. *)
@@ -2274,6 +2393,7 @@ Module Type Expr
     Variable (tu : translation_unit).
 
     #[local] Notation interp := (interp tu).
+    #[local] Notation _arrayloop_init := (_arrayloop_init tu).
 
     (* `Earrayloop_init` and `Earrayloop_index` correspond, respectively,
        to the `ArrayInitLoopExpr`[1] and `ArrayInitIndexExpr`[2] expressions
@@ -2324,54 +2444,6 @@ Module Type Expr
               True) //\\ Q v FreeTemps.id
       |-- wp_operand tu ρ (Earrayloop_index level ty) Q.
 
-    (* The following loop is essentially the following:
-       recursion of `sz`:
-       ```
-       Fixpoint _arrayloop_init
-                (ρ : region) (level : N)
-                (targetp : ptr) (init : Expr)
-                (ty : type) (Q : FreeTemps -> epred)
-                (sz : nat) (idx : N)
-                {struct sz}
-         : mpred :=
-         let loop_index := _local ρ (loop_index level) in
-         match sz with
-         | O => Q emp
-         | S sz' =>
-           _at loop_index (primR Tsize_t (1/2) idx) -*
-           wp_init ρ ty (Vptr $ _offset_ptr targetp $ o_sub resolve ty idx) init
-                   (fun free => free **
-                      _at loop_index (primR Tulonglong (1/2) idx) **
-                      _arrayloop_init level sz' ρ (S idx) targetp init ty Q)
-         end%I.
-       ```
-
-       We use `N.peano_rect` to avoid potentially building a large natural number.
-     *)
-    Definition _arrayloop_init
-               (ρ : region) (level : N)
-               (targetp : ptr) (init : Expr)
-               (ty : type) (Q : epred)
-               (* The arguments above this comment are constant throughout the recursion.
-
-                  The arguments below this line will change during the recursion.
-                *)
-               (sz : N) (idx : N)
-      : mpred :=
-      let loop_index := _local ρ (localname.arrayloop_index level) in
-      N.peano_rect (fun _ : N => N -> mpred)
-                   (fun _ => Q)
-                   (fun _ rest idx =>
-                      (* NOTE The abstract machine only provides 1/2 of the ownership
-                           to the program to make it read-only.
-                         NOTE that no "correct" program will ever modify this variable
-                           anyways. *)
-                      loop_index |-> primR Tsize_t 1$c idx -*
-                      wp_initialize tu ρ ty (targetp .[ erase_qualifiers ty ! idx ]) init
-                              (fun free => interp free $
-                                 loop_index |-> primR Tsize_t 1$c idx **
-                                 rest (N.succ idx))) sz idx.
-
     Axiom wp_init_arrayloop_init : forall oname level sz ρ (trg : ptr) src init ety ty Q,
           has_type_prop (Vn sz) Tsize_t ->
           is_array_of ty ety ->
@@ -2386,24 +2458,6 @@ Module Type Expr
                                       sz 0)
       |-- wp_init tu ρ (Tarray ety sz) trg
                     (Earrayloop_init oname src level sz init ty) Q.
-
-    (* This is here, rather than being next to [Eif] because the evaluation
-       requires extending the region (for the temporary)
-       NOTE that the clang documentation states that the 'else' branch is defined in
-       terms of the opaque value, but, it does not seem possible for the opaque value to
-       be used in this expression.
-     *)
-    Definition wp_cond2 {T} (wp : translation_unit -> region -> Expr -> (T -> FreeTemps.t -> epred) -> mpred) : Prop :=
-      forall tu ρ n ty common tst th el (Q : T -> FreeTemps -> mpred),
-        Forall p,
-           wp_initialize tu ρ (type_of common) p common (fun free =>
-           let ρ' := Rbind (localname.anon n) p ρ in
-           wp_test tu ρ' tst (fun c free'' =>
-             let free := (free'' >*> FreeTemps.delete None ty p >*> free)%free in
-             if c
-             then wp tu ρ' th (fun v free' => Q v (free' >*> free))
-             else wp tu ρ' el (fun v free' => Q v (free' >*> free))))
-        |-- wp tu ρ (Eif2 n common tst th el ty) Q.
 
     Axiom wp_lval_condition2 : Reduce (wp_cond2 wp_lval).
     Axiom wp_xval_condition2 : Reduce (wp_cond2 wp_xval).
@@ -2492,7 +2546,10 @@ Module Type Expr
       |-- wp_init tu ρ ty base (Einitlist_std backing ty) Q.
 
   End with_resolve__arrayloop.
-End Expr.
+End EXPR_RULES.
+
+Module Type Expr (WPE : WPE_SIG) (L : WP_LOGIC WPE) :=
+  EXPR_DEFS WPE L <+ EXPR_RULES WPE L.
 
 Declare Module E : Expr WPE WPL.
 

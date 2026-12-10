@@ -154,7 +154,7 @@ End access.
 Module Type Expr__bitfield
     (Import WPE : WPE_SIG)
     (Import L : WP_LOGIC WPE)
-    (Import E : Expr WPE L).
+    (Import E : EXPR_DEFS WPE L).
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
 
