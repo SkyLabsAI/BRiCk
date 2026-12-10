@@ -730,9 +730,10 @@ steps (https://eel.is/c++draft/class.base.init#13):
 A constructor has one body and one specification, which describe step
 2 only: [wp_ctor] takes the storage of the non-virtual part
 ([nv_tblockR]) and never initializes a virtual base. The
-specification of such a constructor typically takes the [Rep]s of the
-(already constructed) virtual bases as a pre-condition and returns
-the full [Rep] of the class.
+specification of such a constructor typically takes and gives back
+the [Rep]s of the (already constructed) virtual bases, with their own
+identity: see "Virtual bases at constructor and destructor boundaries"
+in [identity.v].
 
 Step 1 belongs to whoever constructs a complete object:
 [wp_init_complete_vstruct] below. Base-class subobjects are
@@ -743,10 +744,9 @@ introduces the [vbase_ptr] facts of the complete object; initializing
 a base-class subobject derives the facts of that subobject from those
 of the class being constructed ([vbase_facts_down]).
 
-We do not yet update object identities ([wp_init_identity]) across
-virtual bases, so these rules only apply when no class in the
-hierarchy has a virtual function ([no_vtables]); there is then no
-identity to update.
+The identity of each virtual base changes with that of the class being
+constructed ([wp_init_identity_all]), and it changes at each
+constructor call and return as [identity.v] describes.
 *)
 
 (**
@@ -809,6 +809,7 @@ mlock Definition wp_base_ctor_call `{Σ : cpp_logic, σ : genv} (tu : translatio
       if vstruct_nv_ok vs then
         (letI* _, argps, ifree, free := wp_args tu ρ evaluation_order.nd nil arg_types es in
         |> (this |-> nv_tblockR cls 1$m -*
+            letI* := wp_resettle_vbases this tu cls (List.map fst vs.(vs_vbases)) in
             letI* resultp := wp_fptr ctor_type (_global cnd) (this :: argps) in
             letI* := interp tu ifree in
             (* in the semantics, constructors return [void] *)
@@ -856,7 +857,9 @@ Definition wpi_nv_bases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
       (* As in [wpi_bases]: once the base's constructor returns, its
          identity (with its virtual bases') is unsettled until
          [wp_init_identity_all], before the initializer's temporaries are
-         destroyed. *)
+         destroyed. Right before the call of a base constructor, the
+         virtual bases get their own identity again
+         ([wp_resettle_vbases] in [wp_base_ctor_call]). *)
       let pb := this ,, _base cls b in
       let e := match i.(init_init) with Eandclean e => e | e => e end in
       match tu.(types) !! b with
@@ -887,7 +890,8 @@ Definition wp_vstruct_initializer_list `{Σ : cpp_logic, σ : genv} (tu : transl
       | _ :: nil =>
         (* this is a delegating constructor: the target constructs the
            non-virtual part, too. *)
-        wp_base_ctor_call tu ρ cls this e (fun frees => interp tu frees Q)
+        wp_base_ctor_call tu ρ cls this e (fun frees =>
+          wp_enter_vbases this tu cls (List.map fst vs.(vs_vbases)) (interp tu frees Q))
       | _ =>
         ERROR "wp_vstruct_initializer_list: delegating constructor has other initializers"
       end
@@ -942,8 +946,9 @@ Definition wpi_vbases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
       ERROR ("wpi_vbases: missing virtual base class initializer: ", cls, vp.1)
     | i :: nil =>
       (* As in [wpi_nv_bases]: once the virtual base is constructed, its
-         identity is unsettled until the constructor of the complete object
-         settles it, before the initializer's temporaries are destroyed. A
+         identity is unsettled until right before the call of the
+         constructor of the complete object ([wp_resettle_vbases]), before
+         the initializer's temporaries are destroyed. A
          destructor of such a temporary runs before all base initializers
          are complete, so a member call on the virtual base from it is
          undefined ([class.base.init]/18). *)
@@ -985,7 +990,9 @@ calling the constructor [cnd] on the arguments [es].
 After evaluating the arguments, the abstract machine picks the
 locations [pvbs] of the virtual bases, initializes each of them with
 the initializer that the constructor [cnd] has for it, and only then
-calls [cnd], which constructs the non-virtual part.
+calls [cnd], which constructs the non-virtual part. The virtual bases
+have their own identity when [cnd] starts and returns; after the
+return, they are settled for [cls] ([wp_enter_vbases]).
 
 The initializers of the virtual bases belong to [cnd], so this rule
 needs its definition: it does not apply to a constructor that is only
@@ -1018,7 +1025,9 @@ Definition wp_init_complete_vstruct `{Σ : cpp_logic, σ : genv} (tu : translati
         letI* := wpi_vbases tu ρ' cls inits vps in
         letI* := wp_make_mutables tu consts in
         this |-> nv_tblockR cls 1$m -*
+        letI* := wp_resettle_vbases this tu cls (List.map fst vs.(vs_vbases)) in
         letI* resultp := wp_fptr ctor_type (_global cnd) (this :: argps) in
+        letI* := wp_enter_vbases this tu cls (List.map fst vs.(vs_vbases)) in
         letI* := interp tu ifree in
         (* in the semantics, constructors return [void] *)
         resultp |-> primR Tvoid 1$m Vvoid **
@@ -1053,7 +1062,7 @@ Section with_cpp.
       case_match; last apply trivial_frame.
       iIntros "HQ". iApply (wp_args_frame with "[] [HQ]"); first done.
       iIntros (????) "wp !> B". iSpecialize ("wp" with "B"). iRevert "wp".
-      iApply wp_fptr_frame. iIntros (?). iApply interp_frame.
+      iApply vbases_identity_mono. iApply wp_fptr_frame. iIntros (?). iApply interp_frame.
       iIntros "[$ Q]". by iApply "HQ".
     - iIntros "HQ". iApply IHe. iIntros (?). iApply interp_frame. iApply "HQ".
   Qed.
@@ -1073,6 +1082,7 @@ Section with_cpp.
     wp_base_ctor_call tu ρ cls this (Econstructor cnd es t) Q -|-
     (letI* _, argps, ifree, free := wp_args tu ρ evaluation_order.nd nil arg_types es in
      |> (this |-> nv_tblockR cls 1$m -*
+         letI* := wp_resettle_vbases this tu cls (List.map fst vs.(vs_vbases)) in
          letI* resultp := wp_fptr ctor_type (_global cnd) (this :: argps) in
          letI* := interp tu ifree in
          resultp |-> primR Tvoid 1$m Vvoid **
@@ -1151,7 +1161,8 @@ Section with_cpp.
     rewrite /wp_vstruct_initializer_list.
     case_match.
     { repeat (case_match; try by iIntros "_ $"). iIntros "HQ".
-      iApply wp_base_ctor_call_frame. iIntros (?). by iApply interp_frame. }
+      iApply wp_base_ctor_call_frame. iIntros (?).
+      iApply vbases_identity_mono. by iApply interp_frame. }
     { iIntros "HQ". iApply wand_frame.
       iApply wpi_nv_bases_frame. iApply wp_init_identity_all_frame; [try reflexivity ..].
       iApply wpi_members_frame; [reflexivity|]. by iApply wand_frame. }
@@ -1356,16 +1367,21 @@ that implies [type_ptr].
         object, so it only takes the block of memory [nv_tblockR] of
         that part. The virtual bases are constructed beforehand by
         whoever constructs the complete object (see
-        [wp_init_complete_vstruct]).
+        [wp_init_complete_vstruct]). They have their own identity when
+        the constructor starts and returns: it unsettles them first
+        ([wp_unsettle_vbases]) and changes them from [cls] back to their
+        own identity at the end ([wp_leave_vbases]).
         *)
         thisp |-> nv_tblockR ctor.(c_class) 1$m **
         |>
+        letI* := wp_unsettle_vbases thisp tu ctor.(c_class) (List.map fst vs.(vs_vbases)) in
         let ρ vap := Remp (Some thisp) vap Tvoid in
         letI* ρ, cleanup := bind_vars tu ctor.(c_arity) ctor.(c_params) rest_vals ρ in
         letI* := wp_vstruct_initializer_list tu vs ρ ctor.(c_class) thisp inits in
         letI* := wp tu ρ body in
         letI* := Kcleanup tu cleanup in
         letI* := Kreturn_void in
+        letI* := wp_leave_vbases thisp tu ctor.(c_class) (List.map fst vs.(vs_vbases)) in
         |={top}=>?u |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -* Q p
 
       (* This includes [Gopaque]: a constructor initializes the members and
@@ -1416,11 +1432,14 @@ Section wp_ctor.
         iIntros ">wp !> !> % R"; iApply "HQ"; by iApply "wp"
       | _ =>
         iIntros "($ & wp) !>"; iRevert "wp";
+        try iApply vbases_identity_mono;
         iApply bind_vars_frame; [done|]; iIntros (??);
         initializer_list_frame;
         iApply wp_frame; [done|]; iIntros (?);
         iApply Kcleanup_frame; [done|];
-        iApply Kreturn_void_frame; iIntros ">HR !> !> % ?";
+        iApply Kreturn_void_frame;
+        try iApply vbases_identity_mono;
+        iIntros ">HR !> !> % ?";
         iApply "HQ";
         by iApply "HR"
       end.
@@ -1447,11 +1466,14 @@ Section wp_ctor.
         iIntros "wp !> !> % R"; by iApply "wp"
       | _ =>
         iIntros "($ & wp) !>"; iRevert "wp";
+        try iApply vbases_identity_mono;
         iApply bind_vars_frame; [done|]; iIntros (??);
         initializer_list_frame;
         iApply wp_frame; [done|]; iIntros (?);
         iApply Kcleanup_frame; [done|];
-        iApply Kreturn_void_frame; iIntros "HQ !> !> % ?";
+        iApply Kreturn_void_frame;
+        try iApply vbases_identity_mono;
+        iIntros "HQ !> !> % ?";
         by iApply "HQ"
       end.
   Qed.
@@ -1542,7 +1564,7 @@ Definition wpd_nv_bases `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     | Some (Gvstruct bvs) =>
       vbase_facts_down cls b this (List.map fst bvs.(vs_vbases))
         (wp_settle_identity_all pb tu b
-           (wp_base_destructor b (_global bvs.(vs_struct).(s_dtor)) pb
+           (wp_base_destructor tu b (List.map fst bvs.(vs_vbases)) (_global bvs.(vs_struct).(s_dtor)) pb
               (wpd_nv_bases bases Q)))
     | _ => ERROR ("wpd_nv_bases: base is not a class: ", cls, b)
     end
@@ -1561,7 +1583,7 @@ Section with_cpp.
       iApply interp_frame. by iApply IH.
     - iIntros "HQ". iApply vbase_facts_down_frame.
       iApply wp_settle_identity_all_frame; [try reflexivity ..].
-      iApply wp_base_destructor_frame. by iApply IH.
+      iApply wp_base_destructor_frame; [reflexivity|]. by iApply IH.
   Qed.
 End with_cpp.
 
@@ -1655,12 +1677,19 @@ this resource will be consumed immediately.
         of its bases, now with its virtual bases
         ([wp_revert_identity_all]). Each base is settled right before its
         own destructor ([wpd_nv_bases]).
+
+        The virtual bases have their own identity when the destructor
+        starts and returns: it settles them for [cls] first
+        ([wp_enter_vbases]) and gives them their own identity at the end
+        ([wp_resettle_vbases]).
         *)
+        letI* := wp_enter_vbases thisp tu dtor.(d_class) (List.map fst vs.(vs_vbases)) in
         letI* := wp_body in
         thisp |-> structR dtor.(d_class) 1$m **
         let* := wpd_members tu dtor.(d_class) thisp vs.(vs_struct).(s_fields) in
         let* := wp_revert_identity_all thisp tu dtor.(d_class) in
         let* := wpd_nv_bases tu dtor.(d_class) thisp (rev (List.map fst vs.(vs_struct).(s_bases))) in
+        let* := wp_resettle_vbases thisp tu dtor.(d_class) (List.map fst vs.(vs_vbases)) in
         (thisp |-> nv_tblockR dtor.(d_class) 1$m -*
          |={top}=>?upd |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -*
          Q p)
@@ -1691,6 +1720,7 @@ Section wp_dtor.
   Proof.
     iIntros "HQ". rewrite wp_dtor.unlock.
     repeat case_match; auto.
+    all: try iApply vbases_identity_mono.
     all: iIntros "wp !>"; iRevert "wp".
     1,4,7: iIntros ">wp !> !>"; iMod "wp"; iModIntro; iRevert "wp".
     all: try (iApply wp_frame; [done|]; iIntros (?)).
@@ -1701,6 +1731,7 @@ Section wp_dtor.
     all: try iApply vbases_identity_mono.
     all: try (iApply wpd_bases_frame; [done|]).
     all: try iApply wpd_nv_bases_frame.
+    all: try iApply vbases_identity_mono.
     all: try (iIntros "[$ HR]"; iRevert "HR").
     all: iIntros "HR R"; iMod ("HR" with "R") as "HR"; iIntros "!> !> % R".
     all: iApply "HQ".
@@ -1717,6 +1748,7 @@ Section wp_dtor.
     Cbn (Reduce (wp_dtor' false tu d args Q)) |-- wp_dtor tu d args Q.
   Proof.
     rewrite wp_dtor.unlock. repeat case_match; auto.
+    all: try iApply vbases_identity_mono.
     all: iIntros "wp !>"; iRevert "wp".
     1,4,7: iIntros "wp !> !> !>"; iRevert "wp".
     all: try (iApply wp_frame; [done|]; iIntros (?)).
@@ -1727,6 +1759,7 @@ Section wp_dtor.
     all: try iApply vbases_identity_mono.
     all: try (iApply wpd_bases_frame; [done|]).
     all: try iApply wpd_nv_bases_frame.
+    all: try iApply vbases_identity_mono.
     all: try (iIntros "[$ HR]"; iRevert "HR").
     all: iIntros "HR R !>"; iSpecialize ("HR" with "R"); iIntros "!> % R".
     all: iApply ("HR" with "R").
