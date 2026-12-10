@@ -2333,22 +2333,21 @@ Module SimpleCPP.
 
   End with_cpp.
 
-    Axiom union_padding : forall `{!cpp_logic thread_info Σ} {σ:genv},
-      ptr -> globname -> cQp.t -> option nat -> mpred.
+    Parameter unionR : forall `{!cpp_logic thread_info Σ} {σ:genv} (cls : globname) (q : cQp.t) (i : option nat), Rep.
 
   Section with_cpp.
     Context `{cpp_logic}.
 
-    #[global] Declare Instance union_padding_timeless {σ:genv} :  Timeless4 union_padding.
-    #[global] Declare Instance union_padding_fractional : forall {σ : genv} p cls, CFractional1 (union_padding p cls).
-    #[global] Declare Instance union_padding_frac_valid :  forall {σ : genv} p cls, CFracValid1 (union_padding p cls).
+    #[global] Declare Instance union_timeless {σ:genv} :  Timeless3 unionR.
+    #[global] Declare Instance union_fractional : forall {σ : genv} cls, CFractional1 (unionR cls).
+    #[global] Declare Instance union_frac_valid :  forall {σ : genv} cls, CFracValid1 (unionR cls).
 
-    #[global] Declare Instance union_padding_type_ptr_observe : forall {σ : genv} p cls q active,
-        Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
-    #[global] Declare Instance union_padding_agree : forall {σ : genv} p cls q q' i i',
-        Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
-    Axiom union_padding_live : forall {σ : genv} p cls q i,
-      union_padding p cls q i |-- live_ptr p ** True.
+    #[global] Declare Instance _at_unionR_type_ptr_observe : forall {σ : genv} p cls q i,
+        Observe (type_ptr (Tnamed cls) p) (p |-> unionR cls q i).
+    #[global] Declare Instance unionR_agree : forall {σ : genv} cls q q' i i',
+        Observe2 [| i = i' |] (unionR cls q i) (unionR cls q' i').
+    Axiom _at_unionR_live : forall {σ : genv} p cls q i,
+      p |-> unionR cls q i |-- live_ptr p ** True.
 
   End with_cpp.
 

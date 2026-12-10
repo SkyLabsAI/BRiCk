@@ -182,7 +182,7 @@ The virtual address offset of a |link:skylabs.lang.cpp.semantics.ptrs#PTRS.offse
 |project| currently supports reasoning about the layout of (a limited number of) aggregates by embedding the layout information from the Clang front-end into the |project| abstract syntax tree (see |link:skylabs.lang.cpp.syntax.decl#Struct| and |link:skylabs.lang.cpp.syntax.decl#Union|\ ).
 
 In particular, |link:skylabs.lang.cpp.logic.heap_pred.everywhere#union_defR| uses the information from the Clang front-end to provide a disjunction of all of the properly-|link:skylabs.lang.cpp.semantics.ptrs#PTRS.offset| fields of a given union.
-Furthermore, |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.with_cpp.union_padding| tracks the padding which the compiler (may have) inserted *as well as* an identifier which reflects the **active member**.
+Furthermore, |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.unionR| tracks the padding which the compiler (may have) inserted *as well as* an identifier which reflects the **active member**.
 |link:skylabs.lang.cpp.logic.heap_pred.any#anyR_union| enables "translating between" different members of the union.
 
 Because the C++ standard only requires portability of the layout of certain types of aggregates we limit the use of this information in our axioms to POD and standard layout classes (see |link:skylabs.lang.cpp.semantics.ptrs#PTRS.with_genv.eval_o_field|\ ).
