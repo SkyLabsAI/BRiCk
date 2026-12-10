@@ -54,6 +54,74 @@ Definition std_initlist_ctor_available
   | _ => false
   end.
 
+Definition arrow_aggregate_type (arrow : bool) (t : decltype) : option (ValCat * type_qualifiers * name) :=
+  if arrow then
+    match drop_qualifiers t with
+    | Tptr pt =>
+        match decompose_type pt with
+        | (cv, Tnamed n) => Some (Lvalue, cv, n)
+        | _ => None
+        end
+    | _ => None
+    end
+  else
+    let '(vc, et) := decltype.to_exprtype t in
+    if bool_decide (vc = Prvalue)
+    then None
+    else
+      match decompose_type et with
+      | (cv, Tnamed nm) => Some (vc, cv, nm)
+      | _ => None
+      end.
+
+Definition subscript_scheme (e1 e2 : Expr) : option (bool * ValCat * type) :=
+  let array_type :=
+    qual_norm (fun cv ty =>
+        match ty with
+        | Tarray ety _
+        | Tincomplete_array ety
+        | Tvariable_array ety _ => Some $ tqualified cv ety
+        | _ => mfail
+        end)
+  in
+  let guard_arithmetic ty v := if is_arithmetic ty then v else None in
+  match drop_qualifiers $ decltype_of_expr e1 , drop_qualifiers $ decltype_of_expr e2 with
+  | Tref aty , ity => guard_arithmetic ity $ (fun t => (true, Lvalue, t)) <$> array_type aty
+  | Trv_ref aty , ity => guard_arithmetic ity $ (fun t => (true, Xvalue, t)) <$> array_type aty
+  | Tptr ety , ity => guard_arithmetic ity $ Some (true, Prvalue, ety)
+  | ity , Tref aty => guard_arithmetic ity $ (fun t => (false, Lvalue, t)) <$> array_type aty
+  | ity , Trv_ref aty => guard_arithmetic ity $ (fun t => (false, Xvalue, t)) <$> array_type aty
+  | ity , Tptr ety => guard_arithmetic ity $ Some (false, Prvalue, ety)
+  | _ , _ => None
+  end.
+
+Section with_tu.
+  Variable (tu : translation_unit).
+
+  Definition zero_init_val (ty : type) : option val :=
+    match representation_type tu ty with
+    | Tnullptr | Tptr _  => Some $ Vptr nullptr
+    (* | Tmember_pointer _ _ *)
+    | Tchar_ _ => Some $ Vchar 0
+    | Tbool => Some $ Vbool false
+    | Tnum _ _ => Some $ Vint 0
+    | Tfloat_ f => Some $ Vfloat f (float_value.zero f)
+    | _ => None
+    end.
+End with_tu.
+
+Definition marg_types (t : functype) : option (list type * function_arity) :=
+  match t with
+  | Tfunction {| ft_cc:=cc ; ft_arity:=ar ; ft_params := _ :: args |} =>
+      (* we drop the first argument which is for [this] *)
+      Some (args, ar)
+  | _ => None
+  end.
+
+Definition fill_initlist (desiredsz : N) (es : list Expr) (f : Expr) : list Expr :=
+  let actualsz := N.of_nat (length es) in
+  es ++ replicateN (desiredsz - actualsz) f.
+
 Module Type Expr.
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
@@ -295,26 +363,6 @@ Module Type Expr.
       { iApply wp_glval_frame; eauto. reflexivity. }
     Qed.
 
-    Definition arrow_aggregate_type (arrow : bool) (t : decltype) : option (ValCat * type_qualifiers * name) :=
-      if arrow then
-        match drop_qualifiers t with
-        | Tptr pt =>
-            match decompose_type pt with
-            | (cv, Tnamed n) => Some (Lvalue, cv, n)
-            | _ => None
-            end
-        | _ => None
-        end
-      else
-        let '(vc, et) := decltype.to_exprtype t in
-        if bool_decide (vc = Prvalue)
-        then None
-        else
-          match decompose_type et with
-          | (cv, Tnamed nm) => Some (vc, cv, nm)
-          | _ => None
-          end.
-
     (* [Emember a f mut ty] is an lvalue by default except when
      * - where [m] is a member enumerator or a non-static member function, or
      * - where [a] is an rvalue and [m] is a non-static data member of non-reference type
@@ -377,27 +425,6 @@ Module Type Expr.
         - a pointer (of value category Prvalue)
         - any array type (of value category GLvalue)
      *)
-
-    Definition subscript_scheme (e1 e2 : Expr) : option (bool * ValCat * type) :=
-      let array_type :=
-        qual_norm (fun cv ty =>
-            match ty with
-            | Tarray ety _
-            | Tincomplete_array ety
-            | Tvariable_array ety _ => Some $ tqualified cv ety
-            | _ => mfail
-            end)
-      in
-      let guard_arithmetic ty v := if is_arithmetic ty then v else None in
-      match drop_qualifiers $ decltype_of_expr e1 , drop_qualifiers $ decltype_of_expr e2 with
-      | Tref aty , ity => guard_arithmetic ity $ (fun t => (true, Lvalue, t)) <$> array_type aty
-      | Trv_ref aty , ity => guard_arithmetic ity $ (fun t => (true, Xvalue, t)) <$> array_type aty
-      | Tptr ety , ity => guard_arithmetic ity $ Some (true, Prvalue, ety)
-      | ity , Tref aty => guard_arithmetic ity $ (fun t => (false, Lvalue, t)) <$> array_type aty
-      | ity , Trv_ref aty => guard_arithmetic ity $ (fun t => (false, Xvalue, t)) <$> array_type aty
-      | ity , Tptr ety => guard_arithmetic ity $ Some (false, Prvalue, ety)
-      | _ , _ => None
-      end.
 
     Definition wp_ptr (vc : ValCat) (e : Expr) (Q : ptr -> FreeTemps.t -> epred) : mpred :=
       match vc with
@@ -1503,7 +1530,7 @@ Module Type Expr.
       iIntros "Q f X Y".
       iSpecialize ("X" with "Y"); iRevert "X".
       iApply wp_args_frame.
-      { simpl. iSplitL; eauto. rewrite /wp.WPE.Mframe.
+      { simpl. iSplitL; eauto. rewrite /wp.Mframe.
         iIntros (??) "X". iApply read_arrow_frame. eauto. }
       iIntros (????).
       case_match; try iIntros "[]".
@@ -1585,7 +1612,7 @@ Module Type Expr.
                let fty := normalize_type fty in
                match es, args_for <$> as_function fty with
                | eobj :: es, Some targs =>
-                   let eval_obj : wp.WPE.M ptr :=
+                   let eval_obj : wp.M ptr :=
                      fun K => wp_discard eobj (fun free => K invalid_ptr free)
                    in
                    letI* _fps, vs, ifree, free := wp_args (evaluation_order.order_of (language_version tu) oo) [eval_obj] targs es in
@@ -1626,7 +1653,7 @@ Module Type Expr.
       { destruct es as [|eobj es]; simpl; try iIntros "[]".
         repeat case_match; try iIntros "[]".
         iApply wp_args_frame.
-        { simpl. iSplitL; eauto. rewrite /wp.WPE.Mframe.
+        { simpl. iSplitL; eauto. rewrite /wp.Mframe.
           iIntros (??) "X". iApply wp_discard_frame; first reflexivity.
           iIntros (?); iApply "X". }
         iIntros (????) "W !>"; iRevert "W".
@@ -1793,16 +1820,7 @@ Module Type Expr.
        [4] https://eel.is/c++draft/dcl.init#general-6
      *)
 
-    Definition zero_init_val (ty : type) : option val :=
-      match representation_type tu ty with
-      | Tnullptr | Tptr _  => Some $ Vptr nullptr
-      (* | Tmember_pointer _ _ *)
-      | Tchar_ _ => Some $ Vchar 0
-      | Tbool => Some $ Vbool false
-      | Tnum _ _ => Some $ Vint 0
-      | Tfloat_ f => Some $ Vfloat f (float_value.zero f)
-      | _ => None
-      end.
+    #[local] Notation zero_init_val := (zero_init_val tu).
 
     Lemma zero_init_val_is_scalar ty v : zero_init_val ty = Some v -> is_scalar_type ty = true.
     Proof.
@@ -1845,14 +1863,6 @@ Module Type Expr.
           zero_init_val ty = Some v ->
           Q v FreeTemps.id
       |-- wp_operand (Eimplicit_init ty) Q.
-
-    Definition marg_types (t : functype) : option (list type * function_arity) :=
-      match t with
-      | Tfunction {| ft_cc:=cc ; ft_arity:=ar ; ft_params := _ :: args |} =>
-          (* we drop the first argument which is for [this] *)
-          Some (args, ar)
-      | _ => None
-      end.
 
     Definition type_of_ctor tu obj : option type :=
       match tu.(symbols) !! obj with
@@ -1955,10 +1965,6 @@ Module Type Expr.
       { iApply wp_initialize_frame; [done|]. iIntros (?).
         by iApply IHes. }
     Qed.
-
-    Definition fill_initlist (desiredsz : N) (es : list Expr) (f : Expr) : list Expr :=
-      let actualsz := N.of_nat (length es) in
-      es ++ replicateN (desiredsz - actualsz) f.
 
     (** NOTE this assumes that the C++ abstract machine already owns the array
         that is being initialized, see [wp_init_initlist_array] *)

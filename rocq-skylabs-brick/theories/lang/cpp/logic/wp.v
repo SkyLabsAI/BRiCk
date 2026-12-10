@@ -330,7 +330,6 @@ Record bf_designator : Set := Build_bf_designator
 #[global] Instance bf_designator_eq_dec : EqDecision bf_designator.
 Proof. solve_decision. Defined.
 
-Module WPE.
 Section with_cpp.
   Context `{Σ : cpp_logic}.
 
@@ -739,6 +738,7 @@ Section with_cpp.
 
 End with_cpp.
 
+Module WPE.
 Section with_cpp.
   Context `{Σ : cpp_logic}.
 
