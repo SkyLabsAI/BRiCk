@@ -55,8 +55,8 @@ Section with_cpp.
 
   Lemma null_validR : nullR |-- validR.
   Proof.
-    rewrite nullR.unlock validR_eq /validR_def.
-    constructor => p /=. iIntros "->". iApply valid_ptr_nullptr.
+    apply Rep_entails_at => p. rewrite _at_nullR _at_validR.
+    iIntros "->". iApply valid_ptr_nullptr.
   Qed.
 
   #[global]

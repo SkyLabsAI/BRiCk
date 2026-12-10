@@ -10,6 +10,20 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.10: `CPP_LOGIC` has the `Rep` `_validR` in place of the `mpred`
+`_valid_ptr`. The notations `validR` and `svalidR` are `_validR Relaxed` and
+`_validR Strict`; the sealed definitions in `heap_pred/valid.v` are gone. The
+`mpred` `_valid_ptr` (and `valid_ptr`, `strict_valid_ptr`) is now a sealed
+definition (`mlock`) in `pred.v`, `p |-> _validR vt`; use `_valid_ptr.unlock`
+to unfold it. Every old law of `_valid_ptr` is a lemma with the same name and
+statement (`valid_ptr_nullptr`, `strict_valid_valid`, `valid_ptr_alloc_id`, ...;
+the laws of `VALID_PTR_AXIOMS` are in the module `VALID_PTR`). The laws of
+`CPP_LOGIC` are on the `Rep` (`_validR_persistent`, `svalidR_validR`,
+`func_atR_svalidR`, `derivationR_strict_valid`) or on `p |-> ...` with the
+prefix `_at_` (`_at_validR_nullptr`, `_at_validR_alloc_id`, `_at_has_type_ptr'`,
+...). The `Rep` laws of `VALID_PTR_AXIOMS` are in `VALID_PTR_REP`. The lemmas
+`validR_eq` and `svalidR_eq` are gone.
+
 2026.12.10: `CPP_LOGIC` has the `Rep`s `func_atR`, `method_atR`, `ctor_atR`
 and `dtor_atR` in place of the `mpred`s `code_at`, `method_at`, `ctor_at` and
 `dtor_at`. Write `p |-> func_atR f` where `code_at f p` was. The laws are on

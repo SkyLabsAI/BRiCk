@@ -2483,13 +2483,128 @@ Module SimpleCPP.
 
   End with_cpp.
 
+  (** ** [Rep] forms of the pointer facts
+
+  [CPP_LOGIC] declares [_validR] as a [Rep]. The model defines it from the
+  [mpred] definition [_valid_ptr] above, and derives the laws of [CPP_LOGIC]
+  from the laws of [_valid_ptr] with [_at_as_Rep]. *)
+  Definition _validR `{cpp_logic} (vt : validity_type) : Rep :=
+    as_Rep (_valid_ptr vt).
+  Notation svalidR := (_validR Strict).
+  Notation validR := (_validR Relaxed).
+
+  Section valid_rep.
+    Context `{cpp_logic} {σ : genv}.
+
+    Lemma _at__validR (p : ptr) vt : p |-> _validR vt -|- _valid_ptr vt p.
+    Proof. by rewrite /_validR _at_as_Rep. Qed.
+
+    #[global] Instance _validR_persistent vt : Persistent (_validR vt).
+    Proof. rewrite /_validR. apply _. Qed.
+    #[global] Instance _validR_affine vt : Affine (_validR vt).
+    Proof. rewrite /_validR. apply _. Qed.
+    #[global] Instance _validR_timeless vt : Timeless (_validR vt).
+    Proof. rewrite /_validR. apply _. Qed.
+
+    Lemma _at_validR_nullptr : |-- nullptr |-> validR.
+    Proof. rewrite _at__validR. apply valid_ptr_nullptr. Qed.
+    Lemma _at_svalidR_nullptr : nullptr |-> svalidR |-- False.
+    Proof. rewrite _at__validR. apply not_strictly_valid_ptr_nullptr. Qed.
+    Lemma svalidR_validR : svalidR |-- validR.
+    Proof.
+      apply Rep_entails_at => p. rewrite !_at__validR. apply strict_valid_valid.
+    Qed.
+
+    Lemma _at_has_type_ptr' p ty :
+      has_type (Vptr p) (Tptr ty) -|- p |-> validR ** [| aligned_ptr_ty ty p |].
+    Proof. rewrite _at__validR. apply has_type_ptr'. Qed.
+
+    Lemma _at_reference_to_intro ty p :
+      p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* reference_to ty p.
+    Proof. rewrite _at__validR. apply reference_to_intro. Qed.
+    Lemma _at_reference_to_elim ty p :
+      reference_to ty p |--
+        [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
+        p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
+    Proof.
+      rewrite reference_to_elim. destruct (zero_sized_array ty); simpl;
+        by rewrite !_at__validR.
+    Qed.
+
+    Lemma _at_validR_alloc_id p :
+      p |-> validR |-- [| is_Some (ptr_alloc_id p) |].
+    Proof. rewrite _at__validR. apply valid_ptr_alloc_id. Qed.
+
+    #[global] Instance derivationR_strict_valid this mdc q :
+      Observe svalidR (derivationR this mdc q).
+    Proof.
+      red. apply Rep_entails_at => p. rewrite _at_pers _at__validR.
+      apply _at_derivationR_strict_valid.
+    Qed.
+
+    Lemma func_atR_svalidR f : func_atR f |-- svalidR.
+    Proof.
+      apply Rep_entails_at => p. rewrite _at__validR. apply _at_func_atR_strict_valid.
+    Qed.
+    Lemma method_atR_svalidR f : method_atR f |-- svalidR.
+    Proof.
+      apply Rep_entails_at => p. rewrite _at__validR. apply _at_method_atR_strict_valid.
+    Qed.
+    Lemma ctor_atR_svalidR f : ctor_atR f |-- svalidR.
+    Proof.
+      apply Rep_entails_at => p. rewrite _at__validR. apply _at_ctor_atR_strict_valid.
+    Qed.
+    Lemma dtor_atR_svalidR f : dtor_atR f |-- svalidR.
+    Proof.
+      apply Rep_entails_at => p. rewrite _at__validR. apply _at_dtor_atR_strict_valid.
+    Qed.
+
+    Lemma _at_offset_pinned_ptr_pure {o z va} {p : ptr} :
+      eval_offset σ o = Some z ->
+      ptr_vaddr p = Some va ->
+      (p ,, o) |-> validR |--
+      [| 0 <= Z.of_N va + z |]%Z **
+      [| ptr_vaddr (p ,, o) = Some (Z.to_N (Z.of_N va + z)) |].
+    Proof. rewrite _at__validR. apply offset_pinned_ptr_pure. Qed.
+
+    Lemma _at_offset_inv_pinned_ptr_pure o z va p :
+      eval_offset σ o = Some z ->
+      ptr_vaddr (p ,, o) = Some va ->
+      p |-> validR |--
+      [| 0 <= Z.of_N va - z |]%Z **
+      [| ptr_vaddr p = Some (Z.to_N (Z.of_N va - z)) |].
+    Proof. rewrite _at__validR. apply offset_inv_pinned_ptr_pure. Qed.
+
+    #[global] Instance provides_storage_validR_storage_ptr
+      (storage_ptr obj_ptr : ptr) aty :
+      Observe (storage_ptr |-> validR) (provides_storage storage_ptr obj_ptr aty).
+    Proof. rewrite _at__validR. apply _. Qed.
+    #[global] Instance provides_storage_validR_obj_ptr
+      (storage_ptr obj_ptr : ptr) aty :
+      Observe (obj_ptr |-> validR) (provides_storage storage_ptr obj_ptr aty).
+    Proof. rewrite _at__validR. apply _. Qed.
+
+    Lemma _at_same_address_eq_null p tv :
+      p |-> _validR tv |-- [| same_address p nullptr <-> p = nullptr |].
+    Proof. rewrite _at__validR. apply same_address_eq_null. Qed.
+
+    Lemma _at_type_ptr_strict_valid ty p :
+      type_ptr ty p |-- p |-> svalidR.
+    Proof. rewrite _at__validR. apply type_ptr_strict_valid. Qed.
+    Lemma _at_type_ptr_valid_plus_one ty p :
+      type_ptr ty p |-- (p ,, o_sub σ ty 1) |-> validR.
+    Proof. rewrite _at__validR. apply type_ptr_valid_plus_one. Qed.
+  End valid_rep.
+
 End SimpleCPP.
 
 Module Type SimpleCPP_INTF :=
   CPP_LOGIC_CLASS <+ REP_DEFS PTRS_IMPL <+ CPP_LOGIC PTRS_IMPL VALUES_DEFS_IMPL.
 Module L <: SimpleCPP_INTF := SimpleCPP.
 
-Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
+(** The signature is transparent ([<:]), so that the [mpred] laws of
+[VALID_PTR] stay visible; [VALID_PTR_AXIOMS] states only the [Rep] laws. *)
+Module VALID_PTR <: VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
   Import SimpleCPP.
 
   Notation strict_valid_ptr := (_valid_ptr Strict).
@@ -2706,5 +2821,44 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
       destruct (parent_offset σ derived base); naive_solver.
     Qed.
 
+
+    (** [Rep] forms of the laws above, as [CPP_LOGIC] states them. *)
+    Lemma _at_invalid_ptr_invalid vt :
+      (invalid_ptr : ptr) |-> _validR vt |-- False.
+    Proof. rewrite _at__validR. apply invalid_ptr_invalid. Qed.
+
+    Lemma _at__validR_nullptr_sub_false : forall vt ty (i : Z) (_ : i <> 0),
+      (nullptr ,, o_sub σ ty i) |-> _validR vt |-- False.
+    Proof. intros. rewrite _at__validR. by apply _valid_ptr_nullptr_sub_false. Qed.
+
+    Lemma _at__validR_sub (i j k : Z) (p : ptr) ty vt1 vt2 vt :
+      (i <= j < k)%Z ->
+      (vt = pred.Strict -> exists sz, size_of σ ty = Some sz /\ (0 < sz)%N) ->
+      (p ,, o_sub σ ty i) |-> _validR vt1 |--
+      (p ,, o_sub σ ty k) |-> _validR vt2 -* (p ,, o_sub σ ty j) |-> _validR vt.
+    Proof. intros. rewrite !_at__validR. by apply _valid_ptr_sub. Qed.
+
+    Lemma _at_svalidR_field_sub : ∀ (p : ptr) ty (i : Z) f vt,
+      (0 < i)%Z ->
+      (p ,, o_field σ f ,, o_sub σ ty i) |-> _validR vt |-- (p ,, o_field σ f) |-> svalidR.
+    Proof. intros. rewrite !_at__validR. by apply strict_valid_ptr_field_sub. Qed.
+
+    Lemma _at__validR_field : ∀ (p : ptr) f vt,
+      (p ,, o_field σ f) |-> _validR vt |-- p |-> _validR vt.
+    Proof. intros. rewrite !_at__validR. apply _valid_ptr_field. Qed.
+
+    Lemma _at_o_base_directly_derives : forall (p : ptr) base derived,
+      (p ,, o_base σ derived base) |-> svalidR |--
+      [| directly_derives σ derived base |].
+    Proof. intros. rewrite _at__validR. apply o_base_directly_derives. Qed.
+
+    Lemma _at_o_derived_directly_derives : forall (p : ptr) base derived,
+      (p ,, o_derived σ base derived) |-> svalidR |--
+      [| directly_derives σ derived base |].
+    Proof. intros. rewrite _at__validR. apply o_derived_directly_derives. Qed.
+
+    Lemma _at__validR_field_sub_0 : ∀ (p : ptr) ty f vt,
+      (p ,, o_field σ f ,, o_sub σ ty 0) |-> _validR vt |-- (p ,, o_field σ f) |-> _validR vt.
+    Proof. intros. rewrite !_at__validR. apply _valid_ptr_field_sub_0. Qed.
   End with_cpp.
 End VALID_PTR.
