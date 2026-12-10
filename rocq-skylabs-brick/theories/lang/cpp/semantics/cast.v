@@ -515,7 +515,7 @@ End conv_float.
    separation logic.
  *)
 Definition convert {σ : genv} (tu : translation_unit) (from to : Rtype) (v : val) (v' : val) : Prop :=
-  if is_pointer from && bool_decide (erase_qualifiers from = erase_qualifiers to) then
+  if (is_pointer from || is_vector from) && bool_decide (erase_qualifiers from = erase_qualifiers to) then
     (* TODO: this conservative *)
     has_type_prop v from /\ has_type_prop v' to /\ v' = v
   else if is_arithmetic from && is_arithmetic to then

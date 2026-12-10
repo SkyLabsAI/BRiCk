@@ -169,6 +169,9 @@ public:
     // the object is naturally aligned, as Clang assumes.
     const clang::Expr *realignedAccess{nullptr};
     const clang::Expr *discardedExpr{nullptr};
+    // The immediate RHS of a GNU vector shift/shift-assign expression, where
+    // Clang Sema synthesizes an implicit ExtVectorType [CK_VectorSplat].
+    const clang::Expr *gnuVectorShiftRhs{nullptr};
     // The address of an under-aligned object that a pointer cast converts:
     // the cast's rule checks the alignment of the target type, so the
     // address keeps its [Trealigned] pointee type (see [VisitUnaryOperator]).

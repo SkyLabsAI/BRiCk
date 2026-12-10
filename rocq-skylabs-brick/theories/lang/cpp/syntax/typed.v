@@ -257,7 +257,12 @@ Module decltype.
         | Uminus | Uplus =>
           if is_arithmetic t then mret t else mfail (* TODO: check this *)
         | Unot => if is_arithmetic t then mret Tbool else mfail
-        | Ubnot => if is_arithmetic t then mret t else mfail
+        | Ubnot =>
+          if is_arithmetic t then mret t
+          else match drop_qualifiers t with
+               | Tvector (Tnum _ _) _ => mret t
+               | _ => mfail
+               end
         | Uunsupported _ => mfail
         end.
 
@@ -600,6 +605,11 @@ Module decltype.
             let* _ := require_float base in
             let* _ := require_float t in
             mret t
+        | Cvector_splat t =>
+            match drop_qualifiers t with
+            | Tvector _ _ => mret t
+            | _ => throw ("destination of vector_splat cast must be a vector"%bs, t)
+            end
         | Cnull2memberptr t
         | Cbuiltin2fun t
         | Cctor t => mret t

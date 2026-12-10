@@ -12,6 +12,7 @@
 Require Import skylabs.prelude.base.
 Require Import skylabs.prelude.numbers.
 Require Export skylabs.prelude.arith.operator.
+Require Import skylabs.prelude.arith.z_to_bytes.
 Require Import skylabs.lang.cpp.syntax.
 Require Import skylabs.lang.cpp.semantics.values.
 
@@ -438,6 +439,57 @@ Axiom eval_neq_nullptr :
   relop_result_type rty ->
   eval_binop_pure Bneq Tnullptr Tnullptr rty (Vptr PTRS_INTF_AXIOM.nullptr) (Vptr PTRS_INTF_AXIOM.nullptr) (Vbool false).
 
+(** ** Vector Operators *)
+(** Element-wise bitwise and shift operators on GNU/Clang integer vectors.
+    Every rule requires non-empty vectors and well-typed operands/results
+    consistent with [eval_unop_pure_well_typed] and [eval_binop_pure_well_typed]. *)
+
+Axiom eval_vector_bnot : forall w sgn n (a : list N),
+    let V := Tvector (Tnum w sgn) n in
+    has_type_prop (Vvec a) V ->
+    eval_unop Ubnot V V (Vvec a) (Vvec ((fun b => N.lxor b 255%N) <$> a)).
+
+#[local] Definition eval_vector_bitwise_op (bo : BinOp) (f : N -> N -> N) : Prop :=
+  forall w sgn n (a b : list N),
+    let V := Tvector (Tnum w sgn) n in
+    has_type_prop (Vvec a) V ->
+    has_type_prop (Vvec b) V ->
+    eval_binop_pure bo V V V (Vvec a) (Vvec b) (Vvec (zip_with f a b)).
+
+Axiom eval_vector_xor : Hnf (eval_vector_bitwise_op Bxor N.lxor).
+Axiom eval_vector_or  : Hnf (eval_vector_bitwise_op Bor N.lor).
+Axiom eval_vector_and : Hnf (eval_vector_bitwise_op Band N.land).
+
+#[local] Definition vec_int_bytes (w : int_rank.t) (sgn : signed) (elems : list Z) : list N :=
+  concat ((fun v => _Z_to_bytes (int_rank.bytesNat w) (genv_byte_order σ) sgn v) <$> elems).
+
+Axiom eval_vector_shl : forall w wk sgnk n (a k : list Z),
+    let V := Tvector (Tnum w Unsigned) n in
+    let K := Tvector (Tnum wk sgnk) n in
+    (0 < n)%N ->
+    length a = N.to_nat n ->
+    length k = N.to_nat n ->
+    List.Forall (fun v => has_type_prop (Vint v) (Tnum w Unsigned)) a ->
+    List.Forall (fun c => (0 <= c < int_rank.bitsN w)%Z /\ has_type_prop (Vint c) (Tnum wk sgnk)) k ->
+    eval_binop_pure Bshl V K V
+      (Vvec (vec_int_bytes w Unsigned a))
+      (Vvec (vec_int_bytes wk sgnk k))
+      (Vvec (vec_int_bytes w Unsigned
+         (zip_with (fun v c => trim (int_rank.bitsN w) (Z.shiftl v c)) a k))).
+
+Axiom eval_vector_shr : forall w wk sgnk n (a k : list Z),
+    let V := Tvector (Tnum w Unsigned) n in
+    let K := Tvector (Tnum wk sgnk) n in
+    (0 < n)%N ->
+    length a = N.to_nat n ->
+    length k = N.to_nat n ->
+    List.Forall (fun v => has_type_prop (Vint v) (Tnum w Unsigned)) a ->
+    List.Forall (fun c => (0 <= c < int_rank.bitsN w)%Z /\ has_type_prop (Vint c) (Tnum wk sgnk)) k ->
+    eval_binop_pure Bshr V K V
+      (Vvec (vec_int_bytes w Unsigned a))
+      (Vvec (vec_int_bytes wk sgnk k))
+      (Vvec (vec_int_bytes w Unsigned
+         (zip_with (fun v c => trim (int_rank.bitsN w) (Z.shiftr v c)) a k))).
 
 End operator_axioms.
 End OPERATOR_INTF_FUNCTOR.

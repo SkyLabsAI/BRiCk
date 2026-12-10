@@ -153,4 +153,22 @@ Definition convert_type_op (tu : translation_unit) (b : BinOp) (ty1 ty2 : type)
       | _ , _ => None
       end
     end
-  else None.
+  else match drop_qualifiers ty1, drop_qualifiers ty2 with
+       | Tvector ety1 n1, Tvector ety2 n2 =>
+         match drop_qualifiers ety1, drop_qualifiers ety2 with
+         | Tnum _ _, Tnum _ _ =>
+           if bool_decide (n1 = n2) then
+             match b with
+             | Band | Bor | Bxor =>
+               if bool_decide (erase_qualifiers ty1 = erase_qualifiers ty2) then
+                 Some (drop_qualifiers ty1, drop_qualifiers ty2, drop_qualifiers ty1)
+               else None
+             | Bshl | Bshr =>
+               Some (drop_qualifiers ty1, drop_qualifiers ty2, drop_qualifiers ty1)
+             | _ => None
+             end
+           else None
+         | _, _ => None
+         end
+       | _, _ => None
+       end.
