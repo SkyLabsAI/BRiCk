@@ -221,7 +221,7 @@ Section defs.
    *)
   Definition cptrR_def {resolve : genv} (fs : function_spec) : Rep :=
     as_Rep (fun p =>
-         strict_valid_ptr p **
+         p |-> svalidR **
          □ (Forall vs Q,
          fs.(fs_spec) vs Q -*
          wp_fptr (type_of_spec fs) p vs Q)).
@@ -253,7 +253,7 @@ Section with_cpp.
   #[global] Instance cptrR_affine {s} : Affine (cptrR s).
   Proof. rewrite cptrR_eq. apply _. Qed.
 
-  Lemma cptrR_strict_valid_observe (p : ptr) f : Observe (strict_valid_ptr p) (_at p (cptrR f)).
+  Lemma cptrR_strict_valid_observe (p : ptr) f : Observe (p |-> svalidR) (_at p (cptrR f)).
   Proof.
     apply observe_intro_persistent; refine _.
     rewrite cptrR_eq/cptrR_def.
@@ -262,7 +262,7 @@ Section with_cpp.
   Qed.
 
   (* NOTE this should become an instance. *)
-  Lemma cptrR_valid_observe (p : ptr) f : Observe (valid_ptr p) (_at p (cptrR f)).
+  Lemma cptrR_valid_observe (p : ptr) f : Observe (p |-> validR) (_at p (cptrR f)).
   Proof. apply observe_strict_valid_valid; apply cptrR_strict_valid_observe. Qed.
 
   #[local] Opaque type_of_spec.

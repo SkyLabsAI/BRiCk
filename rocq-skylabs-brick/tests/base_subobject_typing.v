@@ -60,7 +60,7 @@ Section concrete_model.
     iSplit.
     { iPureIntro. exists 1%N. split; [apply bad_derived_align|apply aligned_ptr_min]. }
     iSplit; first (iPureIntro; exists 1%N; apply bad_derived_size).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
     iSplit.
@@ -78,9 +78,9 @@ Section concrete_model.
 
   Lemma bad_base_not_strict aid :
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid 8 ,, o_base σ "Derived" "Base") -∗ False.
+    (alloc_ptr aid 8 ,, o_base σ "Derived" "Base") |-> _validR pred.Strict -∗ False.
   Proof.
-    iIntros "B V". rewrite /_valid_ptr.
+    iIntros "B V". rewrite /_validR !_at_as_Rep.
     iDestruct "V" as "[[_ %Hvt]|V]"; first discriminate.
     rewrite _dot.unlock /DOT_dot /=.
     iDestruct "V" as (l h) "(B' & _ & %Hpath)".
@@ -180,7 +180,7 @@ Section ordinary_base_model.
     { iPureIntro. exists 1%N. split; last apply aligned_ptr_min.
       apply align_of_named. vm_compute. reflexivity. }
     iSplit; first (iPureIntro; exists 4%N; vm_compute; reflexivity).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     have Hz : parent_offset σ "Derived" "Base" = Some 2%Z.
     { rewrite parent_offset.unlock. vm_compute. reflexivity. }
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) (-2) 2 [].
@@ -219,7 +219,7 @@ Section ordinary_base_model.
 
   Lemma checked_base_one_past aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ⊢
-    _valid_ptr pred.Relaxed (alloc_ptr aid 8 ,, o_sub σ "Base"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_sub σ "Base"%cpp_type 1) |-> _validR pred.Relaxed.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (checked_base_cancels aid Haid with "B") as "T".
@@ -237,7 +237,7 @@ Section ordinary_base_model.
     { iPureIntro. exists 1%N. split; last apply aligned_ptr_min.
       apply align_of_named. vm_compute. reflexivity. }
     iSplit; first (iPureIntro; exists 4%N; vm_compute; reflexivity).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 4 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
     iSplit.

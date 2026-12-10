@@ -35,7 +35,7 @@ Section array_regressions.
       - by rewrite !align_of_array align_of_uchar.
       - apply aligned_ptr_min. }
     iSplit; first (iPureIntro; by exists 0%N).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
     iSplit.
@@ -64,7 +64,7 @@ Section array_regressions.
 
   Lemma zero_stride_array_element_strict aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid 8 ,, o_sub σ "unsigned char[0]"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char[0]"%cpp_type 1) |-> _validR pred.Strict.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (zero_stride_array_element_typed aid Haid with "B") as "T".

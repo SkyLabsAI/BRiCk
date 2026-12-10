@@ -69,15 +69,15 @@ Section validR.
     type_ptrR ty ⊢@{RepI} .[ ty ! 1 ] |-> validR .
   Proof.
     apply Rep_entails_at => p.
-    rewrite _at_type_ptrR _at_offsetR _at_validR.
+    rewrite _at_type_ptrR _at_offsetR.
     exact: type_ptr_valid_plus_one.
   Qed.
 
   (** [validR] and [_at] *)
 
   (* Lemma _at_offsetR_validR p (o : offset) :
-    _at p (_offsetR o validR) -|- valid_ptr (_offset_ptr p o).
-  Proof. by rewrite _at_offsetR _at_validR. Qed. *)
+    _at p (_offsetR o validR) -|- (_offset_ptr p o) |-> validR.
+  Proof. by rewrite _at_offsetR. Qed. *)
 End validR.
 
 Definition arrR_def `{Σ : cpp_logic} {σ : genv} ty (Rs : list Rep) : Rep :=

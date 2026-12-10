@@ -85,18 +85,19 @@ Module Type CPP_LOGIC
   Section with_cpp.
 
     (**
-      [_valid_ptr vt p] is a persistent assertion that [p] is a _valid pointer_, that is:
+      [p |-> _validR vt] is a persistent assertion that [p] is a _valid pointer_
+      (see [svalidR] and [validR] below), that is:
       - [p] can point to a function or a (possibly dead) object [o]
       - if [vt = Relaxed], [p] can be nullptr, or past-the-end of a (possibly dead) object [o].
-      In particular, [_valid_ptr vt p] prevents producing [p] by incrementing
+      In particular, [p |-> _validR vt] prevents producing [p] by incrementing
       past-the-end pointers into overflow territory.
 
       Our definition of validity includes all cases in which a pointer is not
       an _invalid pointer value_ in the sense of the standard
       (<https://eel.is/c++draft/basic.compound#3.1>), except that our concept
       of validity survives deallocation; a pointer is only valid according to
-      the standard (or "standard-valid") if it is _both_ valid ([_valid_ptr
-      vt p]) and live ([live_ptr p]); we require both where needed (e.g.
+      the standard (or "standard-valid") if it is _both_ valid ([p |-> _validR
+      vt]) and live ([live_ptr p]); we require both where needed (e.g.
       [eval_ptr_eq]).
 
       When the duration of a region of storage ends [note 1], contained objects [o] go
@@ -104,7 +105,7 @@ Module Type CPP_LOGIC
       _invalid pointer values_ (<https://eel.is/c++draft/basic.compound#3.1>);
       this is called _pointer zapping_ [note 1].
       In our semantics, that only consumes the non-persistent predicate
-      [live_ptr p], not the persistent predicate [_valid_ptr vt p].
+      [live_ptr p], not the persistent predicate [p |-> _validR vt].
 
       Following Cerberus, [live_alloc_id] tracks liveness per allocation
       ID (see comments for [ptr]), and [live_ptr] is derived from it. Hence,
@@ -122,23 +123,22 @@ Module Type CPP_LOGIC
       http://www.open-std.org/jtc1/sc22/wg14/www/docs/n2369.pdf for
       discussion in the context of the C standard.
     *)
-    Parameter _valid_ptr : forall `{cpp_logic} (vt : validity_type) (p : ptr), mpred.
+    Parameter _validR : forall `{cpp_logic} (vt : validity_type), Rep.
     (* strict validity (not past-the-end) *)
-    Notation strict_valid_ptr := (_valid_ptr Strict).
+    Notation svalidR := (_validR Strict).
     (* validity (past-the-end allowed) *)
-    Notation valid_ptr := (_valid_ptr Relaxed).
+    Notation validR := (_validR Relaxed).
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance _valid_ptr_persistent : forall b p, Persistent (_valid_ptr b p).
-    #[global] Declare Instance _valid_ptr_affine : forall b p, Affine (_valid_ptr b p).
-    #[global] Declare Instance _valid_ptr_timeless : forall b p, Timeless (_valid_ptr b p).
+    #[global] Declare Instance _validR_persistent : forall vt, Persistent (_validR vt).
+    #[global] Declare Instance _validR_affine : forall vt, Affine (_validR vt).
+    #[global] Declare Instance _validR_timeless : forall vt, Timeless (_validR vt).
 
-    Axiom valid_ptr_nullptr : |-- valid_ptr nullptr.
-    Axiom not_strictly_valid_ptr_nullptr : strict_valid_ptr nullptr |-- False.
-    Axiom strict_valid_valid : forall p,
-      strict_valid_ptr p |-- valid_ptr p.
+    Axiom _at_validR_nullptr : |-- nullptr |-> validR.
+    Axiom _at_svalidR_nullptr : nullptr |-> svalidR |-- False.
+    Axiom svalidR_validR : svalidR |-- validR.
 
   End with_cpp_logic.
 
@@ -176,7 +176,7 @@ Module Type CPP_LOGIC
        because [reference_to] only guarantees alignment, not anything
        about the dynamic type of the object. Requiring a property of the dynamic
        type of the object would require us to carry type information in
-       [strict_valid_ptr] (which would make it something like a pre-construction
+       [p |-> svalidR] (which would make it something like a pre-construction
        state of [type_ptr]).
      *)
     Parameter reference_to : forall `{cpp_logic} {σ}, type -> ptr -> mpred.
@@ -209,7 +209,7 @@ Module Type CPP_LOGIC
         has_type (Vptr p) Tnullptr -|- [| p = nullptr |].
       Axiom has_type_ptr' : ∀ p ty,
         has_type (Vptr p) (Tptr ty) -|-
-        valid_ptr p ** [| aligned_ptr_ty ty p |].
+        p |-> validR ** [| aligned_ptr_ty ty p |].
 
       (* These two definitions are needed because of [tptsto_has_type] *)
       Axiom has_type_ref' : ∀ p ty,
@@ -241,11 +241,11 @@ Module Type CPP_LOGIC
                       constructors of 0-sized objects.
        *)
       Axiom reference_to_intro : forall ty p,
-          strict_valid_ptr p |-- has_type (Vptr p) (Tptr ty) -* reference_to ty p.
+          p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* reference_to ty p.
       Axiom reference_to_elim : forall ty p,
           reference_to ty p |--
             [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
-            valid_ptr p ** if zero_sized_array ty then emp else strict_valid_ptr p.
+            p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
 
     End with_genv.
 
@@ -353,11 +353,11 @@ Module Type CPP_LOGIC
 
     #[global] Declare Instance live_alloc_id_timeless : forall aid, Timeless (live_alloc_id aid).
 
-    Axiom valid_ptr_alloc_id : forall p,
-      valid_ptr p |-- [| is_Some (ptr_alloc_id p) |].
+    Axiom _at_validR_alloc_id : forall p,
+      p |-> validR |-- [| is_Some (ptr_alloc_id p) |].
 
     (** This pointer is from a live allocation; this does not imply
-    [_valid_ptr], because even overflowing offsets preserve the allocation ID.
+    [p |-> _validR vt], because even overflowing offsets preserve the allocation ID.
     *)
     Definition live_ptr (p : ptr) :=
       default False%I (live_alloc_id <$> ptr_alloc_id p).
@@ -446,7 +446,7 @@ Module Type CPP_LOGIC
     #[global] Declare Instance derivationR_timeless : forall cls mdc q,
       Timeless (derivationR cls mdc q).
     #[global] Declare Instance _at_derivationR_strict_valid : forall this mdc q p,
-      Observe (strict_valid_ptr p) (p |-> derivationR this mdc q).
+      Observe (p |-> svalidR) (p |-> derivationR this mdc q).
     #[global] Declare Instance derivationR_agree : forall cls1 cls2 q1 q2 mdc1 mdc2,
       Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |]
         (derivationR cls1 mdc1 q1) (derivationR cls2 mdc2 q2).
@@ -498,10 +498,10 @@ Module Type CPP_LOGIC
       Axiom ctor_at_live   : forall f p,   ctor_at f p |-- live_ptr p.
       Axiom dtor_at_live   : forall f p,   dtor_at f p |-- live_ptr p.
 
-      Axiom code_at_strict_valid   : forall f p,   code_at f p |-- strict_valid_ptr p.
-      Axiom method_at_strict_valid : forall f p, method_at f p |-- strict_valid_ptr p.
-      Axiom ctor_at_strict_valid   : forall f p,   ctor_at f p |-- strict_valid_ptr p.
-      Axiom dtor_at_strict_valid   : forall f p,   dtor_at f p |-- strict_valid_ptr p.
+      Axiom code_at_strict_valid   : forall f p,   code_at f p |-- p |-> svalidR.
+      Axiom method_at_strict_valid : forall f p, method_at f p |-- p |-> svalidR.
+      Axiom ctor_at_strict_valid   : forall f p,   ctor_at f p |-- p |-> svalidR.
+      Axiom dtor_at_strict_valid   : forall f p,   dtor_at f p |-- p |-> svalidR.
 
     End with_genv.
 
@@ -533,7 +533,7 @@ Module Type CPP_LOGIC
     Axiom offset_pinned_ptr_pure : forall {o z va p},
       eval_offset σ o = Some z ->
       ptr_vaddr p = Some va ->
-      valid_ptr (p ,, o) |--
+      (p ,, o) |-> validR |--
       [| 0 <= Z.of_N va + z |]%Z **
       [| ptr_vaddr (p ,, o) = Some (Z.to_N (Z.of_N va + z)) |].
 
@@ -542,17 +542,17 @@ Module Type CPP_LOGIC
     Axiom offset_inv_pinned_ptr_pure : forall o z va p,
       eval_offset σ o = Some z ->
       ptr_vaddr (p ,, o) = Some va ->
-      valid_ptr p |--
+      p |-> validR |--
       [| 0 <= Z.of_N va - z |]%Z **
       [| ptr_vaddr p = Some (Z.to_N (Z.of_N va - z)) |].
 
     #[global] Declare Instance provides_storage_same_address : forall storage_ptr obj_ptr ty,
       Observe [| same_address storage_ptr obj_ptr |] (provides_storage storage_ptr obj_ptr ty).
 
-    #[global] Declare Instance provides_storage_valid_storage_ptr : forall storage_ptr obj_ptr aty,
-      Observe (valid_ptr storage_ptr) (provides_storage storage_ptr obj_ptr aty).
-    #[global] Declare Instance provides_storage_valid_obj_ptr : forall storage_ptr obj_ptr aty,
-      Observe (valid_ptr obj_ptr) (provides_storage storage_ptr obj_ptr aty).
+    #[global] Declare Instance provides_storage_valid_storage_ptr : forall (storage_ptr obj_ptr : ptr) aty,
+      Observe (storage_ptr |-> validR) (provides_storage storage_ptr obj_ptr aty).
+    #[global] Declare Instance provides_storage_valid_obj_ptr : forall (storage_ptr obj_ptr : ptr) aty,
+      Observe (obj_ptr |-> validR) (provides_storage storage_ptr obj_ptr aty).
 
     (** No object lives at [nullptr], so [nullptr] neither provides storage
         nor is provided storage. *)
@@ -597,7 +597,7 @@ Module Type CPP_LOGIC
       - the pointer is properly aligned [type_ptr_aligned_pure]
 
       [type_ptr] is persistent and survives deallocation of the pointed-to
-      object, like [_valid_ptr].
+      object, like [p |-> _validR vt].
 
       TODO: before a complete object is fully initialized,
       what [type_ptr] facts are available? For now, we only use [type_ptr]
@@ -649,13 +649,13 @@ Module Type CPP_LOGIC
     *)
 
     (**
-    Recall that [type_ptr] and [strict_valid_ptr] don't include
+    Recall that [type_ptr] and [p |-> svalidR] don't include
     past-the-end pointers... *)
     Axiom type_ptr_strict_valid : forall ty p,
-      type_ptr ty p |-- strict_valid_ptr p.
+      type_ptr ty p |-- p |-> svalidR.
     (** Hence they can be incremented into (possibly past-the-end) valid pointers. *)
     Axiom type_ptr_valid_plus_one : forall ty p,
-      type_ptr ty p |-- valid_ptr (p ,, o_sub σ ty 1).
+      type_ptr ty p |-- (p ,, o_sub σ ty 1) |-> validR.
 
     (* When [p] is a [ptr] to a C++ object of type [ty], [p] is /also/ a pointer
        to the "object representation" of [ty] - which consists of "the sequence
@@ -804,7 +804,7 @@ Module Type CPP_LOGIC
              i) they share a common base pointer [p_base]
              ii) the byte-offset values of the C++ offsets which reconstitute the src/dst from
                  [p_base] are equal
-             iii) NOTE: (cf. [valid_ptr_nonnull_nonzero]/[type_ptr_valid_ptr]/[type_ptr_nonnull] below)
+             iii) NOTE: (cf. [_at_validR_nonnull_nonzero]/[type_ptr_valid_ptr]/[type_ptr_nonnull] below)
                   [p_base] has some [vaddr], but we don't currently rely on this fact.
      *)
     (* TODO: improve our axiomatic support for raw values - including "shattering"
@@ -827,7 +827,7 @@ Module Type CPP_LOGIC
      produces an invalid pointer with address 0, which is not [nullptr] because
      it preserves the provenance of [p]. *)
     Axiom same_address_eq_null : forall p tv,
-      _valid_ptr tv p |--
+      p |-> _validR tv |--
       [| same_address p nullptr <-> p = nullptr |].
 
     (** [type_ptr ty p] can survive the object's destruction, and [live_ptr p]
@@ -896,9 +896,9 @@ Module Type CPP_LOGIC
   End with_cpp.
 
   (* strict validity (not past-the-end) *)
-  Notation strict_valid_ptr := (_valid_ptr Strict).
+  Notation svalidR := (_validR Strict).
   (* validity (past-the-end allowed) *)
-  Notation valid_ptr := (_valid_ptr Relaxed).
+  Notation validR := (_validR Relaxed).
 End CPP_LOGIC.
 
 (* Pointer axioms. XXX Not modeled for now. *)
@@ -915,83 +915,83 @@ Module Type VALID_PTR_AXIOMS
     Context `{cpp_logic} {σ}.
 
     Axiom invalid_ptr_invalid : forall vt,
-      _valid_ptr vt invalid_ptr |-- False.
+      invalid_ptr |-> _validR vt |-- False.
 
     (** Justified by [https://eel.is/c++draft/expr.add#4.1]. *)
-    Axiom _valid_ptr_nullptr_sub_false : forall vt ty (i : Z) (_ : i <> 0),
-      _valid_ptr vt (nullptr ,, o_sub σ ty i) |-- False.
+    Axiom _at__validR_nullptr_sub_false : forall vt ty (i : Z) (_ : i <> 0),
+      (nullptr ,, o_sub σ ty i) |-> _validR vt |-- False.
     (*
     TODO Controversial; if [f] is the first field, [nullptr->f] or casts relying on
     https://eel.is/c++draft/basic.compound#4 might invalidate this.
     To make this valid, we could ensure our axiomatic semantics produces
     [nullptr] instead of [nullptr ., o_field]. *)
-    (* Axiom _valid_ptr_nullptr_field_false : forall vt f,
-      _valid_ptr vt (nullptr ,, o_field σ f) |-- False. *)
+    (* Axiom _at__validR_nullptr_field_false : forall vt f,
+      (nullptr ,, o_field σ f) |-> _validR vt |-- False. *)
 
     (** These axioms are named after the predicate in the conclusion. *)
 
     (** Interpolation preserves relaxed validity at zero stride. A strict
         conclusion additionally requires a positive element size. *)
-    Axiom _valid_ptr_sub : ∀ (i j k : Z) p ty vt1 vt2 vt,
+    Axiom _at__validR_sub : ∀ (i j k : Z) p ty vt1 vt2 vt,
       (i <= j < k)%Z ->
       (vt = Strict -> exists sz, size_of σ ty = Some sz /\ (0 < sz)%N) ->
-      _valid_ptr vt1 (p ,, o_sub σ ty i) |--
-      _valid_ptr vt2 (p ,, o_sub σ ty k) -* _valid_ptr vt (p ,, o_sub σ ty j).
+      (p ,, o_sub σ ty i) |-> _validR vt1 |--
+      (p ,, o_sub σ ty k) |-> _validR vt2 -* (p ,, o_sub σ ty j) |-> _validR vt.
 
-    Lemma strict_valid_ptr_sub : ∀ (i j k : Z) p ty vt1 vt2,
+    Lemma _at_svalidR_sub : ∀ (i j k : Z) p ty vt1 vt2,
       (i <= j < k)%Z ->
       (exists sz, size_of σ ty = Some sz /\ (0 < sz)%N) ->
-      _valid_ptr vt1 (p ,, o_sub σ ty i) |--
-      _valid_ptr vt2 (p ,, o_sub σ ty k) -* strict_valid_ptr (p ,, o_sub σ ty j).
+      (p ,, o_sub σ ty i) |-> _validR vt1 |--
+      (p ,, o_sub σ ty k) |-> _validR vt2 -* (p ,, o_sub σ ty j) |-> svalidR.
     Proof.
       intros i j k p ty vt1 vt2 Hijk Hsize.
-      apply (_valid_ptr_sub i j k p ty vt1 vt2 Strict Hijk).
+      apply (_at__validR_sub i j k p ty vt1 vt2 Strict Hijk).
       intros _. exact Hsize.
     Qed.
 
     (** XXX: this axiom is convoluted but
-    TODO: The intended proof of [strict_valid_ptr_field_sub] (and friends) is that
-    (1) if [p'] normalizes to [p'' ., [ ty ! i ]], then [valid_ptr p'] implies
-    [valid_ptr p''].
+    TODO: The intended proof of [_at_svalidR_field_sub] (and friends) is that
+    (1) if [p'] normalizes to [p'' ., [ ty ! i ]], then [p' |-> validR] implies
+    [p'' |-> validR].
     (2) [p ,, o_field σ f ,, o_sub σ ty i] will normalize to [p ,, o_field
     σ f ,, o_sub σ ty i], without cancellation.
     *)
-    Axiom strict_valid_ptr_field_sub : ∀ (p : ptr) ty (i : Z) f vt,
+    Axiom _at_svalidR_field_sub : ∀ (p : ptr) ty (i : Z) f vt,
       (0 < i)%Z ->
-      _valid_ptr vt (p ,, o_field σ f ,, o_sub σ ty i) |-- strict_valid_ptr (p ,, o_field σ f).
+      (p ,, o_field σ f ,, o_sub σ ty i) |-> _validR vt |-- (p ,, o_field σ f) |-> svalidR.
 
     (* TODO: can we deduce that [p] is strictly valid? *)
-    Axiom _valid_ptr_field : ∀ p f vt,
-      _valid_ptr vt (p ,, o_field σ f) |-- _valid_ptr vt p.
+    Axiom _at__validR_field : ∀ p f vt,
+      (p ,, o_field σ f) |-> _validR vt |-- p |-> _validR vt.
     (* TODO: Pointers to fields can't be past-the-end, right?
     Except 0-size arrays. *)
-    (* Axiom strict_valid_ptr_field : ∀ p f,
-      valid_ptr (p ,, o_field σ f) |--
-      strict_valid_ptr (p ,, o_field σ f). *)
-    (* TODO: if we add [strict_valid_ptr_field], we can derive
-    [_valid_ptr_field] from just [strict_valid_ptr_field] *)
-    (* Axiom strict_valid_ptr_field : ∀ p f,
-      strict_valid_ptr (p ,, o_field σ f) |-- strict_valid_ptr p. *)
+    (* Axiom _at_svalidR_field : ∀ p f,
+      (p ,, o_field σ f) |-> validR |--
+      (p ,, o_field σ f) |-> svalidR. *)
+    (* TODO: if we add [_at_svalidR_field], we can derive
+    [_at__validR_field] from just [_at_svalidR_field] *)
+    (* Axiom _at_svalidR_field : ∀ p f,
+      (p ,, o_field σ f) |-> svalidR |-- p |-> svalidR. *)
 
     (* We're ignoring virtual inheritance here, since we have no plans to
     support it for now, but this might hold there too. *)
     Axiom o_base_directly_derives : forall p base derived,
-      strict_valid_ptr (p ,, o_base σ derived base) |--
+      (p ,, o_base σ derived base) |-> svalidR |--
       [| directly_derives σ derived base |].
 
     Axiom o_derived_directly_derives : forall p base derived,
-      strict_valid_ptr (p ,, o_derived σ base derived) |--
+      (p ,, o_derived σ base derived) |-> svalidR |--
       [| directly_derives σ derived base |].
 
     (** A zero subscript after a field preserves validity, whether it is the
     identity or (for a [ty] lacking [size_of]) an invalid offset.
 
     This replaces the former axiom [valid_o_sub_size], concluding
-    [is_Some (size_of σ ty)] from [_valid_ptr vt (p ,, o_sub σ ty i)]: with
+    [is_Some (size_of σ ty)] from [(p ,, o_sub σ ty i) |-> _validR vt]: with
     [type_ptr_valid_plus_one], that implied [type_ptr_size], which is unsound;
     see the comment on [type_ptr_o_field_type_ptr]. Do not restore it. *)
-    Axiom _valid_ptr_field_sub_0 : ∀ (p : ptr) ty f vt,
-      _valid_ptr vt (p ,, o_field σ f ,, o_sub σ ty 0) |-- _valid_ptr vt (p ,, o_field σ f).
+    Axiom _at__validR_field_sub_0 : ∀ (p : ptr) ty f vt,
+      (p ,, o_field σ f ,, o_sub σ ty 0) |-> _validR vt |-- (p ,, o_field σ f) |-> _validR vt.
 
     (** Inheritance alone does not constrain untrusted layout metadata. *)
     Axiom type_ptr_o_base : forall derived base p,
@@ -1024,21 +1024,23 @@ Export L.
 
 Declare Module Export VALID_PTR : VALID_PTR_AXIOMS PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC REP L.
 
+Implicit Types (p : ptr).
+
 Section valid_ptr_code.
   Context `{cpp_logic} {σ}.
 
-  Lemma code_at_valid   : forall f p,   code_at f p |-- valid_ptr p.
-  Proof. intros. rewrite code_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma method_at_valid : forall f p, method_at f p |-- valid_ptr p.
-  Proof. intros. rewrite method_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma ctor_at_valid   : forall f p,   ctor_at f p |-- valid_ptr p.
-  Proof. intros. rewrite ctor_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma dtor_at_valid   : forall f p,   dtor_at f p |-- valid_ptr p.
-  Proof. intros. rewrite dtor_at_strict_valid; apply strict_valid_valid. Qed.
+  Lemma code_at_valid   : forall f p,   code_at f p |-- p |-> validR.
+  Proof. intros. by rewrite code_at_strict_valid svalidR_validR. Qed.
+  Lemma method_at_valid : forall f p, method_at f p |-- p |-> validR.
+  Proof. intros. by rewrite method_at_strict_valid svalidR_validR. Qed.
+  Lemma ctor_at_valid   : forall f p,   ctor_at f p |-- p |-> validR.
+  Proof. intros. by rewrite ctor_at_strict_valid svalidR_validR. Qed.
+  Lemma dtor_at_valid   : forall f p,   dtor_at f p |-- p |-> validR.
+  Proof. intros. by rewrite dtor_at_strict_valid svalidR_validR. Qed.
 End valid_ptr_code.
 
 mlock Definition exposed_ptr `{cpp_logic} p : mpred :=
-  valid_ptr p ** ∃ aid, [| ptr_alloc_id p = Some aid |] ** exposed_aid aid.
+  p |-> validR ** ∃ aid, [| ptr_alloc_id p = Some aid |] ** exposed_aid aid.
 
 (** Physical representation of pointers. *)
 (** [pinned_ptr va p] states that the abstract pointer [p] is tied to a
@@ -1061,36 +1063,36 @@ Section pinned_ptr_def.
   #[global] Instance exposed_ptr_timeless p : Timeless (exposed_ptr p).
   Proof. rewrite exposed_ptr.unlock. apply _. Qed.
   #[global] Instance exposed_ptr_valid p :
-    Observe (valid_ptr p) (exposed_ptr p).
+    Observe (p |-> validR) (exposed_ptr p).
   Proof. rewrite exposed_ptr.unlock. apply _. Qed.
 
   Lemma exposed_ptr_nullptr : |-- exposed_ptr nullptr.
   Proof.
     rewrite exposed_ptr.unlock ptr_alloc_id_nullptr.
-    iDestruct valid_ptr_nullptr as "$". iExists _.
+    iDestruct _at_validR_nullptr as "$". iExists _.
     by iDestruct exposed_aid_null_alloc_id as "$".
   Qed.
 
   Lemma offset2_exposed_ptr p o1 o2 :
-    valid_ptr (p ,, o2) |-- exposed_ptr (p ,, o1) -* exposed_ptr (p ,, o2).
+    (p ,, o2) |-> validR |-- exposed_ptr (p ,, o1) -* exposed_ptr (p ,, o2).
   Proof.
     rewrite exposed_ptr.unlock.
     iIntros "#V2 #[V1 E]"; iFrame "V2".
-    iDestruct (valid_ptr_alloc_id with "V1") as %?.
-    iDestruct (valid_ptr_alloc_id with "V2") as %?.
+    iDestruct (_at_validR_alloc_id with "V1") as %?.
+    iDestruct (_at_validR_alloc_id with "V2") as %?.
     by rewrite ptr_alloc_id_offset // ptr_alloc_id_offset.
   Qed.
 
   Lemma offset_exposed_ptr p o :
-    valid_ptr (p ,, o) |-- exposed_ptr p -* exposed_ptr (p ,, o).
+    (p ,, o) |-> validR |-- exposed_ptr p -* exposed_ptr (p ,, o).
   Proof. rewrite -{2}(offset_ptr_id p). apply offset2_exposed_ptr. Qed.
 
   Lemma offset_inv_exposed_ptr p o :
-    valid_ptr p |-- exposed_ptr (p ,, o) -* exposed_ptr p.
+    p |-> validR |-- exposed_ptr (p ,, o) -* exposed_ptr p.
   Proof. rewrite -{1 3}(offset_ptr_id p). apply offset2_exposed_ptr. Qed.
 
   Lemma offset_exposed_ptr_all p o :
-    valid_ptr p ∗ valid_ptr (p ,, o) ⊢ exposed_ptr p ∗-∗ exposed_ptr (p ,, o).
+    p |-> validR ∗ (p ,, o) |-> validR ⊢ exposed_ptr p ∗-∗ exposed_ptr (p ,, o).
   Proof.
     iIntros "#[V V']"; iSplit.
     by iApply offset_exposed_ptr.
@@ -1136,7 +1138,7 @@ Section pinned_ptr_def.
   Qed.
 
   #[global] Instance pinned_ptr_valid va p :
-    Observe (valid_ptr p) (pinned_ptr va p).
+    Observe (p |-> validR) (pinned_ptr va p).
   Proof. rewrite pinned_ptr.unlock. apply _. Qed.
 
   (** Just a corollary of [provides_storage_same_address] in the style of
@@ -1151,25 +1153,25 @@ Section with_cpp.
   Context `{cpp_logic} {σ}.
 
   Lemma same_address_bool_null p tv :
-    _valid_ptr tv p |--
+    p |-> _validR tv |--
     [| same_address_bool p nullptr = bool_decide (p = nullptr) |].
   Proof. rewrite same_address_eq_null; iIntros "!%". apply bool_decide_ext. Qed.
 
-  Lemma valid_ptr_zero_null p :
+  Lemma _at_validR_zero_null p :
     ptr_vaddr p = Some 0%N ->
-    valid_ptr p |-- [| p = nullptr |].
+    p |-> validR |-- [| p = nullptr |].
   Proof.
     rewrite same_address_eq_null.
     iIntros (Haddr [Hsuff _]) "!%". apply: Hsuff.
     rewrite same_address_iff ptr_vaddr_nullptr; naive_solver.
   Qed.
 
-  Lemma valid_ptr_nonnull_nonzero p :
+  Lemma _at_validR_nonnull_nonzero p :
     p <> nullptr ->
-    valid_ptr p |-- [| ptr_vaddr p <> Some 0%N |].
+    p |-> validR |-- [| ptr_vaddr p <> Some 0%N |].
   Proof.
     destruct (decide (ptr_vaddr p = Some 0%N)); last naive_solver.
-    rewrite valid_ptr_zero_null; naive_solver.
+    rewrite _at_validR_zero_null; naive_solver.
   Qed.
 
   Lemma type_ptr_nonnull ty p :
@@ -1191,7 +1193,7 @@ Section with_cpp.
     eval_offset σ o1 = Some z1 ->
     eval_offset σ o2 = Some z2 ->
     ptr_vaddr (p ,, o1) = Some va ->
-    valid_ptr p |-- valid_ptr (p ,, o1) -* valid_ptr (p ,, o2) -*
+    p |-> validR |-- (p ,, o1) |-> validR -* (p ,, o2) |-> validR -*
     [| 0 <= Z.of_N va - z1 + z2 |]%Z **
     [| ptr_vaddr (p ,, o2) = Some (Z.to_N (Z.of_N va - z1 + z2)) |].
   Proof.
@@ -1213,7 +1215,7 @@ Section with_cpp.
   Proof.
     rewrite pinned_ptr.unlock.
     iIntros "[%Heq #E]".
-    rewrite -valid_ptr_zero_null //.
+    rewrite -_at_validR_zero_null //.
     by iApply (exposed_ptr_valid with "E").
   Qed.
 
@@ -1234,7 +1236,7 @@ Section with_cpp.
 
   Lemma offset_pinned_ptr_Z o z va p :
     eval_offset _ o = Some z ->
-    valid_ptr (p ,, o) |--
+    (p ,, o) |-> validR |--
     pinned_ptr va p -*
     pinned_ptr_Z (Z.of_N va + z) (p ,, o).
   Proof.
@@ -1246,7 +1248,7 @@ Section with_cpp.
 
   Lemma offset_pinned_ptr o z va p :
     eval_offset _ o = Some z ->
-    valid_ptr (p ,, o) |--
+    (p ,, o) |-> validR |--
     pinned_ptr va p -*
     pinned_ptr (Z.to_N (Z.of_N va + z)) (p ,, o).
   Proof.
@@ -1256,7 +1258,7 @@ Section with_cpp.
 
   Lemma offset_inv_pinned_ptr_Z o z va p :
     eval_offset _ o = Some z ->
-    valid_ptr p |--
+    p |-> validR |--
     pinned_ptr va (p ,, o) -*
     pinned_ptr_Z (Z.of_N va - z) p.
   Proof.
@@ -1269,7 +1271,7 @@ Section with_cpp.
   Lemma offset_2_pinned_ptr_Z o1 o2 z1 z2 va p :
     eval_offset σ o1 = Some z1 ->
     eval_offset σ o2 = Some z2 ->
-    valid_ptr p |-- valid_ptr (p ,, o1) -* valid_ptr (p ,, o2) -*
+    p |-> validR |-- (p ,, o1) |-> validR -* (p ,, o2) |-> validR -*
     pinned_ptr va (p ,, o1) -*
     pinned_ptr_Z (Z.of_N va - z1 + z2) (p ,, o2).
   Proof.
@@ -1306,7 +1308,7 @@ Section with_cpp.
   Lemma shift_pinned_ptr_Z_sub ty z va (p1 p2 : ptr) o:
     p1 ,, o_sub _ ty z = p2 ->
     size_of σ ty = Some o ->
-        valid_ptr p2 ** pinned_ptr va p1
+        p2 |-> validR ** pinned_ptr va p1
     |-- pinned_ptr_Z (Z.of_N va + z * Z.of_N o) p2.
   Proof.
     move => <- Eo.
@@ -1318,44 +1320,44 @@ Section with_cpp.
   Lemma shift_pinned_ptr_sub ty z va (p1 p2 : ptr) o:
     p1 ,, o_sub _ ty z = p2 ->
     size_of σ ty = Some o ->
-        valid_ptr p2 ** pinned_ptr va p1
+        p2 |-> validR ** pinned_ptr va p1
     |-- pinned_ptr (Z.to_N (Z.of_N va + z * Z.of_N o)) p2.
   Proof.
     iIntros (??) "VP".
     by iDestruct (shift_pinned_ptr_Z_sub with "VP") as "[_ $]".
   Qed.
 
-  Lemma _valid_valid p vt : _valid_ptr vt p |-- valid_ptr p.
-  Proof. case: vt => [|//]. exact: strict_valid_valid. Qed.
+  Lemma _validR_validR vt : _validR vt |-- validR.
+  Proof. case: vt => [|//]. exact: svalidR_validR. Qed.
 
-  Lemma valid_ptr_sub (i j k : Z) p ty vt
+  Lemma _at_validR_sub (i j k : Z) p ty vt
     (Hj : (i <= j <= k)%Z) :
-    _valid_ptr vt (p ,, o_sub σ ty i) |--
-    _valid_ptr vt (p ,, o_sub σ ty k) -* valid_ptr (p ,, o_sub σ ty j).
+    (p ,, o_sub σ ty i) |-> _validR vt |--
+    (p ,, o_sub σ ty k) |-> _validR vt -* (p ,, o_sub σ ty j) |-> validR.
   Proof.
     destruct (decide (j = k)) as [->|Hne].
-    { rewrite -_valid_valid. by iIntros "_ $". }
-    apply (_valid_ptr_sub i j k p ty vt vt Relaxed); [lia|discriminate].
+    { rewrite -_validR_validR. by iIntros "_ $". }
+    apply (_at__validR_sub i j k p ty vt vt Relaxed); [lia|discriminate].
   Qed.
 
-  Lemma _valid_ptr_field_sub (i : Z) (p : ptr) ty f vt (Hle : (0 <= i)%Z) :
-    _valid_ptr vt (p ,, o_field σ f ,, o_sub σ ty i) |-- _valid_ptr vt (p ,, o_field σ f).
+  Lemma _at__validR_field_sub (i : Z) (p : ptr) ty f vt (Hle : (0 <= i)%Z) :
+    (p ,, o_field σ f ,, o_sub σ ty i) |-> _validR vt |-- (p ,, o_field σ f) |-> _validR vt.
   Proof.
     iIntros "V". case: (decide (i = 0)%Z) Hle => [-> _|Hne Hle].
-    - by rewrite _valid_ptr_field_sub_0.
-    - rewrite strict_valid_ptr_field_sub; last by lia.
-      case: vt => //. by rewrite strict_valid_valid.
+    - by rewrite _at__validR_field_sub_0.
+    - rewrite _at_svalidR_field_sub; last by lia.
+      case: vt => //. by rewrite svalidR_validR.
   Qed.
 
   Lemma o_base_derived_strict p base derived :
-    strict_valid_ptr (p ,, o_base σ derived base) |--
+    (p ,, o_base σ derived base) |-> svalidR |--
     [| p ,, o_base σ derived base ,, o_derived σ base derived = p |].
   Proof.
     rewrite o_base_directly_derives. f_equiv => ?. exact: o_base_derived.
   Qed.
 
   Lemma o_derived_base_strict p base derived :
-    strict_valid_ptr (p ,, o_derived σ base derived) |--
+    (p ,, o_derived σ base derived) |-> svalidR |--
     [| p ,, o_derived σ base derived ,, o_base σ derived base = p |].
   Proof.
     rewrite o_derived_directly_derives. f_equiv => ?. exact: o_derived_base.
@@ -1388,14 +1390,14 @@ Section with_cpp.
   pointer zapping.
   *)
   Definition _valid_live_ptr vt (p : ptr) : mpred :=
-    _valid_ptr vt p ∗ live_ptr p.
+    p |-> _validR vt ∗ live_ptr p.
   Definition valid_live_ptr p : mpred := _valid_live_ptr Relaxed p.
   Definition strict_valid_live_ptr p : mpred := _valid_live_ptr Strict p.
 
   (** Equal offsets keep equal addresses. *)
   Lemma same_address_offset p1 p2 o z :
     same_address p1 p2 -> eval_offset σ o = Some z ->
-    valid_ptr (p1 ,, o) ** valid_ptr (p2 ,, o) |--
+    (p1 ,, o) |-> validR ** (p2 ,, o) |-> validR |--
     [| same_address (p1 ,, o) (p2 ,, o) |].
   Proof.
     intros (va & Hva1 & Hva2)%same_address_iff Ho. iIntros "[V1 V2]".
@@ -1419,21 +1421,21 @@ Section with_cpp.
   [Observe_mono]. These are not instances, to avoid causing slowdowns in
   proof search. *)
   Lemma observe_strict_valid_valid
-    `(Hobs : !Observe (strict_valid_ptr p) P) : Observe (valid_ptr p) P.
-  Proof. by rewrite -strict_valid_valid. Qed.
+    `(Hobs : !Observe (p |-> svalidR) P) : Observe (p |-> validR) P.
+  Proof. by rewrite -svalidR_validR. Qed.
 
   Lemma observe_type_ptr_strict_valid
-    `(Hobs : !Observe (type_ptr ty p) P) : Observe (strict_valid_ptr p) P.
+    `(Hobs : !Observe (type_ptr ty p) P) : Observe (p |-> svalidR) P.
   Proof. by rewrite -type_ptr_strict_valid. Qed.
 
   Lemma observe_type_ptr_valid_plus_one
-    `(Hobs : !Observe (type_ptr ty p) P) : Observe (valid_ptr (p ,, o_sub σ ty 1)) P.
+    `(Hobs : !Observe (type_ptr ty p) P) : Observe ((p ,, o_sub σ ty 1) |-> validR) P.
   Proof. by rewrite -type_ptr_valid_plus_one. Qed.
 
-  Lemma type_ptr_valid ty p : type_ptr ty p |-- valid_ptr p.
-  Proof. by rewrite type_ptr_strict_valid strict_valid_valid. Qed.
+  Lemma type_ptr_valid ty p : type_ptr ty p |-- p |-> validR.
+  Proof. by rewrite type_ptr_strict_valid svalidR_validR. Qed.
 
-  Lemma type_ptr__valid ty p vt : type_ptr ty p |-- _valid_ptr vt p.
+  Lemma type_ptr__valid ty p vt : type_ptr ty p |-- p |-> _validR vt.
   Proof.
     case: vt.
     apply type_ptr_strict_valid.
@@ -1446,30 +1448,30 @@ Section with_cpp.
   Proof. rewrite type_ptr_size. apply _. Qed.
   *)
 
-  #[global] Instance valid_ptr_sub_0 (p : ptr) ty :
+  #[global] Instance _at_validR_sub_0 (p : ptr) ty :
     HasSize ty ->
-    Observe (valid_ptr (p ,, o_sub σ ty 0)) (valid_ptr p).
+    Observe ((p ,, o_sub σ ty 0) |-> validR) (p |-> validR).
   Proof. intros. rewrite offset_ptr_sub_0 //. refine _. Qed.
   #[global] Instance type_ptr_sub_0 (p : ptr) ty :
     HasSize ty ->
-    Observe (valid_ptr (p ,, o_sub σ ty 0)) (type_ptr ty p).
+    Observe ((p ,, o_sub σ ty 0) |-> validR) (type_ptr ty p).
   Proof.
-    intros. by rewrite type_ptr_valid; apply valid_ptr_sub_0.
+    intros. by rewrite type_ptr_valid; apply _at_validR_sub_0.
   Qed.
   #[global] Instance type_ptr_valid_ptr_next (p : ptr) ty (m n : Z) :
     (m = n + 1)%Z ->
-    Observe (valid_ptr (p ,, o_sub σ ty m)) (type_ptr ty (p ,, o_sub σ ty n)).
+    Observe ((p ,, o_sub σ ty m) |-> validR) (type_ptr ty (p ,, o_sub σ ty n)).
   Proof.
     intros; subst.
     iIntros "X".
-    iDestruct (observe (valid_ptr (p ,, o_sub _ _ _ ,, o_sub _ _ _)) with "X") as "z".
+    iDestruct (observe ((p ,, o_sub _ _ _ ,, o_sub _ _ _) |-> validR) with "X") as "z".
     apply observe_type_ptr_valid_plus_one. refine _.
     by rewrite o_sub_sub.
   Qed.
 
-  Lemma same_alloc_refl p : valid_ptr p ⊢ [| same_alloc p p |].
+  Lemma same_alloc_refl p : p |-> validR ⊢ [| same_alloc p p |].
   Proof.
-    rewrite valid_ptr_alloc_id same_alloc_iff. iIntros "!%". case; naive_solver.
+    rewrite _at_validR_alloc_id same_alloc_iff. iIntros "!%". case; naive_solver.
   Qed.
 
   Lemma live_has_alloc_id p :
@@ -1478,18 +1480,18 @@ Section with_cpp.
 
   #[global] Instance struct_padding_as_fractional p cls : AsCFractional0 (struct_padding p cls).
   Proof. solve_as_cfrac. Qed.
-  #[global] Instance struct_padding_valid_observe p q cls : Observe (strict_valid_ptr p) (struct_padding p cls q).
+  #[global] Instance struct_padding_valid_observe p q cls : Observe (p |-> svalidR) (struct_padding p cls q).
   Proof. rewrite -type_ptr_strict_valid; apply _. Qed.
-  #[global] Instance struct_paddingR_valid_observe p q cls : Observe (valid_ptr p) (struct_padding p cls q).
-  Proof. rewrite -strict_valid_valid; apply _. Qed.
+  #[global] Instance struct_paddingR_valid_observe p q cls : Observe (p |-> validR) (struct_padding p cls q).
+  Proof. rewrite -svalidR_validR; apply _. Qed.
 
   #[global] Instance union_padding_as_fractional p cls : AsCFractional1 (union_padding p cls).
   Proof. solve_as_cfrac. Qed.
 
-  #[global] Instance union_padding_strict_valid_observe p q cls i : Observe (strict_valid_ptr p) (union_padding p cls q i).
+  #[global] Instance union_padding_strict_valid_observe p q cls i : Observe (p |-> svalidR) (union_padding p cls q i).
   Proof. rewrite -type_ptr_strict_valid; apply _. Qed.
-  #[global] Instance union_padding_valid_observe p q cls i : Observe (valid_ptr p) (union_padding p cls q i).
-  Proof. rewrite -strict_valid_valid; apply _. Qed.
+  #[global] Instance union_padding_valid_observe p q cls i : Observe (p |-> validR) (union_padding p cls q i).
+  Proof. rewrite -svalidR_validR; apply _. Qed.
 
 End with_cpp.
 
@@ -1584,7 +1586,7 @@ Section has_type.
   Qed.
 
   #[global] Instance has_type_ptr_valid_ptr_observe ty p :
-    Observe (valid_ptr p) (has_type (Vptr p) (Tptr ty)).
+    Observe (p |-> validR) (has_type (Vptr p) (Tptr ty)).
   Proof. rewrite has_type_ptr'. apply _. Qed.
 End has_type.
 

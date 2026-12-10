@@ -187,7 +187,7 @@ Section with_Σ.
     |-- .[ Tbyte ! Z.of_N (i * sz) ] |-> aligned_ofR t.
   Proof.
     intros Hsz Hok. apply Rep_entails_at => p.
-    rewrite !_at_sep !_at_offsetR !_at_validR !aligned_ofR_aligned_ptr_ty.
+    rewrite !_at_sep !_at_offsetR !aligned_ofR_aligned_ptr_ty.
     pose proof (RealignOk_of_ok σ t sz Hsz Hok) as HR.
     destruct (align_of_size_of' _ _ Hsz) as (al & Hal & Hal0 & Hdvd).
     iIntros "(%Hp & V)".

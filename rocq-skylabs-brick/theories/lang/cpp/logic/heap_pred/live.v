@@ -53,9 +53,9 @@ Section with_cpp.
 
   (** The converse needs an allocation ID at [p ,, o], which validity gives. *)
   Lemma live_ptr_offset_valid p o :
-    valid_ptr (p ,, o) ⊢ live_ptr p -∗ live_ptr (p ,, o).
+    (p ,, o) |-> validR ⊢ live_ptr p -∗ live_ptr (p ,, o).
   Proof.
-    rewrite valid_ptr_alloc_id. iIntros "%Hs L".
+    rewrite _at_validR_alloc_id. iIntros "%Hs L".
     by rewrite /live_ptr (ptr_alloc_id_offset Hs).
   Qed.
 

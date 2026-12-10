@@ -81,7 +81,7 @@ Section concrete_model.
     iSplit.
     { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
     iSplit; first (iPureIntro; by exists 1%N).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
     iSplit.
@@ -109,7 +109,7 @@ Section concrete_model.
     iSplit.
     { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
     iSplit; first (iPureIntro; by exists 1%N).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
     have Hfield : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [(o_field_ f,0%Z)].

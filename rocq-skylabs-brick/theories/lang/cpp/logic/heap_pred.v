@@ -81,7 +81,7 @@ Section with_cpp.
   Lemma has_type_ptr p ty :
     has_type (Vptr p) (Tptr ty) -|- p |-> (validR ** aligned_ofR ty).
   Proof.
-    by rewrite has_type_ptr' _at_sep _at_validR aligned_ofR_aligned_ptr_ty.
+    by rewrite has_type_ptr' _at_sep aligned_ofR_aligned_ptr_ty.
   Qed.
 
   Definition is_raw_or_undef (v : val) : bool :=

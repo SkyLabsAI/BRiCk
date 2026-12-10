@@ -35,9 +35,9 @@ Section concrete_model.
 
   Lemma stale_boundary_valid aid :
     aid <> null_alloc_id ->
-    blocks_own (alloc_ptr aid 8) 0 1 ⊢ _valid_ptr pred.Relaxed (stale_sub_ptr aid).
+    blocks_own (alloc_ptr aid 8) 0 1 ⊢ (stale_sub_ptr aid) |-> _validR pred.Relaxed.
   Proof.
-    intros Haid. rewrite /_valid_ptr /stale_sub_ptr _dot.unlock /DOT_dot /=.
+    intros Haid. rewrite /_validR !_at_as_Rep /stale_sub_ptr _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro.
@@ -51,9 +51,9 @@ Section concrete_model.
   Lemma stale_boundary_step_two_valid aid :
     aid <> null_alloc_id ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Relaxed (stale_sub_ptr aid ,, o_sub σ "unsigned char[0]"%cpp_type 2).
+    (stale_sub_ptr aid ,, o_sub σ "unsigned char[0]"%cpp_type 2) |-> _validR pred.Relaxed.
   Proof.
-    intros Haid. rewrite /_valid_ptr /stale_sub_ptr _dot.unlock /DOT_dot /=.
+    intros Haid. rewrite /_validR !_at_as_Rep /stale_sub_ptr _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro.
@@ -66,10 +66,10 @@ Section concrete_model.
 
   Lemma stale_boundary_not_strict aid :
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Strict (stale_sub_ptr aid) -∗ False.
+    (stale_sub_ptr aid) |-> _validR pred.Strict -∗ False.
   Proof.
     iIntros "B V".
-    rewrite /_valid_ptr. iDestruct "V" as "[[_ %Hvt]|V]"; first discriminate.
+    rewrite /_validR !_at_as_Rep. iDestruct "V" as "[[_ %Hvt]|V]"; first discriminate.
     rewrite /stale_sub_ptr _dot.unlock /DOT_dot /=.
     iDestruct "V" as (l h) "(B' & _ & %Hpath)".
     iDestruct (blocks_range_agree with "[$B $B']") as %E.
@@ -84,11 +84,11 @@ Section concrete_model.
       an explicit block resource. It does not exhibit a public-axiom or C++
       gate-pass contradiction, or establish reachability of the stale value. *)
   Lemma old_strict_interpolation_countermodel
-      (old_rule : forall (i j k : Z) p ty vt1 vt2,
+      (old_rule : forall (i j k : Z) (p : ptr) ty vt1 vt2,
         (i <= j < k)%Z ->
-        _valid_ptr vt1 (p ,, o_sub σ ty i) ⊢
-        _valid_ptr vt2 (p ,, o_sub σ ty k) -∗
-          _valid_ptr pred.Strict (p ,, o_sub σ ty j)) aid :
+        (p ,, o_sub σ ty i) |-> _validR vt1 ⊢
+        (p ,, o_sub σ ty k) |-> _validR vt2 -∗
+          (p ,, o_sub σ ty j) |-> _validR pred.Strict) aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢ False.
   Proof.
     intros Haid. iIntros "#B".
@@ -105,13 +105,12 @@ Section concrete_model.
       when a stored displacement does not match the current type's size. *)
   Lemma zero_stride_relaxed_interpolation aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Relaxed
-      (stale_sub_ptr aid ,, o_sub σ "unsigned char[0]"%cpp_type 1).
+    (stale_sub_ptr aid ,, o_sub σ "unsigned char[0]"%cpp_type 1) |-> _validR pred.Relaxed.
   Proof.
     intros Haid. iIntros "#B".
     iDestruct (stale_boundary_valid aid Haid with "B") as "V0".
     iDestruct (stale_boundary_step_two_valid aid Haid with "B") as "V2".
-    iApply (SimpleCPP._valid_ptr_sub 0 1 2 (stale_sub_ptr aid)
+    iApply (SimpleCPP._at__validR_sub 0 1 2 (stale_sub_ptr aid)
       "unsigned char[0]"%cpp_type pred.Relaxed pred.Relaxed pred.Relaxed
       ltac:(lia) ltac:(intros Hbad; discriminate) with "[V0] V2").
     by rewrite o_sub_0 // offset_ptr_id.
@@ -126,9 +125,9 @@ Section concrete_model.
 
   Lemma signed_left_endpoint_valid aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-1)).
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-1)) |-> _validR pred.Strict.
   Proof.
-    intros Haid. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists (-1)%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro.
@@ -141,9 +140,9 @@ Section concrete_model.
 
   Lemma signed_right_endpoint_valid aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    _valid_ptr pred.Relaxed (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1) |-> _validR pred.Relaxed.
   Proof.
-    intros Haid. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists (-1)%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro.
@@ -157,7 +156,7 @@ Section concrete_model.
   (** The interior pointer cancels its trailing subscript completely. *)
   Lemma signed_cancellation_interpolation aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid 8).
+    (alloc_ptr aid 8) |-> _validR pred.Strict.
   Proof using Type* σ.
 
     intros Haid. iIntros "#B".
@@ -165,7 +164,7 @@ Section concrete_model.
     iDestruct (signed_right_endpoint_valid aid Haid with "B") as "Vk".
     have Hpositive : exists sz, size_of σ "unsigned char"%cpp_type = Some sz /\ (0 < sz)%N.
     { exists 1%N. split; [done|lia]. }
-    have Hrule := SimpleCPP.strict_valid_ptr_sub_guarded 0 1 2
+    have Hrule := SimpleCPP._at_svalidR_sub_guarded 0 1 2
       (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-1))
       "unsigned char"%cpp_type pred.Strict pred.Relaxed ltac:(lia) Hpositive.
     rewrite !o_sub_0 // !offset_ptr_id in Hrule.

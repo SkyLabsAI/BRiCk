@@ -90,7 +90,7 @@ Section with_cpp.
   #[global] Instance derivationR_strict_valid cls mdc q : Observe svalidR (derivationR cls mdc q).
   Proof.
     red. eapply Rep_entails_at. intros.
-    rewrite _at_pers svalidR_eq _at_as_Rep.
+    rewrite _at_pers.
     apply _at_derivationR_strict_valid.
   Qed.
   #[global] Instance derivationR_not_null p cls path q
@@ -100,7 +100,7 @@ Section with_cpp.
     iIntros "X".
     destruct (decide (p = nullptr)); eauto.
     iDestruct (observe (p |-> svalidR) with "X") as "#SV".
-    subst; rewrite _at_svalidR not_strictly_valid_ptr_nullptr.
+    subst; rewrite _at_svalidR_nullptr.
     iDestruct "SV" as "[]".
   Qed.
 End with_cpp.

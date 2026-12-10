@@ -642,7 +642,7 @@ Section atomic_update.
 
     becomes
 
-    [[ valid_ptr (this ., _foo) ** AU << this ., _foo |-> ... >> ...]]. *)
+    [[ (this ., _foo) |-> validR ** AU << this ., _foo |-> ... >> ...]]. *)
     Lemma aupd_normalize (P : PROP) `{!Affine P, !Persistent P} α α' Eo Ei β Φ :
       (∀.. x, α x ⊣⊢ α' x ∗ P) →
       atomic_update Eo Ei α β Φ ⊢ |={Eo}=> atomic_update Eo Ei α' β Φ ∗ P.

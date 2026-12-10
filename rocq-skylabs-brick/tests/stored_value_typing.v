@@ -75,7 +75,7 @@ Section concrete_model.
 
   Lemma stored_pointer_valid ty (cell : ptr) q p :
     cell |-> tptstoR (Tptr ty) q (Vptr p) ⊢
-    _valid_ptr pred.Relaxed p ∗ ⌜aligned_ptr_ty ty p⌝.
+    p |-> _validR pred.Relaxed ∗ ⌜aligned_ptr_ty ty p⌝.
   Proof.
     iIntros "H". iDestruct (SimpleCPP._at_tptstoR_welltyped with "H") as "[H|%H]".
     - iDestruct "H" as "#H". iEval (rewrite has_type_ptr') in "H".

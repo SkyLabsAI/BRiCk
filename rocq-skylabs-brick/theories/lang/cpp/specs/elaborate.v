@@ -99,7 +99,7 @@ Section with_cpp.
   (** Specification implications
 
       NOTE: these can be strengthened to include extra information about well-typed values.
-            (this includes [valid_ptr] on `this` if it exists                                                                  )
+            (this includes [validR] on `this` if it exists                                                                  )
       NOTE: this should do the extra plumbing to avoid [K], though it isn't clear how to do this
       NOTE: this can be strengthened with extra fancy updates.
    *)

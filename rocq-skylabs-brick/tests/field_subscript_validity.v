@@ -35,10 +35,10 @@ Section concrete_model.
   Lemma boundary_field_not_strict aid f :
     o_field_off σ f = Some 1%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid 8 ,, o_field σ f) -∗ False.
+    (alloc_ptr aid 8 ,, o_field σ f) |-> _validR pred.Strict -∗ False.
   Proof.
     intros Hf. iIntros "B V".
-    rewrite /_valid_ptr. iDestruct "V" as "[[_ %Hvt]|V]"; first discriminate.
+    rewrite /_validR !_at_as_Rep. iDestruct "V" as "[[_ %Hvt]|V]"; first discriminate.
     rewrite _dot.unlock /DOT_dot /=.
     iDestruct "V" as (l h) "(B' & _ & %Hpath)".
     iDestruct (blocks_range_agree with "[$B $B']") as %E.
@@ -54,11 +54,10 @@ Section concrete_model.
   Lemma boundary_zero_stride_invalid aid f :
     o_field_off σ f = Some 1%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Relaxed
-      (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char[0]"%cpp_type 1) -∗ False.
+    (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char[0]"%cpp_type 1) |-> _validR pred.Relaxed -∗ False.
   Proof.
     intros Hf. iIntros "B V".
-    iDestruct (VALID_PTR.strict_valid_ptr_field_sub
+    iDestruct (VALID_PTR._at_svalidR_field_sub
       (alloc_ptr aid 8) "unsigned char[0]"%cpp_type 1 f pred.Relaxed
       ltac:(lia) with "V") as "S".
     iApply (boundary_field_not_strict aid f Hf with "B S").
@@ -68,8 +67,7 @@ Section concrete_model.
   Lemma boundary_zero_index_valid aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 1%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Relaxed
-      (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char[0]"%cpp_type 0).
+    (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char[0]"%cpp_type 0) |-> _validR pred.Relaxed.
   Proof.
     intros Haid Hf. rewrite o_sub_0; last done.
     rewrite offset_ptr_id. exact (one_past_field_relaxed aid f Haid Hf).
@@ -78,10 +76,9 @@ Section concrete_model.
   Lemma interior_zero_stride_valid aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 1%Z ->
     blocks_own (alloc_ptr aid 8) 0 2 ⊢
-    _valid_ptr pred.Strict
-      (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char[0]"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char[0]"%cpp_type 1) |-> _validR pred.Strict.
   Proof.
-    intros Haid Hf. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hf. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 2%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
@@ -99,10 +96,9 @@ Section concrete_model.
   Lemma positive_stride_one_past_valid aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 1%Z ->
     blocks_own (alloc_ptr aid 8) 0 2 ⊢
-    _valid_ptr pred.Relaxed
-      (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char"%cpp_type 1) |-> _validR pred.Relaxed.
   Proof.
-    intros Haid Hf. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hf. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 2%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.

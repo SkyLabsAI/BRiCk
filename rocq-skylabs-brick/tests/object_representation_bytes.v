@@ -36,7 +36,7 @@ Section byte_typing.
       - by rewrite align_of_array align_of_uchar.
       - apply aligned_ptr_min. }
     iSplit; first (iPureIntro; by exists 2%N).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     have Hsource : raw_path_valid pred.Strict (alloc_ptr_ aid 8) (-1) 1
         [(o_sub_ "unsigned char"%cpp_type (-1),(-1)%Z)].
     { change (raw_path_valid pred.Strict (alloc_ptr_ aid 8) (-1) 1
@@ -84,7 +84,7 @@ Section byte_typing.
 
   Lemma byte_one_past_valid aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    _valid_ptr pred.Relaxed (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1) |-> _validR pred.Relaxed.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (byte_one_cancels aid Haid with "B") as "T".
@@ -93,9 +93,9 @@ Section byte_typing.
 
   Lemma byte_one_past_not_strict aid :
     blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1) -∗ False.
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1) |-> _validR pred.Strict -∗ False.
   Proof.
-    iIntros "B V". rewrite /_valid_ptr.
+    iIntros "B V". rewrite /_validR !_at_as_Rep.
     iDestruct "V" as "[[_ %Hbad]|V]"; first discriminate.
     rewrite _dot.unlock /DOT_dot /=.
     iDestruct "V" as (l h) "(B' & _ & %Hpath)".

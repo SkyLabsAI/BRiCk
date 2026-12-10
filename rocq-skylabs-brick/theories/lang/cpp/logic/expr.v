@@ -229,7 +229,7 @@ Module Type Expr.
 
     (* `this` is a prvalue *)
     Axiom wp_operand_this : forall ty Q,
-          valid_ptr (_this ρ) ** Q (Vptr $ _this ρ) FreeTemps.id
+          (_this ρ) |-> validR ** Q (Vptr $ _this ρ) FreeTemps.id
       |-- wp_operand (Ethis ty) Q.
 
     (* [read_decl p t Q] "returns" the reference referred to by
@@ -1089,8 +1089,8 @@ Module Type Expr.
         - pointers occur with prvalues
 
         NOTE these casts require a side-condition that the [path] is valid
-             in the program. We express this using the [valid_ptr] side
-             condition, i.e. [valid_ptr addr] requires that [addr] only
+             in the program. We express this using the [validR] side
+             condition, i.e. [addr |-> validR] requires that [addr] only
              has valid paths.
              It would technically be a little nicer if this side condition
              was checked at "compile" time rather than at runtime.

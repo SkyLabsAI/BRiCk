@@ -82,24 +82,24 @@ Section with_cpp.
 
   Lemma denoteSymbol_strict_valid n o :
     is_strict_valid o ->
-    denoteSymbol n o |-- strict_valid_ptr (_global n).
+    denoteSymbol n o |-- (_global n) |-> svalidR.
   Proof.
     rewrite /denoteSymbol/init_validR/is_strict_valid; destruct o.
     { rewrite _at_reference_toR reference_to_elim.
       case: (zero_sized_array t) => //= _. by iIntros "(_ & _ & _ & $)". }
-    all: intros _; case_match; last by rewrite _at_svalidR.
+    all: intros _; case_match; last done.
     all: rewrite !_at_as_Rep; auto using
       code_at_strict_valid, method_at_strict_valid, ctor_at_strict_valid, dtor_at_strict_valid.
   Qed.
 
   Lemma denoteSymbol_valid n o :
-    denoteSymbol n o |-- valid_ptr (_global n).
+    denoteSymbol n o |-- (_global n) |-> validR.
   Proof.
     destruct (is_strict_valid o) eqn:Hs.
-    { by rewrite denoteSymbol_strict_valid ?Hs // strict_valid_valid. }
+    { by rewrite denoteSymbol_strict_valid ?Hs // svalidR_validR. }
     move: Hs.
-    rewrite -_at_validR /denoteSymbol /init_validR /is_strict_valid.
-    destruct o => //= ?. rewrite _at_validR _at_reference_toR reference_to_elim.
+    rewrite /denoteSymbol /init_validR /is_strict_valid.
+    destruct o => //= ?. rewrite _at_reference_toR reference_to_elim.
     by iIntros "(_ & _ & $ & _)".
   Qed.
 
@@ -156,7 +156,7 @@ Section with_cpp.
 
   Lemma denoteModule_strict_valid n m :
     is_strict_valid <$> (m.(symbols) !! n) = Some true ->
-    denoteModule m |-- strict_valid_ptr (_global n).
+    denoteModule m |-- (_global n) |-> svalidR.
   Proof.
     case E: lookup => [s |//] /= [Hs].
     by rewrite denoteModule_denoteSymbol // denoteSymbol_strict_valid // Hs.
@@ -164,7 +164,7 @@ Section with_cpp.
 
   Lemma denoteModule_valid n m :
     m.(symbols) !! n <> None ->
-    denoteModule m |-- valid_ptr (_global n).
+    denoteModule m |-- (_global n) |-> validR.
   Proof.
     intros; iIntros "M".
     destruct (symbols m !! n) eqn:?; try congruence.
@@ -195,7 +195,7 @@ Section with_cpp.
       rewrite has_type_ptr'. iFrame "V". iPureIntro.
       move: Ha. by rewrite /aligned_ptr_ty align_of_incomplete_array align_of_array. }
     all: rewrite {2}/denoteSymbol; case_match eqn:Hb;
-      [|by rewrite _at_svalidR; apply denoteSymbol_strict_valid].
+      [|by apply denoteSymbol_strict_valid].
     all: rewrite /denoteSymbol; case_match eqn:Hb';
       [|by move: Hle => /=; rewrite Hb Hb'; repeat case_match].
     all: rewrite !_at_as_Rep.

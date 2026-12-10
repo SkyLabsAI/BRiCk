@@ -23,7 +23,7 @@ Section with_cpp.
       [sz] bytes without any C++ structure on top of it. *)
   Definition blockR_def {σ} sz (q : cQp.t) : Rep :=
     _offsetR (o_sub σ Tbyte (Z.of_N sz)) validR **
-    (* ^ Encodes valid_ptr (this .[ Tbyte ! sz]). This is
+    (* ^ Encodes (this .[ Tbyte ! sz]) |-> validR. This is
     necessary to get [l |-> blockR n -|- l |-> blockR n ** l .[ Tbyte ! m] |-> blockR 0]. *)
     [∗list] i ∈ seq 0 (N.to_nat sz),
       _offsetR (o_sub σ Tbyte (Z.of_nat i)) (anyR Tbyte q).

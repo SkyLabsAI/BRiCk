@@ -20,15 +20,15 @@ Section concrete_model.
   Context {σ : genv}.
 
   Lemma undefined_address_invalid vt p :
-    ptr_vaddr p = None -> _valid_ptr vt p ⊢ False.
+    ptr_vaddr p = None -> p |-> _validR vt ⊢ False.
   Proof.
     intros Haddr. iIntros "V".
-    iDestruct (_valid_ptr_vaddr (resolve:=σ) with "V") as %(va & Hva).
+    iDestruct (_at__validR_vaddr (resolve:=σ) with "V") as %(va & Hva).
     congruence.
   Qed.
 
   Lemma underflow_invalid vt aid :
-    _valid_ptr vt (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-9)) ⊢ False.
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-9)) |-> _validR vt ⊢ False.
   Proof.
     apply undefined_address_invalid.
     rewrite _dot.unlock /DOT_dot /=. reflexivity.
@@ -36,7 +36,7 @@ Section concrete_model.
 
   Lemma byte_offset_pinned_address p va i :
     ptr_vaddr p = Some va ->
-    _valid_ptr pred.Relaxed (p ,, o_sub σ "unsigned char"%cpp_type i) ⊢
+    (p ,, o_sub σ "unsigned char"%cpp_type i) |-> _validR pred.Relaxed ⊢
     ⌜(0 <= Z.of_N va + i)%Z⌝ ∗
     ⌜ptr_vaddr (p ,, o_sub σ "unsigned char"%cpp_type i) =
       Some (Z.to_N (Z.of_N va + i))⌝.
@@ -57,7 +57,7 @@ Section concrete_model.
   Proof.
     intros Hheap. iIntros "(#T & M & V & #Hv)".
     iDestruct (type_ptr_strict_valid with "T") as "Valid".
-    iDestruct (_valid_ptr_vaddr (resolve:=σ) with "Valid") as %(va & Hva).
+    iDestruct (_at__validR_vaddr (resolve:=σ) with "Valid") as %(va & Hva).
     iExists va. iSplit; first (iPureIntro; done).
     iApply _at_tptstoR_ghost_intro; first done. iFrame "T M V Hv".
   Qed.

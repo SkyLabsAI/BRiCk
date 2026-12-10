@@ -22,9 +22,9 @@ Section concrete_model.
   Lemma allocated_base_valid aid va :
     aid <> null_alloc_id -> va <> 0%N ->
     blocks_own (alloc_ptr aid va) 0 1 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid va).
+    (alloc_ptr aid va) |-> _validR pred.Strict.
   Proof.
-    intros Haid Haddr. rewrite /_valid_ptr. iIntros "B". iRight.
+    intros Haid Haddr. rewrite /_validR !_at_as_Rep. iIntros "B". iRight.
     iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. apply (raw_path_valid_nil _ _ _ _ va); try done. left; lia.
@@ -33,9 +33,9 @@ Section concrete_model.
   Lemma allocated_one_past_valid aid :
     aid <> null_alloc_id ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Relaxed (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1) |-> _validR pred.Relaxed.
   Proof.
-    intros Haid. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro.
@@ -47,18 +47,18 @@ Section concrete_model.
   Qed.
 
   (** The distinguished null pointer retains relaxed validity. *)
-  Lemma null_relaxed_valid : ⊢ _valid_ptr pred.Relaxed nullptr.
-  Proof. apply valid_ptr_nullptr. Qed.
+  Lemma null_relaxed_valid : ⊢ (nullptr |-> _validR pred.Relaxed).
+  Proof. apply _at_validR_nullptr. Qed.
 
   Lemma null_zero_subscript_valid ty :
     is_Some (size_of σ ty) ->
-    ⊢ _valid_ptr pred.Relaxed (nullptr ,, o_sub σ ty 0).
-  Proof. intros Hsz. rewrite o_sub_0 // offset_ptr_id. apply valid_ptr_nullptr. Qed.
+    ⊢ ((nullptr ,, o_sub σ ty 0) |-> _validR pred.Relaxed).
+  Proof. intros Hsz. rewrite o_sub_0 // offset_ptr_id. apply _at_validR_nullptr. Qed.
 
   Lemma null_offset_never_strict o :
-    _valid_ptr pred.Strict (nullptr ,, o) ⊢ False.
+    (nullptr ,, o) |-> _validR pred.Strict ⊢ False.
   Proof.
-    iIntros "H". iDestruct (strict_valid_ptr_off_nonnull with "H") as %H.
+    iIntros "H". iDestruct (_at_svalidR_off_nonnull with "H") as %H.
     contradiction.
   Qed.
 
@@ -71,7 +71,7 @@ Section concrete_model.
 
   Lemma null_zero_subscript_unsized ty :
     size_of σ ty = None ->
-    _valid_ptr pred.Relaxed (nullptr ,, o_sub σ ty 0) ⊢ False.
+    (nullptr ,, o_sub σ ty 0) |-> _validR pred.Relaxed ⊢ False.
   Proof.
     intros Hsz.
     have Heq : o_sub σ ty 0 = o_sub σ ty 1.
@@ -79,17 +79,16 @@ Section concrete_model.
       rewrite /o_sub /= size_of_sub_type Hsz.
       rewrite /mkOffset /mk_offset_seg /= /simple_pointers_utils.o_sub_off.
       by rewrite size_of_sub_type Hsz. }
-    rewrite Heq. apply VALID_PTR._valid_ptr_nullptr_sub_false. lia.
+    rewrite Heq. apply VALID_PTR._at__validR_nullptr_sub_false. lia.
   Qed.
 
   (** Defined zero-sized layouts remain distinct from missing layouts. *)
   Lemma allocated_zero_sized_subscript_valid aid :
     aid <> null_alloc_id ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Strict
-      (alloc_ptr aid 8 ,, o_sub σ "unsigned char[0]"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char[0]"%cpp_type 1) |-> _validR pred.Strict.
   Proof.
-    intros Haid. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro.
@@ -100,18 +99,18 @@ Section concrete_model.
     - left; lia.
   Qed.
 
-  Lemma missing_base_offset_invalid p base derived :
+  Lemma missing_base_offset_invalid (p : ptr) base derived :
     parent_offset σ derived base = None ->
-    _valid_ptr pred.Strict (p ,, o_base σ derived base) ⊢ False.
+    (p ,, o_base σ derived base) |-> _validR pred.Strict ⊢ False.
   Proof.
     intros Hoff. iIntros "H".
     iDestruct (VALID_PTR.o_base_directly_derives with "H") as %Hoff'.
     rewrite Hoff in Hoff'. destruct Hoff' as [? Hoff']; discriminate.
   Qed.
 
-  Lemma missing_derived_offset_invalid p base derived :
+  Lemma missing_derived_offset_invalid (p : ptr) base derived :
     parent_offset σ derived base = None ->
-    _valid_ptr pred.Strict (p ,, o_derived σ base derived) ⊢ False.
+    (p ,, o_derived σ base derived) |-> _validR pred.Strict ⊢ False.
   Proof.
     intros Hoff. iIntros "H".
     iDestruct (VALID_PTR.o_derived_directly_derives with "H") as %Hoff'.

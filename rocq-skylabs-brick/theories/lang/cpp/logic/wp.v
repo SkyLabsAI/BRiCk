@@ -736,9 +736,9 @@ Section with_cpp.
     ⊢ wp_lval tu ρ e Q.
 
   (* Proposal (the same thing for [wp_xval])
-     - this would require [has_type (Tref $ Tnamed x) (Vref r)] ~ [strict_valid_ptr r ** [| aligned (Tnamed x) .. |]]
-     - this would require [has_type (Tref $ Tarray x n) (Vptr r)] ~ [strict_valid_ptr r ** [| aligned x r |]]
-                                                                     ^^^^^^^^^^^^^^^^^^ - just [valid_ptr] if [n = 0]?
+     - this would require [has_type (Tref $ Tnamed x) (Vref r)] ~ [r |-> svalidR ** [| aligned (Tnamed x) .. |]]
+     - this would require [has_type (Tref $ Tarray x n) (Vptr r)] ~ [r |-> svalidR ** [| aligned x r |]]
+                                                                     ^^^^^^^^^^^^^^^^^^ - just [validR] if [n = 0]?
      ^^^^ this is questionable because of materialized references
 
      Consider
@@ -762,7 +762,7 @@ Section with_cpp.
      will only work when [ty] is not a reference type (potentially also <<void>>).
 
      we need.
-     - [has_type (Vref r) (Tref ty) -|- [strict_valid_ptr r ** aligned_ptr_ty ty r]
+     - [has_type (Vref r) (Tref ty) -|- [r |-> svalidR ** aligned_ptr_ty ty r]
        (this rule has a problem with function references because there is no alignment for functions)
        Two options:
        1. functions have 1 alignment

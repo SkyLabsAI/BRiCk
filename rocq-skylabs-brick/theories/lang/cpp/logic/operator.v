@@ -11,7 +11,7 @@ Require Import skylabs.lang.cpp.semantics.values.
 Require Import skylabs.lang.cpp.semantics.operator.
 Require Import skylabs.lang.cpp.logic.pred.
 
-Implicit Type (σ : genv).
+Implicit Types (σ : genv) (p : ptr).
 
 Section comparable.
   Context `{cpp_logic} {σ}.
@@ -21,7 +21,7 @@ Section comparable.
   Definition ptr_ord_comparable p1 p2 (f : vaddr -> vaddr -> bool) res : mpred :=
     [| same_alloc p1 p2 |] ∗
     [| forall va1 va2, ptr_vaddr p1 = Some va1 -> ptr_vaddr p2 = Some va2 -> f va1 va2 = res |] ∗
-    valid_ptr p1 ∗ valid_ptr p2.
+    p1 |-> validR ∗ p2 |-> validR.
 
   (** Two pointers into the same object are [ptr_ord_comparable]. The caller
       shows the result from the addresses, without help from this lemma; see
@@ -30,18 +30,18 @@ Section comparable.
     p1 = base ,, o1 ->
     p2 = base ,, o2 ->
     (forall va1 va2, ptr_vaddr p1 = Some va1 -> ptr_vaddr p2 = Some va2 -> f va1 va2 = res) ->
-    valid_ptr p1 ∗ valid_ptr p2 ⊢ ptr_ord_comparable p1 p2 f res.
+    p1 |-> validR ∗ p2 |-> validR ⊢ ptr_ord_comparable p1 p2 f res.
   Proof.
-    iIntros (-> -> Hres) "#[V1 V2]". iFrame (Hres) "V1 V2" => {Hres}; rewrite !valid_ptr_alloc_id.
+    iIntros (-> -> Hres) "#[V1 V2]". iFrame (Hres) "V1 V2" => {Hres}; rewrite !_at_validR_alloc_id.
     iRevert "V1 V2"; iIntros "!%".
     exact: same_alloc_offset_2.
   Qed.
 
   (** A valid pointer is [ptr_ord_comparable] with itself, for any comparison
       [f] that is determined on equal addresses. *)
-  Lemma ptr_ord_comparable_self p f res :
+  Lemma ptr_ord_comparable_self (p : ptr) f res :
     (forall va, f va va = res) ->
-    valid_ptr p ⊢ ptr_ord_comparable p p f res.
+    p |-> validR ⊢ ptr_ord_comparable p p f res.
   Proof.
     iIntros (Hres) "#V".
     iDestruct (same_alloc_refl with "V") as "$"; iFrame "V"; iIntros "!%".
@@ -52,9 +52,9 @@ Section comparable.
       In the side condition on [f], [va] ranges over the address of [base], so
       that [p1] and [p2] are at [va + z1] and [va + z2].
 
-      Relating the addresses needs [valid_ptr base]: the validity of [p1] alone
+      Relating the addresses needs [base |-> validR]: the validity of [p1] alone
       does not give [base] an address (see [offset_inv_pinned_ptr_pure]). *)
-  Lemma ptr_ord_comparable_off_off_eval o1 o2 z1 z2 base p1 p2 f res :
+  Lemma ptr_ord_comparable_off_off_eval o1 o2 z1 z2 (base p1 p2 : ptr) f res :
     p1 = base ,, o1 ->
     p2 = base ,, o2 ->
     eval_offset σ o1 = Some z1 ->
@@ -62,7 +62,7 @@ Section comparable.
     (forall va va1 va2 : N,
       Z.of_N va1 = Z.of_N va + z1 -> Z.of_N va2 = Z.of_N va + z2 ->
       f va1 va2 = res)%Z ->
-    valid_ptr base ∗ valid_ptr p1 ∗ valid_ptr p2 ⊢ ptr_ord_comparable p1 p2 f res.
+    base |-> validR ∗ p1 |-> validR ∗ p2 |-> validR ⊢ ptr_ord_comparable p1 p2 f res.
   Proof.
     iIntros (-> -> Ho1 Ho2 Hres) "#(V & V1 & V2)".
     (* The validity of the three pointers fixes the two addresses. *)
@@ -85,13 +85,13 @@ Section comparable.
     p1 = p .[ ty ! i ] ->
     p2 = p .[ ty ! j ] ->
     (forall va1 va2 : vaddr, (va1 ?= va2)%N = (i ?= j)%Z -> f va1 va2 = res) ->
-    valid_ptr p1 ∗ valid_ptr p2 ⊢ ptr_ord_comparable p1 p2 f res.
+    p1 |-> validR ∗ p2 |-> validR ⊢ ptr_ord_comparable p1 p2 f res.
   Proof.
     iIntros (Hsz Hpos -> -> Hres) "#[V1 V2]".
     (*
     iApply (ptr_ord_comparable_off_off_eval (.[ ty ! i ]) (.[ ty ! j ])
       (Z.of_N sz * i) (Z.of_N sz * j) p).
-    ^^ Would require [valid_ptr p] as well.
+    ^^ Would require [p |-> validR] as well.
     *)
     iApply (ptr_ord_comparable_off_off_eval (.[ ty ! 0 ]) (.[ ty ! j - i ])
       (Z.of_N sz * 0) (Z.of_N sz * (j - i)) (p .[ ty ! i ])); last iFrame "V1 V2".
@@ -159,7 +159,7 @@ Section comparable.
     [| is_Some (ptr_vaddr p1) /\ is_Some (ptr_vaddr p2) |] -∗
     ∃ vt1 vt2,
       [| same_address_bool p1 p2 = res |] ∗
-      (_valid_ptr vt1 p1 ∗ _valid_ptr vt2 p2) ∗
+      (p1 |-> _validR vt1 ∗ p2 |-> _validR vt2) ∗
       ([| same_alloc p1 p2 |] ∨
         ([| p1 = nullptr |] ∨ [| p2 = nullptr |]) ∨
         ((<absorb> live_ptr p1 ∧ <absorb> live_ptr p2) ∗
@@ -192,7 +192,7 @@ Section comparable.
     (0 < sz)%N ->
     p1 = p .[ ty ! i ] ->
     p2 = p .[ ty ! j ] ->
-    valid_ptr p1 ∗ valid_ptr p2 ⊢
+    p1 |-> validR ∗ p2 |-> validR ⊢
     ptr_comparable p1 p2 (bool_decide (i = j)).
   Proof.
     intros. rewrite -ptr_ord_comparable_comparable.
@@ -205,7 +205,7 @@ Section comparable.
     (0 < sz)%N ->
     p1 = p .[ ty ! i ] ->
     p2 = p .[ ty ! j ] ->
-    valid_ptr p1 ∗ valid_ptr p2 ⊢
+    p1 |-> validR ∗ p2 |-> validR ⊢
     ptr_comparable p1 p2 (bool_decide (p1 = p2)).
   Proof.
     intros. rewrite ptr_comparable_equiv; first exact: ptr_comparable_valid_idx.
@@ -220,24 +220,24 @@ Section comparable.
     iDestruct 1 as (vt1 vt2) "H"; iExists vt2, vt1.
     (* To ease rearranging conjuncts or changing connectives, we repeat the
     body (which is easy to update), not the nesting structure. *)
-    rewrite !(comm and (is_Some (ptr_vaddr p2)), comm same_address_bool p2, comm _ (_valid_ptr vt2 _),
+    rewrite !(comm and (is_Some (ptr_vaddr p2)), comm same_address_bool p2, comm _ (_ |-> _validR vt2),
       symmetry_iff same_alloc p2, comm _ [| p2 = _ |]%I, comm _ (<absorb> live_ptr p2)%I, comm _ [| vt2 = _ |]%I).
     iStopProof. repeat f_equiv.
   Qed.
 
   Lemma nullptr_ptr_comparable {p res} :
     (is_Some (ptr_vaddr p) -> bool_decide (p = nullptr) = res) ->
-    valid_ptr p ⊢ ptr_comparable p nullptr res.
+    p |-> validR ⊢ ptr_comparable p nullptr res.
   Proof.
     rewrite ptr_comparable_eq /ptr_comparable_def.
     iIntros "%HresI V" ([Haddr _]); iExists Relaxed, Relaxed.
     iDestruct (same_address_bool_null with "V") as %->.
     iFrame ((HresI Haddr) (eq_refl nullptr)) "V".
-    iApply valid_ptr_nullptr.
+    iApply _at_validR_nullptr.
   Qed.
 
   Lemma self_ptr_comparable p :
-    valid_ptr p ⊢ ptr_comparable p p true.
+    p |-> validR ⊢ ptr_comparable p p true.
   Proof.
     rewrite -ptr_ord_comparable_comparable. apply: ptr_ord_comparable_self => va.
     exact: bool_decide_true.
@@ -247,7 +247,7 @@ Section comparable.
     p1 = base ,, o1 ->
     p2 = base ,, o2 ->
     same_address_bool p1 p2 = res ->
-    valid_ptr p1 ∗ valid_ptr p2 ⊢ ptr_comparable p1 p2 res.
+    p1 |-> validR ∗ p2 |-> validR ⊢ ptr_comparable p1 p2 res.
   Proof.
     intros ->-> Hs. rewrite -ptr_ord_comparable_comparable.
     apply: ptr_ord_comparable_off_off; [done..|].
@@ -257,7 +257,7 @@ Section comparable.
   Lemma ptr_comparable_off o1 base p1 res :
     p1 = base ,, o1 ->
     same_address_bool p1 base = res ->
-    valid_ptr p1 ∗ valid_ptr base ⊢ ptr_comparable p1 base res.
+    p1 |-> validR ∗ base |-> validR ⊢ ptr_comparable p1 base res.
   Proof.
     intros -> Hres. eapply (ptr_comparable_off_off o1 o_id base) => //.
     by rewrite offset_ptr_id.
@@ -268,7 +268,7 @@ Section comparable.
       [bool_decide (p1 = p2)]: distinct pointers can have the same address,
       such as [p] and a field of [p] at offset 0. *)
   Lemma ptr_comparable_live p1 p2 :
-    strict_valid_ptr p1 ∗ strict_valid_ptr p2 ∗
+    p1 |-> svalidR ∗ p2 |-> svalidR ∗
     (<absorb> live_ptr p1 ∧ <absorb> live_ptr p2) ⊢
     ptr_comparable p1 p2 (same_address_bool p1 p2).
   Proof.
@@ -292,7 +292,7 @@ Section aligned_sub.
 
   Lemma aligned_ptr_ty_sub (p : ptr) (n : Z) ty `{!RealignOk ty} :
     is_Some (size_of σ ty) ->
-    [| aligned_ptr_ty ty p |] ∗ valid_ptr p
+    [| aligned_ptr_ty ty p |] ∗ p |-> validR
     ⊢ [| aligned_ptr_ty ty (p ,, _sub ty n) |].
   Proof.
     iIntros ([sz Hsz]) "[%Hp V]".
@@ -322,7 +322,7 @@ Section aligned_sub.
   (** Hence the [has_type] the result needs. *)
   Lemma has_type_ptr_sub (p : ptr) (n : Z) ty `{!RealignOk ty} :
     is_Some (size_of σ ty) ->
-    has_type (Vptr p) (Tptr ty) ∗ valid_ptr (p ,, _sub ty n)
+    has_type (Vptr p) (Tptr ty) ∗ (p ,, _sub ty n) |-> validR
     ⊢ has_type (Vptr (p ,, _sub ty n)) (Tptr ty).
   Proof.
     rewrite !has_type_ptr'.
@@ -334,7 +334,7 @@ Section aligned_sub.
       the result at [ty]; [aligned_ptr_ty_erase_qualifiers] reconciles the two. *)
   Lemma has_type_ptr_sub_erase (p : ptr) (n : Z) ty `{!RealignOk ty} :
     is_Some (size_of σ ty) ->
-    has_type (Vptr p) (Tptr ty) ∗ valid_ptr (p ,, _sub (erase_qualifiers ty) n)
+    has_type (Vptr p) (Tptr ty) ∗ (p ,, _sub (erase_qualifiers ty) n) |-> validR
     ⊢ has_type (Vptr (p ,, _sub (erase_qualifiers ty) n)) (Tptr ty).
   Proof.
     rewrite !has_type_ptr'.
@@ -348,7 +348,7 @@ Section aligned_sub.
     iPureIntro. by rewrite aligned_ptr_ty_erase_qualifiers.
   Qed.
 
-  Lemma has_type_ptr_valid (p : ptr) ty : has_type (Vptr p) (Tptr ty) ⊢ valid_ptr p.
+  Lemma has_type_ptr_valid (p : ptr) ty : has_type (Vptr p) (Tptr ty) ⊢ p |-> validR.
   Proof. by rewrite has_type_ptr' bi.sep_elim_l. Qed.
 End aligned_sub.
 
@@ -358,8 +358,8 @@ End aligned_sub.
     [EVAL_BINOP_IMPURE] below and its instance in [lang/cpp/model/operator.v]
     state the same rules rather than two hand-kept-in-sync copies.
 
-    The operands are constrained by [has_type], not merely [valid_ptr]: for a
-    pointer that is [valid_ptr p ** [| aligned_ptr_ty ty p |]] ([has_type_ptr']),
+    The operands are constrained by [has_type], not merely [validR]: for a
+    pointer that is [p |-> validR ** [| aligned_ptr_ty ty p |]] ([has_type_ptr']),
     and for an integer it is the [Tnum] bound. Those premises are what make
     [eval_binop_impure_well_typed] true; without them it is refutable, see
     [operand_not_well_typed] in [lang/cpp/model/operator.v] and
@@ -410,7 +410,7 @@ Section skeletons.
       RealignOk ty ->
       p2 = p1 ,, _sub (erase_qualifiers ty) (f o) ->
       has_type (Vptr p1) (Tptr ty) ∗ has_type (Vint o) (Tnum w s) ∗
-      valid_ptr p2 ⊢
+      p2 |-> validR ⊢
       E tu bo
                 (Tptr ty) (Tnum w s) (Tptr ty)
                 (Vptr p1)     (Vint o)   (Vptr p2).
@@ -421,7 +421,7 @@ Section skeletons.
       RealignOk ty ->
       p2 = p1 ,, _sub (erase_qualifiers ty) (f o) ->
       has_type (Vint o) (Tnum w s) ∗ has_type (Vptr p1) (Tptr ty) ∗
-      valid_ptr p2 ⊢
+      p2 |-> validR ⊢
       E tu bo
                 (Tnum w s) (Tptr ty) (Tptr ty)
                 (Vint o)   (Vptr p1)     (Vptr p2).

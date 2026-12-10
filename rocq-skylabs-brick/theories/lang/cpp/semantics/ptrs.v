@@ -139,7 +139,7 @@ Module Type PTRS.
   Parameter nullptr : ptr.
 
   (** An invalid pointer, included as a sentinel value. Other pointers might
-      be invalid as well; see [_valid_ptr].
+      be invalid as well; see [_validR].
    *)
   Parameter invalid_ptr : ptr.
 
@@ -171,7 +171,7 @@ Module Type PTRS.
 
       If [p] points to an object and [o] is an offset to a subobject,
       [p ,, o] is a pointer to that subobject. If no such object exist,
-      [valid_ptr (p ,, o)] will not hold.
+      [(p ,, o) |-> validR] will not hold.
 
       For instance, if [p->x] is a C++ object but [p->y] isn't, in Coq,
       the pointer [p ., o_field "x"] will be valid but [p ., o_field "y"]

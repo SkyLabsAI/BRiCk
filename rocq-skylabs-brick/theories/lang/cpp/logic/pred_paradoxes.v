@@ -14,39 +14,39 @@ Require Import skylabs.lang.cpp.syntax.
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
   (*
-  In contrast to [strict_valid_ptr_field_sub], in [p ,, o_sub σ ty i] the subscript might cancel out after
-  normalization. Hence we can give a counterexample to [strict_valid_ptr_sub_bad]:
+  In contrast to [_at_svalidR_field_sub], in [p ,, o_sub σ ty i] the subscript might cancel out after
+  normalization. Hence we can give a counterexample to [_at_svalidR_sub_bad]:
 
   [[
-  Axiom valid_ptr_sub_bad : ∀ p ty (i : Z),
+  Axiom _at_validR_sub_bad : ∀ p ty (i : Z),
     (0 <= i)%Z ->
-    valid_ptr (p ,, o_sub σ ty i) |-- valid_ptr p.
+    (p ,, o_sub σ ty i) |-> validR |-- p |-> validR.
   ]]
-  Take [p = p_base ,, o_sub σ ty -i], assuming [valid_ptr p_base] but not [valid_ptr p]:
-  that gives [valid_ptr (p ,, o_sub σ ty i)] hence [valid_ptr p].
+  Take [p = p_base ,, o_sub σ ty -i], assuming [p_base |-> validR] but not [p |-> validR]:
+  that gives [(p ,, o_sub σ ty i) |-> validR] hence [p |-> validR].
 
   Choosing [p_base = nullptr] gives [False], but we get incorrect results even
   if [p_base] points to the beginning of an array.
   *)
-  Let bad_valid_ptr_sub : mpred :=
-    (∀ p (i : Z) ty, [| 0 <= i |]%Z -∗ valid_ptr (p ,, o_sub σ ty i) -∗ valid_ptr p).
+  Let bad_at_validR_sub : mpred :=
+    (∀ (p : ptr) (i : Z) ty, [| 0 <= i |]%Z -∗ (p ,, o_sub σ ty i) |-> validR -∗ p |-> validR).
 
-  Lemma not_strict_valid_ptr_sub_bad (p_base : ptr) i {ty} (Hsz : is_Some (size_of σ ty)) (_ : (0 ≤ i)%Z) :
+  Lemma not_at_validR_sub_bad (p_base : ptr) i {ty} (Hsz : is_Some (size_of σ ty)) (_ : (0 ≤ i)%Z) :
     let p := p_base ,, o_sub σ ty (-i) in
-    bad_valid_ptr_sub ⊢ valid_ptr p_base -∗ (valid_ptr p -∗ False) -∗ False.
+    bad_at_validR_sub ⊢ p_base |-> validR -∗ (p |-> validR -∗ False) -∗ False.
   Proof.
     iIntros (p) "H #V NV". iApply "NV".
     iApply ("H" $! (p_base ,, o_sub σ ty (-i)) i ty with "[//]").
     by rewrite o_sub_sub Z.add_opp_diag_l offset_ptr_sub_0.
   Qed.
 
-  Lemma not_strict_valid_ptr_sub_bad' ty (Hsz : is_Some (size_of σ ty)) :
-    bad_valid_ptr_sub ⊢ False.
+  Lemma not_at_validR_sub_bad' ty (Hsz : is_Some (size_of σ ty)) :
+    bad_at_validR_sub ⊢ False.
   Proof.
     iIntros "H".
-    iApply (not_strict_valid_ptr_sub_bad nullptr 1 Hsz with "H"); first done.
-    by iApply valid_ptr_nullptr.
-    by iApply _valid_ptr_nullptr_sub_false.
+    iApply (not_at_validR_sub_bad nullptr 1 Hsz with "H"); first done.
+    by iApply _at_validR_nullptr.
+    by iApply _at__validR_nullptr_sub_false.
   Qed.
 
   (* The following [Axiom] reflects a generalization of the [faithful] version

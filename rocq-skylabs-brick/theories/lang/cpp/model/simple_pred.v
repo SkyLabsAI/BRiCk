@@ -633,32 +633,33 @@ Module SimpleCPP.
     (** Non-null validity uses a range owned at the canonical allocation root,
         non-null provenance, and prefix validity. Physical storage is separate:
         [mem_inj_own p None] continues to represent ghost cells. *)
-    Definition _valid_ptr vt (p : ptr) : mpred :=
-      [| p = nullptr /\ vt = Relaxed |] \\//
-        match p with
-        | invalid_ptr_ => False
-        | offset_ptr root off =>
-            Exists l h, blocks_own (lift_root_ptr root) l h **
-              [| exists aid, root_ptr_alloc_id root = Some aid /\ aid <> null_alloc_id |] **
-              [| raw_path_valid vt root l h (proj1_sig off) |]
-        end.
-    Notation strict_valid_ptr := (_valid_ptr Strict).
-    Notation valid_ptr := (_valid_ptr Relaxed).
+    Definition _validR (vt : validity_type) : Rep :=
+      as_Rep (fun p =>
+        [| p = nullptr /\ vt = Relaxed |] \\//
+          match p with
+          | invalid_ptr_ => False
+          | offset_ptr root off =>
+              Exists l h, blocks_own (lift_root_ptr root) l h **
+                [| exists aid, root_ptr_alloc_id root = Some aid /\ aid <> null_alloc_id |] **
+                [| raw_path_valid vt root l h (proj1_sig off) |]
+          end).
+    Notation svalidR := (_validR Strict).
+    Notation validR := (_validR Relaxed).
 
-    Instance _valid_ptr_persistent : forall b p, Persistent (_valid_ptr b p).
-    Proof. intros b [|root off]; apply _. Qed.
-    Instance _valid_ptr_affine : forall b p, Affine (_valid_ptr b p).
-    Proof. intros b [|root off]; apply _. Qed.
-    Instance _valid_ptr_timeless : forall b p, Timeless (_valid_ptr b p).
-    Proof. intros b [|root off]; apply _. Qed.
+    Instance _validR_persistent : forall vt, Persistent (_validR vt).
+    Proof. intros vt. apply as_Rep_persistent. intros [|root off]; apply _. Qed.
+    Instance _validR_affine : forall vt, Affine (_validR vt).
+    Proof. intros vt. apply as_Rep_affine. intros [|root off]; apply _. Qed.
+    Instance _validR_timeless : forall vt, Timeless (_validR vt).
+    Proof. intros vt. apply as_Rep_timeless. intros [|root off]; apply _. Qed.
 
-    Lemma _valid_ptr_cases {resolve : genv} vt p :
-      _valid_ptr vt p |--
+    Lemma _at__validR_cases {resolve : genv} vt p :
+      p |-> _validR vt |--
       [| p = nullptr \/
          ((exists aid, ptr_alloc_id p = Some aid /\ aid <> null_alloc_id) /\
           (exists va, @ptr_vaddr resolve p = Some va /\ va <> 0%N)) |].
     Proof.
-      rewrite /_valid_ptr. iDestruct 1 as "[[% _]|H]"; first by iLeft.
+      rewrite /_validR _at_as_Rep. iDestruct 1 as "[[% _]|H]"; first by iLeft.
       destruct p as [|root off]; first by iDestruct "H" as %[].
       iDestruct "H" as (l h) "(_ & %Haid & %Hpath)".
       iPureIntro. right. split; first exact Haid.
@@ -666,60 +667,60 @@ Module SimpleCPP.
     Qed.
 
     Lemma same_address_eq_null p tv :
-      _valid_ptr tv p |-- [| same_address p nullptr <-> p = nullptr |].
+      p |-> _validR tv |-- [| same_address p nullptr <-> p = nullptr |].
     Proof.
-      iIntros "H". iDestruct (_valid_ptr_cases with "H") as %Hchecked.
+      iIntros "H". iDestruct (_at__validR_cases with "H") as %Hchecked.
       iPureIntro. rewrite same_address_eq same_property_iff ptr_vaddr_nullptr.
       destruct Hchecked as [->|[_ (va & Hva & Hnz)]]; first naive_solver.
       split; first naive_solver. intros ->. by exists 0%N.
     Qed.
 
-    Theorem valid_ptr_nullptr : |-- valid_ptr nullptr.
-    Proof. by iLeft. Qed.
+    Theorem _at_validR_nullptr : |-- nullptr |-> validR.
+    Proof. rewrite /_validR _at_as_Rep. by iLeft. Qed.
 
-    Theorem not_strictly_valid_ptr_nullptr : strict_valid_ptr nullptr |-- False.
+    Theorem _at_svalidR_nullptr : nullptr |-> svalidR |-- False.
     Proof.
-      rewrite /_valid_ptr. iDestruct 1 as "[[_ %Hvt]|H]"; first discriminate.
+      rewrite /_validR _at_as_Rep. iDestruct 1 as "[[_ %Hvt]|H]"; first discriminate.
       iDestruct "H" as (l h) "(_ & %Haid & _)".
       destruct Haid as (aid & Haid & Hnz). simpl in Haid. naive_solver.
     Qed.
-    Typeclasses Opaque _valid_ptr.
+    Typeclasses Opaque _validR.
 
-    Lemma strict_valid_valid p : strict_valid_ptr p |-- valid_ptr p.
+    Lemma svalidR_validR : svalidR |-- validR.
     Proof.
-      rewrite /_valid_ptr. iDestruct 1 as "[[_ %Hvt]|H]"; first discriminate.
+      apply Rep_entails_at => p. rewrite /_validR !_at_as_Rep. iDestruct 1 as "[[_ %Hvt]|H]"; first discriminate.
       iRight. destruct p as [|root off]; first done.
       iDestruct "H" as (l h) "(B & %Haid & %Hpath)".
       iExists l, h. iFrame "B". iSplit; first done.
       iPureIntro. by apply raw_path_valid_weaken.
     Qed.
 
-    Lemma _valid_ptr_alloc_id vt p :
-      _valid_ptr vt p |-- [| is_Some (ptr_alloc_id p) |].
+    Lemma _at__validR_alloc_id vt p :
+      p |-> _validR vt |-- [| is_Some (ptr_alloc_id p) |].
     Proof.
-      rewrite /_valid_ptr. iDestruct 1 as "[[-> _]|H]".
+      rewrite /_validR _at_as_Rep. iDestruct 1 as "[[-> _]|H]".
       - iPureIntro. by exists null_alloc_id.
       - destruct p as [|root off]; first by iDestruct "H" as %[].
         iDestruct "H" as (l h) "(_ & %Haid & _)".
         iPureIntro. destruct Haid as (aid & Haid & _). by exists aid.
     Qed.
 
-    Lemma valid_ptr_alloc_id : forall p,
-      valid_ptr p |-- [| is_Some (ptr_alloc_id p) |].
-    Proof. intros. apply _valid_ptr_alloc_id. Qed.
+    Lemma _at_validR_alloc_id : forall p,
+      p |-> validR |-- [| is_Some (ptr_alloc_id p) |].
+    Proof. intros. apply _at__validR_alloc_id. Qed.
 
-    Lemma _valid_ptr_vaddr {resolve : genv} vt p :
-      _valid_ptr vt p |-- [| is_Some (@ptr_vaddr resolve p) |].
+    Lemma _at__validR_vaddr {resolve : genv} vt p :
+      p |-> _validR vt |-- [| is_Some (@ptr_vaddr resolve p) |].
     Proof.
-      iIntros "H". iDestruct (_valid_ptr_cases (resolve:=resolve) with "H") as %Hchecked.
+      iIntros "H". iDestruct (_at__validR_cases (resolve:=resolve) with "H") as %Hchecked.
       iPureIntro. destruct Hchecked as [->|[_ (va & Hva & _)]];
         [by exists 0%N|by exists va].
     Qed.
 
-    Lemma _valid_ptr_offset_defined vt p :
-      _valid_ptr vt p |-- [| ptr_offset_defined p |].
+    Lemma _at__validR_offset_defined vt p :
+      p |-> _validR vt |-- [| ptr_offset_defined p |].
     Proof.
-      rewrite /_valid_ptr. iDestruct 1 as "[[-> _]|H]".
+      rewrite /_validR _at_as_Rep. iDestruct 1 as "[[-> _]|H]".
       - iPureIntro. by exists 0%Z.
       - destruct p as [|root off]; first by iDestruct "H" as %[].
         iDestruct "H" as (l h) "(_ & _ & %Hpath)".
@@ -728,20 +729,20 @@ Module SimpleCPP.
         iPureIntro. by exists z.
     Qed.
 
-    Lemma strict_valid_ptr_nonnull_alloc_id p :
-      strict_valid_ptr p |--
+    Lemma _at_svalidR_nonnull_alloc_id p :
+      p |-> svalidR |--
       [| exists aid, ptr_alloc_id p = Some aid /\ aid <> null_alloc_id |].
     Proof.
-      rewrite /_valid_ptr. iDestruct 1 as "[[_ %Hvt]|H]"; first discriminate.
+      rewrite /_validR _at_as_Rep. iDestruct 1 as "[[_ %Hvt]|H]"; first discriminate.
       destruct p as [|root off]; first by iDestruct "H" as %[].
       iDestruct "H" as (l h) "(_ & $ & _)".
     Qed.
 
-    Lemma strict_valid_ptr_off_nonnull p o :
-      strict_valid_ptr (p ,, o) |-- [| p <> nullptr |].
+    Lemma _at_svalidR_off_nonnull p o :
+      (p ,, o) |-> svalidR |-- [| p <> nullptr |].
     Proof.
       iIntros "H".
-      iDestruct (strict_valid_ptr_nonnull_alloc_id with "H") as %(aid & Haid & Hnn).
+      iDestruct (_at_svalidR_nonnull_alloc_id with "H") as %(aid & Haid & Hnn).
       iPureIntro. intros ->.
       have Hroot := ptr_alloc_id_offset (p:=nullptr) (o:=o) (ex_intro _ aid Haid).
       rewrite ptr_alloc_id_nullptr Haid in Hroot.
@@ -751,7 +752,7 @@ Module SimpleCPP.
     (** This is a very simplistic definition of [provides_storage].
     A more useful definition should probably not be persistent. *)
     Definition provides_storage (storage_ptr obj_ptr : ptr) (_ : type) : mpred :=
-      [| same_address storage_ptr obj_ptr |] ** valid_ptr storage_ptr ** valid_ptr obj_ptr **
+      [| same_address storage_ptr obj_ptr |] ** storage_ptr |-> validR ** obj_ptr |-> validR **
       [| storage_ptr <> nullptr |] ** [| obj_ptr <> nullptr |].
     #[global] Instance provides_storage_persistent storage_ptr obj_ptr ty :
       Persistent (provides_storage storage_ptr obj_ptr ty) := _.
@@ -762,10 +763,10 @@ Module SimpleCPP.
     #[global] Instance provides_storage_same_address storage_ptr obj_ptr ty :
       Observe [| same_address storage_ptr obj_ptr |] (provides_storage storage_ptr obj_ptr ty) := _.
 
-    #[global] Instance provides_storage_valid_storage_ptr storage_ptr obj_ptr aty :
-      Observe (valid_ptr storage_ptr) (provides_storage storage_ptr obj_ptr aty) := _.
-    #[global] Instance provides_storage_valid_obj_ptr storage_ptr obj_ptr aty :
-      Observe (valid_ptr obj_ptr) (provides_storage storage_ptr obj_ptr aty) := _.
+    #[global] Instance provides_storage_valid_storage_ptr (storage_ptr obj_ptr : ptr) aty :
+      Observe (storage_ptr |-> validR) (provides_storage storage_ptr obj_ptr aty) := _.
+    #[global] Instance provides_storage_valid_obj_ptr (storage_ptr obj_ptr : ptr) aty :
+      Observe (obj_ptr |-> validR) (provides_storage storage_ptr obj_ptr aty) := _.
     #[global] Instance provides_storage_storage_ptr_not_null storage_ptr obj_ptr aty :
       Observe [| storage_ptr <> nullptr |] (provides_storage storage_ptr obj_ptr aty) := _.
     #[global] Instance provides_storage_obj_ptr_not_null storage_ptr obj_ptr aty :
@@ -1198,8 +1199,8 @@ Module SimpleCPP.
       done.
     Qed.
 
-    Definition strict_valid_if_not_empty_array (ty : type) : ptr -> mpred :=
-      if zero_sized_array ty then valid_ptr else strict_valid_ptr.
+    Definition strict_valid_if_not_empty_array (ty : type) (p : ptr) : mpred :=
+      if zero_sized_array ty then p |-> validR else p |-> svalidR.
     #[global] Instance strict_valid_if_not_empty_array_persistent ty p :
       Persistent (strict_valid_if_not_empty_array ty p).
     Proof. rewrite /strict_valid_if_not_empty_array. case_match; refine _. Qed.
@@ -1253,7 +1254,7 @@ Module SimpleCPP.
       | Vptr p =>
         match value_type ty with
         | Tptr ty =>
-          valid_ptr p ** [| aligned_ptr_ty ty p |]
+          p |-> validR ** [| aligned_ptr_ty ty p |]
         | Tref ty | Trv_ref ty =>
           strict_valid_if_not_empty_array ty p ** [| aligned_ptr_ty ty p |]
         | Tnullptr => [| p = nullptr |]
@@ -1264,7 +1265,7 @@ Module SimpleCPP.
 
     Definition reference_to (ty : type) (p : ptr) : mpred :=
       [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
-        valid_ptr p ** if zero_sized_array ty then emp else strict_valid_ptr p.
+        p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
 
     Definition has_type_or_undef (v : val) ty : mpred :=
       has_type v ty \\// [| v = Vundef |].
@@ -1330,17 +1331,17 @@ Module SimpleCPP.
       Qed.
 
       Lemma has_type_ptr' p ty :
-        has_type (Vptr p) (Tptr ty) -|- valid_ptr p ** [| aligned_ptr_ty ty p |].
+        has_type (Vptr p) (Tptr ty) -|- p |-> validR ** [| aligned_ptr_ty ty p |].
       Proof.
         rewrite /has_type/= has_type_prop_pointer.
         rewrite only_provable_True ?(left_id emp) //. eauto.
       Qed.
 
-      #[local] Instance strict_valid_ptr_nonnull p :
-        Observe [| p <> nullptr |] (strict_valid_ptr p).
+      #[local] Instance _at_svalidR_nonnull p :
+        Observe [| p <> nullptr |] (p |-> svalidR).
       Proof.
         iIntros "#? !>"; destruct (decide (p = nullptr)) as [-> | Hne]; last done.
-        by rewrite not_strictly_valid_ptr_nullptr.
+        by rewrite _at_svalidR_nullptr.
       Qed.
 
       Lemma has_type_ref' p ty :
@@ -1351,7 +1352,7 @@ Module SimpleCPP.
         iIntros "[%Ht [#H $]]".
         destruct Ht as [? [Ht?]].
         inversion Ht; subst. case_match; iFrame "%#∗".
-        by rewrite strict_valid_valid.
+        by rewrite svalidR_validR.
       Qed.
 
       Lemma has_type_rv_ref' p ty :
@@ -1377,7 +1378,7 @@ Module SimpleCPP.
       Qed.
 
       Theorem reference_to_intro : forall ty p,
-          strict_valid_ptr p |-- has_type (Vptr p) (Tptr ty) -* reference_to ty p.
+          p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* reference_to ty p.
       Proof.
         rewrite /has_type/reference_to/=.
         iIntros (??) "#V [%Htype [? %Haligned]]".
@@ -1388,7 +1389,7 @@ Module SimpleCPP.
       Theorem reference_to_elim : forall ty p,
           reference_to ty p |--
             [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
-            valid_ptr p ** if zero_sized_array ty then emp else strict_valid_ptr p.
+            p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
       Proof. rewrite /reference_to. eauto. Qed.
 
     End with_genv.
@@ -1489,16 +1490,16 @@ Module SimpleCPP.
       require an extra side-condition that the code is loaded.
      *)
     Definition code_own (p : ptr) (f : Func + Method + Ctor + Dtor) : mpred :=
-      strict_valid_ptr p ** _code_own p f.
+      p |-> svalidR ** _code_own p f.
     Instance code_own_persistent f p : Persistent (code_own p f) := _.
     Instance code_own_affine f p : Affine (code_own p f) := _.
     Instance code_own_timeless f p : Timeless (code_own p f) := _.
 
-    Lemma code_own_strict_valid f p : code_own p f ⊢ strict_valid_ptr p.
+    Lemma code_own_strict_valid f p : code_own p f ⊢ p |-> svalidR.
     Proof. iIntros "[$ _]". Qed.
 
-    Lemma code_own_valid f p : code_own p f ⊢ valid_ptr p.
-    Proof. by rewrite code_own_strict_valid strict_valid_valid. Qed.
+    Lemma code_own_valid f p : code_own p f ⊢ p |-> validR.
+    Proof. by rewrite code_own_strict_valid svalidR_validR. Qed.
     Typeclasses Opaque code_own.
 
     (** Code assertions are closed under [ObjValue_ler]: [code_at f p]
@@ -1534,13 +1535,13 @@ Module SimpleCPP.
     Axiom dtor_at_live   : forall f p, dtor_at f p |-- live_ptr p.
 
     Section with_genv.
-      Lemma code_at_strict_valid f p : code_at f p |-- strict_valid_ptr p.
+      Lemma code_at_strict_valid f p : code_at f p |-- p |-> svalidR.
       Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma method_at_strict_valid f p : method_at f p |-- strict_valid_ptr p.
+      Lemma method_at_strict_valid f p : method_at f p |-- p |-> svalidR.
       Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma ctor_at_strict_valid f p : ctor_at f p |-- strict_valid_ptr p.
+      Lemma ctor_at_strict_valid f p : ctor_at f p |-- p |-> svalidR.
       Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma dtor_at_strict_valid f p : dtor_at f p |-- strict_valid_ptr p.
+      Lemma dtor_at_strict_valid f p : dtor_at f p |-- p |-> svalidR.
       Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
 
       Lemma code_at_mono f f' p :
@@ -1565,20 +1566,20 @@ Module SimpleCPP.
     OLD, not exposed any more.
      *)
     #[local] Definition pinned_ptr (va : N) (p : ptr) : mpred :=
-      valid_ptr p **
+      p |-> validR **
       ([| p = nullptr /\ va = 0%N |] \\//
       ([| p <> nullptr /\ ptr_vaddr p = Some va |] ** mem_inj_own p (Some va))).
 
     Lemma pinned_ptr_null : |-- pinned_ptr 0 nullptr.
-    Proof. iSplit; by [iApply valid_ptr_nullptr | iLeft]. Qed.
+    Proof. iSplit; by [iApply _at_validR_nullptr | iLeft]. Qed.
 
     Definition type_ptr {resolve : genv} (ty : type) (p : ptr) : mpred :=
       [| p <> nullptr |] **
       [| aligned_ptr_ty ty p |] **
       [| is_Some (size_of resolve ty) |] **
 
-      strict_valid_ptr p ** valid_ptr (p ,, o_sub resolve ty 1).
-      (* TODO: inline valid_ptr, and assert validity of the range, like we should do in tptstoR!
+      p |-> svalidR ** (p ,, o_sub resolve ty 1) |-> validR.
+      (* TODO: inline validR, and assert validity of the range, like we should do in tptstoR!
       For 0-byte objects, should we assert ownership of one byte, to get character pointers? *)
       (* [alloc_own (alloc_id p) (l, h) **
       [| l <= ptr_addr p <= ptr_addr (p ,, o_sub resolve ty 1) <= h |]] *)
@@ -1591,17 +1592,17 @@ Module SimpleCPP.
       type_ptr ty (p ,, o) |-- [| p <> nullptr |].
     Proof.
       iDestruct 1 as "(_ & _ & _ & H & _)".
-      by iApply strict_valid_ptr_off_nonnull.
+      by iApply _at_svalidR_off_nonnull.
     Qed.
 
     Lemma type_ptr_strict_valid ty p :
-      type_ptr ty p |-- strict_valid_ptr p.
+      type_ptr ty p |-- p |-> svalidR.
     Proof. iDestruct 1 as "(_ & _ & _ & $ & _)". Qed.
 
     Lemma type_ptr_valid_plus_one ty p :
       (* size_of resolve ty = Some sz -> *)
       type_ptr ty p |--
-      valid_ptr (p ,, o_sub σ ty 1).
+      (p ,, o_sub σ ty 1) |-> validR.
     Proof. iDestruct 1 as "(_ & _ & _ & _ & $)". Qed.
 
     Section subscript_validity.
@@ -1611,13 +1612,13 @@ Module SimpleCPP.
         size_of σ elem = Some esz ->
         0 <= Z.of_N esz * i <= Z.of_N sz ->
         (vt = pred.Strict -> Z.of_N esz * i = 0 \/ Z.of_N esz * i < Z.of_N sz) ->
-        type_ptr ty p ⊢ _valid_ptr vt (p ,, o_sub σ elem i).
+        type_ptr ty p ⊢ (p ,, o_sub σ elem i) |-> _validR vt.
       Proof.
         intros Hsz Hes Hrange Hstrict.
         iDestruct 1 as "(_ & _ & _ & V0 & V1)".
-        iDestruct (_valid_ptr_offset_defined with "V0") as %Hdef.
+        iDestruct (_at__validR_offset_defined with "V0") as %Hdef.
         destruct p as [|root off]; first contradiction.
-        rewrite /_valid_ptr.
+        rewrite /_validR !_at_as_Rep.
         iDestruct "V0" as "[[_ %Hbad]|V0]"; first discriminate.
         iDestruct "V0" as (l h) "(B0 & %Haid & %Hpath)".
         iDestruct "V1" as "[[%Hnull _]|V1]".
@@ -1745,7 +1746,7 @@ Module SimpleCPP.
     instantiatable. *)
     Definition derivationR {_ : genv} (cls : globname) (mdc : list globname)
                (q : cQp.t) : Rep :=
-      as_Rep (fun p => strict_valid_ptr p ** derivation_own p q cls mdc).
+      as_Rep (fun p => p |-> svalidR ** derivation_own p q cls mdc).
 
     Instance derivationR_cfractional cls mdc : CFractional (derivationR cls mdc).
     Proof. rewrite /derivationR. apply _. Qed.
@@ -1754,7 +1755,7 @@ Module SimpleCPP.
     Instance derivationR_timeless cls mdc q : Timeless (derivationR cls mdc q).
     Proof. rewrite /derivationR. apply _. Qed.
     Instance _at_derivationR_strict_valid this mdc q p :
-      Observe (strict_valid_ptr p) (p |-> derivationR this mdc q).
+      Observe (p |-> svalidR) (p |-> derivationR this mdc q).
     Proof. rewrite /derivationR _at_as_Rep. apply _. Qed.
     Instance derivationR_agree cls1 cls2 q1 q2 mdc1 mdc2 :
       Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |]
@@ -1958,12 +1959,12 @@ Module SimpleCPP.
     Lemma offset_pinned_ptr_pure : forall σ o z va p,
       eval_offset σ o = Some z ->
       pinned_ptr_pure va p ->
-      valid_ptr (p ,, o) |--
+      (p ,, o) |-> validR |--
       [| 0 <= Z.of_N va + z |]%Z **
       [| ptr_vaddr (p ,, o) = Some (Z.to_N (Z.of_N va + z)) |].
     Proof.
       intros σ' o z va p Ho Hp. iIntros "V".
-      iDestruct (_valid_ptr_vaddr (resolve:=σ') with "V") as %(va' & Haddr).
+      iDestruct (_at__validR_vaddr (resolve:=σ') with "V") as %(va' & Haddr).
       have Hsum := ptr_vaddr_offset_add σ' p o va va' z Hp Haddr Ho.
       iSplit; iPureIntro.
       - lia.
@@ -1973,12 +1974,12 @@ Module SimpleCPP.
     Lemma offset_inv_pinned_ptr_pure_guarded : forall σ o z va p,
       eval_offset σ o = Some z ->
       pinned_ptr_pure va (p ,, o) ->
-      valid_ptr p |--
+      p |-> validR |--
       [| 0 <= Z.of_N va - z |]%Z **
       [| pinned_ptr_pure (Z.to_N (Z.of_N va - z)) p |].
     Proof.
       intros σ' o z va p Ho Hp. iIntros "V".
-      iDestruct (_valid_ptr_vaddr (resolve:=σ') with "V") as %(va' & Haddr).
+      iDestruct (_at__validR_vaddr (resolve:=σ') with "V") as %(va' & Haddr).
       have Hsum := ptr_vaddr_offset_add σ' p o va' va z Haddr Hp Ho.
       have Hdiff : (Z.of_N va - z = Z.of_N va')%Z by lia.
       iSplit; iPureIntro.
@@ -1989,21 +1990,21 @@ Module SimpleCPP.
     Lemma offset_inv_pinned_ptr_pure : forall σ o z va p,
       eval_offset σ o = Some z ->
       pinned_ptr_pure va (p ,, o) ->
-      valid_ptr p |--
+      p |-> validR |--
       [| 0 <= Z.of_N va - z |]%Z **
       [| pinned_ptr_pure (Z.to_N (Z.of_N va - z)) p |].
     Proof. apply offset_inv_pinned_ptr_pure_guarded. Qed.
 
     (** Checked interpolation uses canonical root ranges and retains zero-stride
         boundary validity. Strict interpolation requires positive byte stride. *)
-    Lemma _valid_ptr_sub (i j k : Z) (p : ptr) ty vt1 vt2 vt :
+    Lemma _at__validR_sub (i j k : Z) (p : ptr) ty vt1 vt2 vt :
       (i <= j < k)%Z ->
       (vt = pred.Strict -> exists sz, size_of σ ty = Some sz /\ (0 < sz)%N) ->
-      _valid_ptr vt1 (p ,, o_sub σ ty i) ⊢
-      _valid_ptr vt2 (p ,, o_sub σ ty k) -∗ _valid_ptr vt (p ,, o_sub σ ty j).
+      (p ,, o_sub σ ty i) |-> _validR vt1 ⊢
+      (p ,, o_sub σ ty k) |-> _validR vt2 -∗ (p ,, o_sub σ ty j) |-> _validR vt.
     Proof.
       intros Hijk Hpositive. iIntros "Vi Vk".
-      iDestruct (_valid_ptr_offset_defined with "Vi") as %Hdefined.
+      iDestruct (_at__validR_offset_defined with "Vi") as %Hdefined.
       apply (ptr_offset_defined_dot σ) in Hdefined as [Hp Hsub].
       have [sz Hsz] := eval_o_sub_defined σ ty i Hsub.
       have Hpos : vt = pred.Strict -> (0 < sz)%N.
@@ -2014,7 +2015,7 @@ Module SimpleCPP.
           root_ptr_alloc_id root = Some null_alloc_id.
       { intros E. apply (f_equal ptr_alloc_id) in E.
         by rewrite _dot.unlock /DOT_dot /= in E. }
-      rewrite /_valid_ptr.
+      rewrite /_validR !_at_as_Rep.
       iDestruct "Vi" as "[[%Hni _]|Vi]";
         iDestruct "Vk" as "[[%Hnk _]|Vk]".
       - exfalso. have E := subscript_null_inj σ (offset_ptr root off) ty i k Hni Hnk. lia.
@@ -2041,14 +2042,14 @@ Module SimpleCPP.
           prefix (sub_type ty) n d sz i j k Hijk Hpos Hpi Hpk).
     Qed.
 
-    Lemma strict_valid_ptr_sub_guarded : ∀ (i j k : Z) p ty vt1 vt2,
+    Lemma _at_svalidR_sub_guarded : ∀ (i j k : Z) p ty vt1 vt2,
       (i <= j < k)%Z ->
       (exists sz, size_of σ ty = Some sz /\ (0 < sz)%N) ->
-      _valid_ptr vt1 (p ,, o_sub σ ty i) |--
-      _valid_ptr vt2 (p ,, o_sub σ ty k) -* strict_valid_ptr (p ,, o_sub σ ty j).
+      (p ,, o_sub σ ty i) |-> _validR vt1 |--
+      (p ,, o_sub σ ty k) |-> _validR vt2 -* (p ,, o_sub σ ty j) |-> svalidR.
     Proof.
       intros i j k p ty vt1 vt2 Hijk Hsize.
-      apply (_valid_ptr_sub i j k p ty vt1 vt2 Strict Hijk).
+      apply (_at__validR_sub i j k p ty vt1 vt2 Strict Hijk).
       intros _. exact Hsize.
     Qed.
 
@@ -2068,13 +2069,13 @@ Module SimpleCPP.
       iIntros "#T".
       iDestruct (type_ptr_aligned_pure with "T") as %Hal.
       iDestruct (type_ptr_strict_valid with "T") as "V0".
-      iDestruct (_valid_ptr_vaddr (resolve:=σ) with "V0") as %Hva.
+      iDestruct (_at__validR_vaddr (resolve:=σ) with "V0") as %Hva.
       have Halbase := aligned_ptr_ty_base σ p derived base dsz bsz dal bal z
         Hds Hbs Hda Hba Hz Hdiv Hdz Hal Hva.
       iDestruct (type_ptr_valid_plus_one with "T") as "V1".
-      iDestruct (_valid_ptr_offset_defined with "V0") as %Hdef.
+      iDestruct (_at__validR_offset_defined with "V0") as %Hdef.
       destruct p as [|root off]; first contradiction.
-      rewrite /_valid_ptr.
+      rewrite /_validR !_at_as_Rep.
       iDestruct "V0" as "[[_ %Hbad]|V0]"; first discriminate.
       iDestruct "V0" as (l h) "(#B0 & %Haid & %Hpath)".
       iDestruct "V1" as "[[%Hnull _]|V1]".
@@ -2137,7 +2138,7 @@ Module SimpleCPP.
       iSplit.
       { iPureIntro. rewrite _dot.unlock /DOT_dot in Halbase. exact Halbase. }
       iSplit; first (iPureIntro; by exists bsz).
-      rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+      rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
       iSplit; iRight; iExists l,h; iFrame "B0"; iSplit; done.
     Qed.
 
@@ -2158,9 +2159,9 @@ Module SimpleCPP.
   Section with_cpp.
     Context `{!cpp_logic thread_info Σ} {σ}.
     (* strict validity (not past-the-end) *)
-    Notation strict_valid_ptr := (_valid_ptr Strict).
+    Notation svalidR := (_validR Strict).
     (* relaxed validity (past-the-end allowed) *)
-    Notation valid_ptr := (_valid_ptr Relaxed).
+    Notation validR := (_validR Relaxed).
 
     Axiom exposed_aid_persistent : forall aid, Persistent (exposed_aid aid).
     Lemma exposed_aid_affine : forall aid, Affine (exposed_aid aid).
@@ -2197,7 +2198,7 @@ Module SimpleCPP.
         Hsz Hbyte ltac:(lia) ltac:(intros _; right; lia) with "Htype") as "#Vi".
       iDestruct (type_ptr_subscript_valid ty p sz Tbyte 1 (Z.of_N i + 1) pred.Relaxed
         Hsz Hbyte ltac:(lia) ltac:(discriminate) with "Htype") as "Vend".
-      iDestruct (strict_valid_ptr_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
+      iDestruct (_at_svalidR_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
       rewrite /type_ptr.
       iSplit.
       { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
@@ -2267,7 +2268,7 @@ Module SimpleCPP.
              i) they share a common base pointer [p_base]
              ii) the byte-offset values of the C++ offsets which reconstitute the src/dst from
                  [p_base] are equal
-             iii) NOTE: (cf. [valid_ptr_nonnull_nonzero]/[type_ptr_valid_ptr]/[type_ptr_nonnull] below)
+             iii) NOTE: (cf. [_at_validR_nonnull_nonzero]/[type_ptr_valid_ptr]/[type_ptr_nonnull] below)
                   [p_base] has some [vaddr], but we don't currently rely on this fact.
      *)
     (* TODO: improve our axiomatic support for raw values - including "shattering"
@@ -2279,7 +2280,7 @@ Module SimpleCPP.
     Proof.
       iIntros (q p1 p2 v) "(%Hcong & #T1 & #T2)".
       iDestruct (type_ptr_strict_valid with "T1") as "V1".
-      iDestruct (_valid_ptr_offset_defined with "V1") as %Hdef.
+      iDestruct (_at__validR_offset_defined with "V1") as %Hdef.
       have Ekey := storage_key_cong σ p1 p2 Hdef Hcong.
       rewrite /tptstoR !_at_as_Rep.
       rewrite /mem_inj_own /oaddr_encodes /val_ /ghost_mem_own Ekey.
@@ -2311,7 +2312,9 @@ Module SimpleCPP.
       rewrite /reference_to.
       iFrame (Hnn Hal).
       iSplit.
-      { by iApply strict_valid_valid. }
+      { have Hv : p |-> svalidR |-- p |-> validR.
+        { apply _at_mono. exact svalidR_validR. }
+        by iApply Hv. }
       case_match; done.
     Qed.
 
@@ -2362,24 +2365,24 @@ Module L <: SimpleCPP_INTF := SimpleCPP.
 Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
   Import SimpleCPP.
 
-  Notation strict_valid_ptr := (_valid_ptr Strict).
-  Notation valid_ptr := (_valid_ptr Relaxed).
+  Notation svalidR := (_validR Strict).
+  Notation validR := (_validR Relaxed).
   Section with_cpp.
     Context `{cpp_logic} {σ : genv}.
 
     Lemma invalid_ptr_invalid vt :
-      _valid_ptr vt invalid_ptr |-- False.
+      (invalid_ptr : ptr) |-> _validR vt |-- False.
     Proof.
-      iIntros "H". iDestruct (_valid_ptr_alloc_id with "H") as %Haid.
+      iIntros "H". iDestruct (_at__validR_alloc_id with "H") as %Haid.
       destruct Haid as [aid Haid]. discriminate.
     Qed.
 
     (** Justified by [https://eel.is/c++draft/expr.add#4.1]. *)
-    Lemma _valid_ptr_nullptr_sub_false : forall vt ty (i : Z) (_ : i <> 0),
-      _valid_ptr vt (nullptr ,, o_sub σ ty i) |-- False.
+    Lemma _at__validR_nullptr_sub_false : forall vt ty (i : Z) (_ : i <> 0),
+      (nullptr ,, o_sub σ ty i) |-> _validR vt |-- False.
     Proof.
       intros vt ty i Hnz. iIntros "H".
-      iDestruct (_valid_ptr_cases (resolve:=σ) with "H") as %Hcases.
+      iDestruct (_at__validR_cases (resolve:=σ) with "H") as %Hcases.
       destruct Hcases as [Heq|[(aid & Haid & Hnn) _]].
       - rewrite _dot.unlock /DOT_dot /= in Heq.
         apply (f_equal (fun p => match p with
@@ -2403,36 +2406,36 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
     https://eel.is/c++draft/basic.compound#4 might invalidate this.
     To make this valid, we could ensure our axiomatic semantics produces
     [nullptr] instead of [nullptr ., o_field]. *)
-    (* Axiom _valid_ptr_nullptr_field_false : forall vt f,
-      _valid_ptr vt (nullptr ,, o_field σ f) |-- False. *)
+    (* Axiom _at__validR_nullptr_field_false : forall vt f,
+      (nullptr ,, o_field σ f) |-> _validR vt |-- False. *)
 
     (** These axioms are named after the predicate in the conclusion. *)
 
 
 
-    Lemma _valid_ptr_sub (i j k : Z) (p : ptr) ty vt1 vt2 vt :
+    Lemma _at__validR_sub (i j k : Z) (p : ptr) ty vt1 vt2 vt :
       (i <= j < k)%Z ->
       (vt = pred.Strict -> exists sz, size_of σ ty = Some sz /\ (0 < sz)%N) ->
-      _valid_ptr vt1 (p ,, o_sub σ ty i) ⊢
-      _valid_ptr vt2 (p ,, o_sub σ ty k) -∗ _valid_ptr vt (p ,, o_sub σ ty j).
-    Proof. apply SimpleCPP._valid_ptr_sub. Qed.
+      (p ,, o_sub σ ty i) |-> _validR vt1 ⊢
+      (p ,, o_sub σ ty k) |-> _validR vt2 -∗ (p ,, o_sub σ ty j) |-> _validR vt.
+    Proof. apply SimpleCPP._at__validR_sub. Qed.
 
-    Lemma strict_valid_ptr_sub : ∀ (i j k : Z) p ty vt1 vt2,
+    Lemma _at_svalidR_sub : ∀ (i j k : Z) p ty vt1 vt2,
       (i <= j < k)%Z ->
       (exists sz, size_of σ ty = Some sz /\ (0 < sz)%N) ->
-      _valid_ptr vt1 (p ,, o_sub σ ty i) |--
-      _valid_ptr vt2 (p ,, o_sub σ ty k) -* strict_valid_ptr (p ,, o_sub σ ty j).
-    Proof. apply SimpleCPP.strict_valid_ptr_sub_guarded. Qed.
+      (p ,, o_sub σ ty i) |-> _validR vt1 |--
+      (p ,, o_sub σ ty k) |-> _validR vt2 -* (p ,, o_sub σ ty j) |-> svalidR.
+    Proof. apply SimpleCPP._at_svalidR_sub_guarded. Qed.
 
     (** A nonzero subscript after a field cannot erase the field prefix.
         Every proper prefix is strictly within the allocation range, even when
         the subscript's element size is zero. *)
-    Lemma strict_valid_ptr_field_sub : ∀ p ty (i : Z) f vt,
+    Lemma _at_svalidR_field_sub : ∀ p ty (i : Z) f vt,
       (0 < i)%Z ->
-      _valid_ptr vt (p ,, o_field σ f ,, o_sub σ ty i) |-- strict_valid_ptr (p ,, o_field σ f).
+      (p ,, o_field σ f ,, o_sub σ ty i) |-> _validR vt |-- (p ,, o_field σ f) |-> svalidR.
     Proof.
       intros p ty i f vt Hi. have Hnz : i <> 0%Z by lia.
-      iIntros "H". iDestruct (_valid_ptr_offset_defined with "H") as %Hdefined.
+      iIntros "H". iDestruct (_at__validR_offset_defined with "H") as %Hdefined.
       apply (ptr_offset_defined_dot σ) in Hdefined as [Hpf Hsub].
       apply (ptr_offset_defined_dot σ) in Hpf as [Hp Hf].
       have [z Hz] := eval_o_field_defined σ f Hf.
@@ -2440,7 +2443,8 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
       destruct p as [|root off]; first contradiction.
       have Hraw := offset_field_sub_raw σ off f z ty i sz Hp Hz Hsz Hnz.
       rewrite _dot.unlock /DOT_dot /= in Hraw.
-      rewrite /_valid_ptr. iDestruct "H" as "[[%Hnull _]|H]".
+      rewrite /_validR !_at_as_Rep.
+      iDestruct "H" as "[[%Hnull _]|H]".
       { exfalso. exact (field_sub_ptr_ne_null σ (offset_ptr root off) f ty i Hnz Hnull). }
       rewrite _dot.unlock /DOT_dot /=.
       iDestruct "H" as (l h) "(B & %Haid & %Hpath)".
@@ -2452,14 +2456,15 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
     Qed.
 
     (* TODO: can we deduce that [p] is strictly valid? *)
-    Lemma _valid_ptr_field : ∀ p f vt,
-      _valid_ptr vt (p ,, o_field σ f) |-- _valid_ptr vt p.
+    Lemma _at__validR_field : ∀ p f vt,
+      (p ,, o_field σ f) |-> _validR vt |-- p |-> _validR vt.
     Proof.
       intros p f vt. iIntros "H".
-      iDestruct (_valid_ptr_offset_defined with "H") as %Hdefined.
+      iDestruct (_at__validR_offset_defined with "H") as %Hdefined.
       apply (ptr_offset_defined_dot σ) in Hdefined as [Hp Hf].
       have [z Hz] := eval_o_field_defined σ f Hf.
-      rewrite /_valid_ptr. iDestruct "H" as "[[%Hnull _]|H]".
+      rewrite /_validR !_at_as_Rep.
+      iDestruct "H" as "[[%Hnull _]|H]".
       { exfalso. exact (field_ptr_ne_null σ p f Hnull). }
       destruct p as [|root off]; first contradiction.
       rewrite _dot.unlock /DOT_dot /=.
@@ -2473,21 +2478,21 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
     Qed.
     (* TODO: Pointers to fields can't be past-the-end, right?
     Except 0-size arrays. *)
-    (* Axiom strict_valid_ptr_field : ∀ p f,
-      valid_ptr (p ,, o_field σ f) |--
-      strict_valid_ptr (p ,, o_field σ f). *)
-    (* TODO: if we add [strict_valid_ptr_field], we can derive
-    [_valid_ptr_field] from just [strict_valid_ptr_field] *)
-    (* Axiom strict_valid_ptr_field : ∀ p f,
-      strict_valid_ptr (p ,, o_field σ f) |-- strict_valid_ptr p. *)
+    (* Axiom _at_svalidR_field : ∀ p f,
+      (p ,, o_field σ f) |-> validR |--
+      (p ,, o_field σ f) |-> svalidR. *)
+    (* TODO: if we add [_at_svalidR_field], we can derive
+    [_at__validR_field] from just [_at_svalidR_field] *)
+    (* Axiom _at_svalidR_field : ∀ p f,
+      (p ,, o_field σ f) |-> svalidR |-- p |-> svalidR. *)
 
     (** Zero subscripts with a defined offset are the identity, and valid
         pointers have defined offsets. *)
-    Lemma _valid_ptr_field_sub_0 : ∀ p ty f vt,
-      _valid_ptr vt (p ,, o_field σ f ,, o_sub σ ty 0) |-- _valid_ptr vt (p ,, o_field σ f).
+    Lemma _at__validR_field_sub_0 : ∀ p ty f vt,
+      (p ,, o_field σ f ,, o_sub σ ty 0) |-> _validR vt |-- (p ,, o_field σ f) |-> _validR vt.
     Proof.
       intros p ty f vt. iIntros "H".
-      iDestruct (_valid_ptr_offset_defined with "H") as %Hpath.
+      iDestruct (_at__validR_offset_defined with "H") as %Hpath.
       apply (ptr_offset_defined_dot σ) in Hpath as [_ Hsub].
       have Hsz := eval_o_sub_defined σ ty 0 Hsub.
       by rewrite o_sub_0 // offset_ptr_id.
@@ -2528,10 +2533,10 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
       iDestruct (type_ptr_aligned_pure with "T") as %Hal.
       rewrite /aligned_ptr_ty align_of_array in Hal.
       iDestruct (type_ptr_strict_valid with "T") as "V0".
-      iDestruct (_valid_ptr_vaddr (resolve:=σ) with "V0") as %Hva.
+      iDestruct (_at__validR_vaddr (resolve:=σ) with "V0") as %Hva.
       pose proof (RealignOk_of_ok σ ty esz Hes Hok) as HR.
       pose proof (aligned_ptr_ty_subscript σ p ty esz (Z.of_N m) Hes Hal Hva) as Hal'.
-      iDestruct (strict_valid_ptr_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
+      iDestruct (_at_svalidR_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
       rewrite /type_ptr. iSplit.
       { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
         injection Haid as <-. contradiction. }
@@ -2541,7 +2546,7 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
     Qed.
 
     Lemma type_ptr_o_sub_end : forall p (n : N) ty,
-      type_ptr (Tarray ty n) p ⊢ valid_ptr (p ,, _sub ty n).
+      type_ptr (Tarray ty n) p ⊢ (p ,, _sub ty n) |-> validR.
     Proof.
       intros p n ty. iIntros "T".
       iDestruct (type_ptr_size with "T") as %(total & Htotal).
@@ -2553,11 +2558,11 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
     Qed.
 
     Lemma o_base_directly_derives : forall p base derived,
-      strict_valid_ptr (p ,, o_base σ derived base) |--
+      (p ,, o_base σ derived base) |-> svalidR |--
       [| directly_derives σ derived base |].
     Proof.
       intros p base derived. iIntros "H".
-      iDestruct (_valid_ptr_offset_defined with "H") as %Hpath.
+      iDestruct (_at__validR_offset_defined with "H") as %Hpath.
       iPureIntro. apply (ptr_offset_defined_dot σ) in Hpath as [_ Hbase].
       rewrite /eval_offset /eval_raw_offset /= /mk_offset_seg /=
         /simple_pointers_utils.o_base_off in Hbase.
@@ -2565,11 +2570,11 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
     Qed.
 
     Lemma o_derived_directly_derives : forall p base derived,
-      strict_valid_ptr (p ,, o_derived σ base derived) |--
+      (p ,, o_derived σ base derived) |-> svalidR |--
       [| directly_derives σ derived base |].
     Proof.
       intros p base derived. iIntros "H".
-      iDestruct (_valid_ptr_offset_defined with "H") as %Hpath.
+      iDestruct (_at__validR_offset_defined with "H") as %Hpath.
       iPureIntro. apply (ptr_offset_defined_dot σ) in Hpath as [_ Hbase].
       rewrite /eval_offset /eval_raw_offset /= /mk_offset_seg /=
         /simple_pointers_utils.o_derived_off in Hbase.

@@ -24,9 +24,9 @@ Section concrete_model.
   Lemma allocated_field_valid aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 1%Z ->
     blocks_own (alloc_ptr aid 8) 0 2 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid 8 ,, o_field σ f).
+    (alloc_ptr aid 8 ,, o_field σ f) |-> _validR pred.Strict.
   Proof.
-    intros Haid Hf. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hf. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 2%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
@@ -42,9 +42,9 @@ Section concrete_model.
   Lemma one_past_field_relaxed aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 1%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    _valid_ptr pred.Relaxed (alloc_ptr aid 8 ,, o_field σ f).
+    (alloc_ptr aid 8 ,, o_field σ f) |-> _validR pred.Relaxed.
   Proof.
-    intros Haid Hf. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hf. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
@@ -59,9 +59,9 @@ Section concrete_model.
     aid <> null_alloc_id ->
     o_field_off σ f = Some 1%Z -> o_field_off σ g = Some 1%Z ->
     blocks_own (alloc_ptr aid 8) 0 3 ⊢
-    _valid_ptr pred.Strict (alloc_ptr aid 8 ,, o_field σ f ,, o_field σ g).
+    (alloc_ptr aid 8 ,, o_field σ f ,, o_field σ g) |-> _validR pred.Strict.
   Proof.
-    intros Haid Hf Hg. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hf Hg. rewrite /_validR !_at_as_Rep _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 3%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf Hg /=.
@@ -91,10 +91,10 @@ Section concrete_model.
 
   Lemma zero_address_parent_invalid aid vt :
     aid <> null_alloc_id ->
-    _valid_ptr vt (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-8)) ⊢ False.
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-8)) |-> _validR vt ⊢ False.
   Proof.
     intros Haid. iIntros "H".
-    iDestruct (_valid_ptr_cases (resolve:=σ) with "H") as %Hcases.
+    iDestruct (_at__validR_cases (resolve:=σ) with "H") as %Hcases.
     destruct Hcases as [Heq|[_ (va & Hva & Hnz)]].
     - apply (f_equal ptr_alloc_id) in Heq.
       rewrite _dot.unlock /DOT_dot /= in Heq.
@@ -107,10 +107,9 @@ Section concrete_model.
       field itself. Parent validity now excludes it, independently of storage. *)
   Lemma field_from_zero_parent_invalid aid f vt :
     aid <> null_alloc_id ->
-    _valid_ptr vt
-      (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-8) ,, o_field σ f) ⊢ False.
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-8) ,, o_field σ f) |-> _validR vt ⊢ False.
   Proof.
-    intros Haid. rewrite VALID_PTR._valid_ptr_field.
+    intros Haid. rewrite VALID_PTR._at__validR_field.
     exact (zero_address_parent_invalid aid vt Haid).
   Qed.
 End concrete_model.

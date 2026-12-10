@@ -9,7 +9,7 @@
     it simply shows consistency of our rules.
 
     See [operand_not_well_typed] for why the rules' premises are stated with
-    [has_type] rather than [valid_ptr]. *)
+    [has_type] rather than [validR]. *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.prelude.base.
@@ -220,7 +220,7 @@ Module EVAL_BINOP_IMPURE_MODEL <: EVAL_BINOP_IMPURE.
   End axioms.
 End EVAL_BINOP_IMPURE_MODEL.
 
-(** ** Why the premises are [has_type] and not [valid_ptr]
+(** ** Why the premises are [has_type] and not [validR]
 
     Thanks to [eval_binop_impure_well_typed] we have
     [eval_binop_impure tu bo ty1 ty2 ty3 v1 v2 v3 ⊢ has_type v2 ty2].

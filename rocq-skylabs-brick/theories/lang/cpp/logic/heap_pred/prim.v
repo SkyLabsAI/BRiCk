@@ -152,7 +152,7 @@ Section with_cpp.
   Instance initializedR_type_ptr_observe ty q v : Observe (type_ptrR ty) (initializedR ty q v).
   Proof. rewrite initializedR.unlock. apply _. Qed.
 
-  (** Observing [valid_ptr] *)
+  (** Observing [validR] *)
   #[global]
   Instance initializedR_valid_observe {ty q v} : Observe validR (initializedR ty q v).
   Proof. rewrite -svalidR_validR -type_ptrR_svalidR; refine _. Qed.
@@ -284,7 +284,7 @@ Section with_cpp.
   Instance primR_type_ptr_observe ty q v : Observe (type_ptrR ty) (primR ty q v).
   Proof. rewrite primR.unlock. apply _. Qed.
 
-  (** Observing [valid_ptr] *)
+  (** Observing [validR] *)
   #[global]
   Instance primR_valid_observe {ty q v} : Observe validR (primR ty q v).
   Proof. rewrite -svalidR_validR -type_ptrR_svalidR; refine _. Qed.
@@ -303,7 +303,7 @@ Section with_cpp.
   Proof. rewrite primR.unlock. apply _. Qed.
 
   (** ** [reference_to] *)
-  #[global] Instance reference_to_valid ty p : Observe (valid_ptr p) (reference_to ty p).
+  #[global] Instance reference_to_valid ty p : Observe (p |-> validR) (reference_to ty p).
   Proof. rewrite reference_to_elim. refine _. Qed.
   #[global] Instance reference_to_aligned ty p : Observe [| aligned_ptr_ty ty p |] (reference_to ty p).
   Proof. rewrite reference_to_elim. refine _. Qed.
@@ -313,7 +313,7 @@ Section with_cpp.
   Proof. rewrite reference_to_elim. refine _. Qed.
   #[global] Instance reference_to_strict_valid ty p :
     TCEq (zero_sized_array ty) false ->
-    Observe (strict_valid_ptr p) (reference_to ty p).
+    Observe (p |-> svalidR) (reference_to ty p).
   Proof. rewrite reference_to_elim. move => ->. refine _. Qed.
 
 
@@ -322,7 +322,7 @@ Section with_cpp.
   Proof. rewrite aligned_ofR_aligned_ptr_ty reference_to_elim; refine _. Qed.
   #[global] Instance reference_to_valid_observe p ty :
     Observe (p |-> validR) (reference_to ty p).
-  Proof. rewrite _at_validR reference_to_elim; refine _. Qed.
+  Proof. rewrite reference_to_elim; refine _. Qed.
 
   (** [forbids_raw_not_raw] shows soundness of [forbids_raw], not completeness. *)
   (* [allows_raw] is a more natural definition, but doing it completely requires

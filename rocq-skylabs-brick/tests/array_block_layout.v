@@ -96,13 +96,13 @@ Section with_cpp.
     rewrite !_offsetR_sub_0 // right_id (tblockR_array_zero Tbyte q 1) //.
     have HA : aligned_ofR (Tarray Tbyte 0) -|- aligned_ofR Tbyte.
     { by rewrite !aligned_ofR.unlock align_of_array. }
-    rewrite HA !_at_sep !_at_validR.
+    rewrite HA !_at_sep.
     iIntros "_".
     iAssert (nullptr |-> aligned_ofR Tbyte)%I as "#A".
     { rewrite aligned_ofR.unlock _at_exists. iExists 1%N.
       rewrite _at_sep _at_only_provable _at_alignedR.
       iSplit; iPureIntro; [apply align_of_uchar | apply aligned_ptr_min]. }
-    iPoseProof valid_ptr_nullptr as "#V".
+    iPoseProof _at_validR_nullptr as "#V".
     iFrame "#".
   Qed.
   Example three_typed_ushort_cells (p : ptr) (q : cQp.t) (P : mpred) :
@@ -139,7 +139,7 @@ Section with_cpp.
   Proof.
     iIntros "T".
     iDestruct (type_ptr_array_end nullptr (Tarray Tbyte 0) 1 ltac:(eexists; reflexivity) with "T") as "V".
-    by iApply (_valid_ptr_nullptr_sub_false Relaxed (Tarray Tbyte 0) 1 ltac:(lia) with "V").
+    by iApply (_at__validR_nullptr_sub_false Relaxed (Tarray Tbyte 0) 1 ltac:(lia) with "V").
   Qed.
 
 
@@ -161,19 +161,19 @@ Section alignment_source_validity.
   Proof.
     iIntros "[A D]".
     iEval (rewrite -_at_offsetR -(aligned_ofR_byte_sub t sz i Hsz Hok)
-      !_at_sep _at_validR).
+      !_at_sep).
     Fail solve [iFrame].
   Abort.
 
   Example byte_alignment_with_source_validity (p : ptr) (t : Rtype) (sz i : N)
       (Hsz : size_of σ t = Some sz) (Hok : realign_ok t sz = true) :
-    p |-> aligned_ofR t ** valid_ptr p **
+    p |-> aligned_ofR t ** p |-> validR **
     p .[ Tbyte ! Z.of_N (i * sz) ] |-> validR
     |-- p .[ Tbyte ! Z.of_N (i * sz) ] |-> aligned_ofR t.
   Proof.
     iIntros "(A & V & D)".
     iEval (rewrite -_at_offsetR -(aligned_ofR_byte_sub t sz i Hsz Hok)
-      !_at_sep _at_validR).
+      !_at_sep).
     by iFrame.
   Qed.
 End alignment_source_validity.
