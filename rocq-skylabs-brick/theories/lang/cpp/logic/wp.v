@@ -738,7 +738,9 @@ Section with_cpp.
 
 End with_cpp.
 
-Module WPE.
+(** The weakest preconditions and their axioms. A model of the program
+    logic implements this module type. *)
+Module Type WPE_BASE.
 Section with_cpp.
   Context `{Σ : cpp_logic}.
 
@@ -1061,7 +1063,10 @@ Section with_cpp.
       (|={top}=> wp_fptr ft a ls Q) |-- wp_fptr ft a ls Q.
 
 End with_cpp.
+End WPE_BASE.
 
+(** The theory of the weakest preconditions that follows from [WPE_BASE]. *)
+Module Type WPE_DERIVED (Import B : WPE_BASE).
 Section with_cpp.
   Context `{Σ : cpp_logic}.
 
@@ -1787,7 +1792,14 @@ Notation mspec_shift := wp_mfptr_shift (only parsing).
 Notation mspec_frame := wp_mfptr_frame (only parsing).
 #[deprecated(since="20241102",note="use [wp_mfptr_frame].")]
 Notation mspec_frame_fupd := wp_mfptr_frame_fupd.
-End WPE.
+End WPE_DERIVED.
+
+(** The signature of the weakest preconditions: parameters and derived
+    theory. *)
+Module Type WPE_SIG := WPE_BASE <+ WPE_DERIVED.
+
+(** The weakest preconditions of BRiCk are abstract. *)
+Declare Module WPE : WPE_SIG.
 
 Export WPE.
 Export stdpp.coPset.
