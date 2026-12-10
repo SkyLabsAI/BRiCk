@@ -46,7 +46,7 @@ Section with_cpp.
         | Ofunction f =>
           match f.(f_body) with
           | None => svalidR
-          | Some body => code_atR f
+          | Some body => func_atR f
           end
         | Omethod m =>
           match m.(m_body) with
@@ -89,7 +89,7 @@ Section with_cpp.
       case: (zero_sized_array t) => //= _. by iIntros "(_ & _ & _ & $)". }
     all: intros _; case_match; last by rewrite _at_svalidR.
     all: auto using
-      _at_code_atR_strict_valid, _at_method_atR_strict_valid, _at_ctor_atR_strict_valid, _at_dtor_atR_strict_valid.
+      _at_func_atR_strict_valid, _at_method_atR_strict_valid, _at_ctor_atR_strict_valid, _at_dtor_atR_strict_valid.
   Qed.
 
   Lemma denoteSymbol_valid n o :
@@ -199,7 +199,7 @@ Section with_cpp.
     all: rewrite /denoteSymbol; case_match eqn:Hb';
       [|by move: Hle => /=; rewrite Hb Hb'; repeat case_match].
     all: apply _at_mono.
-    - exact: code_atR_mono.
+    - exact: func_atR_mono.
     - exact: method_atR_mono.
     - exact: ctor_atR_mono.
     - exact: dtor_atR_mono.

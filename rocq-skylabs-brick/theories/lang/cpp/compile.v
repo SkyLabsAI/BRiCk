@@ -31,8 +31,8 @@ Section with_Σ.
       with [σ] (e.g. naming a different destructor for a class) would make
       [wp_func tu f] describe code other than what runs at [p].
    *)
-  Axiom _at_code_atR_ok : tu ⊧ σ -> forall (f : Func) (p : ptr),
-      p |-> code_atR f
+  Axiom _at_func_atR_ok : tu ⊧ σ -> forall (f : Func) (p : ptr),
+      p |-> func_atR f
       |-- Forall ls Q, wp_func tu f ls Q -*
                        wp_fptr (Σ:=Σ) (type_of_value (Ofunction f)) p ls Q.
 
