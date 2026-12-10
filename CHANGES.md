@@ -10,6 +10,16 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.10: `CPP_LOGIC` has the `Rep` `liveR` in place of the `mpred`
+`live_ptr`. Write `p |-> liveR` where `live_ptr p` was. The laws are
+`_at_liveR_nullptr` (was `nullptr_live`), `tptstoR_live`, `structR_live` and
+`unionR_live` (were `tptsto_live`, `struct_padding_live`, `union_padding_live`),
+and `code_at_live` and its siblings with `p |-> liveR` on the right.
+`LiveRep R` is now `R ⊢ <absorb> liveR`. `live_ptr_offset` is
+`_at_liveR_offset`, `live_ptr_offset_valid` is `_at_liveR_offset_valid` and
+`live_has_alloc_id` is `_at_liveR_has_alloc_id`. The lemma `_at_liveR` unfolds
+`liveR`. The model supplies `liveR` (a definition) and the laws.
+
 2026.12.02: `CPP_LOGIC` has a new axiom, `tptsto_same_address_frac`: two
 `tptsto` facts at the same address have fractions that add up to at most 1.
 Models of `CPP_LOGIC` must supply it. The lemma `tptsto_same_address_excl`

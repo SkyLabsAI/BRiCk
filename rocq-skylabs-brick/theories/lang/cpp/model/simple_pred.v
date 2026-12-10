@@ -361,10 +361,10 @@ Module SimpleCPP.
     Axiom live_alloc_id_timeless : forall aid, Timeless (live_alloc_id aid).
     #[global] Existing Instance live_alloc_id_timeless.
 
-    Definition live_ptr (p : ptr) :=
-      default False%I (live_alloc_id <$> ptr_alloc_id p).
-    Axiom nullptr_live : |-- live_ptr nullptr.
-    Typeclasses Opaque live_ptr.
+    Definition liveR : Rep :=
+      as_Rep (fun p => default False%I (live_alloc_id <$> ptr_alloc_id p)).
+    Axiom _at_liveR_nullptr : |-- nullptr |-> liveR.
+    Typeclasses Opaque liveR.
 
     (** pointer validity *)
     (** Pointers past the end of an object/array can be valid; see
@@ -1528,10 +1528,10 @@ Module SimpleCPP.
     Instance dtor_at_affine : forall f p, Affine (dtor_at f p) := _.
     Instance dtor_at_timeless : forall f p, Timeless (dtor_at f p) := _.
 
-    Axiom code_at_live   : forall f p, code_at f p |-- live_ptr p.
-    Axiom method_at_live : forall f p, method_at f p |-- live_ptr p.
-    Axiom ctor_at_live   : forall f p, ctor_at f p |-- live_ptr p.
-    Axiom dtor_at_live   : forall f p, dtor_at f p |-- live_ptr p.
+    Axiom code_at_live   : forall f p, code_at f p |-- p |-> liveR.
+    Axiom method_at_live : forall f p, method_at f p |-- p |-> liveR.
+    Axiom ctor_at_live   : forall f p, ctor_at f p |-- p |-> liveR.
+    Axiom dtor_at_live   : forall f p, dtor_at f p |-- p |-> liveR.
 
     Section with_genv.
       Lemma code_at_strict_valid f p : code_at f p |-- strict_valid_ptr p.
@@ -1800,8 +1800,8 @@ Module SimpleCPP.
     Proof. intros. rewrite /tptstoR _at_as_Rep. apply _. Qed.
 
     (* TODO (JH): We shouldn't be axiomatizing this in our model in the long-run *)
-    Axiom _at_tptstoR_live : forall ty (q : cQp.t) p v,
-      p |-> tptstoR ty q v |-- live_ptr p ** True.
+    Axiom tptstoR_live : forall ty (q : cQp.t) v,
+      tptstoR ty q v |-- liveR ** True.
 
     (* TODO: an axiom of this model. Ghost cells ([mem_inj_own p None]) are
     keyed by allocation and offset, not by address, so two allocations at the
@@ -2327,9 +2327,9 @@ Module SimpleCPP.
     #[global] Declare Instance structR_frac_valid :  forall {σ : genv} cls, CFracValid0 (structR cls).
 
     #[global] Declare Instance _at_structR_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
-    (* Like [_at_tptstoR_live], an axiom of this model. *)
-    Axiom _at_structR_live : forall {σ : genv} p cls q,
-      p |-> structR cls q |-- live_ptr p ** True.
+    (* Like [tptstoR_live], an axiom of this model. *)
+    Axiom structR_live : forall {σ : genv} cls q,
+      structR cls q |-- liveR ** True.
 
   End with_cpp.
 
@@ -2346,8 +2346,8 @@ Module SimpleCPP.
         Observe (type_ptr (Tnamed cls) p) (p |-> unionR cls q i).
     #[global] Declare Instance unionR_agree : forall {σ : genv} cls q q' i i',
         Observe2 [| i = i' |] (unionR cls q i) (unionR cls q' i').
-    Axiom _at_unionR_live : forall {σ : genv} p cls q i,
-      p |-> unionR cls q i |-- live_ptr p ** True.
+    Axiom unionR_live : forall {σ : genv} cls q i,
+      unionR cls q i |-- liveR ** True.
 
   End with_cpp.
 

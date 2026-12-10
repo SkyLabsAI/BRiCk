@@ -63,11 +63,11 @@ Section aggregate.
     iApply (observe with "T").
   Qed.
 
-  (** Liveness, from [_at_structR_live] and [_at_unionR_live]. *)
+  (** Liveness, from [structR_live] and [unionR_live]. *)
   #[global] Instance structR_live_rep q : LiveRep (structR cls q).
-  Proof. intros p. by rewrite _at_structR_live /bi_absorbingly comm. Qed.
+  Proof. by rewrite /LiveRep structR_live /bi_absorbingly comm. Qed.
   #[global] Instance unionR_live_rep q i : LiveRep (unionR cls q i).
-  Proof. intros p. by rewrite _at_unionR_live /bi_absorbingly comm. Qed.
+  Proof. by rewrite /LiveRep unionR_live /bi_absorbingly comm. Qed.
 
 End aggregate.
 
@@ -131,7 +131,7 @@ Section borrow_structR.
 
   Lemma borrow_structR_live_rep R : BorrowStructR cls R -> LiveRep R.
   Proof.
-    intros HB p. rewrite HB _at_exists. iIntros "[%q R]".
-    rewrite _at_sep. iDestruct "R" as "[S _]". iApply (live_rep with "S").
+    intros HB. rewrite /LiveRep HB. iIntros "[%q [S _]]".
+    iApply (live_rep (structR cls q) with "S").
   Qed.
 End borrow_structR.

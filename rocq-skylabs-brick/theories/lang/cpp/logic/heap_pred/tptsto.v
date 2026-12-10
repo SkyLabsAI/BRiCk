@@ -209,9 +209,9 @@ Section tptstoR.
       by iFrame "∗%".
   Qed.
 
-  (** Liveness, from [_at_tptstoR_live]. *)
+  (** Liveness, from [tptstoR_live]. *)
   #[global] Instance tptstoR_live_rep ty q v : LiveRep (tptstoR ty q v).
-  Proof. move=>p. by rewrite _at_tptstoR_live /bi_absorbingly comm. Qed.
+  Proof. by rewrite /LiveRep tptstoR_live /bi_absorbingly comm. Qed.
   #[global] Instance tptsto_fuzzyR_live_rep ty q v : LiveRep (tptsto_fuzzyR ty q v).
   Proof. rewrite tptsto_fuzzyR.unlock. apply _. Qed.
 

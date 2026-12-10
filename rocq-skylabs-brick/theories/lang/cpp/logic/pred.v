@@ -95,7 +95,7 @@ Module Type CPP_LOGIC
       (<https://eel.is/c++draft/basic.compound#3.1>), except that our concept
       of validity survives deallocation; a pointer is only valid according to
       the standard (or "standard-valid") if it is _both_ valid ([_valid_ptr
-      vt p]) and live ([live_ptr p]); we require both where needed (e.g.
+      vt p]) and live ([p |-> liveR]); we require both where needed (e.g.
       [eval_ptr_eq]).
 
       When the duration of a region of storage ends [note 1], contained objects [o] go
@@ -103,10 +103,10 @@ Module Type CPP_LOGIC
       _invalid pointer values_ (<https://eel.is/c++draft/basic.compound#3.1>);
       this is called _pointer zapping_ [note 1].
       In our semantics, that only consumes the non-persistent predicate
-      [live_ptr p], not the persistent predicate [_valid_ptr vt p].
+      [p |-> liveR], not the persistent predicate [_valid_ptr vt p].
 
       Following Cerberus, [live_alloc_id] tracks liveness per allocation
-      ID (see comments for [ptr]), and [live_ptr] is derived from it. Hence,
+      ID (see comments for [ptr]), and [liveR] is derived from it. Hence,
       a pointer [p] past-the-end of [o] also becomes dangling when [o] is
       deallocated.
 
@@ -358,15 +358,15 @@ Module Type CPP_LOGIC
     (** This pointer is from a live allocation; this does not imply
     [_valid_ptr], because even overflowing offsets preserve the allocation ID.
     *)
-    Definition live_ptr (p : ptr) :=
-      default False%I (live_alloc_id <$> ptr_alloc_id p).
+    Definition liveR : Rep :=
+      as_Rep (fun p => default False%I (live_alloc_id <$> ptr_alloc_id p)).
 
     (** We consider [nullptr] as live, following Krebbers, as a way to
     simplify stating rules for pointer comparison. *)
-    Axiom nullptr_live : |-- live_ptr nullptr.
+    Axiom _at_liveR_nullptr : |-- nullptr |-> liveR.
 
-    Axiom _at_tptstoR_live : forall {σ} ty (q : cQp.t) p v,
-      p |-> tptstoR ty q v |-- live_ptr p ** True.
+    Axiom tptstoR_live : forall {σ} ty (q : cQp.t) v,
+      tptstoR ty q v |-- liveR ** True.
 
     (** Two [tptstoR] facts at the same address own the same bytes, so their
         fractions add up to at most 1.
@@ -492,10 +492,10 @@ Module Type CPP_LOGIC
       #[global] Declare Instance dtor_at_affine : forall f p, Affine (dtor_at f p).
       #[global] Declare Instance dtor_at_timeless : forall f p, Timeless (dtor_at f p).
 
-      Axiom code_at_live   : forall f p,   code_at f p |-- live_ptr p.
-      Axiom method_at_live : forall f p, method_at f p |-- live_ptr p.
-      Axiom ctor_at_live   : forall f p,   ctor_at f p |-- live_ptr p.
-      Axiom dtor_at_live   : forall f p,   dtor_at f p |-- live_ptr p.
+      Axiom code_at_live   : forall f p,   code_at f p |-- p |-> liveR.
+      Axiom method_at_live : forall f p, method_at f p |-- p |-> liveR.
+      Axiom ctor_at_live   : forall f p,   ctor_at f p |-- p |-> liveR.
+      Axiom dtor_at_live   : forall f p,   dtor_at f p |-- p |-> liveR.
 
       Axiom code_at_strict_valid   : forall f p,   code_at f p |-- strict_valid_ptr p.
       Axiom method_at_strict_valid : forall f p, method_at f p |-- strict_valid_ptr p.
@@ -829,7 +829,7 @@ Module Type CPP_LOGIC
       _valid_ptr tv p |--
       [| same_address p nullptr <-> p = nullptr |].
 
-    (** [type_ptr ty p] can survive the object's destruction, and [live_ptr p]
+    (** [type_ptr ty p] can survive the object's destruction, and [p |-> liveR]
         only states that its allocation is alive. Even together, they do not
         establish that the pointed-to object is alive. In particular, they must
         not be used to identify storage pointers with placement-new objects
@@ -857,10 +857,10 @@ Module Type CPP_LOGIC
         Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
 
     (** The padding of an object is owned memory, so the allocation of the
-        object is live. Like [_at_tptstoR_live], this gives liveness only in an
-        absorbing context, because [live_ptr] is not persistent. *)
-    Axiom _at_structR_live : forall p cls q,
-      p |-> structR cls q |-- live_ptr p ** True.
+        object is live. Like [tptstoR_live], this gives liveness only in an
+        absorbing context, because [liveR] is not persistent. *)
+    Axiom structR_live : forall cls q,
+      structR cls q |-- liveR ** True.
 
   End with_cpp_logic.
 
@@ -884,9 +884,9 @@ Module Type CPP_LOGIC
     #[global] Declare Instance unionR_agree : forall cls q q' i i',
         Observe2 [| i = i' |] (unionR cls q i) (unionR cls q' i').
 
-    (** See [_at_structR_live]. *)
-    Axiom _at_unionR_live : forall p cls q i,
-      p |-> unionR cls q i |-- live_ptr p ** True.
+    (** See [structR_live]. *)
+    Axiom unionR_live : forall cls q i,
+      unionR cls q i |-- liveR ** True.
 
   End with_cpp_logic.
 
@@ -1385,7 +1385,7 @@ Section with_cpp.
   pointer zapping.
   *)
   Definition _valid_live_ptr vt (p : ptr) : mpred :=
-    _valid_ptr vt p ∗ live_ptr p.
+    _valid_ptr vt p ∗ p |-> liveR.
   Definition valid_live_ptr p : mpred := _valid_live_ptr Relaxed p.
   Definition strict_valid_live_ptr p : mpred := _valid_live_ptr Strict p.
 
@@ -1469,9 +1469,17 @@ Section with_cpp.
     rewrite valid_ptr_alloc_id same_alloc_iff. iIntros "!%". case; naive_solver.
   Qed.
 
-  Lemma live_has_alloc_id p :
-    live_ptr p ⊢ ∃ aid, [| ptr_alloc_id p = Some aid |] ∗ live_alloc_id aid.
-  Proof. rewrite /live_ptr; iIntros. case: (ptr_alloc_id p) => /= [aid|]; eauto. Qed.
+  (** Unfolding of [liveR]. *)
+  Lemma _at_liveR (p : ptr) :
+    p |-> liveR ⊣⊢ default False%I (live_alloc_id <$> ptr_alloc_id p).
+  Proof. by rewrite /liveR _at_as_Rep. Qed.
+
+  Lemma _at_liveR_has_alloc_id (p : ptr) :
+    p |-> liveR ⊢ ∃ aid, [| ptr_alloc_id p = Some aid |] ∗ live_alloc_id aid.
+  Proof.
+    rewrite _at_liveR. iIntros.
+    case: (ptr_alloc_id p) => /= [aid|]; eauto.
+  Qed.
 
 End with_cpp.
 
