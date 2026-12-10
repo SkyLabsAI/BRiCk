@@ -2581,6 +2581,59 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
         ltac:(discriminate) with "T").
     Qed.
 
+    Lemma type_ptr_vector_elem : forall p (m n val_al eal : N) ty `{!RealignOk ty},
+      (m < n)%N ->
+      @align_of σ (Tvector ty n) = Some val_al ->
+      @align_of σ ty = Some eal ->
+      (eal | val_al)%N ->
+      type_ptr (Tvector ty n) p ⊢ type_ptr ty (p ,, _sub ty m).
+    Proof.
+      intros p m n val_al eal ty HR Hmn Hval Heal Hdiv. iIntros "#T".
+      iDestruct (type_ptr_size with "T") as %(total & Htotal).
+      have [esz [Hes Htotal']] : exists esz, size_of σ ty = Some esz /\ total = (n * esz)%N.
+      { simpl in Htotal. destruct (size_of σ ty) as [esz|] eqn:Hes; try discriminate.
+        simpl in Htotal. injection Htotal as <-. by exists esz. }
+      subst total.
+      iDestruct (type_ptr_subscript_valid (Tvector ty n) p (n * esz)%N ty esz
+        (Z.of_N m) pred.Strict Htotal Hes ltac:(rewrite N2Z.inj_mul; nia)
+        ltac:(intros _; destruct (decide (esz = 0%N));
+          [left; subst; lia | right; rewrite N2Z.inj_mul; nia]) with "T") as "#Vi".
+      iDestruct (type_ptr_subscript_valid (Tvector ty n) p (n * esz)%N ty esz
+        (Z.of_N m + 1) pred.Relaxed Htotal Hes ltac:(rewrite N2Z.inj_mul; nia)
+        ltac:(discriminate) with "T") as "Vend".
+      iDestruct (type_ptr_aligned_pure with "T") as %(val_al' & Hval' & Halp).
+      rewrite Hval in Hval'. injection Hval' as <-.
+      have Hal_ty : aligned_ptr_ty ty p.
+      { exists eal. split; first done.
+        destruct Halp as [[va [Hva Hdv]]|Hnone]; last by right.
+        left. exists va. split; first done.
+        exact: (N.divide_trans _ _ _ Hdiv Hdv). }
+      iDestruct (type_ptr_strict_valid with "T") as "V0".
+      iDestruct (_valid_ptr_vaddr (resolve:=σ) with "V0") as %Hva.
+      pose proof (aligned_ptr_ty_subscript σ p ty esz (Z.of_N m) Hes Hal_ty Hva) as Hal'.
+      iDestruct (strict_valid_ptr_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
+      rewrite /type_ptr. iSplit.
+      { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
+        injection Haid as <-. contradiction. }
+      iSplit; first (iPureIntro; exact Hal').
+      iSplit; first (iPureIntro; by exists esz).
+      iFrame "Vi". rewrite -offset_ptr_dot o_dot_sub. iExact "Vend".
+    Qed.
+
+    Lemma type_ptr_vector_elem_end : forall p (n : N) ty,
+      type_ptr (Tvector ty n) p ⊢ valid_ptr (p ,, _sub ty n).
+    Proof.
+      intros p n ty. iIntros "T".
+      iDestruct (type_ptr_size with "T") as %(total & Htotal).
+      have [esz [Hes Htotal']] : exists esz, size_of σ ty = Some esz /\ total = (n * esz)%N.
+      { simpl in Htotal. destruct (size_of σ ty) as [esz|] eqn:Hes; try discriminate.
+        simpl in Htotal. injection Htotal as <-. by exists esz. }
+      subst total.
+      iApply (type_ptr_subscript_valid (Tvector ty n) p (n * esz)%N ty esz
+        (Z.of_N n) pred.Relaxed Htotal Hes ltac:(rewrite N2Z.inj_mul; nia)
+        ltac:(discriminate) with "T").
+    Qed.
+
     Lemma o_base_directly_derives : forall p base derived,
       strict_valid_ptr (p ,, o_base σ derived base) |--
       [| directly_derives σ derived base |].
