@@ -919,6 +919,7 @@ Module Cast.
       | Cfloat2int _ => 13
       | Cint2float _ => 25
       | Cfloat _ => 24
+      | Cvector_splat _ => 29
       | Cnull2ptr _ => 14
       | Cnull2memberptr _ => 15
       | Cbuiltin2fun _ => 16
@@ -944,7 +945,7 @@ Module Cast.
       | 19 => unit
       | 20 => type
       | 21 | 22 => list type * type
-      | 23 | 24 | 25 => type
+      | 23 | 24 | 25 | 29 => type
       | 26 => bs * type
       | _ => unit
       end.
@@ -968,6 +969,7 @@ Module Cast.
       | Cfloat2int t
       | Cint2float t
       | Cfloat t
+      | Cvector_splat t
       | Cnull2ptr t
       | Cnull2memberptr t
       | Cbuiltin2fun t
@@ -992,7 +994,7 @@ Module Cast.
       | 20 => compareT
       | 21 => _compare | 22 => _compare
       | 23 => _compare | 24 => _compare
-      | 25 => _compare
+      | 25 | 29 => _compare
       | 26 => _compare
       | _ => compare_unit
       end.
@@ -1024,6 +1026,7 @@ Module Cast.
       | Cfloat2int t => COMP (Cfloat2int t : Cast)
       | Cint2float t => COMP (Cint2float t : Cast)
       | Cfloat t => COMP (Cfloat t : Cast)
+      | Cvector_splat t => COMP (Cvector_splat t : Cast)
       | Cnull2ptr t => COMP (Cnull2ptr t : Cast)
       | Cnull2memberptr t => COMP (Cnull2memberptr t : Cast)
       | Cbuiltin2fun t => COMP (Cbuiltin2fun t : Cast)

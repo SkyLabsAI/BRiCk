@@ -8,6 +8,7 @@
  * (expressed in weakest pre-condition style)
  *)
 Require Import skylabs.prelude.numbers.
+Require Import skylabs.prelude.arith.z_to_bytes.
 Require Import skylabs.iris.extra.proofmode.proofmode.
 
 Require Import skylabs.lang.cpp.syntax.
@@ -1024,6 +1025,18 @@ Module Type Expr.
         wp_operand e (fun v free =>
            Exists v', [| conv_float tu (type_of e) t v v' |] ** Q v' free)
         |-- wp_operand (Ecast (Cfloat t) e) Q.
+
+    (** Scalar-to-vector splat ([CK_VectorSplat]): replicates an integer lane
+        value into all [n] lanes of a non-empty integer vector in [resolve]'s
+        native byte order. *)
+    Axiom wp_operand_cast_vector_splat : forall e w sgn n Q,
+        (0 < n)%N ->
+        (letI* v, free := wp_operand e in
+         Exists z, [| v = Vint z |] **
+         [| has_type_prop (Vint z) (Tnum w sgn) |] **
+         Q (Vvec (concat (replicate (N.to_nat n)
+                    (_Z_to_bytes (int_rank.bytesNat w) (genv_byte_order resolve) sgn z)))) free)
+        |-- wp_operand (Ecast (Cvector_splat (Tvector (Tnum w sgn) n)) e) Q.
 
     Axiom wp_operand_cast_null : forall e ty Q,
         is_pointer ty ->

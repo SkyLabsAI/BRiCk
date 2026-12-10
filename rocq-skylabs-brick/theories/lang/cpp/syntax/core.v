@@ -629,6 +629,7 @@ with Cast : Set :=
 | Cfloat2int (_ : type)
 | Cint2float (_ : type)
 | Cfloat (_ : type) (* conversion between floating point types *)
+| Cvector_splat (_ : type) (* scalar-to-vector splat (GCC/Clang vector extensions) *)
 | Cnull2ptr (_ : type)
 | Cnull2memberptr (_ : type)
 | Cbuiltin2fun (_ : type) (* OPTIMIZABLE? *)
@@ -873,6 +874,7 @@ Module Cast.
     | Cfloat2int t
     | Cint2float t
     | Cfloat t
+    | Cvector_splat t
     | Cnull2ptr t
     | Cnull2memberptr t
     | Cbuiltin2fun t

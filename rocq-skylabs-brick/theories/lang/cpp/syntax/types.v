@@ -958,6 +958,12 @@ Definition is_pointer (ty : type) : bool :=
   | _ => false
   end.
 
+Definition is_vector (ty : type) : bool :=
+  match drop_qualifiers ty with
+  | Tvector _ _ => true
+  | _ => false
+  end.
+
 Lemma is_pointer_not_arithmetic : forall ty, is_pointer ty = true -> is_arithmetic ty = false.
 Proof. induction ty; simpl; intros; eauto. Qed.
 Lemma is_arithmetic_not_pointer : forall ty, is_arithmetic ty = true -> is_pointer ty = false.

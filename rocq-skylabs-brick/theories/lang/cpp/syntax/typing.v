@@ -140,6 +140,7 @@ Module decltype.
         | Cfloat2int t
         | Cint2float t
         | Cfloat t
+        | Cvector_splat t
         | Cnull2ptr t
         | Cnull2memberptr t
         | Cbuiltin2fun t
