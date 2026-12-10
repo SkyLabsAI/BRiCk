@@ -180,7 +180,7 @@ Module Type CPP_LOGIC
        about the dynamic type of the object. Requiring a property of the dynamic
        type of the object would require us to carry type information in
        [svalidR] (which would make it something like a pre-construction
-       state of [type_ptr]).
+       state of [type_ptrR]).
      *)
     Parameter reference_to : forall `{cpp_logic} {σ}, type -> ptr -> mpred.
 
@@ -591,76 +591,80 @@ Module Type CPP_LOGIC
   End with_cpp_logic.
 
     (**
-      [type_ptr (σ := σ) ty p] asserts that [p] points to
+      [p |-> type_ptrR (σ := σ) ty] asserts that [p] points to
       a (possibly dead) object of type [ty] (in environment
       [σ]), as defined by https://eel.is/c++draft/basic.compound#3.1.
 
       This implies:
-      - the pointer is strictly valid [type_ptr_strict_valid], and
-        "p + 1" is also valid (while possibly past-the-end) [type_ptr_valid_plus_one].
-      - the pointer is not (an offset of) null pointers [type_ptr_off_nonnull, type_ptr_nonnull]
-      - the pointer is properly aligned [type_ptr_aligned_pure]
+      - the pointer is strictly valid [type_ptrR_svalidR], and
+        "p + 1" is also valid (while possibly past-the-end) [_at_type_ptrR_valid_plus_one].
+      - the pointer is not (an offset of) null pointers [_at_type_ptrR_off_nonnull, type_ptr_nonnull]
+      - the pointer is properly aligned [_at_type_ptrR_aligned_pure]
 
-      [type_ptr] is persistent and survives deallocation of the pointed-to
+      [type_ptrR] is persistent and survives deallocation of the pointed-to
       object, like [_validR].
 
+      The [mpred] [type_ptr ty p] is a sealed definition after the module
+      declarations. It is [p |-> type_ptrR ty], with the laws of the old
+      parameter.
+
       TODO: before a complete object is fully initialized,
-      what [type_ptr] facts are available? For now, we only use [type_ptr]
+      what [type_ptrR] facts are available? For now, we only use [type_ptrR]
       for fully initialized objects.
       Consider http://eel.is/c++draft/basic.memobj#basic.life, especially
       from http://eel.is/c++draft/basic.memobj#basic.life-1 to
       http://eel.is/c++draft/basic.memobj#basic.life-4.
      *)
-    Parameter type_ptr : forall `{cpp_logic} {σ} (c : Rtype), ptr -> mpred.
+    Parameter type_ptrR : forall `{cpp_logic} {σ : genv} (ty : Rtype), Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance type_ptr_persistent : forall p ty,
-      Persistent (type_ptr ty p).
-    #[global] Declare Instance type_ptr_affine : forall p ty,
-      Affine (type_ptr ty p).
-    #[global] Declare Instance type_ptr_timeless : forall p ty,
-      Timeless (type_ptr ty p).
+    #[global] Declare Instance type_ptrR_persistent : forall ty,
+      Persistent (type_ptrR ty).
+    #[global] Declare Instance type_ptrR_affine : forall ty,
+      Affine (type_ptrR ty).
+    #[global] Declare Instance type_ptrR_timeless : forall ty,
+      Timeless (type_ptrR ty).
 
-    Axiom type_ptr_erase : forall ty p,
-        type_ptr ty p -|- type_ptr (erase_qualifiers ty) p.
+    Axiom type_ptrR_erase : forall ty,
+        type_ptrR ty -|- type_ptrR (erase_qualifiers ty).
 
-    Axiom type_ptr_aligned_pure : forall ty p,
-      type_ptr ty p |-- [| aligned_ptr_ty ty p |].
+    Axiom _at_type_ptrR_aligned_pure : forall ty (p : ptr),
+      p |-> type_ptrR ty |-- [| aligned_ptr_ty ty p |].
 
     (** [Trealigned n ty] only changes the alignment of [ty]: not its size
         ([size_of], [o_sub_realigned]) nor its values ([has_type_realigned]).
         So a pointer to an object of type [ty] that also has the alignment of
         [Trealigned n ty] points to an object of type [Trealigned n ty], and
         back. *)
-    Axiom type_ptr_realigned : forall n ty p,
-      [| aligned_ptr_ty ty p |] ** type_ptr (Trealigned n ty) p -|-
-      [| aligned_ptr_ty (Trealigned n ty) p |] ** type_ptr ty p.
+    Axiom _at_type_ptrR_realigned : forall n ty (p : ptr),
+      [| aligned_ptr_ty ty p |] ** p |-> type_ptrR (Trealigned n ty) -|-
+      [| aligned_ptr_ty (Trealigned n ty) p |] ** p |-> type_ptrR ty.
 
-    Axiom type_ptr_off_nonnull : forall ty p o,
-      type_ptr ty (p ,, o) |-- [| p <> nullptr |].
+    Axiom _at_type_ptrR_off_nonnull : forall ty (p : ptr) o,
+      (p ,, o) |-> type_ptrR ty |-- [| p <> nullptr |].
 
-    Axiom _at_tptstoR_type_ptr : forall ty q p v,
-      Observe (type_ptr ty p) (p |-> tptstoR ty q v).
+    Axiom tptstoR_type_ptrR : forall ty q v,
+      Observe (type_ptrR ty) (tptstoR ty q v).
 
     (* All objects in the C++ abstract machine have a size;
        but [size_of] is an approximation to that size and sometimes it is not
        (yet) defined for some objects.
      *)
     (*
-    Axiom type_ptr_size : forall ty p,
-      type_ptr ty p |-- [| is_Some (size_of σ ty) |].
+    Axiom type_ptrR_size : forall ty,
+      type_ptrR ty |-- [| is_Some (size_of σ ty) |].
     *)
 
     (**
-    Recall that [type_ptr] and [svalidR] don't include
+    Recall that [type_ptrR] and [svalidR] don't include
     past-the-end pointers... *)
-    Axiom _at_type_ptr_strict_valid : forall ty (p : ptr),
-      type_ptr ty p |-- p |-> svalidR.
+    Axiom type_ptrR_svalidR : forall ty,
+      type_ptrR ty |-- svalidR.
     (** Hence they can be incremented into (possibly past-the-end) valid pointers. *)
-    Axiom _at_type_ptr_valid_plus_one : forall ty (p : ptr),
-      type_ptr ty p |-- (p ,, o_sub σ ty 1) |-> validR.
+    Axiom _at_type_ptrR_valid_plus_one : forall ty (p : ptr),
+      p |-> type_ptrR ty |-- (p ,, o_sub σ ty 1) |-> validR.
 
     (* When [p] is a [ptr] to a C++ object of type [ty], [p] is /also/ a pointer
        to the "object representation" of [ty] - which consists of "the sequence
@@ -668,48 +672,48 @@ Module Type CPP_LOGIC
        type [ty]" [1].
 
        Detailed Justification:
-       a) From the comment above the axiomatization of [type_ptr]:
-          | [type_ptr ty p] asserts that [p] points to a (possibly dead) object of type [ty].
+       a) From the comment above the axiomatization of [type_ptrR]:
+          | [p |-> type_ptrR ty] asserts that [p] points to a (possibly dead) object of type [ty].
        b) In [basic.types.general#2] [1] the C++ Standard states that:
           | The object representation of a complete object type T is the sequence of N
           | unsigned char objects taken up by a non-bit-field complete object of type T,
           | where N equals sizeof(T).
           A potentially-overlapping subobject can take up fewer than [sizeof(T)] bytes.
-          Thus [type_ptr_obj_repr_byte] requires [class_free_type ty]. An object of such
+          Thus [_at_type_ptrR_obj_repr_byte] requires [class_free_type ty]. An object of such
           a type owns [sizeof(T)] bytes at each position.
        d) (NOTE: the C++ Standard lacks language regarding this point) the "object representation"
           for an object pointed to by [ptr] [p] is /also/ accessible via [p].
        e) (a)+(b)+(d) implies that a (potentially dead) object representation for type [ty]
           exists at [ptr] [p]
-       f) (a)+(c)+(e) implies that [type_ptr Tbyte (p .[ Tbyte ! i ])] holds (regardless of whether
+       f) (a)+(c)+(e) implies that [(p .[ Tbyte ! i ]) |-> type_ptrR Tbyte] holds (regardless of whether
           not the object/"object representation" is alive)
 
        NOTE: There is no need to deal with past-the-end pointers explicitly since
-       [type_ptr] explicitly excludes them; validity of past-the-end pointers
-       can be established using [type_ptr_valid_plus_one].
+       [type_ptrR] explicitly excludes them; validity of past-the-end pointers
+       can be established using [_at_type_ptrR_valid_plus_one].
 
        [1] <https://eel.is/c++draft/basic.types.general#2>
      *)
-    Section type_ptr_object_representation.
+    Section type_ptrR_object_representation.
       (* This section is intended to axiomatize a /sufficient/ and /sound/
-         set of transport rules for [type_ptr] facts which can be used to
+         set of transport rules for [type_ptrR] facts which can be used to
          satisfy the preconditions required when using [ptr_congP] to
          transport other resources.
        *)
 
       (* The following [Axiom] reflects a trivially faithful encoding of
-         the quote from the C++ standard above [Section type_ptr_object_representation].
+         the quote from the C++ standard above [Section type_ptrR_object_representation].
 
-         NOTE: To practically use this [Axiom], [type_ptr] must be [Persistent];
+         NOTE: To practically use this [Axiom], [type_ptrR] must be [Persistent];
          a reasonable alternative axiomatization which sidestepts this issue
-         could produce /all/ of the [type_ptr] facts for the "object representation"
+         could produce /all/ of the [type_ptrR] facts for the "object representation"
          at once:
          | ... ->
-         |     type_ptr ty p
-         | |-- [∗list] i ∈ seqN 0 (sizeof ty), type_ptr Tbyte (p .[ Tbyte ! i ])
+         |     p |-> type_ptrR ty
+         | |-- [∗list] i ∈ seqN 0 (sizeof ty), (p .[ Tbyte ! i ]) |-> type_ptrR Tbyte
        *)
       Section conservative.
-        Axiom type_ptr_obj_repr_byte :
+        Axiom _at_type_ptrR_obj_repr_byte :
           forall (ty : Rtype) (p : ptr) (i sz : N),
             class_free_type ty ->     (* 0) [ty] contains no class type. Thus the object at
                                             [p] owns [sizeof(ty)] bytes at each position.
@@ -738,46 +742,24 @@ Module Type CPP_LOGIC
                                        *)
             (* 4) The existence of the "object representation" of an object of type [ty] -
                |  in conjunction with the premises - justifies "lowering" any
-               |  [type_ptr ty p] fact to a collection of [type_ptr Tbyte (p ,, .[Tbyte ! i])]
+               |  [p |-> type_ptrR ty] fact to a collection of [(p ,, .[Tbyte ! i]) |-> type_ptrR Tbyte]
                |  facts - where [i] is a byte-offset within the [ty] ([0 <= i < sizeof(ty)]).
                v *)
-            type_ptr ty p |-- type_ptr Tbyte (p ,, .[ Tbyte ! i ]).
+            p |-> type_ptrR ty |-- (p ,, .[ Tbyte ! i ]) |-> type_ptrR Tbyte.
       End conservative.
-
-      (* NOTE: This might be reasonable to axiomatize directly; cf. the [NOTE] above
-         [Section conservative].
-       *)
-      Section all_at_once.
-        Lemma type_ptr_obj_repr :
-          forall (ty : Rtype) (p : ptr) (sz : N),
-            class_free_type ty ->
-            size_of σ ty = Some sz ->
-            type_ptr ty p |-- [∗list] i ∈ seqN 0 sz, type_ptr Tbyte (p .[ Tbyte ! Z.of_N i ]).
-        Proof.
-          intros * Hty Hsz; iIntros "#tptr".
-          iApply big_sepL_intro; iIntros "!>" (k n) "%Hn'".
-          assert (lookup (K:=N) (N.of_nat k) (seqN 0%N sz) = Some n)
-            as Hn
-            by (unfold lookupN, list_lookupN; rewrite Nat2N.id //);
-            clear Hn'.
-          apply lookupN_seqN in Hn as [? ?].
-          iDestruct (type_ptr_obj_repr_byte ty p n sz Hty Hsz ltac:(lia) with "tptr") as "$".
-        Qed.
-      End all_at_once.
-    End type_ptr_object_representation.
+    End type_ptrR_object_representation.
 
     (* [offset_congP] hoists [offset_cong] to [mpred] *)
     Definition offset_congP (σ : genv) (o1 o2 : offset) : mpred :=
       [| offset_cong σ o1 o2 |].
 
     (* [ptr_congP σ p1 p2] is an [mpred] which quotients [ptr_cong σ p1 p2]
-       by requiring that [type_ptr Tbyte] holds for both [p1] /and/ [p2]. This property
+       by requiring that [type_ptrR Tbyte] holds for both [p1] /and/ [p2]. This property
        is intended to be sound and sufficient for transporting certain physical
        resources between [p1] and [p2] - and we hypothesize that it is also
-       necessary.
+       necessary. The definition is after the module declarations, because it
+       uses the sealed [type_ptr]; the law below states it in full.
      *)
-    Definition ptr_congP (σ : genv) (p1 p2 : ptr) : mpred :=
-      [| ptr_cong σ p1 p2 |] ** type_ptr Tbyte p1 ** type_ptr Tbyte p2.
 
     (* All [tptstoR Tbyte] facts can be transported over [ptr_congP] [ptr]s.
 
@@ -793,7 +775,7 @@ Module Type CPP_LOGIC
        The standard justifies this as follows:
        1) (cf. [tptstoR] comment) [p |-> tptstoR ty q v] ensures that [p] points to a memory
           location with C++ type [ty] and which has some value [v].
-       2) (cf. [Section type_ptr_object_representation]) [type_ptr Tbyte] holds for all of the
+       2) (cf. [Section type_ptrR_object_representation]) [type_ptrR Tbyte] holds for all of the
           bytes (i.e. the "object reprsentation") constituting well-typed C++ objects.
        3) NOTE (JH): the following isn't quite true yet, but we'll want this when we flesh
           out [rawR]/[RAW_BYTES]:
@@ -816,8 +798,9 @@ Module Type CPP_LOGIC
        non-raw values into their constituent raw pieces - to enable deriving
        [_at_tptstoR_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
      *)
-    Axiom _at_tptstoR_ptr_congP_transport : forall {σ} q p1 p2 v,
-      ptr_congP σ p1 p2 |-- p1 |-> tptstoR Tbyte q v -* p2 |-> tptstoR Tbyte q v.
+    Axiom _at_tptstoR_ptr_cong_transport : forall {σ} q (p1 p2 : ptr) v,
+      [| ptr_cong σ p1 p2 |] ** p1 |-> type_ptrR Tbyte ** p2 |-> type_ptrR Tbyte
+      |-- p1 |-> tptstoR Tbyte q v -* p2 |-> tptstoR Tbyte q v.
 
     (**
      ** Deducing pointer equalities
@@ -835,7 +818,7 @@ Module Type CPP_LOGIC
       p |-> _validR tv |--
       [| same_address p nullptr <-> p = nullptr |].
 
-    (** [type_ptr ty p] can survive the object's destruction, and [p |-> liveR]
+    (** [p |-> type_ptrR ty] can survive the object's destruction, and [p |-> liveR]
         only states that its allocation is alive. Even together, they do not
         establish that the pointed-to object is alive. In particular, they must
         not be used to identify storage pointers with placement-new objects
@@ -859,8 +842,8 @@ Module Type CPP_LOGIC
     #[global] Declare Instance structR_fractional : forall cls, CFractional (structR cls).
     #[global] Declare Instance structR_frac_valid : forall cls, CFracValid0 (structR cls).
 
-    #[global] Declare Instance _at_structR_type_ptr_observe : forall p cls q,
-        Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
+    #[global] Declare Instance structR_type_ptr_observe : forall cls q,
+        Observe (type_ptrR (Tnamed cls)) (structR cls q).
 
     (** The padding of an object is owned memory, so the allocation of the
         object is live. Like [tptstoR_live], this gives liveness only in an
@@ -885,8 +868,8 @@ Module Type CPP_LOGIC
     #[global] Declare Instance union_fractional : forall cls, CFractional1 (unionR cls).
     #[global] Declare Instance union_frac_valid : forall cls, CFracValid1 (unionR cls).
 
-    #[global] Declare Instance _at_unionR_type_ptr_observe : forall p cls q i,
-        Observe (type_ptr (Tnamed cls) p) (p |-> unionR cls q i).
+    #[global] Declare Instance unionR_type_ptr_observe : forall cls q i,
+        Observe (type_ptrR (Tnamed cls)) (unionR cls q i).
     #[global] Declare Instance unionR_agree : forall cls q q' i i',
         Observe2 [| i = i' |] (unionR cls q i) (unionR cls q' i').
 
@@ -980,34 +963,34 @@ Module Type VALID_PTR_AXIOMS
 
     This replaces the former axiom [valid_o_sub_size], concluding
     [is_Some (size_of σ ty)] from [(p ,, o_sub σ ty i) |-> _validR vt]: with
-    [type_ptr_valid_plus_one], that implied [type_ptr_size], which is unsound;
-    see the comment on [type_ptr_o_field_type_ptr]. Do not restore it. *)
+    [_at_type_ptrR_valid_plus_one], that implied [type_ptrR_size], which is unsound;
+    see the comment on [_at_type_ptrR_o_field_type_ptrR]. Do not restore it. *)
     Axiom _at__validR_field_sub_0 : ∀ (p : ptr) ty f vt,
       (p ,, o_field σ f ,, o_sub σ ty 0) |-> _validR vt |-- (p ,, o_field σ f) |-> _validR vt.
 
     (** Inheritance alone does not constrain untrusted layout metadata. *)
-    Axiom type_ptr_o_base : forall derived base p,
+    Axiom _at_type_ptrR_o_base : forall derived base (p : ptr),
       class_derives derived [base] ->
       base_layout_compatible σ derived base ->
-      type_ptr (Tnamed derived) p ⊢ type_ptr (Tnamed base) (p ,, _base derived base).
+      p |-> type_ptrR (Tnamed derived) ⊢ (p ,, _base derived base) |-> type_ptrR (Tnamed base).
 
     (* TODO: no condition on [fld.(mem_type)], which may lack a [size_of] (a
     flexible array member, or a class cpp2v marks unsupported). Do not restore
-    [type_ptr_size] without first guarding this axiom on
-    [is_Some (size_of σ fld.(mem_type))]: together they refute [type_ptr] at
+    [type_ptrR_size] without first guarding this axiom on
+    [is_Some (size_of σ fld.(mem_type))]: together they refute [type_ptrR] at
     such a class (auto's tests/unsound/fixed_regression_tests/field_type_unsized).
     [fld] is the first field named [fld.(mem_name)], matching [offset_of]:
     when cpp2v emits several fields with one name, they all denote the first
     one's address, so [fld ∈ s_fields st] would be unsound. *)
-    Axiom type_ptr_o_field_type_ptr : forall p fld cls st,
+    Axiom _at_type_ptrR_o_field_type_ptrR : forall (p : ptr) fld cls st,
       glob_def σ cls = Some (Gstruct st) ->
       snd <$> list_find (fun m => m.(mem_name) = fld.(mem_name)) st.(s_fields) = Some fld →
-         type_ptr (Tnamed cls) p
-      ⊢ type_ptr fld.(mem_type) (p ., Field cls fld.(mem_name)). (* TODO field names *)
+         p |-> type_ptrR (Tnamed cls)
+      ⊢ (p ., Field cls fld.(mem_name)) |-> type_ptrR fld.(mem_type). (* TODO field names *)
 
-    Axiom type_ptr_o_sub : forall p (m n : N) ty,
+    Axiom _at_type_ptrR_o_sub : forall (p : ptr) (m n : N) ty,
       (m < n)%N ->
-      type_ptr (Tarray ty n) p ⊢ type_ptr ty (p ,, _sub ty m).
+      p |-> type_ptrR (Tarray ty n) ⊢ (p ,, _sub ty m) |-> type_ptrR ty.
   End with_cpp.
 End VALID_PTR_AXIOMS.
 
@@ -1029,6 +1012,9 @@ mlock Definition _valid_ptr `{cpp_logic} (vt : validity_type) (p : ptr) : mpred 
 Notation strict_valid_ptr := (_valid_ptr Strict).
 (* validity (past-the-end allowed) *)
 Notation valid_ptr := (_valid_ptr Relaxed).
+
+mlock Definition type_ptr `{cpp_logic} {σ : genv} (c : Rtype) (p : ptr) : mpred :=
+  p |-> type_ptrR c.
 
 (** ** Laws of the sealed wrappers
 
@@ -1118,12 +1104,98 @@ Section valid_ptr_compat.
     [| same_address p nullptr <-> p = nullptr |].
   Proof. intros. rewrite _valid_ptr.unlock. apply _at_same_address_eq_null. Qed.
 
+  #[global] Instance type_ptr_persistent : forall p ty,
+    Persistent (type_ptr ty p).
+  Proof. rewrite type_ptr.unlock. apply _. Qed.
+  #[global] Instance type_ptr_affine : forall p ty,
+    Affine (type_ptr ty p).
+  Proof. rewrite type_ptr.unlock. apply _. Qed.
+  #[global] Instance type_ptr_timeless : forall p ty,
+    Timeless (type_ptr ty p).
+  Proof. rewrite type_ptr.unlock. apply _. Qed.
+
+  Lemma type_ptr_erase : forall ty p,
+    type_ptr ty p -|- type_ptr (erase_qualifiers ty) p.
+  Proof. intros. rewrite !type_ptr.unlock. by rewrite -type_ptrR_erase. Qed.
+
+  Lemma type_ptr_aligned_pure : forall ty p,
+    type_ptr ty p |-- [| aligned_ptr_ty ty p |].
+  Proof. intros. rewrite type_ptr.unlock. apply _at_type_ptrR_aligned_pure. Qed.
+
+  Lemma type_ptr_realigned : forall n ty p,
+    [| aligned_ptr_ty ty p |] ** type_ptr (Trealigned n ty) p -|-
+    [| aligned_ptr_ty (Trealigned n ty) p |] ** type_ptr ty p.
+  Proof. intros. rewrite !type_ptr.unlock. apply _at_type_ptrR_realigned. Qed.
+
+  Lemma type_ptr_off_nonnull : forall ty p o,
+    type_ptr ty (p ,, o) |-- [| p <> nullptr |].
+  Proof. intros. rewrite type_ptr.unlock. apply _at_type_ptrR_off_nonnull. Qed.
+
+  Lemma _at_tptstoR_type_ptr : forall ty q p v,
+    Observe (type_ptr ty p) (p |-> tptstoR ty q v).
+  Proof. intros. rewrite type_ptr.unlock. apply _at_observe, tptstoR_type_ptrR. Qed.
+
   Lemma type_ptr_strict_valid : forall ty p,
     type_ptr ty p |-- strict_valid_ptr p.
-  Proof. intros. rewrite _valid_ptr.unlock. apply _at_type_ptr_strict_valid. Qed.
+  Proof.
+    intros. rewrite type_ptr.unlock _valid_ptr.unlock. by rewrite type_ptrR_svalidR.
+  Qed.
   Lemma type_ptr_valid_plus_one : forall ty p,
     type_ptr ty p |-- valid_ptr (p ,, o_sub σ ty 1).
-  Proof. intros. rewrite _valid_ptr.unlock. apply _at_type_ptr_valid_plus_one. Qed.
+  Proof.
+    intros. rewrite type_ptr.unlock _valid_ptr.unlock. apply _at_type_ptrR_valid_plus_one.
+  Qed.
+
+  Lemma type_ptr_obj_repr_byte :
+    forall (ty : Rtype) (p : ptr) (i sz : N),
+      class_free_type ty ->
+      size_of σ ty = Some sz ->
+      (i < sz)%N ->
+      type_ptr ty p |-- type_ptr Tbyte (p ,, .[ Tbyte ! i ]).
+  Proof.
+    intros * Hty Hsz Hi. rewrite !type_ptr.unlock.
+    exact (_at_type_ptrR_obj_repr_byte ty p i sz Hty Hsz Hi).
+  Qed.
+
+  (* NOTE: This might be reasonable to axiomatize directly; cf. the [NOTE] above
+     [Section conservative] in [VALID_PTR_AXIOMS]. *)
+  Lemma type_ptr_obj_repr :
+    forall (ty : Rtype) (p : ptr) (sz : N),
+      class_free_type ty ->
+      size_of σ ty = Some sz ->
+      type_ptr ty p |-- [∗list] i ∈ seqN 0 sz, type_ptr Tbyte (p .[ Tbyte ! Z.of_N i ]).
+  Proof.
+    intros * Hty Hsz; iIntros "#tptr".
+    iApply big_sepL_intro; iIntros "!>" (k n) "%Hn'".
+    assert (lookup (K:=N) (N.of_nat k) (seqN 0%N sz) = Some n)
+      as Hn
+      by (unfold lookupN, list_lookupN; rewrite Nat2N.id //);
+      clear Hn'.
+    apply lookupN_seqN in Hn as [? ?].
+    iDestruct (type_ptr_obj_repr_byte ty p n sz Hty Hsz ltac:(lia) with "tptr") as "$".
+  Qed.
+
+  #[global] Instance _at_structR_type_ptr_observe : forall p cls q,
+      Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
+  Proof. intros. rewrite type_ptr.unlock. apply _. Qed.
+  #[global] Instance _at_unionR_type_ptr_observe : forall p cls q i,
+      Observe (type_ptr (Tnamed cls) p) (p |-> unionR cls q i).
+  Proof. intros. rewrite type_ptr.unlock. apply _. Qed.
+
+  (* [ptr_congP σ p1 p2] is an [mpred] which quotients [ptr_cong σ p1 p2]
+     by requiring that [type_ptr Tbyte] holds for both [p1] /and/ [p2]. This property
+     is intended to be sound and sufficient for transporting certain physical
+     resources between [p1] and [p2] - and we hypothesize that it is also
+     necessary.
+   *)
+  Definition ptr_congP (σ : genv) (p1 p2 : ptr) : mpred :=
+    [| ptr_cong σ p1 p2 |] ** type_ptr Tbyte p1 ** type_ptr Tbyte p2.
+
+  Lemma _at_tptstoR_ptr_congP_transport : forall {σ} q p1 p2 v,
+    ptr_congP σ p1 p2 |-- p1 |-> tptstoR Tbyte q v -* p2 |-> tptstoR Tbyte q v.
+  Proof.
+    intros. rewrite /ptr_congP !type_ptr.unlock. apply _at_tptstoR_ptr_cong_transport.
+  Qed.
 End valid_ptr_compat.
 
 (** Laws of [VALID_PTR_AXIOMS], under the module name that they had when
@@ -1181,6 +1253,30 @@ Module Export VALID_PTR.
   Lemma _valid_ptr_field_sub_0 : ∀ (p : ptr) ty f vt,
     _valid_ptr vt (p ,, o_field σ f ,, o_sub σ ty 0) |-- _valid_ptr vt (p ,, o_field σ f).
   Proof. intros. rewrite !_valid_ptr.unlock. apply _at__validR_field_sub_0. Qed.
+
+  Lemma type_ptr_o_base : forall derived base p,
+    class_derives derived [base] ->
+    base_layout_compatible σ derived base ->
+    type_ptr (Tnamed derived) p ⊢ type_ptr (Tnamed base) (p ,, _base derived base).
+  Proof.
+    intros * H1 H2. rewrite !type_ptr.unlock.
+    exact (_at_type_ptrR_o_base derived base p H1 H2).
+  Qed.
+
+  Lemma type_ptr_o_field_type_ptr : forall p fld cls st,
+    glob_def σ cls = Some (Gstruct st) ->
+    snd <$> list_find (fun m => m.(mem_name) = fld.(mem_name)) st.(s_fields) = Some fld →
+       type_ptr (Tnamed cls) p
+    ⊢ type_ptr fld.(mem_type) (p ., Field cls fld.(mem_name)). (* TODO field names *)
+  Proof.
+    intros * H1 H2. rewrite !type_ptr.unlock.
+    exact (_at_type_ptrR_o_field_type_ptrR p fld cls st H1 H2).
+  Qed.
+
+  Lemma type_ptr_o_sub : forall p (m n : N) ty,
+    (m < n)%N ->
+    type_ptr (Tarray ty n) p ⊢ type_ptr ty (p ,, _sub ty m).
+  Proof. intros. rewrite !type_ptr.unlock. by apply _at_type_ptrR_o_sub. Qed.
   End valid_ptr_compat.
 End VALID_PTR.
 

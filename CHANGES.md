@@ -10,6 +10,22 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.10: `CPP_LOGIC` has the `Rep` `type_ptrR` in place of the `mpred`
+`type_ptr`. The `mpred` `type_ptr ty p` is now a sealed definition (`mlock`)
+in `pred.v`, `p |-> type_ptrR ty`; use `type_ptr.unlock` to unfold it. Every
+old law of `type_ptr` is a lemma with the same name and statement
+(`type_ptr_erase`, `type_ptr_aligned_pure`, `type_ptr_strict_valid`,
+`type_ptr_obj_repr`, `_at_structR_type_ptr_observe`, `type_ptr_o_base` in the
+module `VALID_PTR`, ...). `ptr_congP` is a definition after the module
+declarations, with the lemma `_at_tptstoR_ptr_congP_transport`. The laws of
+`CPP_LOGIC` are on the `Rep` (`type_ptrR_erase`, `type_ptrR_svalidR`,
+`tptstoR_type_ptrR`, `structR_type_ptr_observe`, `unionR_type_ptr_observe`) or
+on `p |-> type_ptrR ty` with the prefix `_at_` (`_at_type_ptrR_aligned_pure`,
+`_at_type_ptrR_valid_plus_one`, ...). The `Rep` laws of `VALID_PTR_AXIOMS` are
+`_at_type_ptrR_o_base`, `_at_type_ptrR_o_field_type_ptrR` and
+`_at_type_ptrR_o_sub`. The sealed definition `type_ptrR` in `heap_pred/valid.v`
+and `type_ptrR_eq` are gone.
+
 2026.12.10: `CPP_LOGIC` has the `Rep` `_validR` in place of the `mpred`
 `_valid_ptr`. The notations `validR` and `svalidR` are `_validR Relaxed` and
 `_validR Strict`; the sealed definitions in `heap_pred/valid.v` are gone. The

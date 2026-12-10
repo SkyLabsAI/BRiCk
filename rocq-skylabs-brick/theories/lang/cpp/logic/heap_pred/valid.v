@@ -11,14 +11,10 @@ Implicit Types (σ : genv) (p : ptr) (o : offset).
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
 
-  (** [validR] and [svalidR] are [_validR Relaxed] and [_validR Strict], a
-      parameter of [CPP_LOGIC]. [valid_ptr] and [strict_valid_ptr] are sealed
-      definitions in [pred.v]. *)
-
-  Definition type_ptrR_def (t : Rtype) : Rep := as_Rep (@type_ptr _ _ _ σ t).
-  Definition type_ptrR_aux : seal (@type_ptrR_def). Proof. by eexists. Qed.
-  Definition type_ptrR := type_ptrR_aux.(unseal).
-  Definition type_ptrR_eq : @type_ptrR = _ := type_ptrR_aux.(seal_eq).
+  (** [validR], [svalidR] and [type_ptrR] are parameters of [CPP_LOGIC]
+      ([validR] and [svalidR] are [_validR Relaxed] and [_validR Strict]).
+      [valid_ptr], [strict_valid_ptr] and [type_ptr] are sealed definitions in
+      [pred.v]. *)
 
   #[global] Instance validR_persistent : Persistent validR := _.
   #[global] Instance validR_timeless : Timeless validR := _.
@@ -36,21 +32,9 @@ Section with_cpp.
   Lemma _at_svalidR (p : ptr) : _at p svalidR -|- strict_valid_ptr p.
   Proof. by rewrite _valid_ptr.unlock. Qed.
 
-  #[global] Instance type_ptrR_persistent t : Persistent (type_ptrR t).
-  Proof. rewrite type_ptrR_eq; refine _. Qed.
-  #[global] Instance type_ptrR_timeless t : Timeless (type_ptrR t).
-  Proof. rewrite type_ptrR_eq; refine _. Qed.
-  #[global] Instance type_ptrR_affine t : Affine (type_ptrR t).
-  Proof. rewrite type_ptrR_eq; refine _. Qed.
-
   Lemma _at_type_ptrR (p : ptr) ty : _at p (type_ptrR ty) -|- type_ptr ty p.
-  Proof. by rewrite type_ptrR_eq _at_eq. Qed.
+  Proof. by rewrite type_ptr.unlock. Qed.
 
-  Lemma type_ptrR_svalidR ty : type_ptrR ty |-- svalidR.
-  Proof.
-    apply Rep_entails_at => p. rewrite _at_type_ptrR _at_svalidR.
-    by apply type_ptr_strict_valid.
-  Qed.
   Lemma type_ptrR_validR ty : type_ptrR ty |-- validR.
   Proof. by rewrite type_ptrR_svalidR svalidR_validR. Qed.
 
@@ -79,6 +63,3 @@ Section with_cpp.
   *)
 
 End with_cpp.
-
-#[global] Typeclasses Opaque type_ptrR.
-#[global] Opaque type_ptrR.

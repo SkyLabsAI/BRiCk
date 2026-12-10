@@ -2588,13 +2588,86 @@ Module SimpleCPP.
       p |-> _validR tv |-- [| same_address p nullptr <-> p = nullptr |].
     Proof. rewrite _at__validR. apply same_address_eq_null. Qed.
 
-    Lemma _at_type_ptr_strict_valid ty p :
-      type_ptr ty p |-- p |-> svalidR.
-    Proof. rewrite _at__validR. apply type_ptr_strict_valid. Qed.
-    Lemma _at_type_ptr_valid_plus_one ty p :
-      type_ptr ty p |-- (p ,, o_sub σ ty 1) |-> validR.
-    Proof. rewrite _at__validR. apply type_ptr_valid_plus_one. Qed.
   End valid_rep.
+
+  Definition type_ptrR `{cpp_logic} {σ : genv} (ty : Rtype) : Rep :=
+    as_Rep (type_ptr ty).
+
+  Section type_ptr_rep.
+    Context `{cpp_logic} {σ : genv}.
+
+    Lemma _at__type_ptrR (p : ptr) ty : p |-> type_ptrR ty -|- type_ptr ty p.
+    Proof. by rewrite /type_ptrR _at_as_Rep. Qed.
+
+    #[global] Instance type_ptrR_persistent ty : Persistent (type_ptrR ty).
+    Proof. rewrite /type_ptrR. apply _. Qed.
+    #[global] Instance type_ptrR_affine ty : Affine (type_ptrR ty).
+    Proof. rewrite /type_ptrR. apply _. Qed.
+    #[global] Instance type_ptrR_timeless ty : Timeless (type_ptrR ty).
+    Proof. rewrite /type_ptrR. apply _. Qed.
+
+    Lemma type_ptrR_erase ty : type_ptrR ty -|- type_ptrR (erase_qualifiers ty).
+    Proof.
+      apply Rep_equiv_at => p. rewrite !_at__type_ptrR. apply type_ptr_erase.
+    Qed.
+
+    Lemma _at_type_ptrR_aligned_pure ty (p : ptr) :
+      p |-> type_ptrR ty |-- [| aligned_ptr_ty ty p |].
+    Proof. rewrite _at__type_ptrR. apply type_ptr_aligned_pure. Qed.
+
+    Lemma _at_type_ptrR_realigned n ty (p : ptr) :
+      [| aligned_ptr_ty ty p |] ** p |-> type_ptrR (Trealigned n ty) -|-
+      [| aligned_ptr_ty (Trealigned n ty) p |] ** p |-> type_ptrR ty.
+    Proof. rewrite !_at__type_ptrR. apply type_ptr_realigned. Qed.
+
+    Lemma _at_type_ptrR_off_nonnull ty (p : ptr) o :
+      (p ,, o) |-> type_ptrR ty |-- [| p <> nullptr |].
+    Proof. rewrite _at__type_ptrR. apply type_ptr_off_nonnull. Qed.
+
+    Lemma tptstoR_type_ptrR ty q v : Observe (type_ptrR ty) (tptstoR ty q v).
+    Proof.
+      apply observe_at => p. rewrite _at__type_ptrR. apply _at_tptstoR_type_ptr.
+    Qed.
+
+    Lemma type_ptrR_svalidR ty : type_ptrR ty |-- svalidR.
+    Proof.
+      apply Rep_entails_at => p. rewrite _at__type_ptrR _at__validR.
+      apply type_ptr_strict_valid.
+    Qed.
+
+    Lemma _at_type_ptrR_valid_plus_one ty (p : ptr) :
+      p |-> type_ptrR ty |-- (p ,, o_sub σ ty 1) |-> validR.
+    Proof. rewrite _at__type_ptrR _at__validR. apply type_ptr_valid_plus_one. Qed.
+
+    Lemma _at_type_ptrR_obj_repr_byte :
+      forall (ty : Rtype) (p : ptr) (i sz : N),
+        class_free_type ty ->
+        size_of σ ty = Some sz ->
+        (i < sz)%N ->
+        p |-> type_ptrR ty |-- (p ,, (o_sub σ Tbyte i)) |-> type_ptrR Tbyte.
+    Proof.
+      intros ty p i sz Hc Hsz Hi. rewrite !_at__type_ptrR.
+      exact (type_ptr_obj_repr_byte ty p i sz Hc Hsz Hi).
+    Qed.
+
+    Lemma _at_tptstoR_ptr_cong_transport q (p1 p2 : ptr) v :
+      [| ptr_cong σ p1 p2 |] ** p1 |-> type_ptrR Tbyte ** p2 |-> type_ptrR Tbyte
+      |-- p1 |-> tptstoR Tbyte q v -* p2 |-> tptstoR Tbyte q v.
+    Proof.
+      rewrite !_at__type_ptrR. exact (_at_tptstoR_ptr_congP_transport q p1 p2 v).
+    Qed.
+
+    #[global] Instance structR_type_ptr_observe cls q :
+      Observe (type_ptrR (Tnamed cls)) (structR cls q).
+    Proof.
+      apply observe_at => p. rewrite _at__type_ptrR. apply _at_structR_type_ptr_observe.
+    Qed.
+    #[global] Instance unionR_type_ptr_observe cls q i :
+      Observe (type_ptrR (Tnamed cls)) (unionR cls q i).
+    Proof.
+      apply observe_at => p. rewrite _at__type_ptrR. apply _at_unionR_type_ptr_observe.
+    Qed.
+  End type_ptr_rep.
 
 End SimpleCPP.
 
@@ -2860,5 +2933,26 @@ Module VALID_PTR <: VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
     Lemma _at__validR_field_sub_0 : ∀ (p : ptr) ty f vt,
       (p ,, o_field σ f ,, o_sub σ ty 0) |-> _validR vt |-- (p ,, o_field σ f) |-> _validR vt.
     Proof. intros. rewrite !_at__validR. apply _valid_ptr_field_sub_0. Qed.
+
+    Lemma _at_type_ptrR_o_base derived base (p : ptr) :
+      class_derives derived [base] ->
+      base_layout_compatible σ derived base ->
+      p |-> type_ptrR (Tnamed derived) ⊢ (p ,, _base derived base) |-> type_ptrR (Tnamed base).
+    Proof. intros. rewrite !_at__type_ptrR. by apply type_ptr_o_base. Qed.
+
+    Lemma _at_type_ptrR_o_field_type_ptrR : forall (p : ptr) fld cls st,
+      glob_def σ cls = Some (Gstruct st) ->
+      snd <$> list_find (fun m => m.(mem_name) = fld.(mem_name)) st.(s_fields) = Some fld →
+         p |-> type_ptrR (Tnamed cls)
+      ⊢ (p ., Field cls fld.(mem_name)) |-> type_ptrR fld.(mem_type).
+    Proof.
+      intros * H1 H2. rewrite !_at__type_ptrR.
+      exact (type_ptr_o_field_type_ptr p fld cls st H1 H2).
+    Qed.
+
+    Lemma _at_type_ptrR_o_sub : forall (p : ptr) (m n : N) ty,
+      (m < n)%N ->
+      p |-> type_ptrR (Tarray ty n) ⊢ (p ,, _sub ty m) |-> type_ptrR ty.
+    Proof. intros. rewrite !_at__type_ptrR. by apply type_ptr_o_sub. Qed.
   End with_cpp.
 End VALID_PTR.
