@@ -142,8 +142,8 @@ The address offset of a |link:skylabs.lang.cpp.semantics.ptrs#PTRS.offset| is de
 |project| currently supports reasoning about the layout of (a limited number of) aggregates by embedding the layout information from the Clang front-end into the |project| abstract syntax tree (see |link:skylabs.lang.cpp.syntax.decl#Struct| and |link:skylabs.lang.cpp.syntax.decl#Union|\ ).
 
 In particular, |link:skylabs.lang.cpp.logic.heap_pred.everywhere#struct_defR| uses the information from the Clang front-end to enumerate the properly-|link:skylabs.lang.cpp.semantics.ptrs#PTRS.offset| bases and fields of a given struct.
-Furthermore, |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.with_cpp.struct_padding| tracks the padding which the compiler (may have) inserted and |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.with_cpp.mdc_path| tracks the most derived class for objects which have a vtable.
-|link:skylabs.lang.cpp.logic.heap_pred.any#anyR_struct| enables the "shattering" of a (potentially uninitialized) struct into its (potentially uninitialized) constitutent pieces (as well as its |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.with_cpp.struct_padding| and |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.with_cpp.mdc_path|, if necessary).
+Furthermore, |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.with_cpp.struct_padding| tracks the padding which the compiler (may have) inserted and |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.derivationR| tracks the most derived class for objects which have a vtable.
+|link:skylabs.lang.cpp.logic.heap_pred.any#anyR_struct| enables the "shattering" of a (potentially uninitialized) struct into its (potentially uninitialized) constitutent pieces (as well as its |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.with_cpp.struct_padding| and |link:skylabs.lang.cpp.logic.pred#CPP_LOGIC.derivationR|, if necessary).
 
 Because the C++ standard only requires portability of the layout of certain types of aggregates, we limit the use of this information in our axioms to POD and standard layout classes (see |link:skylabs.lang.cpp.semantics.ptrs#PTRS.with_genv.eval_o_field|\ ).
 
