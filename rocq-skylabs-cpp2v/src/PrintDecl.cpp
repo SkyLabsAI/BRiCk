@@ -694,8 +694,16 @@ static fmt::Formatter &printTriviallyDestructible(CoqPrinter &print,
 
 static fmt::Formatter &printLayoutType(CoqPrinter &print,
                                        const CXXRecordDecl &decl,
+                                       const ASTRecordLayout *layout,
                                        ClangPrinter &cprint) {
-    if (decl.isPOD()) {
+    // Emit [POD] only when the class is POD-for-the-purpose-of-layout on
+    // the target ABI (no reusable tail padding and no virtual-base exclusion),
+    // i.e. [dsize == nvsize == sizeof]. C++11 [std::is_pod] classes with
+    // private data members can still have [dsize < sizeof] and fall back to
+    // [Standard] layout. See [noimport/doc/cpp/sizeof.md].
+    if (decl.isPOD() && layout &&
+        layout->getDataSize() == layout->getSize() &&
+        layout->getNonVirtualSize() == layout->getSize()) {
         print.output() << "POD";
     } else if (decl.isStandardLayout()) {
         print.output() << "Standard";
@@ -750,7 +758,7 @@ static fmt::Formatter &printStruct(CoqPrinter &print, const CXXRecordDecl &decl,
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::line;
-    printLayoutType(print, decl, cprint) << fmt::nbsp;
+    printLayoutType(print, decl, layout, cprint) << fmt::nbsp;
     printSizeAlign(decl, layout, print, cprint) << fmt::line;
     return printStructNonPublicBases(decl, print, cprint);
 }
