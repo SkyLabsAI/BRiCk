@@ -90,7 +90,11 @@ Fixpoint wp_switch_block (Ldef : option (Z -> Prop)) (ls : list Stmt)
     end
   end.
 
-Module Type Stmt
+(** [STMT_DEFS] has the definitions of [Stmt], and no rule of [wp]. Its only
+    assumptions are the parameter [static_initialized] and the instances
+    for it. A model instantiates [STMT_DEFS] to state the rules that it
+    proves. *)
+Module Type STMT_DEFS
     (Import WPE : WPE_SIG)
     (Import CONST : CONST_SIG)
     (Import DESTROY : DESTROY_F WPE CONST)
@@ -161,21 +165,6 @@ Module Type Stmt
       all: iApply interp_frame; iApply "X".
     Qed.
 
-    (** * Attribute Evaluation *)
-
-    (* NOTE: this assumes that attributes do not have a semantic
-       impact on the code. There are some attributes, e.g. <<OMP::for>>
-       that have a semantic impact on the code, but Clang chooses to
-       represent these using different AST nodes. *)
-    Axiom wp_attr : forall ρ attrs s Q,
-        wp ρ s Q |-- wp ρ (Sattr attrs s) Q.
-
-    (** * Expression Evaluation *)
-
-    Axiom wp_expr : forall ρ e Q,
-        |> wp_discard tu ρ e (fun free => interp free (Q Normal))
-        |-- wp ρ (Sexpr e) Q.
-
     (** * Declarations *)
 
     (* This definition performs allocation of local variables.
@@ -235,6 +224,8 @@ Module Type Stmt
           iIntros (??). by iApply IHds. } }
     Qed.
 
+    (* [static_initialized] is in [STMT_DEFS]: it is the state of static
+       variables, not a rule of [wp]. [wp_decl] uses it. *)
     (* [static_initialized gn b] is ownership of the initialization
        state of the global [gn].
 
@@ -908,6 +899,174 @@ Module Type Stmt
       rewrite/AddModal. by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_block.
     Qed.
 
+    (* The loops are phrased using 1-step unfoldings and invariant rules are
+       proved using Löb induction.
+
+       C++ (and C) allow optimizing away certain infinite loops,
+       e.g. <<while (1);>> can be optimized to <<;>>.
+       These loop rules are not sound for use with compilations that use this
+       optimization.
+     *)
+
+    (* loop with invariant `I` *)
+    Definition Kloop_inner (I : mpred) (Q : Kpred) (rt : ReturnType) : mpred :=
+      match rt with
+      | Break => Q Normal
+      | Normal | Continue => I
+      | rt => Q rt
+      end.
+    #[global] Arguments Kloop_inner _ _ !rt /.
+
+    Definition Kloop (I : mpred) (Q : Kpred) : Kpred :=
+      KP $ Kloop_inner I Q.
+
+    (** * <<while>> *)
+
+    Definition while_unroll ρ decl test body :=
+      wp ρ (Sif None decl test body Sbreak).
+
+    (** * <<for>> *)
+    Definition Kpost_inner I Q (rt : ReturnType) :=
+      match rt with
+      | Normal | Continue => I
+      | _ => Q rt
+      end.
+    #[global] Arguments Kpost_inner _ _ !rt /.
+
+    Definition Kpost I Q :=
+      KP $ Kpost_inner I Q.
+
+    (** One iteration with the condition binding, if any, already in scope. *)
+    Definition for_body_unroll (ρ : region) (test incr : option Expr)
+        (body : Stmt) (Q : Kpred) : mpred :=
+      let Kinc :=
+        Kpost (match incr with
+               | None => Q Normal
+               | Some incr => wp_discard tu ρ incr (fun free => interp free $ Q Normal)
+               end) Q
+      in
+      match test with
+      | None => wp ρ body
+      | Some test => wp ρ (Sif None None test body Sbreak)
+      end Kinc.
+
+    (** A condition declaration is initialized for every test. Its binding
+        encloses both body and increment. Normal completion and [continue]
+        run the increment before its cleanup; a false test, [break], or
+        [return] clean it up without incrementing. *)
+    Definition for_unroll (ρ : region) (decl : option VarDecl)
+        (test incr : option Expr) (body : Stmt) (Q : Kpred) : mpred :=
+      match decl with
+      | None => for_body_unroll ρ test incr body Q
+      | Some decl => wp_decl ρ decl (fun ρ' free =>
+          for_body_unroll ρ' test incr body (Kfree free Q))
+      end.
+
+    Lemma for_body_unroll_frame ρ test incr body Q Q' :
+        (Forall rt, Q rt -* Q' rt) |--
+        for_body_unroll ρ test incr body Q -* for_body_unroll ρ test incr body Q'.
+    Proof.
+      rewrite /for_body_unroll. iIntros "HQ".
+      destruct test; simpl; (iApply wp_frame; first reflexivity).
+      all: iIntros (rt); destruct rt; simpl; try iApply "HQ".
+      all: destruct incr; simpl; last iApply "HQ".
+      all: iApply wp_discard_frame; first reflexivity.
+      all: iIntros (free); iApply interp_frame; iApply "HQ".
+    Qed.
+
+    Lemma for_unroll_frame ρ decl test incr body Q Q' :
+        (Forall rt, Q rt -* Q' rt) |--
+        for_unroll ρ decl test incr body Q -* for_unroll ρ decl test incr body Q'.
+    Proof.
+      rewrite /for_unroll. iIntros "HQ". destruct decl.
+      - iApply wp_decl_frame. iIntros (ρ' free).
+        iApply for_body_unroll_frame. iIntros (rt).
+        iApply Kfree_frame. iApply "HQ".
+      - iApply for_body_unroll_frame. iApply "HQ".
+    Qed.
+
+    (** * <<do>> *)
+
+    Definition do_unroll ρ body test (Q : Kpred) :=
+      wp ρ body (Kpost (Unfold WPE.wp_test (wp_test tu ρ test (fun c free => interp free $ if c then Q Continue else Q Break))) Q).
+
+    (** * <<switch>> *)
+
+    Definition Kswitch_inner (k : Kpred) (rt : ReturnType) : mpred :=
+      match rt with
+      | Break => k Normal
+      | rt => k rt
+      end.
+    #[global] Arguments Kswitch_inner _ !rt /.
+
+    Definition Kswitch (k : Kpred) : Kpred :=
+      KP $ Kswitch_inner k.
+
+    Lemma Kswitch_idemp Q :
+      Kswitch (Kswitch Q) -|- Kswitch Q.
+    Proof. by constructor => -[]. Qed.
+
+    Lemma fupd_Kswitch Q :
+      (|={⊤}=> Kswitch Q)
+     -|- Kswitch (|={⊤}=> Q).
+    Proof.
+      by constructor; case => /= *;
+         rewrite !monPred_at_fupd /=.
+    Qed.
+
+    (* An error to say that a `switch` block with [body] is not supported *)
+    Record switch_block (body : list Stmt) : Prop := {}.
+
+  End with_resolver.
+
+  (* ideally, we would like to use the following line, but [cbn] does not seem to
+       like the !.
+      Arguments wp_decl_var _ _ _ _ !_ _ /. *)
+  #[global] Arguments wp_decl_var _ _ _ _ _ _ _ _ _ /.
+  #[global] Arguments wp_decl _ _ _ _ _ _ _ /. (* ! should occur on [d] *)
+
+
+End STMT_DEFS.
+
+(** [STMT_RULES] has the axioms of [Stmt] and the lemmas that use them. *)
+Module Type STMT_RULES
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import D : STMT_DEFS WPE CONST DESTROY INITIALIZERS).
+  #[local] Arguments wp_test [_ _ _ _] _ _ _.
+
+  Section with_resolver.
+    Context `{Σ : cpp_logic} {σ : genv}.
+    Variable (tu : translation_unit).
+
+    #[local] Notation wp := (wp tu).
+    #[local] Notation interp := (interp tu).
+    #[local] Notation wp_initialize := (wp_initialize tu).
+    #[local] Notation wp_block := (wp_block tu).
+    #[local] Notation wp_block_head := (wp_block_head tu).
+    #[local] Notation while_unroll := (while_unroll tu).
+    #[local] Notation for_unroll := (for_unroll tu).
+    #[local] Notation do_unroll := (do_unroll tu).
+
+    Implicit Types Q : Kpred.
+
+    (** * Attribute Evaluation *)
+
+    (* NOTE: this assumes that attributes do not have a semantic
+       impact on the code. There are some attributes, e.g. <<OMP::for>>
+       that have a semantic impact on the code, but Clang chooses to
+       represent these using different AST nodes. *)
+    Axiom wp_attr : forall ρ attrs s Q,
+        wp ρ s Q |-- wp ρ (Sattr attrs s) Q.
+
+    (** * Expression Evaluation *)
+
+    Axiom wp_expr : forall ρ e Q,
+        |> wp_discard tu ρ e (fun free => interp free (Q Normal))
+        |-- wp ρ (Sexpr e) Q.
+
     Axiom wp_seq : forall ρ Q ss,
         wp_block ρ ss Q |-- wp ρ (Sseq ss) Q.
 
@@ -977,32 +1136,6 @@ Module Type Stmt
         end
       |-- wp ρ (Sif init decl e thn els) Q.
 
-    (* The loops are phrased using 1-step unfoldings and invariant rules are
-       proved using Löb induction.
-
-       C++ (and C) allow optimizing away certain infinite loops,
-       e.g. <<while (1);>> can be optimized to <<;>>.
-       These loop rules are not sound for use with compilations that use this
-       optimization.
-     *)
-
-    (* loop with invariant `I` *)
-    Definition Kloop_inner (I : mpred) (Q : Kpred) (rt : ReturnType) : mpred :=
-      match rt with
-      | Break => Q Normal
-      | Normal | Continue => I
-      | rt => Q rt
-      end.
-    #[global] Arguments Kloop_inner _ _ !rt /.
-
-    Definition Kloop (I : mpred) (Q : Kpred) : Kpred :=
-      KP $ Kloop_inner I Q.
-
-    (** * <<while>> *)
-
-    Definition while_unroll ρ decl test body :=
-      wp ρ (Sif None decl test body Sbreak).
-
     Axiom wp_while_unroll : forall ρ decl test body Q,
             while_unroll ρ decl test body (Kloop (|> wp ρ (Swhile decl test body) Q) Q)
         |-- wp ρ (Swhile decl test body) Q.
@@ -1024,7 +1157,7 @@ Module Type Stmt
 
     (* for backwards compatibility *)
     Lemma wp_while_inv_nolater I : forall ρ decl test body Q,
-        I |-- Unfold while_unroll (while_unroll ρ decl test body (Kloop I Q)) ->
+        I |-- Unfold (@D.while_unroll) (while_unroll ρ decl test body (Kloop I Q)) ->
         I |-- wp ρ (Swhile decl test body) Q.
     Proof.
       intros.
@@ -1032,66 +1165,6 @@ Module Type Stmt
       rewrite {1}H.
       iApply wp_frame; first reflexivity.
       iIntros (rt); destruct rt; simpl; eauto.
-    Qed.
-
-    (** * <<for>> *)
-    Definition Kpost_inner I Q (rt : ReturnType) :=
-      match rt with
-      | Normal | Continue => I
-      | _ => Q rt
-      end.
-    #[global] Arguments Kpost_inner _ _ !rt /.
-
-    Definition Kpost I Q :=
-      KP $ Kpost_inner I Q.
-
-    (** One iteration with the condition binding, if any, already in scope. *)
-    Definition for_body_unroll (ρ : region) (test incr : option Expr)
-        (body : Stmt) (Q : Kpred) : mpred :=
-      let Kinc :=
-        Kpost (match incr with
-               | None => Q Normal
-               | Some incr => wp_discard tu ρ incr (fun free => interp free $ Q Normal)
-               end) Q
-      in
-      match test with
-      | None => wp ρ body
-      | Some test => wp ρ (Sif None None test body Sbreak)
-      end Kinc.
-
-    (** A condition declaration is initialized for every test. Its binding
-        encloses both body and increment. Normal completion and [continue]
-        run the increment before its cleanup; a false test, [break], or
-        [return] clean it up without incrementing. *)
-    Definition for_unroll (ρ : region) (decl : option VarDecl)
-        (test incr : option Expr) (body : Stmt) (Q : Kpred) : mpred :=
-      match decl with
-      | None => for_body_unroll ρ test incr body Q
-      | Some decl => wp_decl ρ decl (fun ρ' free =>
-          for_body_unroll ρ' test incr body (Kfree free Q))
-      end.
-
-    Lemma for_body_unroll_frame ρ test incr body Q Q' :
-        (Forall rt, Q rt -* Q' rt) |--
-        for_body_unroll ρ test incr body Q -* for_body_unroll ρ test incr body Q'.
-    Proof.
-      rewrite /for_body_unroll. iIntros "HQ".
-      destruct test; simpl; (iApply wp_frame; first reflexivity).
-      all: iIntros (rt); destruct rt; simpl; try iApply "HQ".
-      all: destruct incr; simpl; last iApply "HQ".
-      all: iApply wp_discard_frame; first reflexivity.
-      all: iIntros (free); iApply interp_frame; iApply "HQ".
-    Qed.
-
-    Lemma for_unroll_frame ρ decl test incr body Q Q' :
-        (Forall rt, Q rt -* Q' rt) |--
-        for_unroll ρ decl test incr body Q -* for_unroll ρ decl test incr body Q'.
-    Proof.
-      rewrite /for_unroll. iIntros "HQ". destruct decl.
-      - iApply wp_decl_frame. iIntros (ρ' free).
-        iApply for_body_unroll_frame. iIntros (rt).
-        iApply Kfree_frame. iApply "HQ".
-      - iApply for_body_unroll_frame. iApply "HQ".
     Qed.
 
     Axiom wp_for_unroll : forall ρ decl test incr body Q,
@@ -1112,7 +1185,7 @@ Module Type Stmt
 
     (* for backwards compatibility *)
     Lemma wp_for_inv_nolater I : forall ρ decl test incr body Q,
-        I |-- Unfold for_unroll (for_unroll ρ decl test incr body (Kloop (|> I) Q)) ->
+        I |-- Unfold (@D.for_unroll) (for_unroll ρ decl test incr body (Kloop (|> I) Q)) ->
         I |-- wp ρ (Sfor None decl test incr body) Q.
     Proof. intros * H. apply wp_for_inv. exact H. Qed.
 
@@ -1120,11 +1193,6 @@ Module Type Stmt
     Axiom wp_for_init : forall ρ init decl test incr body Q,
         wp ρ (Sseq [init; Sfor None decl test incr body]) Q
         |-- wp ρ (Sfor (Some init) decl test incr body) Q.
-
-    (** * <<do>> *)
-
-    Definition do_unroll ρ body test (Q : Kpred) :=
-      wp ρ body (Kpost (Unfold WPE.wp_test (wp_test tu ρ test (fun c free => interp free $ if c then Q Continue else Q Break))) Q).
 
     Axiom wp_do_unroll : forall ρ body test Q,
             do_unroll ρ body test (Kloop (|> wp ρ (Sdo body test) Q) Q)
@@ -1150,7 +1218,7 @@ Module Type Stmt
     Qed.
 
     Lemma wp_do_inv_nolater I : forall ρ body test Q,
-        I |-- Unfold do_unroll (do_unroll ρ body test (Kloop I Q)) ->
+        I |-- Unfold (@D.do_unroll) (do_unroll ρ body test (Kloop I Q)) ->
         I |-- wp ρ (Sdo body test) Q.
     Proof.
       intros.
@@ -1239,33 +1307,6 @@ Module Type Stmt
     Axiom wp_labeled : forall ρ l s Q,
         wp ρ s Q |-- wp ρ (Slabeled l s) Q.
 
-    (** * <<switch>> *)
-
-    Definition Kswitch_inner (k : Kpred) (rt : ReturnType) : mpred :=
-      match rt with
-      | Break => k Normal
-      | rt => k rt
-      end.
-    #[global] Arguments Kswitch_inner _ !rt /.
-
-    Definition Kswitch (k : Kpred) : Kpred :=
-      KP $ Kswitch_inner k.
-
-    Lemma Kswitch_idemp Q :
-      Kswitch (Kswitch Q) -|- Kswitch Q.
-    Proof. by constructor => -[]. Qed.
-
-    Lemma fupd_Kswitch Q :
-      (|={⊤}=> Kswitch Q)
-     -|- Kswitch (|={⊤}=> Q).
-    Proof.
-      by constructor; case => /= *;
-         rewrite !monPred_at_fupd /=.
-    Qed.
-
-    (* An error to say that a `switch` block with [body] is not supported *)
-    Record switch_block (body : list Stmt) : Prop := {}.
-
     Axiom wp_switch : forall ρ init decl e b Q,
         match pre_stmt init decl with
         | None =>
@@ -1290,13 +1331,6 @@ Module Type Stmt
 
   End with_resolver.
 
-  (* ideally, we would like to use the following line, but [cbn] does not seem to
-       like the !.
-      Arguments wp_decl_var _ _ _ _ !_ _ /. *)
-  #[global] Arguments wp_decl_var _ _ _ _ _ _ _ _ _ /.
-  #[global] Arguments wp_decl _ _ _ _ _ _ _ /. (* ! should occur on [d] *)
-
-
   #[global,deprecated(since="20240204",note="use [wp_for_inv_nolater].")]
   Notation wp_for := wp_for_inv_nolater (only parsing).
   #[global,deprecated(since="20240204",note="use [wp_do_inv_nolater].")]
@@ -1304,7 +1338,14 @@ Module Type Stmt
   #[global,deprecated(since="20240204",note="use [wp_while_inv_nolater].")]
   Notation wp_while := wp_while_inv_nolater (only parsing).
 
-End Stmt.
+End STMT_RULES.
+
+Module Type Stmt
+    (WPE : WPE_SIG)
+    (CONST : CONST_SIG)
+    (DESTROY : DESTROY_F WPE CONST)
+    (INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY) :=
+  STMT_DEFS WPE CONST DESTROY INITIALIZERS <+ STMT_RULES WPE CONST DESTROY INITIALIZERS.
 
 Declare Module S : Stmt WPE const destroy initializers.
 
