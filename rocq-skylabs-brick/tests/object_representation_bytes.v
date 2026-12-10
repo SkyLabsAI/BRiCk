@@ -22,11 +22,15 @@ Section byte_typing.
   Definition byte_source aid : ptr :=
     alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type (-1).
 
+  (** [type_ptr] has the creation token of the object as a conjunct. Thus
+      each typing lemma below takes the token ([created_own]) of its
+      complete object. *)
   Lemma byte_source_typed aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ∗
+    created_own (byte_source aid) "unsigned char[2]"%cpp_type ⊢
     type_ptr "unsigned char[2]"%cpp_type (byte_source aid).
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr /byte_source.
+    intros Haid. iIntros "[#B #Ko]". rewrite /type_ptr /byte_source.
     iSplit.
     { iPureIntro. rewrite _dot.unlock /DOT_dot /=. intros E.
       apply (f_equal ptr_alloc_id) in E. simpl in E.
@@ -36,6 +40,7 @@ Section byte_typing.
       - by rewrite align_of_array align_of_uchar.
       - apply aligned_ptr_min. }
     iSplit; first (iPureIntro; by exists 2%N).
+    rewrite bi.sep_assoc. iSplit; last by iApply obj_token_intro.
     rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     have Hsource : raw_path_valid pred.Strict (alloc_ptr_ aid 8) (-1) 1
         [(o_sub_ "unsigned char"%cpp_type (-1),(-1)%Z)].
@@ -59,7 +64,8 @@ Section byte_typing.
   Qed.
 
   Lemma byte_zero_typed aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ∗
+    created_own (byte_source aid) "unsigned char[2]"%cpp_type ⊢
     type_ptr "unsigned char"%cpp_type (byte_source aid).
   Proof.
     intros Haid. iIntros "B".
@@ -71,7 +77,8 @@ Section byte_typing.
   Qed.
 
   Lemma byte_one_cancels aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ∗
+    created_own (byte_source aid) "unsigned char[2]"%cpp_type ⊢
     type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8).
   Proof.
     intros Haid. iIntros "B".
@@ -83,7 +90,8 @@ Section byte_typing.
   Qed.
 
   Lemma byte_one_past_valid aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ∗
+    created_own (byte_source aid) "unsigned char[2]"%cpp_type ⊢
     _valid_ptr pred.Relaxed (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1).
   Proof.
     intros Haid. iIntros "B".

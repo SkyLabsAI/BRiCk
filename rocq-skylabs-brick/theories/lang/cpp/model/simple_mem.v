@@ -11,13 +11,22 @@ This file gives a witness for laws of the class [StateInterp] of
 [model/simple_pred.v].
 
 The machine state is [sstate]: the C++ value of each storage location
-([s_cells]), the range of each block ([s_blocks]) and the code at each
-pointer ([s_code]). [sstate_interp s] owns the authoritative parts of four
-ghost maps of the model: the values ([ghost_mem_auth]), the map from storage
-locations to addresses ([mem_inj_auth]), the blocks ([blocks_auth]) and the
-code ([code_auth]). Its invariant: each location in the [mem_inj] authority
-maps to [None]. Thus each cell of this memory is a ghost cell, and a
-physical cell ([mem_inj_own p (Some a)]) contradicts [sstate_interp s].
+([s_cells]), the range of each block ([s_blocks]), the code at each
+pointer ([s_code]) and the log of the created objects ([s_created]).
+[sstate_interp s] owns the authoritative parts of four ghost maps of the
+model: the values ([ghost_mem_auth]), the map from storage locations to
+addresses ([mem_inj_auth]), the blocks ([blocks_auth]) and the code
+([code_auth]). It also owns the authoritative part of the creation log
+([created_auth]) and [type_ptr ty p] of each created object [(p, ty)]. Its
+invariant: each location in the [mem_inj] authority maps to [None]. Thus
+each cell of this memory is a ghost cell, and a physical cell
+([mem_inj_own p (Some a)]) contradicts [sstate_interp s].
+
+Created objects: [type_ptr ty p] of the model has the creation token
+[obj_token ty p] as a conjunct. Only the owner of [created_auth] makes a
+token, thus [type_ptr] holds only for an object that the state created, or
+for a subobject of one ([subobject]). A block alone ([blocks_own]) gives
+validity, not [type_ptr].
 
 What this file shows (the [StateInterp] law in brackets):
 
@@ -31,6 +40,16 @@ What this file shows (the [StateInterp] law in brackets):
 - valid reference ([mem_interp_ref]): [sstate_interp_ref];
 - arrays ([mem_interp_alloc_array] and [mem_interp_claim_array]):
   [sstate_interp_alloc_array], one law for the two steps (see there);
+- created objects (no [StateInterp] law): [sstate_interp_type_ptr]
+  ([type_ptr ty p] gives that the state records the object),
+  [sstate_interp_type_ptr_alloc_id] (the state created an object in the
+  allocation of [p]) and [sstate_interp_type_ptr_none] (before the first
+  creation, no [type_ptr] holds);
+- the [type_ptr] part of the class-object laws: [sstate_interp_alloc_obj]
+  ([mem_interp_alloc_obj] and [mem_interp_claim_obj]: the allocation of the
+  storage of an object of a type with a size records the object and gives
+  its [type_ptr]) and [sstate_interp_check_obj] ([mem_interp_check_obj]: a
+  created object of the state has its [type_ptr]);
 - code ([mem_interp_code_at], [mem_interp_method_at], [mem_interp_ctor_at],
   [mem_interp_dtor_at]): [sstate_interp_code_at] and the three others.
 
@@ -53,10 +72,22 @@ What this file does not show:
   ([derivationsG]) has no authoritative part; [mdc_path_forget] changes a
   full fragment without an authority. This needs the view camera that the
   comment of [mem_interp_derivation] describes.
-- The class-object laws ([mem_interp_alloc_obj], [mem_interp_claim_obj],
-  [mem_interp_check_obj], [mem_interp_free_obj], [mem_interp_open_struct],
+- The ownership part of the class-object laws ([mem_interp_alloc_obj],
+  [mem_interp_claim_obj], [mem_interp_free_obj], [mem_interp_open_struct],
   [mem_interp_close_struct]): not shown, because [tblockR] is abstract in
   [logic/] and [struct_padding] and [union_padding] are axioms of the model.
+  The memory has no "kept blocks", thus the relation [mem_claim_obj] has no
+  definition here: [sstate_interp_check_obj] has the premise that the state
+  created the object.
+- The [type_ptr] of the class fields and of the bases in
+  [mem_interp_open_struct]: [type_ptr] of a base follows from [type_ptr] of
+  the class with [VALID_PTR.type_ptr_o_base] (which has layout premises).
+  [type_ptr] of a field is the model axiom
+  [VALID_PTR.type_ptr_o_field_type_ptr]; only its token part is proved
+  ([SimpleCPP.obj_token_o_field]).
+- The end of an object: the creation log only grows, and a token is
+  persistent, as [type_ptr] is. A token does not state that the object is
+  alive.
 - [mem_interp_module]: not shown, because [denoteModule] needs the code and
   the global objects of a translation unit, and this file has no
   initialization of the memory from a translation unit.
@@ -104,9 +135,10 @@ Definition smem_code : Type := gmap ptr (Func + Method + Ctor + Dtor).
 
 (** The machine state. *)
 Record sstate : Type := SState
-  { s_cells : smem ; s_blocks : smem_blocks ; s_code : smem_code }.
+  { s_cells : smem ; s_blocks : smem_blocks ; s_code : smem_code
+  ; s_created : list (ptr * type) }.
 Definition with_cells (s : sstate) (m : smem) : sstate :=
-  SState m (s_blocks s) (s_code s).
+  SState m (s_blocks s) (s_code s) (s_created s).
 
 (** A load of [p] gives the value [v]. *)
 Definition smem_load (m : smem) (p : ptr) (v : val) : Prop :=
@@ -157,7 +189,14 @@ Section with_cpp.
     ∃ (mv : smem_cells) (mi : smem_inj),
       ghost_mem_auth mv ∗ mem_inj_auth mi ∗ blocks_auth (s_blocks s) ∗
       code_auth (s_code s) ∗
-      ⌜s_cells s = snd <$> mv⌝ ∗ ⌜map_Forall (λ _ oa, oa = None) mi⌝.
+      ⌜s_cells s = snd <$> mv⌝ ∗ ⌜map_Forall (λ _ oa, oa = None) mi⌝ ∗
+      created_auth (s_created s) ∗
+      [∗ list] x ∈ s_created s, type_ptr x.2 x.1.
+
+  (** The state records the object of type [ty] at [p]: it is a created
+      object of the state, or a subobject of one. *)
+  Definition sstate_obj (s : sstate) (ty : type) (p : ptr) : Prop :=
+    exists p0 ty0, (p0, ty0) ∈ s_created s /\ subobject (ty0, p0) (ty, p).
 
   (** A valid reference in the state: the pointer is not null, it is
       aligned for [ty], and its offset path is valid in a block of the
@@ -259,7 +298,7 @@ Section with_cpp.
   Lemma sstate_interp_ghost_cell s p oa :
     sstate_interp s ∗ mem_inj_own p oa ⊢ ⌜oa = None⌝.
   Proof.
-    iIntros "[I M]". iDestruct "I" as (mv mi) "(_ & I & _ & _ & _ & %Hnone)".
+    iIntros "[I M]". iDestruct "I" as (mv mi) "(_ & I & _ & _ & _ & %Hnone & _)".
     iDestruct (mem_inj_auth_lookup with "[$I $M]") as %Hoa.
     iPureIntro. exact (Hnone _ _ Hoa).
   Qed.
@@ -269,7 +308,7 @@ Section with_cpp.
   Lemma sstate_interp_load s ty q p v :
     sstate_interp s ⊢ tptsto ty q p v -∗ ⌜smem_load (s_cells s) p v⌝.
   Proof.
-    iDestruct 1 as (mv mi) "(A & I & _ & _ & %Hm & %Hnone)". iIntros "T".
+    iDestruct 1 as (mv mi) "(A & I & _ & _ & %Hm & %Hnone & _)". iIntros "T".
     iDestruct (tptsto_view with "T") as (oa) "[M E]".
     iDestruct (mem_inj_auth_lookup with "[$I $M]") as %Hoa.
     rewrite (Hnone _ _ Hoa).
@@ -300,13 +339,13 @@ Section with_cpp.
     |==> sstate_interp (with_cells s (<[storage_key p := v]> (s_cells s))) ∗
          tptsto ty (cQp.mk c 1) p v.
   Proof.
-    iDestruct 1 as (mv mi) "(A & I & B & C & %Hm & %Hnone)". iIntros "T Hv".
+    iDestruct 1 as (mv mi) "(A & I & B & C & %Hm & %Hnone & K & #Ks)". iIntros "T Hv".
     iAssert (mem_inj_own p None) as "#M".
     { iDestruct (tptsto_view with "T") as (oa) "[#M _]".
       iDestruct (mem_inj_auth_lookup with "[$I $M]") as %Hoa.
       by rewrite (Hnone _ _ Hoa). }
     iMod (tptsto_ghost_update ty p v0 v c mv with "[$A $T $Hv $M]") as "[A $]".
-    iModIntro. iExists _, mi. iFrame. iPureIntro. split; last done.
+    iModIntro. iExists _, mi. iFrame "∗ Ks". iPureIntro. split; last done.
     by rewrite /= fmap_insert Hm.
   Qed.
 
@@ -342,12 +381,12 @@ Section with_cpp.
     iDestruct (sstate_interp_load_keep s ty _ p v with "[$I $T]") as "(%Hl & I & T)".
     iSplit; first (iPureIntro; eexists; split; [by exists v|done]).
     iIntros (s' [_ ->]).
-    iDestruct "I" as (mv mi) "(A & I & B & C & %Hm & %Hnone)".
+    iDestruct "I" as (mv mi) "(A & I & B & C & %Hm & %Hnone & K & #Ks)".
     iDestruct (tptsto_view with "T") as (oa) "[M E]".
     iDestruct (mem_inj_auth_lookup with "[$I $M]") as %Hoa.
     rewrite (Hnone _ _ Hoa).
     iMod (ghost_mem_auth_delete with "[$A $E]") as "A".
-    iModIntro. iExists _, mi. iFrame. iPureIntro. split; last done.
+    iModIntro. iExists _, mi. iFrame "∗ Ks". iPureIntro. split; last done.
     by rewrite /= fmap_delete Hm.
   Qed.
 
@@ -364,12 +403,12 @@ Section with_cpp.
     iSplit; first (iPureIntro; eexists; split; [by exists v|done]).
     iIntros (s' [_ ->]).
     iDestruct "T" as (Hnn Hheap oa) "(#Ty & #M & E & #Hv)".
-    iDestruct "I" as (mv mi) "(A & I & B & C & %Hm & %Hnone)".
+    iDestruct "I" as (mv mi) "(A & I & B & C & %Hm & %Hnone & K & #Ks)".
     iDestruct (mem_inj_auth_lookup with "[$I $M]") as %Hoa.
     rewrite (Hnone _ _ Hoa).
     iMod (ghost_mem_auth_retag mv p v c c' with "[A E]") as "[A V]"; first by iFrame.
     iModIntro. iSplitR "V".
-    - iExists _, mi. iFrame. iPureIntro. split; last done.
+    - iExists _, mi. iFrame "∗ Ks". iPureIntro. split; last done.
       by rewrite fmap_insert /= -Hm insert_id.
     - iApply tptsto_ghost_intro; first exact Hheap. iFrame "Ty M V Hv".
   Qed.
@@ -483,15 +522,19 @@ Section with_cpp.
     apply alloc_singleton_local_update; [by rewrite lookup_fmap Hp|done].
   Qed.
 
-  (** A block [[0, sz + 1)] at an address [al] that is aligned for [ty]
-      gives [type_ptr ty] for its start. The block has one more byte than
-      [ty], thus also an object of size [0] has a strictly valid start. *)
+  (** A block [[0, sz + 1)] at an address [al] that is aligned for [ty],
+      and the creation token of an object of type [ty] at its start, give
+      [type_ptr ty] for its start. The block has one more byte than [ty],
+      thus also an object of size [0] has a strictly valid start. The block
+      alone is not sufficient: [type_ptr] holds only for a created object
+      ([sstate_interp_type_ptr]). *)
   Lemma alloc_type_ptr aid al ty sz :
     aid <> null_alloc_id -> size_of σ ty = Some sz ->
     align_of ty = Some al -> al <> 0%N ->
-    blocks_own (alloc_ptr aid al) 0 (Z.of_N sz + 1) ⊢ type_ptr ty (alloc_ptr aid al).
+    blocks_own (alloc_ptr aid al) 0 (Z.of_N sz + 1) ∗
+    created_own (alloc_ptr aid al) ty ⊢ type_ptr ty (alloc_ptr aid al).
   Proof.
-    intros Haid Hsz Hal Hnz. iIntros "#B". rewrite /type_ptr.
+    intros Haid Hsz Hal Hnz. iIntros "[#B #Ko]". rewrite /type_ptr.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
@@ -506,7 +549,8 @@ Section with_cpp.
     - iRight. iExists 0%Z, (Z.of_N sz + 1)%Z. iFrame "B".
       iSplit; first (iPureIntro; exists aid; split; done).
       iPureIntro. exact Hroot.
-    - iRight. iExists 0%Z, (Z.of_N sz + 1)%Z. iFrame "B".
+    - iSplit; last by iApply obj_token_intro.
+      iRight. iExists 0%Z, (Z.of_N sz + 1)%Z. iFrame "B".
       iSplit; first (iPureIntro; exists aid; split; done).
       iPureIntro.
       rewrite /simple_pointers_utils.o_sub_off size_of_sub_type Hsz /=.
@@ -528,10 +572,11 @@ Section with_cpp.
     sstate_interp s ⊢
     |==> ∃ p, ⌜s_cells s !! storage_key p = None⌝ ∗
       sstate_interp (SState (<[storage_key p := Vundef]> (s_cells s))
-        (<[p := (0%Z, (Z.of_N sz + 1)%Z)]> (s_blocks s)) (s_code s)) ∗
+        (<[p := (0%Z, (Z.of_N sz + 1)%Z)]> (s_blocks s)) (s_code s)
+        (s_created s ++ [(p, ty)])) ∗
       tptsto ty 1$m p Vundef.
   Proof.
-    intros Hheap Hsz. iDestruct 1 as (mv mi) "(A & I & B & C & %Hm & %Hnone)".
+    intros Hheap Hsz. iDestruct 1 as (mv mi) "(A & I & B & C & %Hm & %Hnone & K & #Ks)".
     destruct (align_of_size_of_some ty sz Hsz) as (al & Hal & Hnz).
     set used : gset N := {[0%N]} ∪ set_map key_aid_num (dom mv) ∪
       set_map key_aid_num (dom mi) ∪
@@ -557,12 +602,14 @@ Section with_cpp.
     iMod (blocks_auth_alloc _ p 0 (Z.of_N sz + 1) Hb with "B") as "[B #Bo]".
     iMod (mem_inj_auth_alloc mi p None Hi with "I") as "[I #M]".
     iMod (ghost_mem_auth_alloc mv p Vundef Hv with "A") as "[A V]".
-    iDestruct (alloc_type_ptr (MkAllocId n) al ty sz Haid Hsz Hal Hnz with "Bo")
+    iMod (created_auth_alloc _ p ty with "K") as "[K #Ko]".
+    iDestruct (alloc_type_ptr (MkAllocId n) al ty sz Haid Hsz Hal Hnz with "[$Bo $Ko]")
       as "#T".
     iModIntro. iExists p. iSplit.
     { iPureIntro. by rewrite Hm lookup_fmap Hv. }
     iSplitR "V".
-    - iExists _, _. iFrame. iPureIntro. split.
+    - iExists _, _. iFrame "A I B C K". rewrite /= big_sepL_snoc. iFrame "Ks T".
+      iPureIntro. split.
       + by rewrite /= fmap_insert Hm.
       + by apply map_Forall_insert_2.
     - iApply tptsto_ghost_intro; first exact Hheap.
@@ -657,11 +704,12 @@ Section with_cpp.
     |==> ∃ p s', sstate_interp s' ∗
       ⌜s_cells s' = foldr (λ i m, <[storage_key (p ,, o_sub σ ty (Z.of_N i)) := Vundef]> m)
                       (s_cells s) (seqN 0 n)⌝ ∗
+      ⌜s_created s' = s_created s ++ [(p, Tarray ty n)]⌝ ∗
       type_ptr (Tarray ty n) p ∗
       [∗ list] i ∈ seqN 0 n, tptsto ty 1$m (p ,, o_sub σ ty (Z.of_N i)) Vundef.
   Proof.
     intros Hheap Hsz Hesz Hasz.
-    iDestruct 1 as (mv mi) "(A & I & B & C & %Hm & %Hnone)".
+    iDestruct 1 as (mv mi) "(A & I & B & C & %Hm & %Hnone & K & #Ks)".
     destruct (align_of_size_of_some ty esz Hsz) as (al & Hal & Hnz).
     have Hal' : align_of (Tarray ty n) = Some al by rewrite align_of_array.
     destruct (fresh_aid mv mi (s_blocks s)) as (an & Haid & Hfk & Hfb).
@@ -675,18 +723,21 @@ Section with_cpp.
     { intros i j. rewrite !Hpi. intros E. injection E as E. nia. }
     iMod (blocks_auth_alloc _ p 0 (Z.of_N asz + 1) with "B") as "[B #Bo]".
     { by apply Hfb. }
+    iMod (created_auth_alloc _ p (Tarray ty n) with "K") as "[K #Ko]".
     iDestruct (alloc_type_ptr (MkAllocId an) al (Tarray ty n) asz Haid Hasz Hal' Hnz
-      with "Bo") as "#T".
+      with "[$Bo $Ko]") as "#T".
     iMod (alloc_cells (λ i, p ,, o_sub σ ty (Z.of_N i)) (seqN 0 n) mv mi Hinj
       (NoDup_seqN 0 n) with "[$A $I]") as (mv' mi') "(A & I & %Hm' & %Hn' & _ & L)".
     { intros i _. rewrite Hpi. by apply Hfk. }
     { exact Hnone. }
     iModIntro.
     iExists p, (SState (snd <$> mv') (<[p := (0%Z, (Z.of_N asz + 1)%Z)]> (s_blocks s))
-      (s_code s)).
+      (s_code s) (s_created s ++ [(p, Tarray ty n)])).
     iSplitR "L".
-    { iExists mv', mi'. iFrame. by iPureIntro. }
+    { iExists mv', mi'. iFrame "A I B C K". rewrite /= big_sepL_snoc. iFrame "Ks T".
+      by iPureIntro. }
     iSplit; first (iPureIntro; by rewrite /= Hm' -Hm).
+    iSplit; first done.
     iSplit; first done.
     iApply (big_sepL_impl with "L"). iIntros "!>" (k i Hk) "[V M]".
     have Hi : (i < n)%N.
@@ -694,5 +745,96 @@ Section with_cpp.
     iApply tptsto_ghost_intro; first exact Hheap.
     iFrame "V M". iSplit; last by iRight.
     iApply (VALID_PTR.type_ptr_o_sub p i n ty Hi with "T").
+  Qed.
+
+  (** ** Created objects *)
+
+  (** [type_ptr ty p] holds only for an object that the state records: the
+      state created a complete object, and [p] points to this object or to
+      one of its subobjects. *)
+  Lemma sstate_interp_type_ptr s ty p :
+    sstate_interp s -∗ type_ptr ty p -∗ ⌜sstate_obj s ty p⌝.
+  Proof.
+    iDestruct 1 as (mv mi) "(_ & _ & _ & _ & _ & _ & K & _)". iIntros "T".
+    iDestruct (type_ptr_obj_token with "T") as (p0 ty0) "[Ko %Hsub]".
+    iDestruct (created_auth_lookup with "[$K $Ko]") as %Hin.
+    iPureIntro. by exists p0, ty0.
+  Qed.
+
+  (** The pointer of a recorded object is at an offset from a created
+      object. *)
+  Lemma sstate_obj_offset s ty p :
+    sstate_obj s ty p ->
+    exists p0 ty0 o, (p0, ty0) ∈ s_created s /\ p = p0 ,, o.
+  Proof.
+    intros (p0 & ty0 & Hin & Hsub).
+    destruct (subobject_offset _ _ _ _ Hsub) as [o ->]. by exists p0, ty0, o.
+  Qed.
+
+  (** Thus [type_ptr] holds only in an allocation in which the state
+      created an object. A block alone ([blocks_own]) gives validity, not
+      [type_ptr]. *)
+  Lemma sstate_interp_type_ptr_alloc_id s ty p :
+    sstate_interp s -∗ type_ptr ty p -∗
+    ⌜exists p0 ty0, (p0, ty0) ∈ s_created s /\ ptr_alloc_id p0 = ptr_alloc_id p⌝.
+  Proof.
+    iIntros "I #T". iDestruct (sstate_interp_type_ptr with "I T") as %Hobj.
+    destruct (sstate_obj_offset _ _ _ Hobj) as (p0 & ty0 & o & Hin & ->).
+    iDestruct (type_ptr_strict_valid with "T") as "V".
+    iDestruct (_valid_ptr_alloc_id with "V") as %Haid.
+    iPureIntro. exists p0, ty0. split; first done.
+    symmetry. exact (ptr_alloc_id_offset Haid).
+  Qed.
+
+  (** Before the first creation, no [type_ptr] holds. *)
+  Lemma sstate_interp_type_ptr_none s ty p :
+    s_created s = [] -> sstate_interp s -∗ type_ptr ty p -∗ False.
+  Proof.
+    intros Hnil. iIntros "I T".
+    iDestruct (sstate_interp_type_ptr with "I T") as %(p0 & ty0 & Hin & _).
+    rewrite Hnil in Hin. by apply elem_of_nil in Hin.
+  Qed.
+
+  (** The [type_ptr] part of the law [mem_interp_check_obj]: a created
+      object of the state has its [type_ptr]. The law moves no ownership.
+      (The relation [mem_claim_obj] of the law is for a kept block; here the
+      premise is that the state created the object.) *)
+  Lemma sstate_interp_check_obj s ty p :
+    (p, ty) ∈ s_created s -> sstate_interp s ⊢ sstate_interp s ∗ type_ptr ty p.
+  Proof.
+    intros Hin. iIntros "I".
+    iAssert (type_ptr ty p) as "#T".
+    { iDestruct "I" as (mv mi) "(_ & _ & _ & _ & _ & _ & _ & Ks)".
+      by iDestruct (big_sepL_elem_of _ _ _ Hin with "Ks") as "T". }
+    by iFrame "I T".
+  Qed.
+
+  (** The [type_ptr] part of the laws [mem_interp_alloc_obj] and
+      [mem_interp_claim_obj]: the allocation of the storage of an object of
+      a type [ty] with a size creates the object: the state records it and
+      the program gets [type_ptr ty p]. The type [ty] can be a class type.
+      The law [mem_interp_claim_obj] also gives [tblockR ty], which this
+      model does not define. *)
+  Lemma sstate_interp_alloc_obj s ty sz :
+    size_of σ ty = Some sz ->
+    sstate_interp s ⊢
+    |==> ∃ p, ⌜s_blocks s !! p = None⌝ ∗
+      sstate_interp (SState (s_cells s)
+        (<[p := (0%Z, (Z.of_N sz + 1)%Z)]> (s_blocks s)) (s_code s)
+        (s_created s ++ [(p, ty)])) ∗
+      type_ptr ty p.
+  Proof.
+    intros Hsz. iDestruct 1 as (mv mi) "(A & I & B & C & %Hm & %Hnone & K & #Ks)".
+    destruct (align_of_size_of_some ty sz Hsz) as (al & Hal & Hnz).
+    destruct (fresh_aid mv mi (s_blocks s)) as (an & Haid & _ & Hfb).
+    set p := alloc_ptr (MkAllocId an) al.
+    have Hb : s_blocks s !! p = None by apply Hfb.
+    iMod (blocks_auth_alloc _ p 0 (Z.of_N sz + 1) Hb with "B") as "[B #Bo]".
+    iMod (created_auth_alloc _ p ty with "K") as "[K #Ko]".
+    iDestruct (alloc_type_ptr (MkAllocId an) al ty sz Haid Hsz Hal Hnz with "[$Bo $Ko]")
+      as "#T".
+    iModIntro. iExists p. iSplit; first done. iSplitL; last iExact "T".
+    iExists mv, mi. iFrame "A I B C K". rewrite /= big_sepL_snoc. iFrame "Ks T".
+    by iPureIntro.
   Qed.
 End with_cpp.

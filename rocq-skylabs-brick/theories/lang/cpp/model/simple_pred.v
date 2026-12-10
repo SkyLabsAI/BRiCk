@@ -9,6 +9,7 @@ Require Import iris.algebra.excl.
 Require Import iris.algebra.gmap.
 Require Import iris.algebra.auth.
 Require Import iris.algebra.lib.frac_auth.
+Require Import iris.algebra.lib.mono_list.
 Require Import iris.bi.monpred.
 Require Import iris.bi.lib.fractional.
 Require Import skylabs.iris.extra.proofmode.proofmode.
@@ -319,6 +320,7 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
     ; blocks_name : gname
     ; code_name : gname
     ; derivations_name : gname
+    ; created_name : gname
     }.
   Definition _cpp_ghost := cpp_ghost'.
 
@@ -341,6 +343,12 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
       (* ^ this carries the (compiler-supplied) mapping from C++ locations
          to the code stored at that location *)
     ; derivationsG : inG Σ (gmapUR ptr (cfractionalR (leibnizO (globname * list globname))))
+    ; createdG : inG Σ (mono_listR (leibnizO (ptr * type)))
+      (* ^ this is the log of the objects that the memory created: a pair
+         [(p, ty)] for each complete object of type [ty] at [p], in the
+         order of creation. The log only grows. A lower bound of the log is
+         persistent: it is the creation token of each object in it. The log
+         is a list, not a map, because [type] has no [Countable] instance. *)
     ; has_inv' : invGS Σ
     ; has_brG' : br.ghost.G Σ
     }.
@@ -357,7 +365,7 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
 
     Existing Class cppG'.
     #[local] Instance cppPreG_cppG' : cppG' Σ := cpp_has_cppG.
-    #[local] Existing Instances heapGS ghost_memG mem_injG blocksG codeG derivationsG.
+    #[local] Existing Instances heapGS ghost_memG mem_injG blocksG codeG derivationsG createdG.
 
     Definition heap_own (a : addr) q (r : runtime_val') : mpred :=
       own (A := gmapR addr (cfractionalR runtime_val'))
@@ -403,6 +411,57 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
       own (A := gmapUR ptr (cfractionalR (leibnizO (globname * list globname))))
         cpp_ghost.(derivations_name) {[ p := cfrac q (l, mdc) ]}.
 
+    (** The creation log. [created_auth l] is the authoritative part: a state
+        interpretation owns it. [created_own p ty] is the creation token of
+        the complete object of type [ty] at [p]: a persistent lower bound of
+        the log that contains [(p, ty)]. Only the owner of the authority can
+        make a token ([created_auth_alloc]). *)
+    Definition created_auth (l : list (ptr * type)) : mpred :=
+      own (A := mono_listR (leibnizO (ptr * type)))
+        cpp_ghost.(created_name) (●ML (l : list (leibnizO (ptr * type)))).
+    Definition created_own (p : ptr) (ty : type) : mpred :=
+      ∃ l : list (ptr * type), ⌜(p, ty) ∈ l⌝ ∗
+        own (A := mono_listR (leibnizO (ptr * type)))
+          cpp_ghost.(created_name) (◯ML (l : list (leibnizO (ptr * type)))).
+
+    #[global] Instance created_own_persistent p ty : Persistent (created_own p ty) := _.
+    #[global] Instance created_own_affine p ty : Affine (created_own p ty) := _.
+    #[global] Instance created_own_timeless p ty : Timeless (created_own p ty) := _.
+
+    (** A token agrees with the authority: the log contains the object. *)
+    Lemma created_auth_lookup l p ty :
+      created_auth l ∗ created_own p ty ⊢ ⌜(p, ty) ∈ l⌝.
+    Proof.
+      rewrite /created_auth /created_own.
+      iIntros "[A (%l' & %Hin & F)]".
+      iCombine "A F" as "AF".
+      rewrite own_valid internal_cmra_valid_discrete.
+      iDestruct "AF" as %Hv. iPureIntro.
+      apply mono_list_both_valid_L in Hv.
+      exact (elem_of_prefix _ _ _ Hin Hv).
+    Qed.
+
+    (** The authority gives the token of each object in the log. *)
+    Lemma created_auth_own l p ty :
+      (p, ty) ∈ l -> created_auth l ⊢ created_auth l ∗ created_own p ty.
+    Proof.
+      intros Hin. rewrite /created_auth /created_own.
+      rewrite {1}mono_list_auth_lb_op own_op.
+      iIntros "[$ F]". iExists l. by iFrame.
+    Qed.
+
+    (** The creation of an object adds it to the log and makes its token. *)
+    Lemma created_auth_alloc l p ty :
+      created_auth l ⊢ |==> created_auth (l ++ [(p, ty)]) ∗ created_own p ty.
+    Proof.
+      iIntros "A".
+      iMod (own_update with "A") as "A".
+      { apply (mono_list_update (A:=leibnizO (ptr * type)) (l ++ [(p, ty)])).
+        by apply prefix_app_r. }
+      iModIntro. iApply (created_auth_own with "A").
+      apply elem_of_app. right. by apply list_elem_of_singleton.
+    Qed.
+
     #[global] Instance mem_inj_own_persistent p va : Persistent (mem_inj_own p va) := _.
     #[global] Instance mem_inj_own_affine p va : Affine (mem_inj_own p va) := _.
     #[global] Instance mem_inj_own_timeless p va : Timeless (mem_inj_own p va) := _.
@@ -411,7 +470,7 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
     #[global] Instance _code_own_affine p f : Affine (_code_own p f) := _.
     #[global] Instance _code_own_timeless p f : Timeless (_code_own p f) := _.
   End with_cpp.
-  #[global] Typeclasses Opaque mem_inj_own _code_own.
+  #[global] Typeclasses Opaque mem_inj_own _code_own created_own.
 End SimpleCPP_BASE.
 
 (* TODO: provide an instance for this. *)
@@ -1666,12 +1725,121 @@ Module SimpleCPP.
     Lemma pinned_ptr_null : |-- pinned_ptr 0 nullptr.
     Proof. iSplit; by [iApply valid_ptr_nullptr | iLeft]. Qed.
 
+    (** ** Created objects
+
+        [subobject_step (ty, p) (ty', p')]: the object of type [ty] at [p]
+        gives the object of type [ty'] at [p']. There is one step for each
+        law of [pred.v] that changes the type or the pointer of [type_ptr],
+        with the premises of that law:
+        - [type_ptr_erase]: the qualifiers do not change the object;
+        - [type_ptr_realigned]: [Trealigned] does not change the object (the
+          alignment is a separate conjunct of [type_ptr]);
+        - [type_ptr_o_sub]: an element of an array;
+        - [type_ptr_o_base]: a base class subobject;
+        - [type_ptr_o_field_type_ptr]: a member subobject;
+        - [type_ptr_obj_repr_byte]: a byte of the object representation.
+        [subobject] is the reflexive and transitive closure. *)
+    Inductive subobject_step {resolve : genv} : type * ptr -> type * ptr -> Prop :=
+    | subobject_erase ty ty' p :
+        erase_qualifiers ty = erase_qualifiers ty' ->
+        subobject_step (ty, p) (ty', p)
+    | subobject_realign n ty p :
+        subobject_step (ty, p) (Trealigned n ty, p)
+    | subobject_unrealign n ty p :
+        subobject_step (Trealigned n ty, p) (ty, p)
+    | subobject_sub ty (m n : N) p :
+        (m < n)%N ->
+        subobject_step (Tarray ty n, p) (ty, p ,, o_sub resolve ty m)
+    | subobject_base derived base p :
+        class_derives derived [base] ->
+        base_layout_compatible resolve derived base ->
+        subobject_step (Tnamed derived, p)
+          (Tnamed base, p ,, o_base resolve derived base)
+    | subobject_field cls st fld p :
+        glob_def resolve cls = Some (Gstruct st) ->
+        snd <$> list_find (fun m => m.(mem_name) = fld.(mem_name)) st.(s_fields) = Some fld ->
+        subobject_step (Tnamed cls, p)
+          (fld.(mem_type), p ,, o_field resolve (Field cls fld.(mem_name)))
+    | subobject_byte ty (i sz : N) p :
+        class_free_type ty ->
+        size_of resolve ty = Some sz ->
+        (i < sz)%N ->
+        subobject_step (ty, p) (Tbyte, p ,, o_sub resolve Tbyte i).
+
+    Definition subobject {resolve : genv} : type * ptr -> type * ptr -> Prop :=
+      rtc subobject_step.
+
+    (** A subobject is at an offset from its object. *)
+    Lemma subobject_step_offset {resolve : genv} ty p ty' p' :
+      subobject_step (ty, p) (ty', p') -> exists o, p' = p ,, o.
+    Proof.
+      inversion 1; subst; try (by eexists);
+        exists o_id; by rewrite offset_ptr_id.
+    Qed.
+
+    Lemma subobject_offset {resolve : genv} ty p ty' p' :
+      subobject (ty, p) (ty', p') -> exists o, p' = p ,, o.
+    Proof.
+      move: {1 3}(ty, p) (eq_refl (ty, p)) {1 3}(ty', p') (eq_refl (ty', p'))
+        => x Hx y Hy Hsub.
+      induction Hsub as [x|x [ty1 p1] y Hstep Hsub IH] in ty, p, Hx, Hy |- *; subst.
+      - injection Hy as _ <-. exists o_id. by rewrite offset_ptr_id.
+      - destruct (subobject_step_offset _ _ _ _ Hstep) as [o1 ->].
+        destruct (IH _ _ eq_refl eq_refl) as [o2 ->].
+        exists (o1 ,, o2). by rewrite offset_ptr_dot.
+    Qed.
+
+    (** [obj_token ty p]: the memory created a complete object, and the
+        object of type [ty] at [p] is this object or one of its subobjects.
+        The token is persistent, as [type_ptr] is: it does not state that
+        the object is alive. *)
+    Definition obj_token {resolve : genv} (ty : type) (p : ptr) : mpred :=
+      Exists p0 ty0, created_own p0 ty0 ** [| subobject (ty0, p0) (ty, p) |].
+
+    #[global] Instance obj_token_persistent {resolve : genv} ty p :
+      Persistent (obj_token ty p) := _.
+    #[global] Instance obj_token_affine {resolve : genv} ty p :
+      Affine (obj_token ty p) := _.
+    #[global] Instance obj_token_timeless {resolve : genv} ty p :
+      Timeless (obj_token ty p) := _.
+
+    Lemma obj_token_intro {resolve : genv} ty p :
+      created_own p ty |-- obj_token ty p.
+    Proof. iIntros "C". iExists p, ty. iFrame "C". iPureIntro. apply rtc_refl. Qed.
+
+    Lemma obj_token_step {resolve : genv} ty p ty' p' :
+      subobject_step (ty, p) (ty', p') ->
+      obj_token ty p |-- obj_token ty' p'.
+    Proof.
+      intros Hstep. iDestruct 1 as (p0 ty0) "[C %Hsub]".
+      iExists p0, ty0. iFrame "C". iPureIntro. by eapply rtc_r.
+    Qed.
+
+    Lemma obj_token_erase {resolve : genv} ty p :
+      obj_token ty p -|- obj_token (erase_qualifiers ty) p.
+    Proof.
+      iSplit; iApply obj_token_step; apply subobject_erase;
+        by rewrite erase_qualifiers_idemp.
+    Qed.
+
+    Lemma obj_token_realigned {resolve : genv} n ty p :
+      obj_token (Trealigned n ty) p -|- obj_token ty p.
+    Proof.
+      iSplit; iApply obj_token_step;
+        [apply subobject_unrealign|apply subobject_realign].
+    Qed.
+
+    (** [type_ptr ty p]: pure facts, validity, and the creation token. With
+        the token, [type_ptr] holds only for an object that the memory
+        created (or a subobject of one), and not for each aligned valid
+        pointer. *)
     Definition type_ptr {resolve : genv} (ty : type) (p : ptr) : mpred :=
       [| p <> nullptr |] **
       [| aligned_ptr_ty ty p |] **
       [| is_Some (size_of resolve ty) |] **
 
-      strict_valid_ptr p ** valid_ptr (p ,, o_sub resolve ty 1).
+      strict_valid_ptr p ** valid_ptr (p ,, o_sub resolve ty 1) **
+      obj_token ty p.
       (* TODO: inline valid_ptr, and assert validity of the range, like we should do in tptsto!
       For 0-byte objects, should we assert ownership of one byte, to get character pointers? *)
       (* [alloc_own (alloc_id p) (l, h) **
@@ -1696,7 +1864,11 @@ Module SimpleCPP.
       (* size_of resolve ty = Some sz -> *)
       type_ptr ty p |--
       valid_ptr (p ,, o_sub σ ty 1).
-    Proof. iDestruct 1 as "(_ & _ & _ & _ & $)". Qed.
+    Proof. iDestruct 1 as "(_ & _ & _ & _ & $ & _)". Qed.
+
+    Lemma type_ptr_obj_token ty p :
+      type_ptr ty p |-- obj_token ty p.
+    Proof. iDestruct 1 as "(_ & _ & _ & _ & _ & $)". Qed.
 
     Section subscript_validity.
       #[local] Open Scope Z_scope.
@@ -1708,7 +1880,7 @@ Module SimpleCPP.
         type_ptr ty p ⊢ _valid_ptr vt (p ,, o_sub σ elem i).
       Proof.
         intros Hsz Hes Hrange Hstrict.
-        iDestruct 1 as "(_ & _ & _ & V0 & V1)".
+        iDestruct 1 as "(_ & _ & _ & V0 & V1 & _)".
         iDestruct (_valid_ptr_offset_defined with "V0") as %Hdef.
         destruct p as [|root off]; first contradiction.
         rewrite /_valid_ptr.
@@ -1815,7 +1987,8 @@ Module SimpleCPP.
         type_ptr ty p -|- type_ptr (erase_qualifiers ty) p.
     Proof.
       rewrite /type_ptr; intros.
-      by rewrite -aligned_ptr_ty_erase_qualifiers size_of_erase_qualifiers o_sub_erase.
+      by rewrite -aligned_ptr_ty_erase_qualifiers size_of_erase_qualifiers o_sub_erase
+        -obj_token_erase.
     Qed.
 
     Lemma type_ptr_aligned_pure ty p :
@@ -1826,8 +1999,8 @@ Module SimpleCPP.
       [| aligned_ptr_ty ty p |] ** type_ptr (Trealigned n ty) p -|-
       [| aligned_ptr_ty (Trealigned n ty) p |] ** type_ptr ty p.
     Proof.
-      rewrite /type_ptr o_sub_realigned. cbn [size_of].
-      by iSplit; iIntros "(% & % & % & % & $ & $)".
+      rewrite /type_ptr o_sub_realigned obj_token_realigned. cbn [size_of].
+      by iSplit; iIntros "(% & % & % & % & $ & $ & $)".
     Qed.
 
     Lemma type_ptr_size ty p : type_ptr ty p |-- [| is_Some (size_of σ ty) |].
@@ -2146,11 +2319,16 @@ Module SimpleCPP.
       (bal | dal)%N -> (Z.of_N bal | z)%Z ->
       (0 <= z)%Z -> (z = 0 \/ z < Z.of_N dsz)%Z ->
       (z + Z.of_N bsz <= Z.of_N dsz)%Z ->
+      class_derives derived [base] ->
       type_ptr (Tnamed derived) p ⊢
       type_ptr (Tnamed base) (p ,, o_base σ derived base).
     Proof.
-      intros Hds Hbs Hda Hba Hz Hdiv Hdz Hnonneg Hstrict Hbound.
+      intros Hds Hbs Hda Hba Hz Hdiv Hdz Hnonneg Hstrict Hbound Hder.
       iIntros "#T".
+      iAssert (obj_token (Tnamed base) (p ,, o_base σ derived base)) as "#Tok".
+      { iApply (obj_token_step with "[]"); last by iApply type_ptr_obj_token.
+        apply subobject_base; first done.
+        by exists dsz, bsz, dal, bal, z. }
       iDestruct (type_ptr_aligned_pure with "T") as %Hal.
       iDestruct (type_ptr_strict_valid with "T") as "V0".
       iDestruct (_valid_ptr_vaddr (resolve:=σ) with "V0") as %Hva.
@@ -2222,8 +2400,21 @@ Module SimpleCPP.
       iSplit.
       { iPureIntro. rewrite _dot.unlock /DOT_dot in Halbase. exact Halbase. }
       iSplit; first (iPureIntro; by exists bsz).
+      iFrame "Tok".
       rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
       iSplit; iRight; iExists l,h; iFrame "B0"; iSplit; done.
+    Qed.
+
+    (** The token part of [type_ptr_o_field_type_ptr], which is an axiom of
+        this model ([VALID_PTR]). *)
+    Lemma obj_token_o_field p fld cls (st : Struct) :
+      glob_def σ cls = Some (Gstruct st) ->
+      snd <$> list_find (fun m => m.(mem_name) = fld.(mem_name)) st.(s_fields) = Some fld ->
+      type_ptr (Tnamed cls) p ⊢
+      obj_token fld.(mem_type) (p ,, o_field σ (Field cls fld.(mem_name))).
+    Proof.
+      intros Hcls Hfld. rewrite type_ptr_obj_token.
+      apply obj_token_step. by eapply subobject_field.
     Qed.
 
     Lemma type_ptr_o_base_guarded derived base p :
@@ -2231,9 +2422,9 @@ Module SimpleCPP.
       base_layout_compatible σ derived base ->
       type_ptr (Tnamed derived) p ⊢ type_ptr (Tnamed base) (p ,, o_base σ derived base).
     Proof.
-      intros _ (dsz & bsz & dal & bal & z & Hds & Hbs & Hda & Hba & Hz & Hd & Hdz & Hnn & Hs & Hb).
+      intros Hder (dsz & bsz & dal & bal & z & Hds & Hbs & Hda & Hba & Hz & Hd & Hdz & Hnn & Hs & Hb).
       exact (type_ptr_base_layout derived base p dsz bsz dal bal z
-        Hds Hbs Hda Hba Hz Hd Hdz Hnn Hs Hb).
+        Hds Hbs Hda Hba Hz Hd Hdz Hnn Hs Hb Hder).
     Qed.
 
   End with_cpp.
@@ -2256,8 +2447,10 @@ Module SimpleCPP.
 
     Lemma type_ptr_obj_repr_byte :
       forall  (ty : type) (p : ptr) (i sz : N),
-        class_free_type ty ->     (* 0) The model does not use this premise. The model
-                                        gives [size_of] bytes to each object. See [pred.v]. *)
+        class_free_type ty ->     (* 0) The validity part of the model does not use this
+                                        premise: the model gives [size_of] bytes to each
+                                        object. The creation token uses it
+                                        ([subobject_byte]). See [pred.v]. *)
         size_of σ ty = Some sz -> (* 1) [ty] has some byte-size [sz] *)
         (i < sz)%N ->             (* 2) by (1), [sz] is nonzero and [i] is a
                                         byte-offset into the object rooted at [p ,, o]
@@ -2276,8 +2469,11 @@ Module SimpleCPP.
            v *)
         type_ptr ty p |-- type_ptr Tbyte (p ,, (o_sub σ Tbyte i)).
     Proof.
-      intros ty p i sz _ Hsz Hi. iIntros "#Htype".
+      intros ty p i sz Hcf Hsz Hi. iIntros "#Htype".
       have Hbyte : size_of σ Tbyte = Some 1%N by done.
+      iAssert (obj_token Tbyte (p ,, o_sub σ Tbyte i)) as "#Tok".
+      { iApply (obj_token_step with "[]"); last by iApply type_ptr_obj_token.
+        by eapply subobject_byte. }
       iDestruct (type_ptr_subscript_valid ty p sz Tbyte 1 (Z.of_N i) pred.Strict
         Hsz Hbyte ltac:(lia) ltac:(intros _; right; lia) with "Htype") as "#Vi".
       iDestruct (type_ptr_subscript_valid ty p sz Tbyte 1 (Z.of_N i + 1) pred.Relaxed
@@ -2290,7 +2486,7 @@ Module SimpleCPP.
       iSplit.
       { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
       iSplit; first (iPureIntro; by exists 1%N).
-      iFrame "Vi". rewrite -offset_ptr_dot o_dot_sub. iExact "Vend".
+      iFrame "Vi Tok". rewrite -offset_ptr_dot o_dot_sub. iExact "Vend".
     Qed.
 
     Lemma type_ptr_obj_repr :
@@ -2580,6 +2776,10 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
       type_ptr (Tnamed derived) p ⊢ type_ptr (Tnamed base) (p ,, o_base σ derived base).
     Proof. exact (SimpleCPP.type_ptr_o_base_guarded derived base p). Qed.
 
+    (** An axiom of this model, as before the creation tokens: the model has
+        no layout premise that gives the validity, the alignment and the
+        size of the member. The token of the member is not a part of the
+        assumption: [SimpleCPP.obj_token_o_field] proves it. *)
     Axiom type_ptr_o_field_type_ptr : forall p fld cls (st : Struct),
       glob_def σ cls = Some (Gstruct st) ->
       snd <$> list_find (fun m => m.(mem_name) = fld.(mem_name)) st.(s_fields) = Some fld →
@@ -2610,12 +2810,15 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
       pose proof (RealignOk_of_ok σ ty esz Hes Hok) as HR.
       pose proof (aligned_ptr_ty_subscript σ p ty esz (Z.of_N m) Hes Hal Hva) as Hal'.
       iDestruct (strict_valid_ptr_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
+      iAssert (obj_token ty (p ,, o_sub σ ty m)) as "#Tok".
+      { iApply (obj_token_step with "[]"); last by iApply type_ptr_obj_token.
+        by apply subobject_sub. }
       rewrite /type_ptr. iSplit.
       { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
         injection Haid as <-. contradiction. }
       iSplit; first done.
       iSplit; first (iPureIntro; by exists esz).
-      iFrame "Vi". rewrite -offset_ptr_dot o_dot_sub. iExact "Vend".
+      iFrame "Vi Tok". rewrite -offset_ptr_dot o_dot_sub. iExact "Vend".
     Qed.
 
     Lemma type_ptr_o_sub_end : forall p (n : N) ty,

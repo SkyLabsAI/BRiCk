@@ -70,17 +70,22 @@ Section concrete_model.
   #[local] Existing Instance Hlogic.
   Context {σ : genv}.
 
+  (** [type_ptr] has the creation token of the object as a conjunct. Thus
+      each typing lemma below takes the token ([created_own]) of its object;
+      the owner of [created_auth] makes it ([created_auth_alloc]). *)
   Lemma root_byte_typed aid :
-    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
+    aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ∗
+    created_own (alloc_ptr aid 8) "unsigned char"%cpp_type ⊢
     type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8).
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "[#B #Ko]". rewrite /type_ptr.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
     iSplit.
     { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
     iSplit; first (iPureIntro; by exists 1%N).
+    rewrite bi.sep_assoc. iSplit; last by iApply obj_token_intro.
     rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
@@ -99,16 +104,18 @@ Section concrete_model.
 
   Lemma zero_field_byte_typed aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
-    blocks_own (alloc_ptr aid 8) 0 1 ⊢
+    blocks_own (alloc_ptr aid 8) 0 1 ∗
+    created_own (alloc_ptr aid 8 ,, o_field σ f) "unsigned char"%cpp_type ⊢
     type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8 ,, o_field σ f).
   Proof.
-    intros Haid Hf. iIntros "#B". rewrite /type_ptr.
+    intros Haid Hf. iIntros "[#B #Ko]". rewrite /type_ptr.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       rewrite _dot.unlock /DOT_dot /= in E. injection E as E. contradiction. }
     iSplit.
     { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
     iSplit; first (iPureIntro; by exists 1%N).
+    rewrite bi.sep_assoc. iSplit; last by iApply obj_token_intro.
     rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
     { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
@@ -131,53 +138,65 @@ Section concrete_model.
 
   Lemma zero_field_typed_congruence aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
-    blocks_own (alloc_ptr aid 8) 0 1 ⊢
+    blocks_own (alloc_ptr aid 8) 0 1 ∗
+    created_own (alloc_ptr aid 8) "unsigned char"%cpp_type ∗
+    created_own (alloc_ptr aid 8 ,, o_field σ f) "unsigned char"%cpp_type ⊢
     ptr_congP σ (alloc_ptr aid 8) (alloc_ptr aid 8 ,, o_field σ f).
   Proof.
-    intros Haid Hf. iIntros "#B". iSplit.
+    intros Haid Hf. iIntros "(#B & #Kr & #Kf)". iSplit.
     - iPureIntro. by apply zero_field_congruent.
-    - iSplit; [by iApply root_byte_typed|by iApply zero_field_byte_typed].
+    - iSplit; [iApply root_byte_typed|iApply zero_field_byte_typed]; try done;
+        by iFrame "#".
   Qed.
 
   (** Construct a ghost-backed source and transport its value and permission. *)
   Lemma ghost_alias_cell aid f q v :
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
-    blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) None ∗
+    blocks_own (alloc_ptr aid 8) 0 1 ∗
+    created_own (alloc_ptr aid 8) "unsigned char"%cpp_type ∗
+    created_own (alloc_ptr aid 8 ,, o_field σ f) "unsigned char"%cpp_type ∗
+    mem_inj_own (alloc_ptr aid 8) None ∗
     val_ (alloc_ptr aid 8) v q ∗ has_type_or_undef v Tbyte ⊢
     tptsto Tbyte q (alloc_ptr aid 8 ,, o_field σ f) v.
   Proof.
-    intros Haid Hf. iIntros "(#B & M & V & Hv)".
-    iDestruct (zero_field_typed_congruence aid f Haid Hf with "B") as "C".
+    intros Haid Hf. iIntros "(#B & #Kr & #Kf & M & V & Hv)".
+    iDestruct (zero_field_typed_congruence aid f Haid Hf with "[$B $Kr $Kf]") as "C".
     iApply (tptsto_ptr_congP_transport with "C").
     iApply tptsto_ghost_intro; first done.
-    iFrame "M V Hv". by iApply root_byte_typed.
+    iFrame "M V Hv". iApply root_byte_typed; first done. by iFrame "#".
   Qed.
 
   (** Construct the physical source at the same injected address. *)
   Lemma physical_alias_cell aid f q v a vs :
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
-    blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) (Some a) ∗
+    blocks_own (alloc_ptr aid 8) 0 1 ∗
+    created_own (alloc_ptr aid 8) "unsigned char"%cpp_type ∗
+    created_own (alloc_ptr aid 8 ,, o_field σ f) "unsigned char"%cpp_type ∗
+    mem_inj_own (alloc_ptr aid 8) (Some a) ∗
     encodes Tbyte v vs ∗ bytes a vs q ∗ vbytes a vs (cfrac.cQp.frac q) ∗ has_type_or_undef v Tbyte ⊢
     tptsto Tbyte q (alloc_ptr aid 8 ,, o_field σ f) v.
   Proof.
-    intros Haid Hf. iIntros "(#B & M & E & Bytes & VBytes & Hv)".
-    iDestruct (zero_field_typed_congruence aid f Haid Hf with "B") as "C".
+    intros Haid Hf. iIntros "(#B & #Kr & #Kf & M & E & Bytes & VBytes & Hv)".
+    iDestruct (zero_field_typed_congruence aid f Haid Hf with "[$B $Kr $Kf]") as "C".
     iApply (tptsto_ptr_congP_transport with "C").
     iApply (tptsto_physical_intro Tbyte q (alloc_ptr aid 8) v a vs); first done.
-    iFrame "M E Bytes VBytes Hv". by iApply root_byte_typed.
+    iFrame "M E Bytes VBytes Hv". iApply root_byte_typed; first done. by iFrame "#".
   Qed.
 
   Lemma ghost_alias_write aid f before after m :
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
     ghost_mem_auth m ∗
-    blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) None ∗
+    blocks_own (alloc_ptr aid 8) 0 1 ∗
+    created_own (alloc_ptr aid 8) "unsigned char"%cpp_type ∗
+    created_own (alloc_ptr aid 8 ,, o_field σ f) "unsigned char"%cpp_type ∗
+    mem_inj_own (alloc_ptr aid 8) None ∗
     val_ (alloc_ptr aid 8) before 1$m ∗ has_type_or_undef before Tbyte ∗
     has_type_or_undef after Tbyte ⊢
     |==> ∃ m', ghost_mem_auth m' ∗
       tptsto Tbyte 1$m (alloc_ptr aid 8 ,, o_field σ f) after.
   Proof.
-    intros Haid Hf. iIntros "(A & #B & #M & V & Hbefore & Hafter)".
-    iDestruct (ghost_alias_cell aid f 1$m before Haid Hf with "[$B $M $V $Hbefore]") as "T".
+    intros Haid Hf. iIntros "(A & #B & #Kr & #Kf & #M & V & Hbefore & Hafter)".
+    iDestruct (ghost_alias_cell aid f 1$m before Haid Hf with "[$B $Kr $Kf $M $V $Hbefore]") as "T".
     iMod (tptsto_ghost_update _ _ _ after false with "[$A $T $Hafter M]") as "[A T]".
     { rewrite /mem_inj_own -(zero_field_storage_key aid f Hf). iExact "M". }
     iModIntro. iExists _. iFrame.
