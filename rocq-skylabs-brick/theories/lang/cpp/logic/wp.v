@@ -1738,8 +1738,9 @@ Section with_cpp.
     wp_fptr (Tmember_func this_type fun_type).
 
   (* (bind [n] last for consistency with [NonExpansive]). *)
-  #[global] Declare Instance wp_mfptr_ne :
+  #[global] Instance wp_mfptr_ne :
     `{forall n, Proper (pointwise_relation _ (dist n) ==> dist n) (@wp_mfptr σ ft addr this ls)}.
+  Proof. intros. exact: wp_fptr_ne. Qed.
 
   Lemma wp_mfptr_shift {σ : genv} t t0 v l Q :
     (|={top}=> wp_mfptr t t0 v l (λ v, |={top}=> Q v)) |-- wp_mfptr t t0 v l Q.
