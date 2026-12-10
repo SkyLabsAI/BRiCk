@@ -47,6 +47,14 @@ The limits of this statement are:
   is true for [eval_binop_pure] at pointer operands; the model of
   [model/operator_pure.v] has no result there
   ([eval_binop_pure_nonptr_args]).
+- The model of [wp_builtin] is [True] ([wp_builtin_m] of [wp_model.v]).
+  Thus the model has each axiom of the form [P |-- wp_builtin ...], and the
+  check [BuiltinsModel <: BUILTINS_SIG] ([wpe_model.v]) is no evidence for
+  the specifications of the builtin functions. The machine loops on a
+  function whose body is a builtin ([enter_code] of [machine.v], and the
+  lemma [code_at_ok] of [func_sound.v]). Thus the theorems say nothing
+  about a run after a call of a builtin function, for example
+  <<__builtin_unreachable>>, <<std::move>> or <<__builtin_expect>>.
 
 This is the port of [model_adequacy] and [call_adequacy] from
 [BRiCk/Model/Adequacy.lean] of brick-lean.
@@ -133,8 +141,6 @@ Section adequacy.
     iFrame "Hm". rewrite /WPm monPred_at_embed. iExact "W".
   Qed.
 
-  Context {MD : MachineDet}.
-
   (** A result of the machine is a value: its weakest precondition is its
       postcondition. *)
   Lemma mwp_value `{!cpp_logic thread_info Σ} {SI : StateInterp σ} r (Φ : res -> iProp Σ) :
@@ -143,10 +149,26 @@ Section adequacy.
     rewrite /WPm. iIntros "H !>".
     by iApply (@iris.program_logic.weakestpre.wp_value' _ (cpp_lang σ) Σ opsem_irisGS _ _ _ r).
   Qed.
+End adequacy.
+
+(** ** Adequacy for the weakest preconditions of BRiCk
+
+The theorems of this part are for a memory of the machine ([Mem]) and for an
+instance of the program logic whose weakest preconditions are the model
+([Env], see [opsem_env.v]). The state interpretation is the one of [Mem]. *)
+
+Module Type adequacy_F (Import Mem : OPSEM_MEM) (Import Env : OPSEM_ENV Mem)
+    (Import func_sound : func_sound_F Mem Env).
+Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.call Env.func Env.atomics Env.E Env.S Env.E__newdelete Env.E__bitfield.
+
+Section adequacy.
+  Context {thread_info : biIndex} {Σ : gFunctors} `{!invGpreS Σ}.
+  Context (σ : genv).
+
+  #[local] Set Default Proof Using "Type*".
 
   (** The model of [wp_fptr] runs a call on the empty stack. *)
-  Lemma wp_fptr_run `{!cpp_logic thread_info Σ} {SI : StateInterp σ} {WM : WpModel}
-      ft p args (ψ : ptr -> Prop) :
+  Lemma wp_fptr_run `{!cpp_logic thread_info Σ} ft p args (ψ : ptr -> Prop) :
     wp_fptr ft p args (fun pr => [| ψ pr |])
     ⊢ WPm (Fcall ft p args, nil) (fun r => ⌜exists pr, r = Robj pr /\ ψ pr⌝)%I.
   Proof.
@@ -159,16 +181,15 @@ Section adequacy.
       satisfies [ψ]. *)
   Theorem fptr_adequacy ft (p : ptr) (args : list ptr) (m : mem) (ψ : ptr -> Prop) :
     (forall Hinv : invGS Σ,
-        ⊢ |={⊤}=> ∃ (CL : cpp_logic thread_info Σ) (SI : StateInterp σ)
-            (WM : WpModel) (i : thread_info),
+        ⊢ |={⊤}=> ∃ (CL : cpp_logic thread_info Σ) (i : thread_info),
             ⌜@cpp_has_inv thread_info Σ CL = Hinv⌝ ∗
             mem_interp m ∗
             (wp_fptr ft p args (fun pr => [| ψ pr |])) i) ->
     safe σ (Fcall ft p args, nil) m (fun r => exists pr, r = Robj pr /\ ψ pr).
   Proof.
     move=> H. apply model_adequacy => Hinv.
-    iMod (H Hinv) as (CL SI WM i) "(%Heq & Hm & W)". iModIntro.
-    iExists CL, SI, i. iFrame "Hm". iSplit; first done.
+    iMod (H Hinv) as (CL i) "(%Heq & Hm & W)". iModIntro.
+    iExists CL, (SI σ), i. iFrame "Hm". iSplit; first done.
     iApply (monPred_in_entails _ _ (wp_fptr_run ft p args ψ) i with "W").
   Qed.
 
@@ -180,8 +201,7 @@ Section adequacy.
       (ψ : ptr -> Prop) :
     tu ⊧ σ ->
     (forall Hinv : invGS Σ,
-        ⊢ |={⊤}=> ∃ (CL : cpp_logic thread_info Σ) (SI : StateInterp σ)
-            (WM : WpModel) (i : thread_info),
+        ⊢ |={⊤}=> ∃ (CL : cpp_logic thread_info Σ) (i : thread_info),
             ⌜@cpp_has_inv thread_info Σ CL = Hinv⌝ ∗
             mem_interp m ∗
             (code_at f p ∗ wp_func tu f args (fun pr => [| ψ pr |])) i) ->
@@ -189,11 +209,13 @@ Section adequacy.
       (fun r => exists pr, r = Robj pr /\ ψ pr).
   Proof.
     move=> Hmod H. apply fptr_adequacy => Hinv.
-    iMod (H Hinv) as (CL SI WM i) "(%Heq & Hm & W)". iModIntro.
-    iExists CL, SI, WM, i. iFrame "Hm". iSplit; first done.
+    iMod (H Hinv) as (CL i) "(%Heq & Hm & W)". iModIntro.
+    iExists CL, i. iFrame "Hm". iSplit; first done.
     have Hok : code_at f p ∗ wp_func tu f args (fun pr => [| ψ pr |])
         ⊢ wp_fptr (type_of_value (Ofunction f)) p args (fun pr => [| ψ pr |]).
-    { iIntros "[C W]". by iApply (code_at_ok_sound tu Hmod f p with "C W"). }
+    { iIntros "[C W]". by iApply (code_at_ok tu Hmod f p with "C W"). }
     iApply (monPred_in_entails _ _ Hok i with "W").
   Qed.
 End adequacy.
+
+End adequacy_F.
