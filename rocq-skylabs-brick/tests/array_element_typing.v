@@ -24,9 +24,9 @@ Section array_regressions.
   (** Two elements, each a zero-length byte array. *)
   Lemma zero_array_source_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    type_ptr "unsigned char[2][0]"%cpp_type (alloc_ptr aid 8).
+    (alloc_ptr aid 8) |-> type_ptrR "unsigned char[2][0]"%cpp_type.
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "#B". rewrite /type_ptrR _at_as_Rep.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
@@ -53,12 +53,11 @@ Section array_regressions.
 
   Lemma zero_stride_array_element_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    type_ptr "unsigned char[0]"%cpp_type
-      (alloc_ptr aid 8 ,, o_sub σ "unsigned char[0]"%cpp_type 1).
+    (alloc_ptr aid 8 ,, o_sub σ "unsigned char[0]"%cpp_type 1) |-> type_ptrR "unsigned char[0]"%cpp_type.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (zero_array_source_typed aid Haid with "B") as "T".
-    iApply (VALID_PTR.type_ptr_o_sub (alloc_ptr aid 8) 1 2 "unsigned char[0]"%cpp_type
+    iApply (VALID_PTR._at_type_ptrR_o_sub (alloc_ptr aid 8) 1 2 "unsigned char[0]"%cpp_type
       ltac:(lia) with "T").
   Qed.
 
@@ -68,16 +67,16 @@ Section array_regressions.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (zero_stride_array_element_typed aid Haid with "B") as "T".
-    by iApply (type_ptr_strict_valid with "T").
+    by iApply (_at_mono _ _ (type_ptrR_svalidR _) with "T").
   Qed.
 
   Lemma array_element_cancels aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8).
+    (alloc_ptr aid 8) |-> type_ptrR "unsigned char"%cpp_type.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (byte_source_typed aid Haid with "B") as "T".
-    have Hrule := VALID_PTR.type_ptr_o_sub (byte_source aid) 1 2 "unsigned char"%cpp_type
+    have Hrule := VALID_PTR._at_type_ptrR_o_sub (byte_source aid) 1 2 "unsigned char"%cpp_type
       ltac:(lia).
     rewrite /byte_source -offset_ptr_dot o_dot_sub /= o_sub_0 // offset_ptr_id in Hrule.
     by iApply Hrule.

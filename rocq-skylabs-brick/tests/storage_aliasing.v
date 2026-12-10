@@ -72,9 +72,9 @@ Section concrete_model.
 
   Lemma root_byte_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8).
+    (alloc_ptr aid 8) |-> type_ptrR "unsigned char"%cpp_type.
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "#B". rewrite /type_ptrR _at_as_Rep.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
@@ -100,9 +100,9 @@ Section concrete_model.
   Lemma zero_field_byte_typed aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8 ,, o_field σ f).
+    (alloc_ptr aid 8 ,, o_field σ f) |-> type_ptrR "unsigned char"%cpp_type.
   Proof.
-    intros Haid Hf. iIntros "#B". rewrite /type_ptr.
+    intros Haid Hf. iIntros "#B". rewrite /type_ptrR _at_as_Rep.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       rewrite _dot.unlock /DOT_dot /= in E. injection E as E. contradiction. }
@@ -185,8 +185,8 @@ Section concrete_model.
     p1 |-> tptstoR Tbyte q1 v1 ∗ p2 |-> tptstoR Tbyte q2 v2 ⊢ ⌜v1 = v2⌝.
   Proof.
     intros Hcong. iIntros "(T1 & T2)".
-    iDestruct (_at_tptstoR_type_ptr with "T1") as "#P1".
-    iDestruct (_at_tptstoR_type_ptr with "T2") as "#P2".
+    iDestruct (_at_observe (tptstoR_type_ptrR Tbyte q1 v1) with "T1") as "#P1".
+    iDestruct (_at_observe (tptstoR_type_ptrR Tbyte q2 v2) with "T2") as "#P2".
     iAssert (ptr_congP σ p1 p2) as "C".
     { iFrame "P1 P2". done. }
     iDestruct (_at_tptstoR_ptr_congP_transport with "C T1") as "T1".

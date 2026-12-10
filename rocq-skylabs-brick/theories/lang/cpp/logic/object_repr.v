@@ -71,41 +71,41 @@ Section Utilities.
   Qed.
 
   Lemma big_sepL_type_ptr_shift (n m : N) (p : ptr) (ty : type) :
-          ([∗list] i ∈ seqN n m, type_ptr ty (p .[ ty ! Z.of_N i ]))
-      -|- ([∗list] i ∈ seqN 0 m, type_ptr ty (p .[ ty ! Z.of_N n ] .[ty ! Z.of_N i ] )).
-  Proof. by apply big_sepL_shift_N. Qed.
+          ([∗list] i ∈ seqN n m, (p .[ ty ! Z.of_N i ]) |-> type_ptrR ty)
+      -|- ([∗list] i ∈ seqN 0 m, (p .[ ty ! Z.of_N n ] .[ty ! Z.of_N i ] ) |-> type_ptrR ty).
+  Proof. by apply (big_sepL_shift_N (fun x : ptr => x |-> type_ptrR ty)). Qed.
 
   Lemma big_sepL_type_ptr_shift' (n m : nat) (p : ptr) (ty : type) :
-          ([∗list] i ∈ seq n m, type_ptr ty (p .[ ty ! Z.of_nat i ]))
-      -|- ([∗list] i ∈ seq 0 m, type_ptr ty (p .[ ty ! Z.of_nat n ] .[ty ! Z.of_nat i ] )).
-  Proof. by apply big_sepL_shift_nat. Qed.
+          ([∗list] i ∈ seq n m, (p .[ ty ! Z.of_nat i ]) |-> type_ptrR ty)
+      -|- ([∗list] i ∈ seq 0 m, (p .[ ty ! Z.of_nat n ] .[ty ! Z.of_nat i ] ) |-> type_ptrR ty).
+  Proof. by apply (big_sepL_shift_nat (fun x : ptr => x |-> type_ptrR ty)). Qed.
 End Utilities.
 
 Section rawsR_transport.
   Context `{Σ : cpp_logic} {σ : genv}.
 
   Lemma _at_rawsR_ptr_congP_transport (p1 p2 : ptr) (q : cQp.t) (rs : list raw_byte) :
-        ptr_congP σ p1 p2 ** ([∗list] i ∈ seqN 0 (lengthN rs), type_ptr Tbyte (p2 .[ Tbyte ! Z.of_N i ]))
+        ptr_congP σ p1 p2 ** ([∗list] i ∈ seqN 0 (lengthN rs), (p2 .[ Tbyte ! Z.of_N i ]) |-> type_ptrR Tbyte)
     |-- p1 |-> rawsR q rs -* p2 |-> rawsR q rs.
   Proof.
     generalize dependent p2; generalize dependent p1; induction rs;
       iIntros (p1 p2) "[#congP tptrs]"; iAssert (ptr_congP σ p1 p2) as "(% & #tptr1 & #tptr2)"=> //.
     - rewrite /rawsR !arrayR_nil !_at_sep !_at_only_provable.
-      iIntros "[_ %]"; iFrame "%"; iApply (type_ptr_valid with "tptr2").
-    - rewrite /rawsR !arrayR_cons !_at_sep !_at_type_ptrR !_at_offsetR; fold (rawsR q rs).
+      iIntros "[_ %]"; iFrame "%"; iApply (_at_mono _ _ (type_ptrR_validR _) with "tptr2").
+    - rewrite /rawsR !arrayR_cons !_at_sep !_at_offsetR; fold (rawsR q rs).
       iIntros "[_ [raw raws]]"; iFrame "#"; iSplitL "raw".
       + iApply (rawR_ptr_congP_transport with "congP"); iFrame "∗".
       + destruct rs.
         * rewrite /rawsR !arrayR_nil !_at_sep !_at_only_provable.
           iDestruct "raws" as "[#valid %]"; iFrame "%".
-          iApply type_ptr_valid_plus_one; iFrame "#".
+          iApply _at_type_ptrR_valid_plus_one; iFrame "#".
         * specialize (IHrs (p1 .[ Tbyte ! 1 ]) (p2 .[ Tbyte ! 1 ])).
 
-          iDestruct (observe (type_ptr Tbyte (p1 .[ Tbyte ! 1 ])) with "raws") as "#tptr1'". 1: {
+          iDestruct (observe ((p1 .[ Tbyte ! 1 ]) |-> type_ptrR Tbyte) with "raws") as "#tptr1'". 1: {
             rewrite /rawsR arrayR_cons; apply: _.
           }
 
-          iDestruct (observe (type_ptr Tbyte (p2 .[ Tbyte ! 1 ])) with "tptrs") as "#tptr2'". 1: {
+          iDestruct (observe ((p2 .[ Tbyte ! 1 ]) |-> type_ptrR Tbyte) with "tptrs") as "#tptr2'". 1: {
             rewrite !lengthN_cons !N.add_1_r !seqN_S_start/=; apply: _.
           }
 
@@ -119,24 +119,24 @@ Section rawsR_transport.
   Qed.
 End rawsR_transport.
 
-(* Definitions to ease consuming and reasoning about the collection of [type_ptr Tbyte]
-   facts induced by [type_ptr_obj_repr].
+(* Definitions to ease consuming and reasoning about the collection of [type_ptrR Tbyte]
+   facts induced by [_at_type_ptrR_obj_repr].
  *)
 Section raw_type_ptrs.
   Context `{Σ : cpp_logic} {σ : genv}.
 
-  (* [obj_type_ptr ty p] collects all of the constituent [type_ptr Tbyte] facts
+  (* [obj_type_ptr ty p] collects all of the constituent [type_ptrR Tbyte] facts
      for the "object representation" of an object of type [ty] rooted at [p].
    *)
   Definition raw_type_ptrs_def (ty : type) (p : ptr) : mpred :=
     Exists (sz : N),
       [| size_of σ ty = Some sz |] **
-      [∗list] i ∈ seqN 0 sz, type_ptr Tbyte (p .[ Tbyte ! Z.of_N i ]).
+      [∗list] i ∈ seqN 0 sz, (p .[ Tbyte ! Z.of_N i ]) |-> type_ptrR Tbyte.
   Definition raw_type_ptrs_aux : seal (@raw_type_ptrs_def). Proof. by eexists. Qed.
   Definition raw_type_ptrs := raw_type_ptrs_aux.(unseal).
   Definition raw_type_ptrs_eq : @raw_type_ptrs = _ := raw_type_ptrs_aux.(seal_eq).
 
-  (* [obj_type_ptr ty p] collects all of the constituent [type_ptr Tbyte] facts
+  (* [obj_type_ptr ty p] collects all of the constituent [type_ptrR Tbyte] facts
      for the "object representation" of an object of type [ty] rooted at [p].
    *)
   Definition raw_type_ptrsR_def (ty : type) : Rep := as_Rep (raw_type_ptrs ty).
@@ -146,16 +146,16 @@ Section raw_type_ptrs.
 
   #[global] Hint Opaque raw_type_ptrsR : sl_opacity.
 
-  Lemma type_ptr_raw_type_ptrs :
+  Lemma _at_type_ptrR_raw_type_ptrs :
     forall (ty : type) (p : ptr),
       class_free_type ty ->
       is_Some (size_of σ ty) ->
-      type_ptr ty p |-- raw_type_ptrs ty p.
+      p |-> type_ptrR ty |-- raw_type_ptrs ty p.
   Proof.
     intros * Hty Hsz; rewrite raw_type_ptrs_eq/raw_type_ptrs_def.
     destruct Hsz as [sz Hsz].
     iIntros "#tptr"; iExists sz; iFrame "%".
-    by iApply type_ptr_obj_repr.
+    by iApply _at_type_ptrR_obj_repr.
   Qed.
 
   Section Instances.
@@ -192,7 +192,7 @@ Section raw_type_ptrs.
         forall (p : ptr) (sz : N),
           size_of σ ty = Some sz ->
           (i < sz)%N ->
-          Observe (type_ptr Tbyte (p .[ Tbyte ! i ])) (raw_type_ptrs ty p).
+          Observe ((p .[ Tbyte ! i ]) |-> type_ptrR Tbyte) (raw_type_ptrs ty p).
       Proof.
         iIntros (p sz Hsz Hi) "#raw_tptrs !>".
         rewrite raw_type_ptrs_eq/raw_type_ptrs_def.
@@ -252,9 +252,9 @@ Section raw_type_ptrs.
         rewrite _at_big_sepL.
 
         unshelve iDestruct (big_sepL_mono with "anyRs") as "H";
-          [ by exact (fun _ v =>  <pers> type_ptr Tbyte (p .[Tbyte ! v]))%I
+          [ by exact (fun _ v =>  <pers> (p .[Tbyte ! v]) |-> type_ptrR Tbyte)%I
           | by intros k v Hlookup; cbn;
-            rewrite _at_offsetR anyR_type_ptr_observe // _at_pers _at_type_ptrR
+            rewrite _at_offsetR anyR_type_ptr_observe // _at_pers
           | ]; cbn.
         rewrite -big_sepL_persistently; iDestruct "H" as "#tptrs"; iModIntro.
 
@@ -307,9 +307,9 @@ Section raw_type_ptrs.
             with (N.pred (lengthN xs) + 1)%Z
             by (destruct xs; by [contradiction | rewrite /lengthN/=; lia]).
           rewrite -o_sub_sub.
-          by iApply type_ptr_valid_plus_one.
+          by iApply _at_type_ptrR_valid_plus_one.
         + rewrite _at_big_sepL.
-          iApply (big_sepL_mono (fun n _ => type_ptr Tbyte (p .[ Tbyte ! n ]))).
+          iApply (big_sepL_mono (fun n _ => (p .[ Tbyte ! n ]) |-> type_ptrR Tbyte)).
           2: {
             iStopProof; generalize dependent p; clear -Hnonnil;
               destruct xs as [| x xs]; first by contradiction.
@@ -322,7 +322,7 @@ Section raw_type_ptrs.
               by (rewrite !lengthN_cons; lia).
             rewrite seqN_S_start big_sepL_cons.
             iDestruct "tptrs" as "[$ tptrs]".
-            iApply (big_sepL_mono (fun n _ => type_ptr Tbyte (p .[ Tbyte ! 1 ] .[Tbyte ! n ])));
+            iApply (big_sepL_mono (fun n _ => (p .[ Tbyte ! 1 ] .[Tbyte ! n ]) |-> type_ptrR Tbyte));
               first by (intros **; rewrite o_sub_sub;
                           by replace (Z.of_nat (S k)) with (1 + k)%Z by lia).
             iApply IHxs; iModIntro.
@@ -332,12 +332,12 @@ Section raw_type_ptrs.
           rewrite list_lookup_fmap in Hy.
           destruct (xs !! k); last by done.
           inversion Hy; subst.
-          rewrite _at_offsetR _at_sep _at_emp _at_type_ptrR.
+          rewrite _at_offsetR _at_sep _at_emp.
           iIntros "$".
       - rewrite !_at_sep !_at_offsetR _at_only_provable _at_big_sepL.
         iIntros "(_ & _ & tptrs)".
         iExists sz; iFrame "%"; rewrite -Hlen; clear -Hnonnil.
-        iDestruct (big_sepL_mono _ (fun n y => type_ptr Tbyte (p .[ Tbyte ! n ])) with "tptrs") as "tptrs".
+        iDestruct (big_sepL_mono _ (fun n y => (p .[ Tbyte ! n ]) |-> type_ptrR Tbyte) with "tptrs") as "tptrs".
         2: {
           iStopProof; generalize dependent p;
              destruct xs as [| x xs]; first by contradiction.
@@ -350,7 +350,7 @@ Section raw_type_ptrs.
             by (rewrite !lengthN_cons; lia).
           rewrite seqN_S_start big_sepL_cons.
           iDestruct "tptrs" as "[$ tptrs]".
-          iDestruct (big_sepL_mono _ (fun n _ => type_ptr Tbyte (p .[ Tbyte ! 1 ] .[Tbyte ! n ]))
+          iDestruct (big_sepL_mono _ (fun n _ => (p .[ Tbyte ! 1 ] .[Tbyte ! n ]) |-> type_ptrR Tbyte)
                       with "tptrs") as "tptrs";
             first by (intros **; rewrite o_sub_sub;
                         by replace (Z.of_nat (S k)) with (1 + k)%Z by lia).
@@ -361,7 +361,7 @@ Section raw_type_ptrs.
         rewrite list_lookup_fmap in Hy.
         destruct (xs !! k); last by done.
         inversion Hy; subst.
-        rewrite _at_offsetR _at_sep _at_emp _at_type_ptrR.
+        rewrite _at_offsetR _at_sep _at_emp.
         iIntros "[$ _]".
     Qed.
 
@@ -370,7 +370,7 @@ Section raw_type_ptrs.
       forall (ty : type) (cnt : N) (p : ptr) (i sz : N),
         size_of σ ty = Some sz ->
             ([∗list] j ∈ seqN (i * sz) (cnt * sz)%N,
-               type_ptr Tbyte (p .[ Tbyte ! Z.of_N (i * sz) ] .[ Tbyte ! Z.of_N j ]))
+               (p .[ Tbyte ! Z.of_N (i * sz) ] .[ Tbyte ! Z.of_N j ]) |-> type_ptrR Tbyte)
         -|- ([∗list] j ∈ seqN i cnt,
                raw_type_ptrs ty (p .[ Tbyte ! Z.of_N ((i + j) * sz) ])).
     Proof.
@@ -462,14 +462,14 @@ Section primR_transport.
   Lemma _at_primR_ptr_congP_transport p p' ty q v :
     class_free_type ty ->
     is_Some (size_of σ ty) ->
-    ptr_congP σ p p' ** type_ptr ty p' |-- p |-> primR ty q v -* p' |-> primR ty q v.
+    ptr_congP σ p p' ** p' |-> type_ptrR ty |-- p |-> primR ty q v -* p' |-> primR ty q v.
   Proof.
     rewrite primR_to_rawsR !_at_exists.
     iIntros (Hty [sz Hsz]) "#[cong tptr'] [%rs prim]"; iExists rs.
-    iDestruct (type_ptr_raw_type_ptrs with "tptr'") as "raw_tptrs"; eauto.
+    iDestruct (_at_type_ptrR_raw_type_ptrs with "tptr'") as "raw_tptrs"; eauto.
     rewrite raw_type_ptrs_eq/raw_type_ptrs_def.
     iDestruct "raw_tptrs" as (sz') "[%Hsz' tptrs]"; simplify_eq.
-    rewrite !_at_sep !_at_only_provable !_at_type_ptrR.
+    rewrite !_at_sep !_at_only_provable.
     iDestruct "prim" as (Hraw_bytes) "(_ & raws)"; iFrame "#%".
     have ? := raw_bytes_of_val_sizeof Hraw_bytes; simplify_eq.
     rewrite lengthN_fold.
@@ -493,12 +493,12 @@ Section with_rawable.
   Context (Hdecode_sz : forall (x : X) (rs : list raw_byte), decode rs x -> lengthN rs = sz).
   Context (Hencode_sz : forall (x : X) (rs : list raw_byte), encode x rs -> lengthN rs = sz).
   Context (HR_decode : forall (rs : list raw_byte) (p : ptr) q,
-                             p |-> rawsR q rs ** type_ptr ty p
+                             p |-> rawsR q rs ** p |-> type_ptrR ty
                          |-- Exists (x : X),
                                 [| decode rs x |] ** p |-> R q x).
   Context (HR_encode : forall (x : X) (p : ptr) q,
                              p |-> R q x
-                         |-- type_ptr ty p **
+                         |-- p |-> type_ptrR ty **
                              Exists (rs : list raw_byte),
                                [| encode x rs |] ** p |-> rawsR q rs).
 
@@ -524,7 +524,7 @@ Section with_rawable.
         * rewrite rawR.unlock. by rewrite anyR_tptsto_fuzzyR_val_2.
         * rewrite offset_ptr_sub_0 in IHrs; last done.
           iApply IHrs.
-          rewrite dropN_zero /rawsR _at_type_ptrR; iFrame "#∗".
+          rewrite dropN_zero /rawsR; iFrame "#∗".
       + replace (dropN (N.succ i') (r :: rs))
           with (dropN i' rs)
           by (rewrite -N.add_1_r dropN_cons_succ//).
@@ -564,11 +564,11 @@ Section with_rawable.
   Lemma R_ptr_congP_transport_via_rawsR :
     class_free_type ty ->
     forall (p p' : ptr) q (x : X),
-      ptr_congP σ p p' ** type_ptr ty p' |-- p |-> R q x -* p' |-> R q x.
+      ptr_congP σ p p' ** p' |-> type_ptrR ty |-- p |-> R q x -* p' |-> R q x.
   Proof using decode encode enc_dec_uniq sz Hdecode_sz Hencode_sz Hsz HR_decode HR_encode Hnonzero.
     intros Hty p p' q x; rewrite HR_encode.
     iIntros "#[cong tptr'] [#tptr H]"; iDestruct "H" as (rs) "[%Henc raws]".
-    iDestruct (type_ptr_raw_type_ptrs with "tptr'") as "#raw_tptrs'"; auto.
+    iDestruct (_at_type_ptrR_raw_type_ptrs with "tptr'") as "#raw_tptrs'"; auto.
     assert (rs <> []) as Hrs_nonnil
         by (intro CONTRA; subst; specialize (Hencode_sz x [] Henc);
             apply Hnonzero; rewrite -Hencode_sz; by apply lengthN_nil).
@@ -577,8 +577,7 @@ Section with_rawable.
     rewrite Hsz in Hsz'; inversion Hsz'; subst.
     assert (sz' = lengthN rs) as -> by (by erewrite <- Hencode_sz).
     iDestruct (_at_rawsR_ptr_congP_transport with "[$] [$]") as "raws'".
-    iCombine "raws' tptr'" as "H".
-    iDestruct (HR_decode with "H") as "H".
+    iDestruct (HR_decode with "[$raws' $tptr']") as "H".
     iDestruct "H" as (x') "[%Hdec R]".
     by rewrite (enc_dec_uniq x x' rs).
   Qed.
@@ -600,14 +599,14 @@ Section blockR_transport.
       rewrite !offset_ptr_sub_0 // !_at_emp.
       iDestruct "block" as "[_ $]".
       iDestruct "cong" as "#(cong & tptr & tptr')".
-      by iApply type_ptr_valid.
+      by iApply (_at_mono _ _ (type_ptrR_validR _) with "tptr'").
     - rewrite blockR_eq/blockR_def !_at_sep !_at_offsetR.
       iDestruct "block" as "[block_valid block]"; iSplit.
       + iDestruct (raw_type_ptrs_type_ptr_Tbyte_obs
                      ty (N.pred sz) p' sz Hty ltac:(lia)
                     with "raw_tptrs'")
           as "#tptr_end'".
-        iDestruct (type_ptr_valid_plus_one with "tptr_end'") as "valid_end'".
+        iDestruct (_at_type_ptrR_valid_plus_one with "tptr_end'") as "valid_end'".
         rewrite o_sub_sub.
         by have ->: (N.pred sz + 1)%Z = Z.of_N sz by lia.
       + rewrite !_at_big_sepL.
@@ -660,17 +659,17 @@ Section blockR_transport.
   Qed.
 
   (* NOTE (JH): In practice this will likely be difficult to use due to the
-     [type_ptr ty p'] obligation.
+     [p' |-> type_ptrR ty] obligation.
    *)
   Lemma blockR_ptr_congP_transport (sz : N) :
     forall (p p' : ptr) (ty : type) q,
       class_free_type ty ->
       size_of σ ty = Some sz ->
-          ptr_congP σ p p' ** type_ptr ty p ** type_ptr ty p'
+          ptr_congP σ p p' ** p |-> type_ptrR ty ** p' |-> type_ptrR ty
       |-- p |-> blockR sz q -* p' |-> blockR sz q.
   Proof.
     intros **; iIntros "(cong & _ & tptr')".
-    rewrite type_ptr_raw_type_ptrs; eauto.
+    rewrite _at_type_ptrR_raw_type_ptrs; eauto.
     by iApply blockR_ptr_congP_transport_raw; eauto.
   Qed.
 End blockR_transport.
@@ -679,61 +678,63 @@ End blockR_transport.
 Section typed_array_blocks.
   Context `{Σ : cpp_logic} {σ : genv}.
 
-  Lemma type_ptr_byte_end (p : ptr) (ty : Rtype) (sz : N) :
+  Lemma _at_type_ptrR_byte_end (p : ptr) (ty : Rtype) (sz : N) :
     class_free_type ty ->
     size_of σ ty = Some sz ->
-    type_ptr ty p |-- (p .[ Tbyte ! Z.of_N sz ]) |-> validR.
+    p |-> type_ptrR ty |-- (p .[ Tbyte ! Z.of_N sz ]) |-> validR.
   Proof.
     intros Hty Hsz. destruct (N.eq_dec sz 0%N) as [->|Hnz].
-    - rewrite offset_ptr_sub_0 //. apply type_ptr_valid.
+    - rewrite offset_ptr_sub_0 //. by rewrite type_ptrR_validR.
     - iIntros "#T".
-      iDestruct (type_ptr_obj_repr_byte ty p (N.pred sz) sz Hty Hsz ltac:(lia) with "T") as "#B".
-      iDestruct (type_ptr_valid_plus_one with "B") as "V".
+      iDestruct (_at_type_ptrR_obj_repr_byte ty p (N.pred sz) sz Hty Hsz ltac:(lia) with "T") as "#B".
+      iDestruct (_at_type_ptrR_valid_plus_one with "B") as "V".
       iEval (rewrite o_sub_sub) in "V".
       have Hz : (Z.of_N (N.pred sz) + 1 = Z.of_N sz)%Z by lia.
       by iEval (rewrite Hz) in "V".
   Qed.
 
-  Lemma type_ptr_array_end (p : ptr) (ty : Rtype) (n : N) :
+  Lemma _at_type_ptrR_array_end (p : ptr) (ty : Rtype) (n : N) :
     is_Some (size_of σ ty) ->
-    type_ptr (Tarray ty n) p |-- (p .[ ty ! Z.of_N n ]) |-> validR.
+    p |-> type_ptrR (Tarray ty n) |-- (p .[ ty ! Z.of_N n ]) |-> validR.
   Proof.
     intros Hsz. destruct (N.eq_dec n 0%N) as [->|Hnz].
-    - rewrite offset_ptr_sub_0 //. apply type_ptr_valid.
+    - rewrite offset_ptr_sub_0 //. by rewrite type_ptrR_validR.
     - iIntros "#T".
-      iDestruct (type_ptr_o_sub p (N.pred n) n ty ltac:(lia) with "T") as "#E".
-      iDestruct (type_ptr_valid_plus_one with "E") as "V".
+      iDestruct (_at_type_ptrR_o_sub p (N.pred n) n ty ltac:(lia) with "T") as "#E".
+      iDestruct (_at_type_ptrR_valid_plus_one with "E") as "V".
       iEval (rewrite o_sub_sub) in "V".
       have Hz : (Z.of_N (N.pred n) + 1 = Z.of_N n)%Z by lia.
       by iEval (rewrite Hz) in "V".
   Qed.
 
-  Lemma type_ptr_array_element_block (p : ptr) (ty : Rtype)
+  Lemma _at_type_ptrR_array_element_block (p : ptr) (ty : Rtype)
       (n i sz : N) (q : cQp.t) :
     class_free_type ty ->
     size_of σ ty = Some sz ->
     realign_ok ty sz = true ->
     (i < n)%N ->
-    type_ptr (Tarray ty n) p |--
+    p |-> type_ptrR (Tarray ty n) |--
       (p .[ Tbyte ! Z.of_N (i * sz) ] |-> blockR sz q
        ∗-∗ p .[ ty ! Z.of_N i ] |-> blockR sz q).
   Proof.
     intros Hty Hsz Hok Hi. iIntros "#T".
-    iDestruct (type_ptr_o_sub p i n ty Hi with "T") as "#E".
+    iDestruct (_at_type_ptrR_o_sub p i n ty Hi with "T") as "#E".
     destruct (N.eq_dec sz 0%N) as [->|Hnz].
     - rewrite N.mul_0_r !offset_ptr_sub_0 // blockR_eq /blockR_def /=.
       rewrite !_offsetR_sub_0 // !right_id.
-      iSplit; iIntros "_"; by iApply type_ptr_valid.
+      iSplit; iIntros "_";
+        first [ by iApply (_at_mono _ _ (type_ptrR_validR _) with "T")
+              | by iApply (_at_mono _ _ (type_ptrR_validR _) with "E") ].
     - have Harray : size_of σ (Tarray ty n) = Some (n * sz)%N.
       { by rewrite /= Hsz Hok /=. }
-      iDestruct (type_ptr_raw_type_ptrs with "T") as "#RA"; [done|by eexists|].
-      iDestruct (type_ptr_raw_type_ptrs with "E") as "#RT"; [done|by eexists|].
+      iDestruct (_at_type_ptrR_raw_type_ptrs with "T") as "#RA"; [done|by eexists|].
+      iDestruct (_at_type_ptrR_raw_type_ptrs with "E") as "#RT"; [done|by eexists|].
       iDestruct (raw_type_ptrs_Tarray_elem i p ty n sz ltac:(lia) Hsz Hi with "RA") as "#RB".
       have Hz : (Z.of_N sz * Z.of_N i = Z.of_N (i * sz))%Z by lia.
       iEval (rewrite Hz) in "RB".
-      iDestruct (type_ptr_obj_repr_byte (Tarray ty n) p (i * sz) (n * sz)
+      iDestruct (_at_type_ptrR_obj_repr_byte (Tarray ty n) p (i * sz) (n * sz)
         Hty Harray ltac:(nia) with "T") as "#B".
-      iDestruct (type_ptr_obj_repr_byte ty (p .[ ty ! Z.of_N i ]) 0 sz
+      iDestruct (_at_type_ptrR_obj_repr_byte ty (p .[ ty ! Z.of_N i ]) 0 sz
         Hty Hsz ltac:(lia) with "E") as "#EB".
       iEval (rewrite offset_ptr_sub_0 //) in "EB".
       have Hcong : ptr_cong σ (p .[ Tbyte ! Z.of_N (i * sz) ]) (p .[ ty ! Z.of_N i ]).
@@ -749,13 +750,13 @@ Section typed_array_blocks.
 
   (** Moving an element's storage between its byte offset and its typed
       offset. Only at types without classes, where [tblockR] is bytes. *)
-  Lemma type_ptr_array_element_tblock (p : ptr) (ty : Rtype)
+  Lemma _at_type_ptrR_array_element_tblock (p : ptr) (ty : Rtype)
       (n i sz : N) (q : cQp.t) :
     tblockR_raw_type ty ->
     size_of σ ty = Some sz ->
     realign_ok ty sz = true ->
     (i < n)%N ->
-    type_ptr (Tarray ty n) p |--
+    p |-> type_ptrR (Tarray ty n) |--
       (p .[ Tbyte ! Z.of_N (i * sz) ] |-> tblockR ty q
        ∗-∗ p .[ ty ! Z.of_N i ] |-> tblockR ty q).
   Proof.
@@ -767,10 +768,10 @@ Section typed_array_blocks.
     { rewrite aligned_ofR.unlock Hal. iSplit.
       - iIntros "(%a & %Ha & H)". by simplify_eq.
       - iIntros "H". iExists al. by iFrame. }
-    iDestruct (type_ptr_array_element_block p ty n i sz q Hraw Hsz Hok Hi with "T") as "#C".
-    iDestruct (type_ptr_o_sub p i n ty Hi with "T") as "#E".
-    iDestruct (type_ptr_aligned_ofR with "E") as "#EA".
-    iDestruct (type_ptr_aligned_ofR with "T") as "#A".
+    iDestruct (_at_type_ptrR_array_element_block p ty n i sz q Hraw Hsz Hok Hi with "T") as "#C".
+    iDestruct (_at_type_ptrR_o_sub p i n ty Hi with "T") as "#E".
+    iDestruct (_at_type_ptrR_aligned_ofR with "E") as "#EA".
+    iDestruct (_at_type_ptrR_aligned_ofR with "T") as "#A".
     have HAarray : aligned_ofR (Tarray ty n) -|- aligned_ofR ty.
     { by rewrite !aligned_ofR.unlock align_of_array. }
     iEval (rewrite HAarray) in "A".
@@ -780,7 +781,7 @@ Section typed_array_blocks.
     - iDestruct ("C" with "B") as "$".
       iEval (rewrite -_at_offsetR -(aligned_ofR_byte_sub ty sz i Hsz Hok) !_at_sep).
       iFrame "A".
-      iApply (type_ptr_valid with "T").
+      iApply (_at_mono _ _ (type_ptrR_validR _) with "T").
   Qed.
 
   (** Typed offsets require evidence for an array object. In particular,
@@ -789,7 +790,7 @@ Section typed_array_blocks.
     tblockR_raw_type ty ->
     size_of σ ty = Some sz ->
     realign_ok ty sz = true ->
-    type_ptr (Tarray ty n) p |--
+    p |-> type_ptrR (Tarray ty n) |--
       (p |-> tblockR (Tarray ty n) q ∗-∗
        p |-> (aligned_ofR ty **
          .[ ty ! Z.of_N n ] |-> validR **
@@ -803,20 +804,20 @@ Section typed_array_blocks.
     setoid_rewrite _at_offsetR.
     iSplit.
     - iIntros "(A & _ & B)". iFrame "A". iSplit.
-      + by iApply (type_ptr_array_end p ty n ltac:(eauto) with "T").
+      + by iApply (_at_type_ptrR_array_end p ty n ltac:(eauto) with "T").
       + iApply (big_sepL_impl with "B"). iIntros "!>" (k i Hi) "B".
         have Hin : (N.of_nat i < n)%N.
         { apply lookup_seq in Hi. lia. }
-        iDestruct (type_ptr_array_element_tblock p ty n (N.of_nat i) sz q Hraw Hsz Hok Hin with "T") as "C".
+        iDestruct (_at_type_ptrR_array_element_tblock p ty n (N.of_nat i) sz q Hraw Hsz Hok Hin with "T") as "C".
         have HiZ : Z.of_N (N.of_nat i) = Z.of_nat i by lia.
         iEval (rewrite HiZ) in "C". by iApply "C".
     - iIntros "(A & _ & B)". iFrame "A". iSplit.
-      + iApply (type_ptr_byte_end p (Tarray ty n) (n * sz)%N Hraw with "T").
+      + iApply (_at_type_ptrR_byte_end p (Tarray ty n) (n * sz)%N Hraw with "T").
         by rewrite /= Hsz Hok /=.
       + iApply (big_sepL_impl with "B"). iIntros "!>" (k i Hi) "B".
         have Hin : (N.of_nat i < n)%N.
         { apply lookup_seq in Hi. lia. }
-        iDestruct (type_ptr_array_element_tblock p ty n (N.of_nat i) sz q Hraw Hsz Hok Hin with "T") as "C".
+        iDestruct (_at_type_ptrR_array_element_tblock p ty n (N.of_nat i) sz q Hraw Hsz Hok Hin with "T") as "C".
         have HiZ : Z.of_N (N.of_nat i) = Z.of_nat i by lia.
         iEval (rewrite HiZ) in "C". by iApply "C".
   Qed.

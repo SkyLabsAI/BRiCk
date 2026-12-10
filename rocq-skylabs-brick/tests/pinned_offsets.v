@@ -50,13 +50,13 @@ Section concrete_model.
   Qed.
 
   (** An address does not require a physical-storage mapping. *)
-  Lemma ghost_cell_retains_address ty p q v :
+  Lemma ghost_cell_retains_address ty (p : ptr) q v :
     is_heap_type ty ->
-    type_ptr ty p ∗ mem_inj_own p None ∗ val_ p v q ∗ has_type_or_undef v ty ⊢
+    p |-> type_ptrR ty ∗ mem_inj_own p None ∗ val_ p v q ∗ has_type_or_undef v ty ⊢
     ∃ va, ⌜ptr_vaddr p = Some va⌝ ∗ p |-> tptstoR ty q v.
   Proof.
     intros Hheap. iIntros "(#T & M & V & #Hv)".
-    iDestruct (type_ptr_strict_valid with "T") as "Valid".
+    iDestruct (_at_mono _ _ (type_ptrR_svalidR _) with "T") as "Valid".
     iDestruct (_at__validR_vaddr (resolve:=σ) with "Valid") as %(va & Hva).
     iExists va. iSplit; first (iPureIntro; done).
     iApply _at_tptstoR_ghost_intro; first done. iFrame "T M V Hv".

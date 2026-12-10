@@ -106,7 +106,7 @@ Section with_cpp.
     iFrame "#".
   Qed.
   Example three_typed_ushort_cells (p : ptr) (q : cQp.t) (P : mpred) :
-    type_ptr (Tarray "unsigned short" 3) p |--
+    p |-> type_ptrR (Tarray "unsigned short" 3) |--
     ((p |-> tblockR (Tarray "unsigned short" 3) q ** P) ∗-∗
      (p |-> aligned_ofR "unsigned short" **
       p .["unsigned short" ! 3] |-> validR **
@@ -122,7 +122,7 @@ Section with_cpp.
   Qed.
 
   Example zero_stride_typed_pair (p : ptr) (q : cQp.t) :
-    type_ptr (Tarray (Tarray Tbyte 0) 2) p |--
+    p |-> type_ptrR (Tarray (Tarray Tbyte 0) 2) |--
     (p |-> tblockR (Tarray (Tarray Tbyte 0) 2) q ∗-∗
      p |-> (aligned_ofR (Tarray Tbyte 0) **
        .[Tarray Tbyte 0 ! 2] |-> validR **
@@ -135,10 +135,10 @@ Section with_cpp.
   Qed.
 
   Example zero_stride_null_not_array_object :
-    type_ptr (Tarray (Tarray Tbyte 0) 1) nullptr |-- (False : mpred).
+    nullptr |-> type_ptrR (Tarray (Tarray Tbyte 0) 1) |-- (False : mpred).
   Proof.
     iIntros "T".
-    iDestruct (type_ptr_array_end nullptr (Tarray Tbyte 0) 1 ltac:(eexists; reflexivity) with "T") as "V".
+    iDestruct (_at_type_ptrR_array_end nullptr (Tarray Tbyte 0) 1 ltac:(eexists; reflexivity) with "T") as "V".
     by iApply (_at__validR_nullptr_sub_false Relaxed (Tarray Tbyte 0) 1 ltac:(lia) with "V").
   Qed.
 

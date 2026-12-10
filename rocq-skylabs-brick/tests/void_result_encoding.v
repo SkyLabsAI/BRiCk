@@ -6,6 +6,7 @@
 Require Import skylabs.prelude.base.
 Require Import skylabs.lang.cpp.syntax.
 Require Import skylabs.lang.cpp.semantics.genv.
+Require Import skylabs.lang.cpp.model.inductive_pointers.
 Require Import skylabs.lang.cpp.semantics.types.
 Require Import skylabs.lang.cpp.model.simple_pred.
 Require Import skylabs.lang.cpp.logic.mpred.
@@ -45,8 +46,8 @@ Section with_genv.
   Proof. by move=> [H _]. Qed.
 
   (* A physical result cell uses ordinary byte ownership at the promised width. *)
-  Example physical_void_result_cell p a q :
-    type_ptr Tvoid p ** mem_inj_own p (Some a) **
+  Example physical_void_result_cell (p : PTRS_IMPL.ptr) a q :
+    p |-> type_ptrR Tvoid ** mem_inj_own p (Some a) **
     bytes a [Rundef] q ** vbytes a [Rundef] (cQp.frac q)
     |-- p |-> tptstoR Tvoid q VALUES_DEFS_IMPL.Vvoid.
   Proof.
@@ -59,8 +60,8 @@ Section with_genv.
   Qed.
 
   (* Register-only results use ghost cells and retain their value ownership. *)
-  Example ghost_void_result_cell p q :
-    type_ptr Tvoid p ** mem_inj_own p None ** val_ p VALUES_DEFS_IMPL.Vvoid q
+  Example ghost_void_result_cell (p : PTRS_IMPL.ptr) q :
+    p |-> type_ptrR Tvoid ** mem_inj_own p None ** val_ p VALUES_DEFS_IMPL.Vvoid q
     |-- p |-> tptstoR Tvoid q VALUES_DEFS_IMPL.Vvoid.
   Proof.
     iIntros "(#T & I & V)".

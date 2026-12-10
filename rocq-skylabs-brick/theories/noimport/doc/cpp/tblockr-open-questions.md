@@ -47,9 +47,9 @@ that do not depend on where the object sits.
 
 ## Settled
 
-- `type_ptr_array_element_tblock` relied on `sizeof` only as the array stride, which C++ guarantees.
+- `_at_type_ptrR_array_element_tblock` relied on `sizeof` only as the array stride, which C++ guarantees.
   It was dropped as an axiom because it moved an abstract class token between byte and typed pointers, and no
   client needed that. It is now a lemma for class-free element types (BRiCk#493).
 - `implicit_destruct_tblockR_arrayR_primR_C` is no longer a hint (auto#706): no rule asks for an array
-  `tblockR`, and the hint also needs `type_ptr` of the whole array.
+  `tblockR`, and the hint also needs `type_ptrR` of the whole array.
 - `primR ty` implies `tblockR_raw_type ty`, so the auto lemmas need no premise for it (review on auto#706).

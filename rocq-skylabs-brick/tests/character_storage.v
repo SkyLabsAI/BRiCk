@@ -96,10 +96,10 @@ Section concrete_model.
   #[local] Existing Instance Hlogic.
   Context {σ : genv}.
 
-  Lemma physical_character_cell ct n p q a :
+  Lemma physical_character_cell ct n (p : ptr) q a :
     (0 <= n < 2 ^ char_type.bitsN ct)%N ->
     let vs := Z_to_bytes (char_type.bitsize ct) Unsigned (Z.of_N n) in
-    type_ptr (Tchar_ ct) p ∗ mem_inj_own p (Some a) ∗
+    p |-> type_ptrR (Tchar_ ct) ∗ mem_inj_own p (Some a) ∗
     bytes a vs q ∗ vbytes a vs q ⊢ p |-> tptstoR (Tchar_ ct) q (Vchar n).
   Proof.
     intros Hn vs. iIntros "(T & M & B & V)".
@@ -111,9 +111,9 @@ Section concrete_model.
       by apply has_type_prop_char'.
   Qed.
 
-  Lemma physical_indeterminate_character ct p q a :
+  Lemma physical_indeterminate_character ct (p : ptr) q a :
     let vs := repeat Rundef (N.to_nat (char_type.bytesN ct)) in
-    type_ptr (Tchar_ ct) p ∗ mem_inj_own p (Some a) ∗
+    p |-> type_ptrR (Tchar_ ct) ∗ mem_inj_own p (Some a) ∗
     bytes a vs q ∗ vbytes a vs q ⊢ p |-> tptstoR (Tchar_ ct) q Vundef.
   Proof.
     intros vs. iIntros "(T & M & B & V)".

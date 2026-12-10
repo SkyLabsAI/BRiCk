@@ -51,9 +51,9 @@ Section concrete_model.
 
   Lemma bad_derived_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
-    type_ptr "Derived"%cpp_type (alloc_ptr aid 8).
+    (alloc_ptr aid 8) |-> type_ptrR "Derived"%cpp_type.
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "#B". rewrite /type_ptrR _at_as_Rep.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
@@ -96,15 +96,15 @@ Section concrete_model.
   Qed.
 
   Lemma old_base_rule_refuted
-      (old_rule : forall derived base p,
+      (old_rule : forall derived base (p : ptr),
         class_derives derived [base] ->
-        type_ptr (Tnamed derived) p ⊢ type_ptr (Tnamed base) (p ,, o_base σ derived base)) aid :
+        p |-> type_ptrR (Tnamed derived) ⊢ (p ,, o_base σ derived base) |-> type_ptrR (Tnamed base)) aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢ False.
   Proof.
     intros Haid. iIntros "#B".
     iDestruct (bad_derived_typed aid Haid with "B") as "T".
     iDestruct (old_rule _ _ _ bad_base_derives with "T") as "TB".
-    iDestruct (type_ptr_strict_valid with "TB") as "V".
+    iDestruct (_at_mono _ _ (type_ptrR_svalidR _) with "TB") as "V".
     by iApply (bad_base_not_strict with "B V").
   Qed.
 End concrete_model.
@@ -170,9 +170,9 @@ Section ordinary_base_model.
       guarded upcast below cancels that path completely. *)
   Lemma derived_backwards_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ⊢
-    type_ptr "Derived"%cpp_type (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived").
+    (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived") |-> type_ptrR "Derived"%cpp_type.
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "#B". rewrite /type_ptrR _at_as_Rep.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       rewrite _dot.unlock /DOT_dot /= in E. injection E as E. contradiction. }
@@ -205,13 +205,13 @@ Section ordinary_base_model.
 
   Lemma checked_base_cancels aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-2) 2 ⊢
-    type_ptr "Base"%cpp_type (alloc_ptr aid 8).
+    (alloc_ptr aid 8) |-> type_ptrR "Base"%cpp_type.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (derived_backwards_typed aid Haid with "B") as "T".
-    have Hrule : type_ptr "Derived"%cpp_type (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived") ⊢
-      type_ptr "Base"%cpp_type (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived" ,, o_base σ "Derived" "Base") :=
-      SimpleCPP.type_ptr_o_base_guarded _ _ _ ordinary_base_derives ordinary_base_layout.
+    have Hrule : (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived") |-> type_ptrR "Derived"%cpp_type ⊢
+      (alloc_ptr aid 8 ,, o_derived σ "Base" "Derived" ,, o_base σ "Derived" "Base") |-> type_ptrR "Base"%cpp_type :=
+      SimpleCPP._at_type_ptrR_o_base_guarded _ _ _ ordinary_base_derives ordinary_base_layout.
     rewrite (o_derived_base σ (alloc_ptr aid 8) "Base" "Derived") in Hrule.
     - by iApply Hrule.
     - exists 2%Z. rewrite parent_offset.unlock. vm_compute. reflexivity.
@@ -223,13 +223,13 @@ Section ordinary_base_model.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (checked_base_cancels aid Haid with "B") as "T".
-    by iApply (type_ptr_valid_plus_one with "T").
+    by iApply (_at_type_ptrR_valid_plus_one with "T").
   Qed.
   Lemma ordinary_derived_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 4 ⊢
-    type_ptr "Derived"%cpp_type (alloc_ptr aid 8).
+    (alloc_ptr aid 8) |-> type_ptrR "Derived"%cpp_type.
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
+    intros Haid. iIntros "#B". rewrite /type_ptrR _at_as_Rep.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
@@ -254,11 +254,11 @@ Section ordinary_base_model.
 
   Lemma checked_nonzero_base aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 4 ⊢
-    type_ptr "Base"%cpp_type (alloc_ptr aid 8 ,, o_base σ "Derived" "Base").
+    (alloc_ptr aid 8 ,, o_base σ "Derived" "Base") |-> type_ptrR "Base"%cpp_type.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (ordinary_derived_typed aid Haid with "B") as "T".
-    by iApply (SimpleCPP.type_ptr_o_base_guarded _ _ _ ordinary_base_derives ordinary_base_layout with "T").
+    by iApply (SimpleCPP._at_type_ptrR_o_base_guarded _ _ _ ordinary_base_derives ordinary_base_layout with "T").
   Qed.
 
 End ordinary_base_model.

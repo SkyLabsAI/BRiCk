@@ -289,11 +289,6 @@ Section with_cpp.
   Instance primR_valid_observe {ty q v} : Observe validR (primR ty q v).
   Proof. rewrite -svalidR_validR -type_ptrR_svalidR; refine _. Qed.
 
-  #[global]
-  Instance observe_type_ptr_pointsto (p : ptr) ty (R : Rep) :
-    Observe (type_ptrR ty) R -> Observe (type_ptr ty p) (_at p R).
-  Proof. rewrite -_at_type_ptrR. apply _at_observe. Qed.
-
   Lemma primR_tptsto_fuzzyR ty q v : primR ty q v |-- tptsto_fuzzyR ty q v.
   Proof. rewrite primR.unlock initializedR.unlock. iIntros "(_ & _ & $)". Qed.
 

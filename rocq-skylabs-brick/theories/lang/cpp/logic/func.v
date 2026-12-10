@@ -1150,7 +1150,7 @@ constructor kinds here
 
 † It is not necessarily initialized, e.g. because primitive fields are
 not initialized (you get an [uninitR]), but you will get something
-that implies [type_ptr].
+that implies [type_ptrR].
 *)
 #[local] Definition wp_ctor' `{Σ : cpp_logic, σ : genv} (u : bool) (tu : translation_unit)
     (ctor : Ctor) (args : list ptr) (Q : ptr -> epred) : mpred :=

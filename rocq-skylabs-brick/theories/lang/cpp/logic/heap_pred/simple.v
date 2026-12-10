@@ -75,12 +75,12 @@ Section with_cpp.
     type_ptrR ty |-- aligned_ofR ty.
   Proof.
     apply Rep_entails_at => p.
-    by rewrite _at_type_ptrR type_ptr_aligned_pure aligned_ofR_aligned_ptr_ty.
+    by rewrite _at_type_ptrR_aligned_pure aligned_ofR_aligned_ptr_ty.
   Qed.
 
-  Lemma type_ptr_aligned_ofR p ty :
-    type_ptr ty p |-- p |-> aligned_ofR ty.
-  Proof. by rewrite -type_ptrR_aligned_ofR _at_type_ptrR. Qed.
+  Lemma _at_type_ptrR_aligned_ofR p ty :
+    p |-> type_ptrR ty |-- p |-> aligned_ofR ty.
+  Proof. by rewrite -type_ptrR_aligned_ofR. Qed.
 
   (** ** [derivationR] *)
   #[global] Instance derivationR_as_frac cls mdc :

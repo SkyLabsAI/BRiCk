@@ -70,16 +70,16 @@ Section with_cpp.
                                       *)
         (* 4) The existence of the "object representation" of an object of type [ty] -
            |  in conjunction with the premises - justifies "lowering" any
-           |  [type_ptr ty (p ,, o)] fact to a family of [type_ptr Tbyte (p ,, .[Tbyte ! i])]
+           |  [(p ,, o) |-> type_ptrR ty] fact to a family of [(p ,, .[Tbyte ! i]) |-> type_ptrR Tbyte]
            |  facts - where [i] is a byte-offset that "covers" the [sizeof(ty)].
            v *)
-        type_ptr ty (p ,, o) |-- type_ptr Tbyte (p ,, .[ Tbyte ! i ]).
+        (p ,, o) |-> type_ptrR ty |-- (p ,, .[ Tbyte ! i ]) |-> type_ptrR Tbyte.
     Parameter (q : ptr).
     Let p := q .[ Tushort ! -1000 ].
     Let o := .[ Tushort ! 1000 ].
 
     Lemma type_ptr_obj_repr_full_bad :
-      type_ptr Tbyte (p ,, o) |-- type_ptr Tbyte (p ,, .[ Tuchar ! 2000 ]).
+      (p ,, o) |-> type_ptrR Tbyte |-- (p ,, .[ Tuchar ! 2000 ]) |-> type_ptrR Tbyte.
     Proof using type_ptr_obj_repr_full.
       subst p o.
       iIntros "tptr".

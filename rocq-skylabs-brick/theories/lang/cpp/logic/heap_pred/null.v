@@ -42,8 +42,8 @@ Section with_cpp.
   #[global] Instance type_ptrR_observe_nonnull ty :
     Observe nonnullR (type_ptrR ty).
   Proof.
-    rewrite nonnullR.unlock type_ptrR_eq /type_ptrR_def.
-    exact: as_Rep_observe.
+    apply observe_at => p. rewrite _at_nonnullR.
+    exact: _at_type_ptrR_observe_nonnull.
   Qed.
 
   Lemma null_nonnull (R : Rep) : nullR |-- nonnullR -* R.

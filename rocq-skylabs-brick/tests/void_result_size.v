@@ -11,10 +11,10 @@ Require Import skylabs.iris.extra.proofmode.proofmode.
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
 
-  (* BRiCk no longer assumes [type_ptr_size]. Assume it locally to check that
+  (* BRiCk no longer assumes [type_ptrR_size]. Assume it locally to check that
      the original size contradiction stays refuted. *)
-  Hypothesis type_ptr_size : forall ty p,
-    type_ptr ty p |-- [| is_Some (size_of σ ty) |].
+  Hypothesis _at_type_ptrR_size : forall ty (p : ptr),
+    p |-> type_ptrR ty |-- [| is_Some (size_of σ ty) |].
 
   Example void_result_has_one_byte : size_of σ Tvoid = Some 1%N.
   Proof. reflexivity. Qed.
@@ -34,7 +34,7 @@ Section with_cpp.
   Proof.
     iIntros "R".
     iDestruct (observe (p |-> type_ptrR Tvoid) with "R") as "#T".
-    rewrite _at_type_ptrR type_ptr_size.
+    rewrite _at_type_ptrR_size.
     Fail by iDestruct "T" as %[? ?].
   Abort.
 End with_cpp.

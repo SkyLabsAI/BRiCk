@@ -64,9 +64,9 @@ Trusted, and justified by the table above:
   `tblockR_raw_type ty`, which holds when `ty` contains no class type, looking through arrays and
   qualifiers (`class_free_type`, `semantics/types.v`). An object of class-free type is never a base
   subobject. The ABI does not reuse its tail, also when it is a `[[no_unique_address]]` member.
-- `type_ptr_obj_repr_byte` (`logic/pred.v`) gives `type_ptr Tbyte (p .[Tbyte ! i])` for each
+- `_at_type_ptrR_obj_repr_byte` (`logic/pred.v`) gives `(p .[Tbyte ! i]) |-> type_ptrR Tbyte` for each
   `i < size_of σ ty` only when `class_free_type ty`. The lemmas that use it have the same premise:
-  `type_ptr_obj_repr`, `type_ptr_raw_type_ptrs`, `type_ptr_byte_end`, and the `blockR` transports in
+  `_at_type_ptrR_obj_repr`, `_at_type_ptrR_raw_type_ptrs`, `_at_type_ptrR_byte_end`, and the `blockR` transports in
   `logic/object_repr.v`. At a class type, the axiom would claim bytes that the object possibly does
   not own. These bytes can be after the end of the complete object. An example, with clang 22 on
   x86-64:
@@ -94,6 +94,6 @@ Deliberately not trusted:
    `CXXRecordDecl::isEmpty`).
 2. A type-level rule: when `dsize == nvsize == sizeof` and the class is not empty,
    `tblockR (Tnamed cls)` is `blockR sizeof ** alignedR` at every position.
-   `type_ptr_obj_repr_byte` then also applies to `Tnamed cls`.
+   `_at_type_ptrR_obj_repr_byte` then also applies to `Tnamed cls`.
 3. Optionally, evidence of an object's position (complete object, array element or ordinary member).
    With it, other classes own `sizeof` bytes wherever they are not potentially overlapping.

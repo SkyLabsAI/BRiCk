@@ -69,8 +69,8 @@ Section validR.
     type_ptrR ty ⊢@{RepI} .[ ty ! 1 ] |-> validR .
   Proof.
     apply Rep_entails_at => p.
-    rewrite _at_type_ptrR _at_offsetR.
-    exact: type_ptr_valid_plus_one.
+    rewrite _at_offsetR.
+    exact: _at_type_ptrR_valid_plus_one.
   Qed.
 
   (** [validR] and [_at] *)

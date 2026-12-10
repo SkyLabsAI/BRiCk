@@ -244,7 +244,7 @@ Qed.
     <<noimport/doc/cpp/sizeof.md>>.
 
     [Trealigned] can wrap a class type: cpp2v prints it for an aligned
-    typedef of a class, and [type_ptr_realigned] holds for each type. Thus
+    typedef of a class, and [_at_type_ptrR_realigned] holds for each type. Thus
     this function looks through [Trealigned]. *)
 Fixpoint class_free_type (ty : type) : bool :=
   match ty with

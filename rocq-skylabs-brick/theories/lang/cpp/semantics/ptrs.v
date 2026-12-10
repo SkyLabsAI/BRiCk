@@ -432,7 +432,7 @@ Module Type PTRS_MIXIN (Import P : PTRS_INTF_MINIMAL).
      transport resources - when the resources are even transportable in the first place.
      However, in certain limited circumstances where the integral values of pointers are
      meaningful - such as reasoning at the level of the byte-representation of an
-     object - [ptr_cong σ p1 p2] (in conjunction with [type_ptr Tbyte p1 ** type_ptr Tbyte p2])
+     object - [ptr_cong σ p1 p2] (in conjunction with [p1 |-> type_ptrR Tbyte ** p2 |-> type_ptrR Tbyte])
      /can/ be used to transport select resources.
    *)
   Definition ptr_cong : genv -> relation ptr :=

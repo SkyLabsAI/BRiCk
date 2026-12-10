@@ -24,9 +24,9 @@ Section byte_typing.
 
   Lemma byte_source_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    type_ptr "unsigned char[2]"%cpp_type (byte_source aid).
+    (byte_source aid) |-> type_ptrR "unsigned char[2]"%cpp_type.
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr /byte_source.
+    intros Haid. iIntros "#B". rewrite /type_ptrR _at_as_Rep /byte_source.
     iSplit.
     { iPureIntro. rewrite _dot.unlock /DOT_dot /=. intros E.
       apply (f_equal ptr_alloc_id) in E. simpl in E.
@@ -60,11 +60,11 @@ Section byte_typing.
 
   Lemma byte_zero_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    type_ptr "unsigned char"%cpp_type (byte_source aid).
+    (byte_source aid) |-> type_ptrR "unsigned char"%cpp_type.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (byte_source_typed aid Haid with "B") as "T".
-    have Hrule := type_ptr_obj_repr_byte "unsigned char[2]"%cpp_type
+    have Hrule := _at_type_ptrR_obj_repr_byte "unsigned char[2]"%cpp_type
       (byte_source aid) 0 2 I eq_refl ltac:(lia).
     rewrite o_sub_0 // offset_ptr_id in Hrule.
     by iApply Hrule.
@@ -72,11 +72,11 @@ Section byte_typing.
 
   Lemma byte_one_cancels aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) (-1) 1 ⊢
-    type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8).
+    (alloc_ptr aid 8) |-> type_ptrR "unsigned char"%cpp_type.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (byte_source_typed aid Haid with "B") as "T".
-    have Hrule := type_ptr_obj_repr_byte "unsigned char[2]"%cpp_type
+    have Hrule := _at_type_ptrR_obj_repr_byte "unsigned char[2]"%cpp_type
       (byte_source aid) 1 2 I eq_refl ltac:(lia).
     rewrite /byte_source -offset_ptr_dot o_dot_sub /= o_sub_0 // offset_ptr_id in Hrule.
     by iApply Hrule.
@@ -88,7 +88,7 @@ Section byte_typing.
   Proof.
     intros Haid. iIntros "B".
     iDestruct (byte_one_cancels aid Haid with "B") as "T".
-    by iApply (type_ptr_valid_plus_one with "T").
+    by iApply (_at_type_ptrR_valid_plus_one with "T").
   Qed.
 
   Lemma byte_one_past_not_strict aid :

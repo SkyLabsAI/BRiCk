@@ -415,7 +415,7 @@ Section with_cpp.
       No counterexample is known, but the general statement remains unproved:
 
       Lemma _at_anyR_ptr_congP_transport : forall p p' ty q,
-        ptr_congP σ p p' ** type_ptr ty p'
+        ptr_congP σ p p' ** p' |-> type_ptrR ty
         |-- p |-> anyR ty q -* p' |-> anyR ty q.
 
       Keep this as a conjecture rather than an admitted rule. *)

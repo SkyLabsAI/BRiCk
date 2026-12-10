@@ -55,8 +55,8 @@ Section concrete_model.
   Context {σ : genv}.
 
   (** Construction from physical resources, without a points-to premise. *)
-  Lemma physical_indeterminate_bool p q a :
-    type_ptr Tbool p ∗ mem_inj_own p (Some a) ∗
+  Lemma physical_indeterminate_bool (p : ptr) q a :
+    p |-> type_ptrR Tbool ∗ mem_inj_own p (Some a) ∗
     bytes a [Rundef] q ∗ vbytes a [Rundef] q ⊢
     p |-> tptstoR Tbool q Vundef.
   Proof.
@@ -65,8 +65,8 @@ Section concrete_model.
     iFrame. iSplit; first done. by iRight.
   Qed.
 
-  Lemma physical_indeterminate_pointer ty p q a :
-    type_ptr (Tptr (erase_qualifiers ty)) p ∗ mem_inj_own p (Some a) ∗
+  Lemma physical_indeterminate_pointer ty (p : ptr) q a :
+    p |-> type_ptrR (Tptr (erase_qualifiers ty)) ∗ mem_inj_own p (Some a) ∗
     bytes a pointer_poison q ∗ vbytes a pointer_poison q ⊢
     p |-> tptstoR (Tptr (erase_qualifiers ty)) q Vundef.
   Proof.
@@ -76,8 +76,8 @@ Section concrete_model.
     iFrame. iSplit; first done. by iRight.
   Qed.
 
-  Lemma physical_indeterminate_nullptr p q a :
-    type_ptr Tnullptr p ∗ mem_inj_own p (Some a) ∗
+  Lemma physical_indeterminate_nullptr (p : ptr) q a :
+    p |-> type_ptrR Tnullptr ∗ mem_inj_own p (Some a) ∗
     bytes a pointer_poison q ∗ vbytes a pointer_poison q ⊢
     p |-> tptstoR Tnullptr q Vundef.
   Proof.

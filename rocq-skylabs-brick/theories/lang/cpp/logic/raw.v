@@ -236,12 +236,12 @@ Section with_Σ.
 
   Lemma rawR_offset_congP_transport (p : ptr) o1 o2 q r :
     offset_congP σ o1 o2 |--
-    type_ptr Tbyte (p ,, o2) -*
+    (p ,, o2) |-> type_ptrR Tbyte -*
     p ,, o1 |-> rawR q r -*
     p ,, o2 |-> rawR q r.
   Proof.
     iIntros "#O #T2 R".
-    iDestruct (observe (type_ptr _ _) with "R") as "#T1".
+    iDestruct (observe ((p ,, o1) |-> type_ptrR Tbyte) with "R") as "#T1".
     iApply (rawR_ptr_congP_transport with "[] R").
     by iApply offset_ptr_congP.
   Qed.

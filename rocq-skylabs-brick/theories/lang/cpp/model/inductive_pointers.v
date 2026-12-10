@@ -252,7 +252,7 @@ Module PTRS_IMPL <: PTRS_INTF.
     mkOffset σ (o_base_ derived base) I.
   Definition o_derived σ base derived : offset :=
     mkOffset σ (o_derived_ base derived) I.
-  (** Qualifiers do not distinguish subscript paths: [type_ptr_erase] requires
+  (** Qualifiers do not distinguish subscript paths: [type_ptrR_erase] requires
       their one-past pointers to share the same representation as well. *)
   (** The element type that a subscript records: neither qualifiers nor
       [Trealigned] change the size, so neither distinguishes subscript

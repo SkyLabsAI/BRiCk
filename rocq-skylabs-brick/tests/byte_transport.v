@@ -34,8 +34,8 @@ Section with_cpp.
   Qed.
 
   Example transport_three_byte_block (p p' : ptr) (q : cQp.t) (P : mpred) :
-    ptr_congP σ p p' ** type_ptr (Tarray Tbyte 3) p **
-    type_ptr (Tarray Tbyte 3) p' ** p |-> blockR 3 q ** P
+    ptr_congP σ p p' ** p |-> type_ptrR (Tarray Tbyte 3) **
+    p' |-> type_ptrR (Tarray Tbyte 3) ** p |-> blockR 3 q ** P
     |-- p' |-> blockR 3 q ** P.
   Proof.
     iIntros "(#C & #T & #T' & B & F)". iFrame "F".
@@ -43,8 +43,8 @@ Section with_cpp.
   Qed.
 
   Example transport_empty_byte_block (p p' : ptr) (q : cQp.t) (P : mpred) :
-    ptr_congP σ p p' ** type_ptr (Tarray Tbyte 0) p **
-    type_ptr (Tarray Tbyte 0) p' ** p |-> blockR 0 q ** P
+    ptr_congP σ p p' ** p |-> type_ptrR (Tarray Tbyte 0) **
+    p' |-> type_ptrR (Tarray Tbyte 0) ** p |-> blockR 0 q ** P
     |-- p' |-> blockR 0 q ** P.
   Proof.
     iIntros "(#C & #T & #T' & B & F)". iFrame "F".

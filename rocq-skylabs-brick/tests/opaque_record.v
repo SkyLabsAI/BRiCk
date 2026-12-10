@@ -88,8 +88,8 @@ Section with_Sigma.
     by rewrite (align_of_genv_compat_opaque source _ _ MODd opaque_record_entry).
   Qed.
 
-  (** The type has a size, so [type_ptr "Bits" p] would stay consistent
-      even with the former axiom [type_ptr_size]. *)
+  (** The type has a size, so [type_ptrR "Bits" p] would stay consistent
+      even with the former axiom [type_ptrR_size]. *)
   Lemma opaque_record_has_size : is_Some (size_of CU "Bits").
   Proof using MODd. by rewrite runtime_record_size. Qed.
 

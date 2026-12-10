@@ -28,16 +28,16 @@ Section concrete_model.
   Qed.
 
   (** Both representations can be constructed without assuming points-to. *)
-  Lemma ghost_boolean_cell p q b :
-    type_ptr Tbool p ∗ mem_inj_own p None ∗ val_ p (Vbool b) q ⊢
+  Lemma ghost_boolean_cell (p : ptr) q b :
+    p |-> type_ptrR Tbool ∗ mem_inj_own p None ∗ val_ p (Vbool b) q ⊢
     p |-> tptstoR Tbool q (Vbool b).
   Proof.
     iIntros "(T & M & V)". iApply _at_tptstoR_ghost_intro; first done.
     iFrame. iLeft. iApply bool_value_type.
   Qed.
 
-  Lemma physical_boolean_cell p q a b :
-    type_ptr Tbool p ∗ mem_inj_own p (Some a) ∗
+  Lemma physical_boolean_cell (p : ptr) q a b :
+    p |-> type_ptrR Tbool ∗ mem_inj_own p (Some a) ∗
     bytes a (bool_bytes b) q ∗ vbytes a (bool_bytes b) q ⊢
     p |-> tptstoR Tbool q (Vbool b).
   Proof.

@@ -63,9 +63,9 @@ Section concrete_model.
   Qed.
 
   Lemma typed_null_offset_impossible ty o :
-    type_ptr ty (nullptr ,, o) ⊢ False.
+    (nullptr ,, o) |-> type_ptrR ty ⊢ False.
   Proof.
-    iIntros "H". iDestruct (type_ptr_off_nonnull with "H") as %H.
+    iIntros "H". iDestruct (_at_type_ptrR_off_nonnull with "H") as %H.
     contradiction.
   Qed.
 

@@ -52,7 +52,7 @@ Section aggregate.
   #[global] Instance structR_type_ptr_observe : forall q cls, Observe (type_ptrR (Tnamed cls)) (structR cls q).
   Proof.
     intros; eapply observe_at; intros.
-    rewrite _at_type_ptrR structR.unlock _at_as_Rep. refine _.
+    rewrite structR.unlock _at_as_Rep. refine _.
   Qed.
   #[global] Instance structR_strict_valid_observe q : Observe svalidR (structR cls q).
   Proof. rewrite -type_ptrR_svalidR; apply _. Qed.
@@ -70,7 +70,7 @@ Section aggregate.
   #[global] Instance unionR_type_ptr_observe : forall q i, Observe (type_ptrR (Tnamed cls)) (unionR cls q i).
   Proof.
     intros; eapply observe_at; intros.
-    rewrite _at_type_ptrR unionR.unlock _at_as_Rep. refine _.
+    rewrite unionR.unlock _at_as_Rep. refine _.
   Qed.
   #[global] Instance unionR_strict_valid_observe q i : Observe svalidR (unionR cls q i).
   Proof. rewrite -type_ptrR_svalidR; apply _. Qed.

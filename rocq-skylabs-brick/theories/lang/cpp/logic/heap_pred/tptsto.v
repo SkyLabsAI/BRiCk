@@ -38,11 +38,8 @@ Section tptstoR.
     Observe (has_type_or_undef v ty) (p |-> tptstoR ty q v).
   Proof. apply _at_observe_pureR, _. Qed.
 
-  #[global] Instance tptstoR_type_ptrR ty q v :
-    Observe (type_ptrR ty) (tptstoR ty q v).
-  Proof.
-    apply observe_at=>p. rewrite _at_type_ptrR. apply _at_tptstoR_type_ptr.
-  Qed.
+  (** [tptstoR_type_ptrR] is an axiom in [pred.v]. It is an instance here. *)
+  #[global] Existing Instance tptstoR_type_ptrR.
 
   #[global] Instance tptstoR_validR ty q v : Observe validR (tptstoR ty q v).
   Proof. apply observe_at=>p. rewrite -type_ptrR_validR. refine _. Qed.
