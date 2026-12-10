@@ -159,7 +159,7 @@ Module Type Expr__bitfield
     (Import DESTROY : DESTROY_F WPE CONST)
     (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
     (Import CALL : CALL_F WPE CONST DESTROY INITIALIZERS)
-    (Import E : Expr WPE CONST DESTROY INITIALIZERS CALL).
+    (Import E : EXPR_DEFS WPE CONST DESTROY INITIALIZERS CALL).
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
 
