@@ -865,30 +865,29 @@ Module Type CPP_LOGIC
 
   End with_cpp_logic.
 
-  (** [union_padding cls q active_member] is [q] ownership of
+  (** [unionR cls q active_member] is [q] ownership of
     the union padding for union [cls] for the active member
     [active_member]. When there is no active member the [active_member]
     is [None], otherwise it is [Some idx] where [idx] is the numeric
     index of member field.
     *)
-  Parameter union_padding : forall `{cpp_logic} {σ},
-    ptr -> globname -> cQp.t -> option nat -> mpred.
+  Parameter unionR : forall `{cpp_logic} {σ : genv} (cls : globname) (q : cQp.t) (i : option nat), Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance union_padding_timeless :  Timeless4 union_padding.
-    #[global] Declare Instance union_padding_fractional : forall p cls, CFractional1 (union_padding p cls).
-    #[global] Declare Instance union_padding_frac_valid : forall p cls, CFracValid1 (union_padding p cls).
+    #[global] Declare Instance union_timeless :  Timeless3 unionR.
+    #[global] Declare Instance union_fractional : forall cls, CFractional1 (unionR cls).
+    #[global] Declare Instance union_frac_valid : forall cls, CFracValid1 (unionR cls).
 
-    #[global] Declare Instance union_padding_type_ptr_observe : forall p cls q active,
-        Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
-    #[global] Declare Instance union_padding_agree : forall p cls q q' i i',
-        Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
+    #[global] Declare Instance _at_unionR_type_ptr_observe : forall p cls q i,
+        Observe (type_ptr (Tnamed cls) p) (p |-> unionR cls q i).
+    #[global] Declare Instance unionR_agree : forall cls q q' i i',
+        Observe2 [| i = i' |] (unionR cls q i) (unionR cls q' i').
 
-    (** See [struct_padding_live]. *)
-    Axiom union_padding_live : forall p cls q i,
-      union_padding p cls q i |-- live_ptr p ** True.
+    (** See [_at_structR_live]. *)
+    Axiom _at_unionR_live : forall p cls q i,
+      p |-> unionR cls q i |-- live_ptr p ** True.
 
   End with_cpp_logic.
 
@@ -1474,14 +1473,6 @@ Section with_cpp.
   Lemma live_has_alloc_id p :
     live_ptr p ⊢ ∃ aid, [| ptr_alloc_id p = Some aid |] ∗ live_alloc_id aid.
   Proof. rewrite /live_ptr; iIntros. case: (ptr_alloc_id p) => /= [aid|]; eauto. Qed.
-
-  #[global] Instance union_padding_as_fractional p cls : AsCFractional1 (union_padding p cls).
-  Proof. solve_as_cfrac. Qed.
-
-  #[global] Instance union_padding_strict_valid_observe p q cls i : Observe (strict_valid_ptr p) (union_padding p cls q i).
-  Proof. rewrite -type_ptr_strict_valid; apply _. Qed.
-  #[global] Instance union_padding_valid_observe p q cls i : Observe (valid_ptr p) (union_padding p cls q i).
-  Proof. rewrite -strict_valid_valid; apply _. Qed.
 
 End with_cpp.
 
