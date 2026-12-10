@@ -494,7 +494,7 @@ Definition wp_initialize `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (�
 
 Lemma wp_initialize_unqualified_well_typed `{Σ : cpp_logic, σ : genv}
   tu ρ cv ty addr init (Q : FreeTemps.t -> epred) :
-      wp_initialize_unqualified tu ρ cv ty addr init (fun free => reference_to (to_heap_type ty) addr -* Q free)
+      wp_initialize_unqualified tu ρ cv ty addr init (fun free => addr |-> reference_toR (to_heap_type ty) -* Q free)
   |-- wp_initialize_unqualified tu ρ cv ty addr init Q.
 Proof.
   rewrite wp_initialize_unqualified.unlock.
@@ -507,21 +507,21 @@ Proof.
        end.
   all: try (iApply wp_operand_frame; [ done | ];
     iIntros (??) "X Y";
-    iDestruct (observe (reference_to _ _) with "Y") as "#?";
+    iDestruct (observe ((_ : ptr) |-> reference_toR _) with "Y") as "#?";
     iApply ("X" with "Y");
-    rewrite -reference_to_erase; done).
+    rewrite -reference_toR_erase; done).
   - iApply wp_glval_frame; [ done | ];
       iIntros (??) "X Y";
-      iDestruct (observe (reference_to _ _) with "Y") as "#?".
+      iDestruct (observe ((_ : ptr) |-> reference_toR _) with "Y") as "#?".
       iApply ("X" with "Y"). rewrite /to_heap_type/=. done.
   - iApply wp_xval_frame; [ done | ];
       iIntros (??) "X Y";
-      iDestruct (observe (reference_to _ _) with "Y") as "#?";
+      iDestruct (observe ((_ : ptr) |-> reference_toR _) with "Y") as "#?";
       iApply ("X" with "Y").
     rewrite /to_heap_type/=. done.
   - iApply wp_operand_frame; [ done | ].
     iIntros (??) "[$ X] Y".
-    iDestruct (observe (reference_to _ _) with "Y") as "#?";
+    iDestruct (observe ((_ : ptr) |-> reference_toR _) with "Y") as "#?";
     iApply ("X" with "Y"); eauto.
   - (* arrays *)
     case_bool_decide; eauto.
@@ -529,13 +529,13 @@ Proof.
     iApply wp_init_frame; [ done | ].
     iIntros (?) "X Y". iApply "X".
     rewrite /to_heap_type/=.
-    rewrite reference_to_erase/=/tqualified'.
+    rewrite reference_toR_erase/=/tqualified'.
     destruct cv; simpl; eauto.
   - etransitivity; [ | apply wp_init_well_typed ].
     iApply wp_init_frame; [ done | ].
     iIntros (?) "X Y". iApply "X".
-    rewrite (reference_to_erase (Tnamed gn)).
-    rewrite reference_to_erase/=/tqualified'.
+    rewrite (reference_toR_erase (Tnamed gn)).
+    rewrite reference_toR_erase/=/tqualified'.
     destruct cv; simpl; eauto.
 Qed.
 

@@ -40,24 +40,8 @@ mlock
 Definition primR `{Σ : cpp_logic, σ : genv} (ty : Rtype) (q : cQp.t) (v : val) : Rep :=
   [| ~~ is_raw v |] ** initializedR ty q v.
 
-(* TODO: documentation needed *)
-mlock Definition reference_toR `{Σ : cpp_logic, σ : genv} (ty : Rtype) : Rep :=
-  as_Rep (reference_to ty).
-
-#[global] Instance reference_toR_knoweldge `{Σ : cpp_logic, resolve : genv}
-  : Knowledge1 reference_toR.
-Proof. rewrite reference_toR.unlock; intros. split; refine _. Qed.
-#[global] Instance reference_toR_timeless `{Σ : cpp_logic, resolve : genv}
-  : Timeless1 reference_toR.
-Proof. rewrite reference_toR.unlock; intros. refine _. Qed.
-
-
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
-
-  Lemma _at_reference_toR ty (p : ptr) :
-    p |-> reference_toR ty -|- reference_to ty p.
-  Proof. by rewrite reference_toR.unlock _at_as_Rep. Qed.
 
   Lemma _at_initializedR (p : ptr) ty q v :
     p |-> initializedR ty q v -|- has_type v ty ** p |-> tptsto_fuzzyR ty q v.
@@ -120,9 +104,9 @@ Section with_cpp.
     iExists v'. iFrame (Hval) "R T". iFrame "HR".
   Qed.
 
-  #[global] Instance _at_initializedR_reference_to p ty q v :
-    Observe (reference_to ty p) (p |-> initializedR ty q v) | 100.
-  Proof. rewrite _at_initializedR. refine _. Qed.
+  #[global] Instance initializedR_reference_toR ty q v :
+    Observe (reference_toR ty) (initializedR ty q v) | 100.
+  Proof. rewrite initializedR.unlock. refine _. Qed.
 
   Lemma test:
     forall σ ty v v',
@@ -251,9 +235,9 @@ Section with_cpp.
     iExists v'. iFrame (Hval Hraw) "R T". iFrame "HR".
   Qed.
 
-  #[global] Instance _at_primR_reference_to p ty q v :
-    Observe (reference_to ty p) (p |-> primR ty q v) | 100.
-  Proof. rewrite _at_primR. refine _. Qed.
+  #[global] Instance primR_reference_toR ty q v :
+    Observe (reference_toR ty) (primR ty q v) | 100.
+  Proof. rewrite primR.unlock. refine _. Qed.
 
 
   Lemma test:
@@ -297,27 +281,27 @@ Section with_cpp.
     Observe nonnullR (primR ty q v).
   Proof. rewrite primR.unlock. apply _. Qed.
 
-  (** ** [reference_to] *)
-  #[global] Instance reference_to_valid ty p : Observe (p |-> validR) (reference_to ty p).
-  Proof. rewrite reference_to_elim. refine _. Qed.
-  #[global] Instance reference_to_aligned ty p : Observe [| aligned_ptr_ty ty p |] (reference_to ty p).
-  Proof. rewrite reference_to_elim. refine _. Qed.
-  #[global] Instance reference_to_aligned_ofR ty (p : ptr) : Observe (p |-> aligned_ofR ty) (reference_to ty p).
-  Proof. rewrite reference_to_elim aligned_ofR_aligned_ptr_ty. refine _. Qed.
-  #[global] Instance reference_to_not_null ty p : Observe [| p <> nullptr |] (reference_to ty p).
-  Proof. rewrite reference_to_elim. refine _. Qed.
-  #[global] Instance reference_to_strict_valid ty p :
+  (** ** [reference_toR] *)
+  #[global] Instance reference_toR_valid ty : Observe validR (reference_toR ty).
+  Proof. apply observe_at => p. rewrite _at_reference_toR_elim. refine _. Qed.
+  #[global] Instance _at_reference_toR_aligned ty (p : ptr) :
+    Observe [| aligned_ptr_ty ty p |] (p |-> reference_toR ty).
+  Proof. rewrite _at_reference_toR_elim. refine _. Qed.
+  #[global] Instance reference_toR_aligned_ofR ty : Observe (aligned_ofR ty) (reference_toR ty).
+  Proof.
+    apply observe_at => p.
+    rewrite _at_reference_toR_elim aligned_ofR_aligned_ptr_ty. refine _.
+  Qed.
+  #[global] Instance _at_reference_toR_not_null ty (p : ptr) :
+    Observe [| p <> nullptr |] (p |-> reference_toR ty).
+  Proof. rewrite _at_reference_toR_elim. refine _. Qed.
+  #[global] Instance reference_toR_strict_valid ty :
     TCEq (zero_sized_array ty) false ->
-    Observe (p |-> svalidR) (reference_to ty p).
-  Proof. rewrite reference_to_elim. move => ->. refine _. Qed.
-
-
-  #[global] Instance reference_to_aligned_observe p ty :
-    Observe (p |-> aligned_ofR ty) (reference_to ty p).
-  Proof. rewrite aligned_ofR_aligned_ptr_ty reference_to_elim; refine _. Qed.
-  #[global] Instance reference_to_valid_observe p ty :
-    Observe (p |-> validR) (reference_to ty p).
-  Proof. rewrite reference_to_elim; refine _. Qed.
+    Observe svalidR (reference_toR ty).
+  Proof.
+    move => H. apply observe_at => p. rewrite _at_reference_toR_elim.
+    move: H => ->. refine _.
+  Qed.
 
   (** [forbids_raw_not_raw] shows soundness of [forbids_raw], not completeness. *)
   (* [allows_raw] is a more natural definition, but doing it completely requires

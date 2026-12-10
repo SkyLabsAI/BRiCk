@@ -102,9 +102,9 @@ Section tptstoR.
     Observe (has_type_or_undef v ty) (p |-> tptsto_fuzzyR ty q v).
   Proof. apply _at_observe_pureR, _. Qed.
 
-  #[global] Instance _at_tptsto_fuzzyR_reference_to p ty q v :
-    Observe (reference_to ty p) (p |-> tptsto_fuzzyR ty q v) | 100.
-  Proof. rewrite _at_tptsto_fuzzyR. refine _. Qed.
+  #[global] Instance tptsto_fuzzyR_reference_toR ty q v :
+    Observe (reference_toR ty) (tptsto_fuzzyR ty q v) | 100.
+  Proof. rewrite tptsto_fuzzyR.unlock. refine _. Qed.
 
   #[global] Instance tptsto_fuzzyR_type_ptrR ty q v :
     Observe (type_ptrR ty) (tptsto_fuzzyR ty q v).

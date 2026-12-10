@@ -770,7 +770,7 @@ Section with_cpp.
      -
    *)
   Axiom wp_lval_well_typed : forall {σ:genv} tu ρ e Q,
-      wp_lval tu ρ e (fun v free => reference_to (type_of e) v -* Q v free)
+      wp_lval tu ρ e (fun v free => v |-> reference_toR (type_of e) -* Q v free)
     ⊢ wp_lval tu ρ e Q.
 
   Axiom wp_lval_models : forall {σ:genv} tu ρ e Q,
@@ -1000,7 +1000,7 @@ Section with_cpp.
     ⊢ wp_init tu ρ ty p e Q.
 
   Axiom wp_init_well_typed : forall {σ:genv} tu ty ρ p e Q,
-      wp_init tu ρ ty p e (fun frees => reference_to ty p -* Q frees)
+      wp_init tu ρ ty p e (fun frees => p |-> reference_toR ty -* Q frees)
     ⊢ wp_init tu ρ ty p e Q.
 
   Axiom wp_init_frame : forall σ tu1 tu2 ρ ty p e k1 k2,
@@ -1211,7 +1211,7 @@ Section with_cpp.
     : forall {resolve:genv}, translation_unit -> region -> Expr -> M ptr.
 
   Axiom wp_xval_well_typed : forall {σ:genv} tu ρ e Q,
-      wp_xval tu ρ e (fun v free => reference_to (type_of e) v -* Q v free)
+      wp_xval tu ρ e (fun v free => v |-> reference_toR (type_of e) -* Q v free)
     ⊢ wp_xval tu ρ e Q.
 
   Axiom wp_xval_shift : forall {σ:genv} tu ρ e Q,

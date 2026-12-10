@@ -248,8 +248,8 @@ Module Type Expr.
       | Trv_ref ty =>
           Exists r,
           (Exists q, p |-> primR (Tref $ erase_qualifiers ty) q (Vref r) ** True) //\\ Q r
-          (* The rules for [primR] guarantee [reference_to ty r] *)
-      | _ => reference_to (erase_qualifiers t) p ** Q p
+          (* The rules for [primR] guarantee [r |-> reference_toR ty] *)
+      | _ => p |-> reference_toR (erase_qualifiers t) ** Q p
       end.
 
     (* variables and global object references are lvalues *)
@@ -273,7 +273,7 @@ Module Type Expr.
          | Some t =>
              letI* base, free := wp_operand e in
              match base with
-             | Vptr p => reference_to (erase_qualifiers t) p ** Q p free
+             | Vptr p => p |-> reference_toR (erase_qualifiers t) ** Q p free
              | _ => False
              end
          | _ => False
@@ -444,11 +444,11 @@ Module Type Expr.
        if side then
          let* '(base, idx), free := eval2 ooe (wp_ptr vc e) (wp_int i) in
          let addr := base .[ erase_qualifiers t ! idx ] in
-         reference_to t addr ** Q addr free
+         addr |-> reference_toR t ** Q addr free
        else
          let* '(idx, base), free := eval2 ooe (wp_int e) (wp_ptr vc i) in
          let addr := base .[ erase_qualifiers t ! idx ] in
-         reference_to t addr ** Q addr free)
+         addr |-> reference_toR t ** Q addr free)
       |-- wp_lval (Esubscript e i t) Q.
 
     (* [Esubscript e i _] when one operand is an array xvalue
@@ -459,11 +459,11 @@ Module Type Expr.
            if side then
            let* '(base, idx), free := eval2 ooe (wp_xval e) (wp_int i) in
            let addr := base .[ erase_qualifiers t ! idx ] in
-           reference_to t addr ** Q addr free
+           addr |-> reference_toR t ** Q addr free
          else
            let* '(idx, base), free := eval2 ooe (wp_int e) (wp_xval i) in
            let addr := base .[ erase_qualifiers t ! idx ] in
-           reference_to t addr ** Q addr free)
+           addr |-> reference_toR t ** Q addr free)
       |-- wp_xval (Esubscript e i t) Q.
 
     (** * Unary Operators
@@ -495,7 +495,7 @@ Module Type Expr.
                         (* This side-condition is not redundant for [&*p].
                            [aligned_ofR] should be implied by the fact
                            that the pointer [v] is well typed. *)
-                        reference_to (erase_qualifiers ty) p **
+                        p |-> reference_toR (erase_qualifiers ty) **
                         Q p free
                       | _ => False
                       end)
@@ -829,12 +829,12 @@ Module Type Expr.
 
     Axiom wp_lval_cast_noop : forall ty e Q,
           (letI* p, free := wp_glval e in
-           reference_to ty p ** Q p free)
+           p |-> reference_toR ty ** Q p free)
       |-- wp_lval (Ecast (Cnoop $ Tref ty) e) Q.
 
     Axiom wp_xval_cast_noop : forall ty e Q,
           (letI* p, free := wp_glval e in
-           reference_to ty p ** Q p free)
+           p |-> reference_toR ty ** Q p free)
       |-- wp_xval (Ecast (Cnoop $ Trv_ref ty) e) Q.
 
     Definition int2bool_not_num (v : val) : Set.
@@ -1102,7 +1102,7 @@ Module Type Expr.
           | Some off =>
             wp_glval e (fun addr free =>
               let addr' := addr ,, off in
-              reference_to ty addr' ** Q addr' free)
+              addr' |-> reference_toR ty ** Q addr' free)
           | _ => False
           end
       | _, _ => False
@@ -1116,7 +1116,7 @@ Module Type Expr.
           | Some off =>
               wp_glval e (fun addr free =>
                 let addr' := addr ,, off in
-                reference_to ty addr' ** Q addr' free)
+                addr' |-> reference_toR ty ** Q addr' free)
           | _ => False
           end
       | _, _ => False
@@ -1153,7 +1153,7 @@ Module Type Expr.
           | Some off =>
             wp_glval e (fun addr free =>
               let addr' := addr ,, off in
-              reference_to ty addr' ** Q addr' free)
+              addr' |-> reference_toR ty ** Q addr' free)
           | _ => False
           end
       | _, _ => False
@@ -1167,7 +1167,7 @@ Module Type Expr.
           | Some off =>
               wp_glval e (fun addr free =>
                 let addr' := addr ,, off in
-                reference_to ty addr' ** Q addr' free)
+                addr' |-> reference_toR ty ** Q addr' free)
           | _ => False
           end
       | _, _ => False
@@ -2440,7 +2440,7 @@ Module Type Expr.
         or not. It evaluates the elements [es] from left to right as operands,
         as [wp_initialize] does for one scalar. Then the abstract machine
         chooses the address [p] and a fraction [q], and gives [q] of a
-        <<const>> array that holds the values, and [reference_to] for the
+        <<const>> array that holds the values, and [reference_toR] for the
         array, which the constructor argument needs. The machine does not
         promise a fresh object, so two arrays with the same values can share
         [p]. If the elements are not constant, the array is a unique temporary,
@@ -2473,7 +2473,7 @@ Module Type Expr.
               (Econstructor (std_initlist_ctor cls aety) (ctor_args backing) ty) = Some ty |] **
          wp_operands tu ρ es (fun vs free =>
            Forall (p : ptr) (q : Qp),
-             reference_to (Tarray ety n) p -*
+             p |-> reference_toR (Tarray ety n) -*
              p |-> arrayR ety (fun v => tptsto_fuzzyR ety (cQp.c q) v) vs -*
              wp_init tu (Rbind (localname.opaque 0) p ρ) ty base
                (Econstructor (std_initlist_ctor cls aety)

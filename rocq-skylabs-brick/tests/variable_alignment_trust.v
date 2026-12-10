@@ -9,7 +9,7 @@ Require Import stdpp.fin_maps.
 
 (** * Variables whose declared alignment BRiCk cannot trust
 
-[init_validR] gives [reference_to] at the type that cpp2v prints for a
+[init_validR] gives [reference_toR] at the type that cpp2v prints for a
 variable, so with its alignment. cpp2v prints these variables as
 [Tunsupported], or at the lowest alignment of their declarations:
 - a C-linkage variable named in the C++ mangling namespace: [_ZN1N1xE] below is

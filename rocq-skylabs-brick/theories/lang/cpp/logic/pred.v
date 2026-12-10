@@ -151,7 +151,7 @@ Module Type CPP_LOGIC
     Parameter has_type : ∀ `{cpp_logic} {σ}, val -> type -> mpred.
 
     (**
-       [reference_to ty p] states that the location [p] stores a value of type [ty].
+       [p |-> reference_toR ty] states that the location [p] stores a value of type [ty].
        Being a reference is stronger than being a pointer because pointers allow
        past-the-end pointers while references do not.
 
@@ -161,7 +161,7 @@ Module Type CPP_LOGIC
        <<
        struct C { int& r; } x;
        >>
-       then [reference_to (Tref Tint) (x ., ``::C::r``)].
+       then [(x ., ``::C::r``) |-> reference_toR (Tref Tint)].
 
        In the future, [has_type (Vref (x ., ``::C::r``)) (Tref (Tref Tint))]
        may not hold since [Tref (Tref Tint)] is not a valid C++ type. The
@@ -173,13 +173,13 @@ Module Type CPP_LOGIC
        <<
        { long x; *static_cast<int*>(&x); }
        >>
-       because [reference_to] only guarantees alignment, not anything
+       because [reference_toR] only guarantees alignment, not anything
        about the dynamic type of the object. Requiring a property of the dynamic
        type of the object would require us to carry type information in
        [p |-> svalidR] (which would make it something like a pre-construction
        state of [type_ptrR]).
      *)
-    Parameter reference_to : forall `{cpp_logic} {σ}, type -> ptr -> mpred.
+    Parameter reference_toR : forall `{cpp_logic} {σ : genv} (ty : Rtype), Rep.
 
     Section with_genv.
       Context `{cpp_logic} {σ}.
@@ -213,21 +213,21 @@ Module Type CPP_LOGIC
 
       (* These two definitions are needed because of [tptsto_has_type] *)
       Axiom has_type_ref' : ∀ p ty,
-        has_type (Vref p) (Tref ty) |-- reference_to ty p.
+        has_type (Vref p) (Tref ty) |-- p |-> reference_toR ty.
       Axiom has_type_rv_ref' : ∀ p ty,
-        has_type (Vref p) (Trv_ref ty) |-- reference_to ty p.
+        has_type (Vref p) (Trv_ref ty) |-- p |-> reference_toR ty.
 
-      #[global] Declare Instance reference_to_knowledge : Knowledge2 reference_to.
-      #[global] Declare Instance reference_to_timeless : Timeless2 reference_to.
+      #[global] Declare Instance reference_toR_knowledge : Knowledge1 reference_toR.
+      #[global] Declare Instance reference_toR_timeless : Timeless1 reference_toR.
 
-      (* NOTE: this is almost derivable from [reference_to_intro] and
-         [reference_to_elim] except for the issue with non-standard types. *)
-      Axiom reference_to_erase : forall ty p,
-          reference_to ty p -|- reference_to (erase_qualifiers ty) p.
+      (* NOTE: this is almost derivable from [_at_reference_toR_intro] and
+         [_at_reference_toR_elim] except for the issue with non-standard types. *)
+      Axiom reference_toR_erase : forall ty,
+          reference_toR ty -|- reference_toR (erase_qualifiers ty).
 
       (** The introduction and elimination forms are not the same
           to avoid using [has_type] as types that are not C++ types.
-          In practice, the only way to prove a [reference_to] is to have
+          In practice, the only way to prove a [reference_toR] is to have
           a [tptstoR] assertion.
 
           **A note on 0-sized objects**
@@ -240,10 +240,10 @@ Module Type CPP_LOGIC
           Mitigation: We currently address this by forbidding reasoning about
                       constructors of 0-sized objects.
        *)
-      Axiom reference_to_intro : forall ty p,
-          p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* reference_to ty p.
-      Axiom reference_to_elim : forall ty p,
-          reference_to ty p |--
+      Axiom _at_reference_toR_intro : forall ty p,
+          p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* p |-> reference_toR ty.
+      Axiom _at_reference_toR_elim : forall ty (p : ptr),
+          p |-> reference_toR ty |--
             [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
             p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
 
@@ -325,8 +325,8 @@ Module Type CPP_LOGIC
     #[global] Declare Instance tptstoR_welltyped : forall {σ} ty q v,
       Observe (pureR (has_type_or_undef v ty)) (tptstoR ty q v).
 
-    #[global] Declare Instance _at_tptstoR_reference_to : forall {σ} p ty q v,
-      Observe (reference_to ty p) (p |-> tptstoR ty q v) | 100.
+    #[global] Declare Instance tptstoR_reference_toR : forall {σ} ty q v,
+      Observe (reference_toR ty) (tptstoR ty q v) | 100.
 
     (**
     NOTE: We'll eventually need the stronger [tptstoR_learn : ∀ {σ} ty

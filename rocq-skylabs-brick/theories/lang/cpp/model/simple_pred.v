@@ -1263,9 +1263,10 @@ Module SimpleCPP.
       | _ => [| nonptr_prim_type (value_type ty) |]
       end.
 
-    Definition reference_to (ty : type) (p : ptr) : mpred :=
-      [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
-        p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
+    Definition reference_toR (ty : type) : Rep :=
+      as_Rep (fun p =>
+        [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
+          p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR).
 
     Definition has_type_or_undef (v : val) ty : mpred :=
       has_type v ty \\// [| v = Vundef |].
@@ -1345,9 +1346,9 @@ Module SimpleCPP.
       Qed.
 
       Lemma has_type_ref' p ty :
-        has_type (Vref p) (Tref ty) |-- reference_to ty p.
+        has_type (Vref p) (Tref ty) |-- p |-> reference_toR ty.
       Proof.
-        rewrite /has_type/=/reference_to has_type_prop_ref.
+        rewrite /has_type/=/reference_toR _at_as_Rep has_type_prop_ref.
         rewrite /strict_valid_if_not_empty_array.
         iIntros "[%Ht [#H $]]".
         destruct Ht as [? [Ht?]].
@@ -1356,41 +1357,46 @@ Module SimpleCPP.
       Qed.
 
       Lemma has_type_rv_ref' p ty :
-        has_type (Vref p) (Trv_ref ty) |-- reference_to ty p.
+        has_type (Vref p) (Trv_ref ty) |-- p |-> reference_toR ty.
       Proof.
         rewrite -has_type_ref'.
         by rewrite /has_type/= has_type_prop_ref has_type_prop_rv_ref.
       Qed.
 
-      #[global] Instance reference_to_knowledge : Knowledge2 reference_to.
+      #[global] Instance reference_toR_knowledge : Knowledge1 reference_toR.
       Proof.
-        rewrite /reference_to. intros. case_match; split; refine _.
+        rewrite /reference_toR. intros ty. split.
+        - apply as_Rep_persistent. intros p. case_match; refine _.
+        - apply as_Rep_affine. intros p. case_match; refine _.
       Qed.
-      #[global] Instance reference_to_timeless : Timeless2 reference_to.
-      Proof. rewrite /reference_to. intros. case_match; refine _. Qed.
-
-      Theorem reference_to_erase : forall ty p,
-          reference_to ty p -|- reference_to (erase_qualifiers ty) p.
+      #[global] Instance reference_toR_timeless : Timeless1 reference_toR.
       Proof.
-        rewrite /reference_to. intros.
+        rewrite /reference_toR. intros ty. apply as_Rep_timeless.
+        intros p. case_match; refine _.
+      Qed.
+
+      Theorem reference_toR_erase : forall ty,
+          reference_toR ty -|- reference_toR (erase_qualifiers ty).
+      Proof.
+        intros ty. apply Rep_equiv_at => p. rewrite /reference_toR !_at_as_Rep.
         rewrite -aligned_ptr_ty_erase_qualifiers -zero_size_array_erase_qualifiers.
         done.
       Qed.
 
-      Theorem reference_to_intro : forall ty p,
-          p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* reference_to ty p.
+      Theorem _at_reference_toR_intro : forall ty p,
+          p |-> svalidR |-- has_type (Vptr p) (Tptr ty) -* p |-> reference_toR ty.
       Proof.
-        rewrite /has_type/reference_to/=.
-        iIntros (??) "#V [%Htype [? %Haligned]]".
+        rewrite /has_type/reference_toR/=. intros ty p. rewrite _at_as_Rep.
+        iIntros "#V [%Htype [? %Haligned]]".
         iFrame "%".
         iDestruct (observe [| _ <> nullptr |] with "V") as "#$".
         iFrame. case_match; eauto.
       Qed.
-      Theorem reference_to_elim : forall ty p,
-          reference_to ty p |--
+      Theorem _at_reference_toR_elim : forall ty (p : ptr),
+          p |-> reference_toR ty |--
             [| aligned_ptr_ty ty p |] ** [| p <> nullptr |] **
             p |-> validR ** if zero_sized_array ty then emp else p |-> svalidR.
-      Proof. rewrite /reference_to. eauto. Qed.
+      Proof. rewrite /reference_toR. intros. rewrite _at_as_Rep. eauto. Qed.
 
     End with_genv.
 
@@ -2320,16 +2326,16 @@ Module SimpleCPP.
     Proof. apply: _at_observe_pureR. apply: tptstoR_welltyped. Qed.
 
     (* TODO: the [Notation] connects to the wrong definition *)
-    #[local] Theorem _at_tptstoR_reference_to : forall p ty q (v : val),
-      Observe (reference_to ty p) (p |-> tptstoR ty q v).
+    #[local] Theorem tptstoR_reference_toR : forall ty q (v : val),
+      Observe (reference_toR ty) (tptstoR ty q v).
     Proof.
-      intros. apply: observe_intro_persistent.
+      intros. apply observe_at => p. apply: observe_intro_persistent.
       iIntros "H".
       pose proof (tptstoR_type_ptrR ty q v).
       iDestruct (observe (p |-> type_ptrR ty) with "H") as "#T".
       iEval (rewrite /type_ptrR _at_as_Rep) in "T".
       iDestruct "T" as "(%Hnn & %Hal & _ & #Hs & _)".
-      rewrite /reference_to.
+      rewrite /reference_toR _at_as_Rep.
       iFrame (Hnn Hal).
       iSplit.
       { have Hv : p |-> svalidR |-- p |-> validR.

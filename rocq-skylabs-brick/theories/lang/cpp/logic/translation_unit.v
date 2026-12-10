@@ -22,7 +22,7 @@ Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
 
   (** [init_validR ty] is what loading a program gives at the address of a
-      variable of type [ty]: [reference_to ty], that is, validity (strict
+      variable of type [ty]: [reference_toR ty], that is, validity (strict
       validity, except for zero-sized arrays) and alignment to [align_of ty]
       ([basic.align]).
 
@@ -85,7 +85,7 @@ Section with_cpp.
     denoteSymbol n o |-- (_global n) |-> svalidR.
   Proof.
     rewrite /denoteSymbol/init_validR/is_strict_valid; destruct o.
-    { rewrite _at_reference_toR reference_to_elim.
+    { rewrite _at_reference_toR_elim.
       case: (zero_sized_array t) => //= _. by iIntros "(_ & _ & _ & $)". }
     all: intros _; case_match; last done.
     all: rewrite !_at_as_Rep; auto using
@@ -99,14 +99,14 @@ Section with_cpp.
     { by rewrite denoteSymbol_strict_valid ?Hs // svalidR_validR. }
     move: Hs.
     rewrite /denoteSymbol /init_validR /is_strict_valid.
-    destruct o => //= ?. rewrite _at_reference_toR reference_to_elim.
+    destruct o => //= ?. rewrite _at_reference_toR_elim.
     by iIntros "(_ & _ & $ & _)".
   Qed.
 
-  (** The address of a variable satisfies [reference_to] at its type. *)
+  (** The address of a variable satisfies [reference_toR] at its type. *)
   Lemma denoteSymbol_var_reference_to n t e :
-    denoteSymbol n (Ovar t e) |-- reference_to t (_global n).
-  Proof. by rewrite /denoteSymbol /init_validR _at_reference_toR. Qed.
+    denoteSymbol n (Ovar t e) |-- (_global n) |-> reference_toR t.
+  Proof. by rewrite /denoteSymbol /init_validR. Qed.
 
   (** TODO incomplete *)
   Definition initSymbol (n : obj_name) (o : ObjValue) : mpred :=
@@ -189,9 +189,9 @@ Section with_cpp.
     intros Hle.
     destruct o as [t e|f|m|c|d], o' as [t' e'|f'|m'|c'|d']; try done.
     { move: Hle => /= /andb_prop [/var_type_le_inv [->|[? [? [-> [-> Hz]]]]] _]; first done.
-      rewrite /denoteSymbol/init_validR !_at_reference_toR.
-      iIntros "#R". iDestruct (reference_to_elim with "R") as "(%Ha & _ & #V & S)".
-      rewrite Hz. iApply (reference_to_intro with "S").
+      rewrite /denoteSymbol/init_validR.
+      iIntros "#R". iDestruct (_at_reference_toR_elim with "R") as "(%Ha & _ & #V & S)".
+      rewrite Hz. iApply (_at_reference_toR_intro with "S").
       rewrite has_type_ptr'. iFrame "V". iPureIntro.
       move: Ha. by rewrite /aligned_ptr_ty align_of_incomplete_array align_of_array. }
     all: rewrite {2}/denoteSymbol; case_match eqn:Hb;

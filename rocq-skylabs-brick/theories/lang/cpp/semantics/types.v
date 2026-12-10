@@ -722,7 +722,7 @@ Section with_genv.
 
   (** Function types have no size, so the axioms above leave their alignment
       open. Function addresses need no alignment, so take the minimum. This
-      lets [reference_to] hold for function designators (auto's
+      lets [reference_toR] hold for function designators (auto's
       [wp_f2p_gvar]). It does not make C++ <<alignof>> of a function type
       well-formed. *)
   Axiom align_of_function : forall ft, align_of (Tfunction ft) = Some 1%N.
