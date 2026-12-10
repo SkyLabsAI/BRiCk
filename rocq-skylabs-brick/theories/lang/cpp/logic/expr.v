@@ -663,6 +663,41 @@ Module Type Expr.
            (la |-> tptstoR (erase_qualifiers ty) 1$m rv -* Q la free))
         |-- wp_lval (Eassign l r ty) Q.
 
+    (** Writing a lane [v[i] = r] of a naturally-aligned mutable GNU vector
+        lvalue [v] in a discarded-value context (e.g. statement [v[i] = r;]).
+
+        Vector components are NOT independently addressable scalar subobjects:
+        Clang rejects [T& r = v[i]] and [&v[i]], and at [-O0] emits a
+        full-vector load-modify-store ([vmovaps]/[vmovdqa]) for lane writes.
+        Accordingly, no [wp_lval]/[wp_xval] rule applies to vector [Esubscript];
+        lane writes consume exclusive [1$m] ownership of the ENTIRE initialized
+        vector [Tvector (erase_qualifiers ety) n] (preventing both concurrent
+        lane-write races and reading uninitialized lanes in the whole-vector
+        load) and restore the vector with lane [idx]'s bytes spliced in.
+        Under-aligned ([Trealigned]) and [volatile] vectors are excluded. *)
+    Axiom wp_discard_assign_subscript_vector : forall e i r ety n t esz Q,
+        valcat_of e = Lvalue ->
+        decompose_type (type_of e) = (QM, Tvector ety n) ->
+        t = ety ->
+        size_of (erase_qualifiers ety) = Some esz ->
+        (0 < esz)%N ->
+        (let ooe_eq := evaluation_order.order_of (language_version tu) OOEqual in
+         let ooe_sub := evaluation_order.order_of (language_version tu) OOSubscript in
+         letI* '((base, idx), rv), free :=
+           eval2 ooe_eq (eval2 ooe_sub (wp_lval e) (wp_int i)) (wp_operand r) in
+         [| (0 <= idx < Z.of_N n)%Z |] **
+         Exists (bs new_lbs : list N),
+           let ety' := erase_qualifiers ety in
+           let off := (Z.to_nat idx * N.to_nat esz)%nat in
+           let bs' := take off bs ++ new_lbs ++ drop (off + N.to_nat esz) bs in
+           [| has_type_prop rv ety' |] **
+           [| raw_bytes_of_val resolve ety' rv (raw_int_byte <$> new_lbs) |] **
+           [| length new_lbs = N.to_nat esz |] **
+           [| List.Forall (fun b => (b < 256)%N) new_lbs |] **
+           base |-> primR (Tvector ety' n) 1$m (Vvec bs) **
+           (base |-> primR (Tvector ety' n) 1$m (Vvec bs') -* Q free))
+        |-- wp_discard (Eassign (Esubscript e i t) r t) Q.
+
     (** The computation of a compound assignment to an under-aligned object
         ([Trealigned n t]) happens at its underlying type [t] ([unrealign_head]);
         the object is accessed at its own type. *)
@@ -747,6 +782,64 @@ Module Type Expr.
           (Exists q, a |-> initializedR (erase_qualifiers $ type_of e) q v ** True) //\\
           Q v free
         ) |-- wp_operand (Ecast Cl2r e) Q.
+
+    (** Reading a lane [v[i]] of a naturally-aligned GNU vector glvalue
+        (lvalue, [const] lvalue, xvalue, or materialized temporary prvalue
+        such as [make_vec()[i]]).
+
+        No [wp_lval]/[wp_xval] rule exposes a scalar address for vector
+        [Esubscript]; reading requires fractional [q] ownership of the ENTIRE
+        initialized vector [Tvector (erase_qualifiers ety) n] (allowing
+        concurrent readers while blocking races with whole-vector writes) and
+        decodes lane [idx]'s byte slice via [raw_bytes_of_val]. Under-aligned
+        ([Trealigned]) and [volatile] vectors are excluded. *)
+    Axiom wp_operand_cast_l2r_subscript_vector : forall e i cv ety n t esz Q,
+        decompose_type (type_of e) = (cv, Tvector ety n) ->
+        q_volatile cv = false ->
+        t = tqualified cv ety ->
+        size_of (erase_qualifiers ety) = Some esz ->
+        (0 < esz)%N ->
+        (let ooe := evaluation_order.order_of (language_version tu) OOSubscript in
+         letI* '(base, idx), free := eval2 ooe (wp_glval e) (wp_int i) in
+         [| (0 <= idx < Z.of_N n)%Z |] **
+         Exists (bs : list N) (v : val),
+           let ety' := erase_qualifiers ety in
+           let off := (Z.to_nat idx * N.to_nat esz)%nat in
+           let lane_bs := take (N.to_nat esz) (drop off bs) in
+           (Exists q,
+             base |-> primR (Tvector ety' n) q (Vvec bs) **
+             [| raw_bytes_of_val resolve ety' v (raw_int_byte <$> lane_bs) |] **
+             [| has_type_prop v ety' |] ** True) //\\
+           Q v free)
+        |-- wp_operand (Ecast Cl2r (Esubscript e i t)) Q.
+
+    (** Value-producing lane write [y = (v[i] = r)] or [return (v[i] = r)] on a
+        naturally-aligned mutable GNU vector lvalue [v]. Requires exclusive
+        [1$m] ownership of the entire initialized vector (matching
+        [wp_discard_assign_subscript_vector]) and yields the written scalar
+        value [rv] without exposing a scalar lane address. *)
+    Axiom wp_operand_cast_l2r_assign_subscript_vector : forall e i r ety n t esz Q,
+        valcat_of e = Lvalue ->
+        decompose_type (type_of e) = (QM, Tvector ety n) ->
+        t = ety ->
+        size_of (erase_qualifiers ety) = Some esz ->
+        (0 < esz)%N ->
+        (let ooe_eq := evaluation_order.order_of (language_version tu) OOEqual in
+         let ooe_sub := evaluation_order.order_of (language_version tu) OOSubscript in
+         letI* '((base, idx), rv), free :=
+           eval2 ooe_eq (eval2 ooe_sub (wp_lval e) (wp_int i)) (wp_operand r) in
+         [| (0 <= idx < Z.of_N n)%Z |] **
+         Exists (bs new_lbs : list N),
+           let ety' := erase_qualifiers ety in
+           let off := (Z.to_nat idx * N.to_nat esz)%nat in
+           let bs' := take off bs ++ new_lbs ++ drop (off + N.to_nat esz) bs in
+           [| has_type_prop rv ety' |] **
+           [| raw_bytes_of_val resolve ety' rv (raw_int_byte <$> new_lbs) |] **
+           [| length new_lbs = N.to_nat esz |] **
+           [| List.Forall (fun b => (b < 256)%N) new_lbs |] **
+           base |-> primR (Tvector ety' n) 1$m (Vvec bs) **
+           (base |-> primR (Tvector ety' n) 1$m (Vvec bs') -* Q rv free))
+        |-- wp_operand (Ecast Cl2r (Eassign (Esubscript e i t) r t)) Q.
 
     Lemma wp_operand_cast_l2r_prim e Q :
         (
@@ -1801,12 +1894,29 @@ Module Type Expr.
       | Tbool => Some $ Vbool false
       | Tnum _ _ => Some $ Vint 0
       | Tfloat_ f => Some $ Vfloat f (float_value.zero f)
+      | Tvector ety n =>
+        if bool_decide (0 < n)%N then
+          (fun esz => Vvec (replicate (N.to_nat (n * esz)) 0%N)) <$> vector_elem_bytes ety
+        else None
       | _ => None
       end.
 
     Lemma zero_init_val_is_scalar ty v : zero_init_val ty = Some v -> is_scalar_type ty = true.
     Proof.
       rewrite /zero_init_val/is_scalar_type/representation_type /=. destruct (drop_qualifiers ty) eqn:Hdrop => //; eauto.
+    Qed.
+
+    #[local] Lemma has_vector_zero_type ety n esz :
+      (0 < n)%N ->
+      vector_elem_bytes ety = Some esz ->
+      has_type_prop (Vvec (replicate (N.to_nat (n * esz)) 0%N)) (Tvector ety n).
+    Proof.
+      intros Hn Hesz.
+      destruct (vector_elem_bytes_size_of resolve ety esz Hesz) as [Hsz Hpos].
+      apply has_vector_type.
+      - rewrite length_replicate. nia.
+      - rewrite /= Hsz /= length_replicate N2Nat.id //.
+      - apply Forall_replicate. lia.
     Qed.
 
     Lemma well_typed_zero_init_val (MOD : tu ⊧ resolve) : forall ty v,
@@ -1825,15 +1935,21 @@ Module Type Expr.
         destruct (tu.(types) !! gn) eqn:Hglobal => /= //; rewrite Hglobal /= //.
         destruct g => /=//.
         intros. do 4 eexists; split; eauto; split; eauto.
-        case_match; try congruence; inversion H; subst; simpl; split; try tauto.
-        + apply has_nullptr_type.
-        + apply has_int_type. rewrite /bitsize.bound; destruct sz,sgn; compute; intuition congruence.
-        + apply has_type_prop_char_0.
-        + apply has_type_prop_bool; eauto.
-        + apply has_float_type.
-        + eapply has_type_prop_nullptr; eauto.
+        case_match; try congruence.
+        + inversion H; subst; simpl; split; try tauto. apply has_nullptr_type.
+        + inversion H; subst; simpl; split; try tauto. apply has_int_type. rewrite /bitsize.bound; destruct sz,sgn; compute; intuition congruence.
+        + inversion H; subst; simpl; split; try tauto. apply has_type_prop_char_0.
+        + inversion H; subst; simpl; split; try tauto. apply has_type_prop_bool; eauto.
+        + inversion H; subst; simpl; split; try tauto. apply has_float_type.
+        + case_bool_decide; last congruence.
+          destruct (vector_elem_bytes t0) as [esz|] eqn:Hesz; [|discriminate].
+          injection H as <-. split; [done | exact: has_vector_zero_type].
+        + inversion H; subst; simpl; split; try tauto. eapply has_type_prop_nullptr; eauto.
       - apply has_type_prop_bool. eauto.
       - apply has_float_type.
+      - revert H1. case_bool_decide; last discriminate.
+        destruct (vector_elem_bytes t) as [esz|] eqn:Hesz; [|discriminate].
+        intros [= <-]. exact: has_vector_zero_type.
       - eapply has_type_prop_nullptr; eauto.
     Qed.
 
@@ -1845,6 +1961,19 @@ Module Type Expr.
           zero_init_val ty = Some v ->
           Q v FreeTemps.id
       |-- wp_operand (Eimplicit_init ty) Q.
+
+    (** Implicit value-initialization of a vector type produces the all-zero
+        vector value, derived from [wp_operand_implicit_init] via [zero_init_val]. *)
+    Lemma wp_operand_implicit_init_vector : forall ety n esz Q,
+          vector_elem_bytes ety = Some esz ->
+          (0 < n)%N ->
+          Q (Vvec (replicate (N.to_nat (n * esz)) 0%N)) FreeTemps.id
+      |-- wp_operand (Eimplicit_init (Tvector ety n)) Q.
+    Proof.
+      intros ety n esz Q Hesz Hn.
+      apply wp_operand_implicit_init.
+      rewrite /zero_init_val /representation_type /= bool_decide_true // Hesz //.
+    Qed.
 
     Definition marg_types (t : functype) : option (list type * function_arity) :=
       match t with
@@ -2066,6 +2195,19 @@ Module Type Expr.
           | Some v => Q v FreeTemps.id
           end
       |-- wp_operand (Einitlist nil None t) Q.
+
+    (** Empty brace initialization [V{}] of a vector type produces the all-zero
+        vector value, derived from [wp_operand_initlist_default] via [get_default]. *)
+    Lemma wp_operand_initlist_vector : forall ety n esz Q,
+          vector_elem_bytes ety = Some esz ->
+          (0 < n)%N ->
+          Q (Vvec (replicate (N.to_nat (n * esz)) 0%N)) FreeTemps.id
+      |-- wp_operand (Einitlist nil None (Tvector ety n)) Q.
+    Proof.
+      intros ety n esz Q Hesz Hn.
+      pose proof (wp_operand_initlist_default (Tvector ety n) Q) as H.
+      rewrite /= bool_decide_true // Hesz // in H.
+    Qed.
 
     Axiom wp_operand_initlist_prim : forall t e Q,
           (if prim_initializable t

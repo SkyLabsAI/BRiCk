@@ -190,6 +190,30 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
   Definition N_to_char (t : char_type.t) (z : N) : val :=
     Vchar $ trimN (char_type.bitsN t) z.
 
+  (** Pure byte size of a supported GNU/Clang vector element type
+      (independent of [genv], since vector elements are arithmetic scalars). *)
+  Definition vector_elem_bytes (ety : type) : option N :=
+    match drop_qualifiers ety with
+    | Tnum sz _ => Some (int_rank.bytesN sz)
+    | Tchar_ ct => Some (char_type.bytesN ct)
+    | Tbool => Some 1%N
+    | Tfloat_ ft => Some (float_type.bytesN ft)
+    | _ => None
+    end.
+
+  Lemma vector_elem_bytes_size_of (σ : genv) (ety : type) (esz : N) :
+    vector_elem_bytes ety = Some esz ->
+    size_of σ ety = Some esz /\ (0 < esz)%N.
+  Proof.
+    rewrite /vector_elem_bytes -size_of_drop_qualifiers.
+    destruct (drop_qualifiers ety); cbn; try discriminate; intros [= <-]; split; try reflexivity.
+    all: repeat match goal with
+         | x : int_rank.t |- _ => destruct x
+         | x : char_type.t |- _ => destruct x
+         | x : float_type.t |- _ => destruct x
+         end; vm_compute; reflexivity.
+  Qed.
+
   (* the default value for a type.
    * this is used to initialize primitives if you do, e.g.
    *   [int x{};]
@@ -202,6 +226,10 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
     | Tfloat_ f => Some (Vfloat f (float_value.zero f))
     | Tbool => Some (Vbool false)
     | Tnullptr => Some (Vptr nullptr)
+    | Tvector ety n =>
+      if bool_decide (0 < n)%N then
+        (fun esz => Vvec (replicate (N.to_nat (n * esz)) 0%N)) <$> vector_elem_bytes ety
+      else None
     | Tqualified _ t => get_default t
     (* An under-aligned object holds the values of its underlying type. *)
     | Trealigned _ t => get_default t

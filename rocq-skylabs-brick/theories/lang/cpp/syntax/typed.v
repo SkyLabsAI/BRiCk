@@ -299,15 +299,26 @@ Module decltype.
         end.
 
       Definition of_subscript (t1 t2 : decltype) (t : exprtype) : M decltype :=
-        (* we need to handle arrays and pointers.
-           Arrays can be lvalues or xvalues. An aligned typedef of an array
-           type gives an array object a [Trealigned] type.
+        (* we need to handle arrays, vectors, and pointers.
+           Arrays and vectors can be lvalues or xvalues. An aligned typedef of
+           an array type gives an array object a [Trealigned] type.
          *)
         let arithmetic t := guard (Is_true $ is_arithmetic t) in
         let array_type t := array_type (unrealign_head t) in
+        let subscript_elem (ty : type) : option type :=
+          match array_type ty with
+          | Some ety => Some ety
+          | None =>
+              qual_norm (fun cv ty =>
+                match ty with
+                | Tvector ety _ => Some $ tqualified cv ety
+                | _ => None
+                end) ty
+          end
+        in
         match drop_qualifiers t1 , drop_qualifiers t2 with
-        | Tref aty , other => const (tref QM) <$> arithmetic other <*> of_option (array_type aty)
-        | Trv_ref aty , other => const (trv_ref QM) <$> arithmetic other <*> of_option (array_type aty)
+        | Tref aty , other => const (tref QM) <$> arithmetic other <*> of_option (subscript_elem aty)
+        | Trv_ref aty , other => const (trv_ref QM) <$> arithmetic other <*> of_option (subscript_elem aty)
         | Tptr ety , other => const (Tref ety) <$> arithmetic other
         | other , Tref aty => const (tref QM) <$> arithmetic other <*> of_option (array_type aty)
         | other , Trv_ref aty => const (trv_ref QM) <$> arithmetic other <*> of_option (array_type aty)

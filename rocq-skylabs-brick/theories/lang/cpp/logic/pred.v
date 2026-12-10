@@ -998,6 +998,17 @@ Module Type VALID_PTR_AXIOMS
     Axiom type_ptr_o_sub : forall p (m n : N) ty,
       (m < n)%N ->
       type_ptr (Tarray ty n) p ⊢ type_ptr ty (p ,, _sub ty m).
+
+    (** Lane element typing for a naturally-aligned GNU vector: an element
+        within bounds inherits [type_ptr] at the lane's type when the vector
+        alignment is a multiple of the lane's alignment. *)
+    Axiom type_ptr_vector_elem : forall p (m n val_al eal : N) ty `{!RealignOk ty},
+      (m < n)%N ->
+      @align_of σ (Tvector ty n) = Some val_al ->
+      @align_of σ ty = Some eal ->
+      (eal | val_al)%N ->
+      type_ptr (Tvector ty n) p ⊢ type_ptr ty (p ,, _sub ty m).
+
   End with_cpp.
 End VALID_PTR_AXIOMS.
 
@@ -1482,6 +1493,25 @@ Section with_cpp.
     iDestruct (observe (valid_ptr (p ,, o_sub _ _ _ ,, o_sub _ _ _)) with "X") as "z".
     apply observe_type_ptr_valid_plus_one. refine _.
     by rewrite o_sub_sub.
+  Qed.
+
+  (** Past-the-end element pointer validity for a non-empty, suitably aligned
+      GNU vector, derived from [type_ptr_vector_elem] at [n - 1] and
+      [type_ptr_valid_ptr_next]. *)
+  Lemma type_ptr_vector_elem_end (p : ptr) (n val_al eal : N) (ty : Rtype) `{!RealignOk ty} :
+    (0 < n)%N ->
+    @align_of σ (Tvector ty n) = Some val_al ->
+    @align_of σ ty = Some eal ->
+    (eal | val_al)%N ->
+    type_ptr (Tvector ty n) p ⊢ valid_ptr (p ,, _sub ty n).
+  Proof.
+    intros Hn Hval Heal Hdiv.
+    iIntros "T".
+    iDestruct (type_ptr_vector_elem p (n - 1)%N n val_al eal ty
+      ltac:(lia) Hval Heal Hdiv with "T") as "Te".
+    iDestruct (observe (valid_ptr (p ,, o_sub σ ty (Z.of_N n))) with "Te") as "#$".
+    apply (type_ptr_valid_ptr_next p ty (Z.of_N n) (Z.of_N (n - 1))).
+    lia.
   Qed.
 
   Lemma same_alloc_refl p : valid_ptr p ⊢ [| same_alloc p p |].
