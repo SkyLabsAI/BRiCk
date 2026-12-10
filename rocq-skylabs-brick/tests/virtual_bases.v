@@ -114,6 +114,15 @@ Section with_cpp.
     p |-> unsettledR source true "VB" q -|- emp.
   Proof using Hσ. ids. reflexivity. Qed.
 
+  (** One step of a virtual-base identity transition (see
+      [wp_unsettle_vbases] and the others): [VB] has no token. *)
+  Ltac vb_step V :=
+    unfold wp_unsettle_vbases, wp_resettle_vbases, wp_enter_vbases, wp_leave_vbases;
+    cbn [vbases_identity List.map fst vs_vbases];
+    iExists _; iFrame V;
+    unfold vbase_settledR, vbase_unsettledR, vbase_ownR; rewrite ?ids_VB ?unsettled_VB;
+    iSplitR; [done|]; iIntros "_".
+
   Lemma G_ctor_ok (this : ptr) (Q : ptr -> epred) ctor :
     source.(symbols) !! "G::G()"%cpp_name = Some (Oconstructor ctor) ->
     ctor_spec "L" "L::L()" (vbaseR "L" "VB" (VBR 1$m)) (LR ["L"%cpp_name] 1$m) **
@@ -125,17 +134,19 @@ Section with_cpp.
     intros [= <-]. iIntros "(#SL & #SR & B & VB & HQ)".
     iApply wp_ctor_intro. cbn.
     iFrame "B". iModIntro.
+    iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
+    (* the virtual base is unsettled first *)
+    vb_step "V".
     rewrite /wp_vstruct_initializer_list ?vbase_facts_down.unlock ?wp_base_ctor_call.unlock.
     repeat (case_bool_decide; try congruence).
     iIntros "_".
-    iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
     (* [L]: its virtual base is the one of [G]. *)
     rewrite /wpi_nv_bases /= ?vbase_facts_down.unlock ?wp_base_ctor_call.unlock /=.
     iExists pvb. iFrame "V". iIntros "#VL".
     rewrite /ctor_fun_type /=.
     do 2 (erewrite glob_def_genv_compat_vstruct; last by vm_compute). cbn.
     rewrite /wp_args /= /nd_seqs /= /wp.Mret.
-    iIntros "!> BL". iApply "SL". iFrame "BL".
+    iIntros "!> BL". vb_step "VL". iApply "SL". iFrame "BL".
     iSplitL "VB". { iApply (vbaseR_intro with "VL VB"). }
     iIntros (p) "Hp L". rewrite /LR _at_sep. iDestruct "L" as "[TL L]".
     rewrite /= !interp_unfold /=. iModIntro. iFrame "Hp".
@@ -145,11 +156,11 @@ Section with_cpp.
     iFrame "TLd". iIntros "UL".
     rewrite (_ : class_vbases source "L" = ["VB"%cpp_name]); last by vm_compute.
     cbn [vbases_identity]. iExists pvb. iFrame "VL".
-    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    unfold vbase_settledR, vbase_unsettledR, vbase_ownR; rewrite ?ids_VB ?unsettled_VB.
     iSplitR; first done. iIntros "_". iModIntro.
     (* Take the virtual base back, and lend it to [R]. *)
     iDestruct (vbaseR_elim with "VL L") as "VB".
-    iExists pvb. iFrame "V". iIntros "#VR !> BR". iApply "SR". iFrame "BR".
+    iExists pvb. iFrame "V". iIntros "#VR !> BR". vb_step "VR". iApply "SR". iFrame "BR".
     iSplitL "VB". { iApply (vbaseR_intro with "VR VB"). }
     iIntros (p') "Hp' R". rewrite /RR _at_sep. iDestruct "R" as "[TR R]".
     iModIntro. iFrame "Hp'".
@@ -158,7 +169,7 @@ Section with_cpp.
     iFrame "TRd". iIntros "UR".
     rewrite (_ : class_vbases source "R" = ["VB"%cpp_name]); last by vm_compute.
     cbn [vbases_identity]. iExists pvb. iFrame "VR".
-    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    unfold vbase_settledR, vbase_unsettledR, vbase_ownR; rewrite ?ids_VB ?unsettled_VB.
     iSplitR; first done. iIntros "_". iModIntro.
     iDestruct (vbaseR_elim with "VR R") as "VB".
     (* the vtable pointer of [G] is installed after its bases: the whole
@@ -167,7 +178,7 @@ Section with_cpp.
     iFrame "UL UR". iIntros "(TGd & TLd & TRd)".
     rewrite (_ : class_vbases source "G" = ["VB"%cpp_name]); last by vm_compute.
     cbn [vbases_identity]. iExists pvb. iFrame "V".
-    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    unfold vbase_settledR, vbase_unsettledR, vbase_ownR; rewrite ?ids_VB ?unsettled_VB.
     iSplitR; first done. iIntros "_".
     (* the field of [G] *)
     default_initialize_unfold. cbn.
@@ -176,6 +187,8 @@ Section with_cpp.
     iIntros "TGs".
     (* the body *)
     iApply wp_seq. rewrite wp_block_unfold. iIntros "!> !> !>". cbn.
+    (* the virtual base gets its own identity back *)
+    vb_step "V".
     iIntros "!> %p0 Hp0". iApply ("HQ" with "Hp0").
     rewrite /GR _at_sep. iSplitR "VB"; last by iApply (vbaseR_intro with "V VB").
     rewrite /G_pre /L_pre /R_pre !_at_sep !_at_offsetR. iFrame.
@@ -201,12 +214,14 @@ Section with_cpp.
     |-- wp_dtor source dtor [this] Q.
   Proof using Hσ.
     intros [= <-]. iIntros "(#SL & #SR & G & HQ)".
-    iApply wp_dtor_intro. cbn.
-    iModIntro.
     rewrite /GR /G_pre /L_pre /R_pre !_at_sep !_at_offsetR.
     iDestruct "G" as "(((TLs & TLd) & (TRs & TRd) & TGs & TGd & Hg) & VB)".
-    iFrame "TGs".
     iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
+    iApply wp_dtor_intro. cbn.
+    (* the virtual base is settled for [G] first *)
+    vb_step "V".
+    iModIntro.
+    iFrame "TGs".
     rewrite /wpd_members /= !interp_unfold /=.
     (* the field of [G] *)
     rewrite (interp_unfold (FreeTemps.delete _ _ _)) /=.
@@ -219,7 +234,7 @@ Section with_cpp.
     iFrame "TGd TLd TRd". iIntros "(UL & UR)".
     rewrite (_ : class_vbases source "G" = ["VB"%cpp_name]); last by vm_compute.
     cbn [vbases_identity]. iExists pvb. iFrame "V".
-    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    unfold vbase_settledR, vbase_unsettledR, vbase_ownR; rewrite ?ids_VB ?unsettled_VB.
     iSplitR; first done. iIntros "_".
     (* [R], then [L]: each is settled, then borrows the virtual base of [G]. *)
     rewrite ?vbase_facts_down.unlock /=.
@@ -228,24 +243,29 @@ Section with_cpp.
     iFrame "UR". iIntros "TRd".
     rewrite (_ : class_vbases source "R" = ["VB"%cpp_name]); last by vm_compute.
     cbn [vbases_identity]. iExists pvb. iFrame "VR".
-    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    unfold vbase_settledR, vbase_unsettledR, vbase_ownR; rewrite ?ids_VB ?unsettled_VB.
     iSplitR; first done. iIntros "_".
     rewrite /wp_base_destructor /wp_mfptr.
     iApply "SR". iSplitL "VB TRs TRd".
     { rewrite /RR /R_pre !_at_sep. iFrame "TRs TRd". iApply (vbaseR_intro with "VR VB"). }
     iIntros (p) "Hp BR VB". iExists Vvoid. iFrame "Hp BR".
     iDestruct (vbaseR_elim with "VR VB") as "VB".
+    (* the virtual base is unsettled after the return *)
+    vb_step "VR". iModIntro.
     iExists pvb. iFrame "V". iIntros "#VL".
     rewrite /wp_settle_identity_all /wp_settle_identity unsettled_L ids_L.
     iFrame "UL". iIntros "TLd".
     rewrite (_ : class_vbases source "L" = ["VB"%cpp_name]); last by vm_compute.
     cbn [vbases_identity]. iExists pvb. iFrame "VL".
-    rewrite /vbase_settledR /vbase_unsettledR ids_VB unsettled_VB.
+    unfold vbase_settledR, vbase_unsettledR, vbase_ownR; rewrite ?ids_VB ?unsettled_VB.
     iSplitR; first done. iIntros "_".
     iApply "SL". iSplitL "VB TLs TLd".
     { rewrite /LR /L_pre !_at_sep. iFrame "TLs TLd". iApply (vbaseR_intro with "VL VB"). }
     iIntros (p') "Hp' BL VB". iExists Vvoid. iFrame "Hp' BL".
     iDestruct (vbaseR_elim with "VL VB") as "VB".
+    vb_step "VL". iModIntro.
+    (* the virtual base gets its own identity back *)
+    vb_step "V".
     iIntros "BG !> %p0 Hp0". iApply ("HQ" with "Hp0 BG").
     iApply (vbaseR_intro with "V VB").
   Qed.
@@ -283,17 +303,20 @@ Section with_cpp.
     rewrite /wp_args /= /nd_seqs /= /wp.Mret.
     iIntros "!> BVB". iApply "SVB". iFrame "BVB".
     iIntros (p) "Hp VB".
-    (* [VB] is unsettled until [G]'s constructor settles it, before the
-       temporaries of its initializer are destroyed *)
+    (* [VB] is unsettled until right before the call of [G]'s
+       constructor, before the temporaries of its initializer are
+       destroyed *)
     rewrite /= /wp_unsettle_identity_all /wp_unsettle_identity ids_VB unsettled_VB.
     rewrite (_ : class_vbases source "VB" = []); last by vm_compute.
     cbn [vbases_identity].
     rewrite !interp_unfold /=. iModIntro. iFrame "Hp".
     iSplitR; first done. iIntros "_". iModIntro.
-    (* 2. the constructor, on the non-virtual part *)
-    iIntros "BG". iApply "SG". iFrame "BG".
+    (* 2. the constructor, on the non-virtual part; the virtual base has
+       its own identity at the call and at the return, then it is settled
+       for [G] *)
+    iIntros "BG". vb_step "V". iApply "SG". iFrame "BG".
     iSplitL "VB". { iApply (vbaseR_intro with "V VB"). }
-    iIntros (p') "Hp' G". iModIntro. iFrame "Hp'". iIntros "C".
+    iIntros (p') "Hp' G". vb_step "V". iModIntro. iFrame "Hp'". iIntros "C".
     iApply "HQ". iFrame.
   Qed.
 
@@ -313,12 +336,19 @@ Section with_cpp.
     |-- wp_destroy_named source "G" g Q.
   Proof using Hσ.
     iIntros "(#SVB & #SG & G & C & Q)".
+    rewrite {1}/GR _at_sep. iDestruct "G" as "[G VB]".
+    iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
     iApply wp_destroy_named_intro. cbn.
     rewrite /wp_destroy_vstruct ?wpd_vbases.unlock /wp_base_destructor /wp_mfptr /=.
     iModIntro. iFrame "C".
-    iApply "SG". iFrame "G".
+    (* the virtual base has its own identity at the call and at the
+       return; then it is unsettled *)
+    vb_step "V".
+    iApply "SG". iSplitL "G VB".
+    { rewrite /GR _at_sep. iFrame "G". iApply (vbaseR_intro with "V VB"). }
     iIntros (p) "Hp BG VB". iExists Vvoid. iFrame "Hp BG".
-    iDestruct (_at_vbaseR with "VB") as (pvb) "[#V VB]".
+    iDestruct (vbaseR_elim with "V VB") as "VB".
+    vb_step "V". iModIntro.
     iExists pvb. iFrame "V".
     (* [VB] is settled right before its destructor *)
     rewrite /wp_settle_identity_all /wp_settle_identity unsettled_VB ids_VB.
@@ -579,6 +609,14 @@ Section overlap.
     case: (NM.cardinal _) => [|f] ?; [lia|]. cbn. by rewrite right_id _at_emp.
   Qed.
 
+  (** One step of a virtual-base identity transition: [E] has no token. *)
+  Ltac vb_step V :=
+    unfold wp_unsettle_vbases, wp_resettle_vbases, wp_enter_vbases, wp_leave_vbases;
+    cbn [vbases_identity List.map fst vs_vbases];
+    iExists _; iFrame V;
+    unfold vbase_settledR, vbase_unsettledR, vbase_ownR; rewrite ?ids_E ?unsettled_E;
+    iSplitR; [done|]; iIntros "_".
+
   Definition E_ctor_spec : mpred :=
     □ Forall (this : ptr) (Q : ptr -> epred),
       this |-> tblockR (Tnamed "E") 1$m **
@@ -610,17 +648,18 @@ Section overlap.
     rewrite /wp_args /= /nd_seqs /= /wp.Mret.
     iIntros "!> BE". iApply "SE". iFrame "BE".
     iIntros (p) "Hp E".
-    (* [E] is unsettled until [Empty]'s constructor settles it, before the
-       temporaries of its initializer are destroyed *)
+    (* [E] is unsettled until right before the call of [Empty]'s
+       constructor, before the temporaries of its initializer are
+       destroyed *)
     rewrite /= /wp_unsettle_identity_all /wp_unsettle_identity ids_E unsettled_E.
     rewrite (_ : class_vbases overlap "E" = []); last by vm_compute.
     cbn [vbases_identity].
     rewrite !interp_unfold /=. iModIntro. iFrame "Hp".
     iSplitR; first done. iIntros "_". iModIntro.
     (* 2. the constructor, on the non-virtual part, which overlaps [E] *)
-    iIntros "BEm". iApply "SEm". iFrame "BEm".
+    iIntros "BEm". vb_step "V". iApply "SEm". iFrame "BEm".
     iSplitL "E". { iApply (vbaseR_intro with "V E"). }
-    iIntros (p') "Hp' Em". iModIntro. iFrame "Hp'". iIntros "C".
+    iIntros (p') "Hp' Em". vb_step "V". iModIntro. iFrame "Hp'". iIntros "C".
     iApply "HQ". iFrame.
   Qed.
 
@@ -638,12 +677,17 @@ Section overlap.
     |-- wp_destroy_named overlap "Empty" e Q.
   Proof using Hσ.
     iIntros "(#SE & #SEm & Em & C & Q)".
+    rewrite {1}/EmptyR !_at_sep. iDestruct "Em" as "(Ems & Emd & Emx & E)".
+    iDestruct (_at_vbaseR with "E") as (pvb) "[#V E]".
     iApply wp_destroy_named_intro. cbn.
     rewrite /wp_destroy_vstruct ?wpd_vbases.unlock /wp_base_destructor /wp_mfptr /=.
     iModIntro. iFrame "C".
-    iApply "SEm". iFrame "Em".
+    vb_step "V".
+    iApply "SEm". iSplitL "Ems Emd Emx E".
+    { rewrite /EmptyR !_at_sep. iFrame "Ems Emd Emx". iApply (vbaseR_intro with "V E"). }
     iIntros (p) "Hp BEm E". iExists Vvoid. iFrame "Hp BEm".
-    iDestruct (_at_vbaseR with "E") as (pvb) "[#V E]".
+    iDestruct (vbaseR_elim with "V E") as "E".
+    vb_step "V". iModIntro.
     iExists pvb. iFrame "V".
     (* [E] is settled right before its destructor *)
     rewrite /wp_settle_identity_all /wp_settle_identity unsettled_E ids_E.

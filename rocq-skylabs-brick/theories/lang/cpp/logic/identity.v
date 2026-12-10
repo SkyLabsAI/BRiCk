@@ -426,6 +426,14 @@ Definition vbase_unsettledR `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
     (vb : globname) : Rep :=
   unsettledR tu true vb 1$m.
 
+(** The identity of the virtual base [vb] when a constructor or destructor of
+    a class that has [vb] as a virtual base starts or returns: [vb] is its own
+    most-derived class, as its own constructor leaves it. Thus specifications
+    of such constructors and destructors use the usual [Rep] of [vb]. *)
+Definition vbase_ownR `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
+    (vb : globname) : Rep :=
+  derivationsR tu true vb [vb] 1$m.
+
 (**
 [vbases_identity cls this from to vbs Q] exchanges, for each virtual base [vb]
 in [vbs] of the [cls] object at [this], the identity [from vb] of [vb] for [to
@@ -449,10 +457,14 @@ Definition wp_init_identity_all `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : tra
   wp_init_identity p tu cls
     (vbases_identity cls p (vbase_unsettledR tu) (vbase_settledR tu cls) (class_vbases tu cls) Q).
 
+(** [wp_unsettle_identity_all] runs right after a constructor of [b]
+    returns and [wp_settle_identity_all] right before a destructor of [b];
+    there, the virtual bases of [b] have the identity [vbase_ownR] (see
+    "Virtual bases at constructor and destructor boundaries" below). *)
 Definition wp_unsettle_identity_all `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
     (b : globname) (Q : mpred) : mpred :=
   wp_unsettle_identity p tu b
-    (vbases_identity b p (vbase_settledR tu b) (vbase_unsettledR tu) (class_vbases tu b) Q).
+    (vbases_identity b p (vbase_ownR tu) (vbase_unsettledR tu) (class_vbases tu b) Q).
 
 Definition wp_revert_identity_all `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
     (cls : globname) (Q : mpred) : mpred :=
@@ -462,7 +474,56 @@ Definition wp_revert_identity_all `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : t
 Definition wp_settle_identity_all `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
     (b : globname) (Q : mpred) : mpred :=
   wp_settle_identity p tu b
-    (vbases_identity b p (vbase_unsettledR tu) (vbase_settledR tu b) (class_vbases tu b) Q).
+    (vbases_identity b p (vbase_unsettledR tu) (vbase_ownR tu) (class_vbases tu b) Q).
+
+(** ** Virtual bases at constructor and destructor boundaries
+
+The constructor or destructor of a class [cls] with the virtual bases [vbs]
+does not construct or destroy them, but it gets and gives back their
+ownership: for example, a constructor can use a virtual base, because it is
+constructed before any non-virtual base ([class.base.init]/13). When such a
+constructor or destructor starts and when it returns, the identity of each
+virtual base [vb] is [vbase_ownR], with [vb] as its own most-derived class.
+Thus the specification can state the usual [Rep] of [vb], with the same
+identity before and after the call.
+
+The caller and the callee move the identity right next to the call:
+
+- A constructor call: the caller settles the unsettled virtual bases with
+  [vbase_ownR] after it evaluates the arguments ([wp_resettle_vbases]).
+  The constructor unsettles them as its first step ([wp_unsettle_vbases])
+  and settles them for [cls] with [wp_init_identity_all]; when it returns,
+  it changes them from [cls] to [vbase_ownR] ([wp_leave_vbases]). The
+  caller then unsettles them ([wp_unsettle_identity_all]), or, for a
+  complete object, settles them for [cls] again ([wp_enter_vbases]).
+- A destructor call: the caller settles the virtual bases with
+  [vbase_ownR] ([wp_settle_identity_all], or [wp_leave_vbases] for a
+  complete object). The destructor settles them for [cls] as its first step
+  ([wp_enter_vbases]), and unsettles them with [wp_revert_identity_all];
+  when it returns, it settles them with [vbase_ownR]
+  ([wp_resettle_vbases]), and the caller unsettles them right after the
+  return ([wp_unsettle_vbases]).
+
+No code runs between the two halves of each pair, so no virtual call can
+observe [vbase_ownR] there. In an implementation, the vtable pointer of a
+virtual base can point to another vtable at these points: [vbase_ownR] is
+only a logical state there.
+*)
+Definition wp_unsettle_vbases `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
+    (cls : globname) (vbs : list globname) (Q : mpred) : mpred :=
+  vbases_identity cls p (vbase_ownR tu) (vbase_unsettledR tu) vbs Q.
+
+Definition wp_resettle_vbases `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
+    (cls : globname) (vbs : list globname) (Q : mpred) : mpred :=
+  vbases_identity cls p (vbase_unsettledR tu) (vbase_ownR tu) vbs Q.
+
+Definition wp_enter_vbases `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
+    (cls : globname) (vbs : list globname) (Q : mpred) : mpred :=
+  vbases_identity cls p (vbase_ownR tu) (vbase_settledR tu cls) vbs Q.
+
+Definition wp_leave_vbases `{Σ : cpp_logic, σ : genv} (p : ptr) (tu : translation_unit)
+    (cls : globname) (vbs : list globname) (Q : mpred) : mpred :=
+  vbases_identity cls p (vbase_settledR tu cls) (vbase_ownR tu) vbs Q.
 
 Section with_cpp.
   Context `{Σ : cpp_logic, σ : genv}.
@@ -519,7 +580,51 @@ Section with_cpp.
       supports_with_fuel tu vb fuel ->
       pvb |-> vbase_unsettledR tu' vb |-- pvb |-> vbase_unsettledR tu vb.
     Proof using sub. intros. by rewrite /vbase_unsettledR (unsettledR_ok_supports _ _ sub). Qed.
+    Lemma vbase_ownR_ok (pvb : ptr) vb :
+      pvb |-> vbase_ownR tu vb
+      |-- pvb |-> vbase_ownR tu' vb ** [| supports_with_fuel tu vb fuel |].
+    Proof using sub. by apply derivationsR_ok. Qed.
+    Lemma vbase_ownR_back (pvb : ptr) vb :
+      supports_with_fuel tu vb fuel ->
+      pvb |-> vbase_ownR tu' vb |-- pvb |-> vbase_ownR tu vb.
+    Proof using sub. intros. by rewrite /vbase_ownR (derivationsR_ok_supports _ _ sub). Qed.
   End transport.
+
+  Lemma wp_unsettle_vbases_frame p tu tu' cls vbs Q Q' :
+    sub_module tu tu' ->
+    Q -* Q' |-- wp_unsettle_vbases p tu cls vbs Q -* wp_unsettle_vbases p tu' cls vbs Q'.
+  Proof.
+    intros sub. apply (vbases_identity_frame _ _ _ _ (fun vb => supports_with_fuel tu vb fuel)).
+    - intros. by apply (vbase_ownR_ok sub).
+    - intros. by apply (vbase_unsettledR_back sub).
+  Qed.
+
+  Lemma wp_resettle_vbases_frame p tu tu' cls vbs Q Q' :
+    sub_module tu tu' ->
+    Q -* Q' |-- wp_resettle_vbases p tu cls vbs Q -* wp_resettle_vbases p tu' cls vbs Q'.
+  Proof.
+    intros sub. apply (vbases_identity_frame _ _ _ _ (fun vb => supports_with_fuel tu vb fuel)).
+    - intros. by apply (vbase_unsettledR_ok sub).
+    - intros. by apply (vbase_ownR_back sub).
+  Qed.
+
+  Lemma wp_enter_vbases_frame p tu tu' cls vbs Q Q' :
+    sub_module tu tu' ->
+    Q -* Q' |-- wp_enter_vbases p tu cls vbs Q -* wp_enter_vbases p tu' cls vbs Q'.
+  Proof.
+    intros sub. apply (vbases_identity_frame _ _ _ _ (fun vb => supports_with_fuel tu vb fuel)).
+    - intros. by apply (vbase_ownR_ok sub).
+    - intros. by apply (vbase_settledR_back sub).
+  Qed.
+
+  Lemma wp_leave_vbases_frame p tu tu' cls vbs Q Q' :
+    sub_module tu tu' ->
+    Q -* Q' |-- wp_leave_vbases p tu cls vbs Q -* wp_leave_vbases p tu' cls vbs Q'.
+  Proof.
+    intros sub. apply (vbases_identity_frame _ _ _ _ (fun vb => supports_with_fuel tu vb fuel)).
+    - intros. by apply (vbase_settledR_ok sub).
+    - intros. by apply (vbase_ownR_back sub).
+  Qed.
 
   Lemma wp_init_identity_all_frame p tu tu' cls Q Q' :
     sub_module tu tu' ->
@@ -531,8 +636,10 @@ Section with_cpp.
     iIntros "X". rewrite (class_vbases_sub _ _ _ _ sub Hs).
     iDestruct ("Y" with "[X]") as "Y"; first by iApply derivationsR_ok_supports.
     iApply (vbases_identity_frame with "Q Y").
-    - intros. first [ by apply (vbase_settledR_ok sub) | by apply (vbase_unsettledR_ok sub) ].
-    - intros. first [ by apply (vbase_settledR_back sub) | by apply (vbase_unsettledR_back sub) ].
+    - intros. first [ by apply (vbase_settledR_ok sub) | by apply (vbase_unsettledR_ok sub)
+                    | by apply (vbase_ownR_ok sub) ].
+    - intros. first [ by apply (vbase_settledR_back sub) | by apply (vbase_unsettledR_back sub)
+                    | by apply (vbase_ownR_back sub) ].
   Qed.
 
   Lemma wp_unsettle_identity_all_frame p tu tu' cls Q Q' :
@@ -545,8 +652,10 @@ Section with_cpp.
     iIntros "X". rewrite (class_vbases_sub _ _ _ _ sub Hs).
     iDestruct ("Y" with "[X]") as "Y"; first by iApply unsettledR_ok_supports.
     iApply (vbases_identity_frame with "Q Y").
-    - intros. first [ by apply (vbase_settledR_ok sub) | by apply (vbase_unsettledR_ok sub) ].
-    - intros. first [ by apply (vbase_settledR_back sub) | by apply (vbase_unsettledR_back sub) ].
+    - intros. first [ by apply (vbase_settledR_ok sub) | by apply (vbase_unsettledR_ok sub)
+                    | by apply (vbase_ownR_ok sub) ].
+    - intros. first [ by apply (vbase_settledR_back sub) | by apply (vbase_unsettledR_back sub)
+                    | by apply (vbase_ownR_back sub) ].
   Qed.
 
   Lemma wp_revert_identity_all_frame p tu tu' cls Q Q' :
@@ -559,8 +668,10 @@ Section with_cpp.
     iIntros "X". rewrite (class_vbases_sub _ _ _ _ sub Hs).
     iDestruct ("Y" with "[X]") as "Y"; first by iApply unsettledR_ok_supports.
     iApply (vbases_identity_frame with "Q Y").
-    - intros. first [ by apply (vbase_settledR_ok sub) | by apply (vbase_unsettledR_ok sub) ].
-    - intros. first [ by apply (vbase_settledR_back sub) | by apply (vbase_unsettledR_back sub) ].
+    - intros. first [ by apply (vbase_settledR_ok sub) | by apply (vbase_unsettledR_ok sub)
+                    | by apply (vbase_ownR_ok sub) ].
+    - intros. first [ by apply (vbase_settledR_back sub) | by apply (vbase_unsettledR_back sub)
+                    | by apply (vbase_ownR_back sub) ].
   Qed.
 
   Lemma wp_settle_identity_all_frame p tu tu' cls Q Q' :
@@ -573,7 +684,9 @@ Section with_cpp.
     iIntros "X". rewrite (class_vbases_sub _ _ _ _ sub Hs).
     iDestruct ("Y" with "[X]") as "Y"; first by iApply derivationsR_ok_supports.
     iApply (vbases_identity_frame with "Q Y").
-    - intros. first [ by apply (vbase_settledR_ok sub) | by apply (vbase_unsettledR_ok sub) ].
-    - intros. first [ by apply (vbase_settledR_back sub) | by apply (vbase_unsettledR_back sub) ].
+    - intros. first [ by apply (vbase_settledR_ok sub) | by apply (vbase_unsettledR_ok sub)
+                    | by apply (vbase_ownR_ok sub) ].
+    - intros. first [ by apply (vbase_settledR_back sub) | by apply (vbase_unsettledR_back sub)
+                    | by apply (vbase_ownR_back sub) ].
   Qed.
 End with_cpp.
