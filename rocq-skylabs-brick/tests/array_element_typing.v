@@ -82,4 +82,23 @@ Section array_regressions.
     rewrite /byte_source -offset_ptr_dot o_dot_sub /= o_sub_0 // offset_ptr_id in Hrule.
     by iApply Hrule.
   Qed.
+
+  Lemma array_element_tail_byte p :
+    type_ptr (Tarray Tulong 25) p ⊢
+    type_ptr Tbyte ((p ,, o_sub σ Tulong 17) ,, o_sub σ Tbyte 63).
+  Proof.
+    exact: (type_ptr_array_element_byte Tulong p 8 25 17 63
+      I (size_of_int _ _) ltac:(lia) ltac:(lia)).
+  Qed.
+
+  (** Boundary checks: one byte past the last element ([17 * 8 + 64 = 200])
+      and starting at an index equal to the array length ([a = 25]) both fail
+      the bounds premises of [type_ptr_array_element_byte]. *)
+  Example array_element_next_byte_out_of_bounds :
+    ~ (17 * 8 + 64 < 25 * 8)%N.
+  Proof. lia. Qed.
+
+  Example array_element_end_index_out_of_bounds :
+    ~ (25 < 25)%N /\ ~ (25 * 8 + 0 < 25 * 8)%N.
+  Proof. lia. Qed.
 End array_regressions.

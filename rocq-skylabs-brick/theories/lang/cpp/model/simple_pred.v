@@ -2185,6 +2185,115 @@ Module SimpleCPP.
       iFrame "Vi". rewrite -offset_ptr_dot o_dot_sub. iExact "Vend".
     Qed.
 
+    Lemma type_ptr_array_element_byte_valid :
+      forall (ty : type) (p : ptr) (sz n a : N) (k : Z) (vt : pred.validity_type),
+        size_of σ ty = Some sz ->
+        (0 < sz)%N ->
+        (a < n)%N ->
+        (0 <= k)%Z ->
+        (Z.of_N (a * sz) + k < Z.of_N (n * sz) \/
+         (vt = pred.Relaxed /\ Z.of_N (a * sz) + k = Z.of_N (n * sz)))%Z ->
+        type_ptr (Tarray ty n) p |--
+          _valid_ptr vt (p ,, o_sub σ ty (Z.of_N a) ,, o_sub σ Tbyte k).
+    Proof.
+      intros ty p sz n a k vt Hsz Hsz_pos Ha Hk Hkb. iIntros "#Htype".
+      have Hbyte : size_of σ Tbyte = Some 1%N by done.
+      iDestruct (type_ptr_size with "Htype") as %(total & Htotal).
+      destruct (proj1 (size_of_array_shatter ty n total) Htotal)
+        as (esz & -> & Hes & Harray).
+      rewrite Hsz in Hes. injection Hes as <-.
+      iPoseProof (type_ptr_subscript_valid (Tarray ty n) p (n * sz)%N ty sz (Z.of_N a)
+        pred.Strict Harray Hsz ltac:(rewrite N2Z.inj_mul; nia)
+        ltac:(intros _; right; rewrite N2Z.inj_mul; nia) with "Htype") as "Va".
+      iPoseProof "Htype" as "(_ & _ & _ & V0 & V1)".
+      iDestruct (_valid_ptr_offset_defined with "V0") as %Hdef0.
+      iDestruct (_valid_ptr_offset_defined with "Va") as %Hdefa.
+      destruct p as [|root off]; first contradiction.
+      rewrite /_valid_ptr.
+      iDestruct "V0" as "[[_ %Hbad]|V0]"; first discriminate.
+      iDestruct "V0" as (l h) "(#B0 & %Haid & %Hpath0)".
+      iDestruct "V1" as "[[%Hnull _]|V1]".
+      { exfalso. apply (f_equal ptr_alloc_id) in Hnull.
+        rewrite _dot.unlock /DOT_dot /= in Hnull.
+        destruct Haid as (aid & Haid & Hneq).
+        rewrite Hnull in Haid. injection Haid as <-. contradiction. }
+      rewrite _dot.unlock /DOT_dot /=.
+      iDestruct "V1" as (l' h') "(B1 & _ & %Hend)".
+      iDestruct (blocks_own_range_agree (lift_root_ptr root) l h l' h' with "[$B1]") as %Erange;
+        first iExact "B0".
+      injection Erange as <- <-.
+      iDestruct "Va" as "[[_ %Hbad]|Va']"; first discriminate.
+      iDestruct "Va'" as (la ha) "(Ba & _ & %Hpatha)".
+      iDestruct (blocks_own_range_agree (lift_root_ptr root) l h la ha with "[$Ba]") as %Erangea;
+        first iExact "B0".
+      injection Erangea as <- <-.
+      iRight. iExists l, h. iFrame "B0". iSplit; first done.
+      iPureIntro.
+      destruct (raw_path_valid_end _ _ _ _ _ Hpath0)
+        as (z0 & va0 & E0 & A0 & N0 & R0).
+      destruct (raw_path_valid_end _ _ _ _ _ Hend)
+        as (z1 & va1 & E1 & A1 & N1 & R1).
+      have Eend := eval_offset_dot σ off (o_sub σ (Tarray ty n) 1) z0 (Z.of_N (n * sz) * 1)
+        E0 (eval_o_sub' σ (Tarray ty n) 1 (n * sz) Harray).
+      rewrite _dot.unlock /DOT_dot /eval_offset /= in Eend.
+      rewrite Eend in E1. injection E1 as <-.
+      have Ea := eval_offset_dot σ off (o_sub σ ty (Z.of_N a)) z0 (Z.of_N sz * Z.of_N a)
+        E0 (eval_o_sub' σ ty (Z.of_N a) sz Hsz).
+      rewrite _dot.unlock /DOT_dot /eval_offset /= in Ea.
+      set (offa := o_dot off (o_sub σ ty (Z.of_N a))) in *.
+      have Hb : (z0 + Z.of_N sz * Z.of_N a + k < h \/
+          (vt = pred.Relaxed /\ z0 + Z.of_N sz * Z.of_N a + k = h))%Z.
+      { destruct Hkb as [Hlt|[-> Heq]].
+        - left. destruct R1 as [R1|[_ R1]]; rewrite N2Z.inj_mul in Hlt, R1; nia.
+        - destruct (decide (z0 + Z.of_N sz * Z.of_N a + k < h)%Z) as [Hlt|Hge];
+            first by left.
+          right. split; first done.
+          destruct R1 as [R1|[_ R1]]; rewrite N2Z.inj_mul in Heq, R1; nia. }
+      have Hdefa' : is_Some (eval_offset σ offa).
+      { eexists. rewrite /offa /eval_offset _dot.unlock /DOT_dot /=. exact Ea. }
+      destruct (offset_subscript_decompose σ offa Tbyte 1 Hdefa' Hbyte)
+        as (prefix & m & d & _ & _ & _ & E).
+      have Ezero := E 0%Z.
+      have Eid : offa ,, o_id = offa.
+      { rewrite _dot.unlock /DOT_dot. apply __o_dot_id. }
+      rewrite (o_sub_0 σ Tbyte (ex_intro _ 1%N Hbyte)) Eid in Ezero.
+      rewrite ?Z.add_0_r ?Z.mul_0_r ?Z.add_0_r in Ezero.
+      rewrite /offa _dot.unlock /DOT_dot /= in E, Ezero.
+      rewrite Ezero in Hpatha, Ea. rewrite E.
+      have Hk1 : (Z.of_N 1 * k = k)%Z by lia. rewrite ?Hk1.
+      exact (raw_path_valid_subscript_increase vt root l h prefix
+        (erase_qualifiers Tbyte) m d (m + k)%Z k (z0 + Z.of_N sz * Z.of_N a)%Z
+        Hpatha Ea Hk Hb).
+    Qed.
+
+    Lemma type_ptr_array_element_byte :
+      forall (ty : type) (p : ptr) (sz n a i : N),
+        class_free_type ty ->
+        size_of σ ty = Some sz ->
+        (a < n)%N ->
+        (a * sz + i < n * sz)%N ->
+        type_ptr (Tarray ty n) p |--
+          type_ptr Tbyte (p ,, o_sub σ ty (Z.of_N a) ,, o_sub σ Tbyte (Z.of_N i)).
+    Proof.
+      intros ty p sz n a i _ Hsz Ha Hi. iIntros "#Htype".
+      have Hsz_pos : (0 < sz)%N by nia.
+      iDestruct (type_ptr_array_element_byte_valid ty p sz n a (Z.of_N i) pred.Strict
+        Hsz Hsz_pos Ha ltac:(lia) ltac:(left; lia) with "Htype") as "#Vi".
+      iDestruct (type_ptr_array_element_byte_valid ty p sz n a (Z.of_N i + 1)%Z pred.Relaxed
+        Hsz Hsz_pos Ha ltac:(lia) ltac:(
+          destruct (decide (Z.of_N (a * sz) + (Z.of_N i + 1) < Z.of_N (n * sz))%Z);
+          [left; lia | right; split; [done | lia]]) with "Htype") as "Vend".
+      iDestruct (strict_valid_ptr_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
+      rewrite /type_ptr.
+      iSplit.
+      { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
+        injection Haid as <-. contradiction. }
+      iSplit.
+      { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
+      iSplit; first (iPureIntro; by exists 1%N).
+      iFrame "Vi". rewrite -(offset_ptr_dot (p ,, o_sub σ ty (Z.of_N a))) o_dot_sub. iExact "Vend".
+    Qed.
+
     Lemma type_ptr_obj_repr :
       forall (ty : type) (p : ptr) (sz : N),
         class_free_type ty ->

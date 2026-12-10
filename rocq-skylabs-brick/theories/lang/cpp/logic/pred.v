@@ -720,6 +720,23 @@ Module Type CPP_LOGIC
                |  facts - where [i] is a byte-offset within the [ty] ([0 <= i < sizeof(ty)]).
                v *)
             type_ptr ty p |-- type_ptr Tbyte (p ,, .[ Tbyte ! i ]).
+
+        (** Byte typing after an interior element of an array.
+
+            [type_ptr_obj_repr_byte] types the bytes of an array from the array
+            pointer [p] and the bytes of one element from [p .[ ty ! a ]], but
+            does not expose byte validity across subsequent elements from an
+            interior element pointer (needed e.g. for [memcpy] of an array tail).
+            In BRiCk's allocation-bounds pointer model, this follows directly
+            from [type_ptr (Tarray ty n) p]. *)
+        Axiom type_ptr_array_element_byte :
+          forall (ty : Rtype) (p : ptr) (sz n a i : N),
+            class_free_type ty ->
+            size_of σ ty = Some sz ->
+            (a < n)%N ->
+            (a * sz + i < n * sz)%N ->
+            type_ptr (Tarray ty n) p |--
+              type_ptr Tbyte ((p ,, .[ ty ! Z.of_N a ]) ,, .[ Tbyte ! Z.of_N i ]).
       End conservative.
 
       (* NOTE: This might be reasonable to axiomatize directly; cf. the [NOTE] above
