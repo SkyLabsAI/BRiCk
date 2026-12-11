@@ -12,6 +12,7 @@
 #include "PrePrint.hpp"
 #include "SpecCollector.hpp"
 #include "clang/AST/ASTConsumer.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclTemplate.h"
@@ -295,6 +296,61 @@ void ToCoqConsumer::writeTemplates(const char *name, Cache &cache,
     print.output() << "." << fmt::outdent << fmt::line;
 }
 
+// [basic.start.dynamic]/1: the dynamic initialization of a non-block
+// variable with static storage duration is ordered, unless the variable is
+// inline (partially-ordered) or an instantiated template specialization
+// (unordered). The program initializes the ordered variables of a unit in
+// definition order ([basic.start.dynamic]/3). [hasOrderedInit] is true only
+// for the variables that Clang and GCC initialize in definition order: it
+// is false for each variable that is not certainly ordered, and BRiCk then
+// gives the initialization an unspecified order ([wp_program]). It is false
+// for
+// - static locals and <<thread_local>> variables, which program startup
+//   does not initialize;
+// - inline variables (also <<constexpr>> static data members) and template
+//   specializations, also explicit specializations;
+// - variables with <<init_priority>> (Clang and GCC initialize them first),
+//   <<selectany>>, a weak definition or a linkage that is not unique (another
+//   unit can supply the definition that the program uses).
+static bool hasOrderedInit(const VarDecl &decl, const ASTContext &ctxt) {
+    if (decl.isThisDeclarationADefinition() == VarDecl::DeclarationOnly ||
+        !decl.hasGlobalStorage() || decl.isStaticLocal() ||
+        decl.getTLSKind() != VarDecl::TLS_None || decl.isInline() ||
+        decl.isTemplated() ||
+        decl.getTemplateSpecializationKind() != TSK_Undeclared ||
+        decl.hasAttr<InitPriorityAttr>() || decl.hasAttr<SelectAnyAttr>())
+        return false;
+    for (auto *r : decl.redecls())
+        if (r->isWeak())
+            return false;
+    auto linkage = ctxt.GetGVALinkageForVariable(&decl);
+    return linkage == GVA_Internal || linkage == GVA_StrongExternal;
+}
+
+// [Dinit_order ns]: the variables [ns] of the unit have ordered
+// initialization, in this order ([translation_unit.init_order]).
+// [mod.definitions()] keeps the order in which [build_module] visits the
+// declarations, which is the source order for the variables of
+// [hasOrderedInit]: these are not in a template, and [build_module] visits
+// each of them at its definition.
+static void printInitOrder(::Module &mod, CoqPrinter &print,
+                           ClangPrinter &cprint, const ASTContext &ctxt) {
+    std::list<const VarDecl *> ordered;
+    for (auto decl : mod.definitions())
+        if (auto vd = dyn_cast<VarDecl>(decl))
+            if (hasOrderedInit(*vd, ctxt))
+                ordered.push_back(vd);
+    if (ordered.empty())
+        return;
+    guard::ctor _(print, "Dinit_order");
+    print.begin_list();
+    for (auto vd : ordered) {
+        cprint.withDecl(vd).printNameAsKey(print, *vd);
+        print.cons();
+    }
+    print.end_list();
+}
+
 /**
  * Assumes that the plugin is already `Require`d.
  */
@@ -338,7 +394,7 @@ void ToCoqConsumer::writeStatic(const char *name, Cache &cache,
         printDecl(decl, print, cprint);
     }
 
-    // TODO I still need to generate the initializer
+    printInitOrder(mod, print, cprint, ctxt);
 
     print.output() << "." << fmt::outdent << fmt::outdent << fmt::line;
 }

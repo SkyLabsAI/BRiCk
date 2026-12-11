@@ -18,7 +18,7 @@ Definition with_templates (tu : translation_unit) (mtu : Mtranslation_unit) : tr
     translation_unit.symbols := tu.(translation_unit.symbols);
     translation_unit.types := tu.(translation_unit.types);
     translation_unit.namespace_aliases := tu.(translation_unit.namespace_aliases);
-    translation_unit.initializer := tu.(translation_unit.initializer);
+    translation_unit.init_order := tu.(translation_unit.init_order);
     translation_unit.asserts := tu.(translation_unit.asserts);
     translation_unit.abi := tu.(translation_unit.abi);
     translation_unit.msymbols := mtu.(templates.msymbols);

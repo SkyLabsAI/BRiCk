@@ -32,7 +32,7 @@ module =
          internal.NameMap.check_canon_ok
            (internal.NameMap.Raw.Leaf (listset name)) I
      |});
-  initializer := [];
+  init_order := [];
   asserts := [];
   abi :=
     {|

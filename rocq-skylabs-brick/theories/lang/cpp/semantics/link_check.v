@@ -166,9 +166,11 @@ Definition program_abi (tus : list translation_unit) : abi.t :=
   if tus is tu :: _ then tu.(abi) else abi.abi_default.
 
 (** [link_program tus] is the program that the units [tus] make up, as far as
-    [sub_module] sees it. *)
+    [sub_module] sees it. It also keeps the chains of ordered initialization
+    of the units ([init_order]). *)
 Definition link_program (tus : list translation_unit) : translation_unit :=
-  makeTranslationUnit (program_symbols tus) (program_types tus) ∅ []
+  makeTranslationUnit (program_symbols tus) (program_types tus) ∅
+    (tus ≫= init_order)
     (List.concat (List.map asserts tus)) (program_abi tus) ∅ ∅ ∅ ∅ [] ∅.
 
 Lemma program_symbols_lookup tus n v :

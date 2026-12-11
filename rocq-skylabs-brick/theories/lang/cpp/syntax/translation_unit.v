@@ -273,20 +273,14 @@ Notation GlobalInitializer := GlobalInitializer'.
 #[global] Instance: EqDecision GlobalInitializer.
 Proof. solve_decision. Defined.
 
-(** An initialization block is a sequence of variable initializers
-    that will be run when the compilation unit is loaded.
+(** ** Order of initialization
 
-    Note that C++ guarantees the order of some initialization, but
-    the order of template initialized global types is not specified by the
-    standard.
-
-    This means that, to be completely precise, this type needs to be
-    something a bit more exotic that permits concurrent initialization.
+    A chain is a list of variables that the program initializes in the
+    order of the list ([basic.start.dynamic]/3). The initialization of
+    variables in different chains, and of variables that are in no chain,
+    is unordered. See [translation_unit.init_order] and [wp_program].
  *)
-Definition InitializerBlock : Set :=
-  list GlobalInitializer.
-#[global] Instance InitializerBlock_empty : Empty InitializerBlock :=
-  nil.
+Notation init_chain := (list obj_name) (only parsing).
 
 (** ** Static assertions *)
 
@@ -405,7 +399,6 @@ Notation MObjValue := ObjValue (only parsing).
 Notation MGlobDecl := GlobDecl (only parsing).
 Notation MGlobalInit := GlobalInit (only parsing).
 Notation MGlobalInitializer := GlobalInitializer (only parsing).
-Notation MInitializerBlock := InitializerBlock (only parsing).
 
 (** ** Template Information
 
@@ -436,7 +429,14 @@ Record translation_unit : Type := makeTranslationUnit {
   symbols           : symbol_table;
   types             : type_table;
   namespace_aliases : alias_table.t;
-  initializer       : InitializerBlock;
+  (** The chains of ordered initialization ([init_chain]). cpp2v gives one
+      chain: the variables of the unit with ordered initialization, in
+      definition order. [link_program] concatenates the chains of the units.
+      Program startup ([wp_program]) is trusted to initialize the variables
+      of each chain in chain order. A chain does not have to list each
+      variable: a variable that is in no chain has an unspecified order.
+      [sub_module] ignores this field. *)
+  init_order        : list init_chain;
   asserts           : list StaticAssert;
   abi               : abi.t;
 

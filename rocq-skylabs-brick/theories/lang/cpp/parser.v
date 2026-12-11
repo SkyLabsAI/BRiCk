@@ -95,9 +95,11 @@ Module Import translation_unit.
   Variant acc_entry : Set :=
   | Adup (_ : GlobDecl + ObjValue)  (** a duplicate, as in [dup_info] *)
   | Adropped  (** a symbol that [_symbols] dropped *)
-  | Alink (_ : link_info)  (** the [link_info] of the symbol *).
+  | Alink (_ : link_info)  (** the [link_info] of the symbol *)
+  | Aordered  (** a variable with ordered initialization, see [Dinit_order] *).
   (** The accumulator of [t]. Sharing one accumulator keeps [t] as cheap as
-      before when there are no duplicates, dropped symbols or link targets. *)
+      before when there are no duplicates, dropped symbols, link targets or
+      ordered variables. *)
   Definition dup_acc := list (name * acc_entry).
   (** This representation is isomorphic to [translation_unit * list name] as shown by [decls]. *)
   Definition t : Type :=
@@ -175,6 +177,12 @@ Module Import translation_unit.
   Definition _link (n : name) (li : link_info) : t :=
     fun s t ga a asserts dups k => k s t ga a asserts ((n, Alink li) :: dups).
 
+  (** Records that the variables [ns] have ordered initialization, in this
+      order. The accumulator is in reverse order. *)
+  Definition _init_order (ns : list name) : t :=
+    fun s t ga a asserts dups k =>
+      k s t ga a asserts (List.fold_left (fun r n => (n, Aordered) :: r) ns dups).
+
   Definition _static_assert (msg : option PrimString.string) (e : Expr) : t :=
     let msg := match msg with
                | Some msg => msg
@@ -246,7 +254,12 @@ Module Import translation_unit.
             types := List.fold_left (fun t '(n, d) =>
                        if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
             namespace_aliases := (Listset (sort.sort ga), NM.from_raw $ NM.Raw.map (fun x => Listset $ sort.sort x) a);
-            initializer := nil;	(** TODO *)
+            (* [acc] is in reverse order, and [fold_left] reverses it. *)
+            init_order :=
+              match List.fold_left (fun r '(n, d) => if d is Aordered then n :: r else r) acc [] with
+              | [] => []
+              | ns => [ns]
+              end;
             asserts := sort_static_assert.sort asserts;
             abi := info;
             msymbols := ∅;
@@ -356,6 +369,11 @@ Definition Dglobal_using_namespace (alias : name) : K :=
 Definition Dlink (n : obj_name) (sym : PrimString.string) (internal weak : bool)
     (target : option link_target) : K :=
   _link n (Build_link_info sym internal weak target).
+
+(** The variables [ns] of the unit have ordered initialization
+    ([basic.start.dynamic]/1), and the unit defines them in this order. *)
+Definition Dinit_order (ns : list obj_name) : K :=
+  _init_order ns.
 
 Definition Dstatic_assert (msg : option PrimString.string) (e : Expr) : K :=
   _static_assert msg e.
