@@ -211,9 +211,11 @@ Unsupported Features
    * - Translation unit initialization (initialization of globals)
      - Partial
      - ``wp_program`` (``logic/program.v``) runs the initializers of the
-       program in each order, then calls the entry point without arguments.
-       It does not use the definition order in a translation unit, does not
-       do static initialization first, and does not model the destructors of
+       program in each order that keeps the definition order of the
+       variables with ordered initialization in each translation unit, then
+       calls the entry point without arguments. Inline variables and
+       template specializations have an unspecified order. It does not do
+       static initialization first, and does not model the destructors of
        static objects. Programs with :cpp:`thread_local` variables are not
        supported.
    * - Flexible array members, `transparent replacement
@@ -248,6 +250,11 @@ The following are known ways in which a proof can be weaker than it appears.
   reports no error, and ``link_check`` rejects a name with internal linkage
   in two units. The closed-world part of this premise (the units ``tus``
   are the whole program) is trusted.
+* **Order of initialization.** cpp2v prints the variables of a translation
+  unit with ordered initialization in definition order (``Dinit_order``), and
+  ``wp_program`` trusts that the program initializes them in this order. The
+  cram test ``init_order.t`` compares this order with the order of a program
+  that Clang compiles.
 
 Other known soundness bugs, and the pull requests that fix them, carry the
 `soundness label <https://github.com/SkyLabsAI/BRiCk/issues?q=is%3Aopen+label%3Asoundness>`_.

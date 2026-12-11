@@ -10,6 +10,16 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.11: the field `initializer : InitializerBlock` of `translation_unit`,
+which was always empty, is now `init_order : list init_chain` (with
+`init_chain := list obj_name`); `InitializerBlock` is removed. cpp2v prints
+`Dinit_order ns`: the variables of the unit with ordered initialization
+([basic.start.dynamic]), in definition order. `link_program` concatenates
+the chains of the units. `wp_program` initializes the variables in each order
+that keeps each chain (`wp_global_inits_ordered`), and `program_units` has a
+new field `program_units_order`. `wp_program_units_ordered` verifies a
+program whose initializers depend on the definition order.
+
 2026.12.03: `semantics/link_check.v` defines the link-time checks
 `link_check : list translation_unit -> list link_error` for the units of a
 whole program. They report declarations without a definition (and undefined
