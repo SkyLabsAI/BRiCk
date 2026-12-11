@@ -24,3 +24,9 @@
 - The suffix `R` marks a `Rep`: use `fooR`, NOT `foo_rep`.
   `R` is the last letter of the name. Put any variant marker before it:
   `tptsto_fuzzyR`, NOT `tptstoR_fuzzy`.
+
+- Name a fact that two predicates about the same object agree `foo_agree`, not
+  `foo_functional` or `foo_unique`. For example, `derivationR_agree` and
+  `vbase_ptr_agree` are `Observe2` instances that give the equality of two
+  parameters. The name `foo_agree` already tells that the fact is an `Observe2`
+  instance: do not add `_observe`.
