@@ -32,6 +32,45 @@ and `code_at_live` and its siblings with `p |-> liveR` on the right.
 `live_has_alloc_id` is `_at_liveR_has_alloc_id`. The lemma `_at_liveR` unfolds
 `liveR`. The model supplies `liveR` (a definition) and the laws.
 
+2026.12.11: `CPP_LOGIC` has the `Rep`s `structR` and `unionR` in place of the
+`mpred`s `struct_padding` and `union_padding`. Write `p |-> structR cls q`
+where `struct_padding p cls q` was, and `p |-> unionR cls q i` where
+`union_padding p cls q i` was. The definitions `structR` and `unionR` of
+`heap_pred` and their `unlock` lemmas are removed. The laws are on the `Rep`
+(`structR_timeless`, `structR_fractional`, `structR_frac_valid`,
+`union_timeless`, `union_fractional`, `union_frac_valid`, `unionR_agree`),
+or on the pointer when they need `type_ptr`: `_at_structR_type_ptr_observe`
+(was `struct_padding_type_ptr_observe`) and `_at_unionR_type_ptr_observe`
+(was `union_padding_type_ptr_observe`).
+
+2026.12.11: `CPP_LOGIC` has the `Rep` `derivationR` in place of the `mpred`
+`mdc_path`. Write `p |-> derivationR cls mdc q` where `mdc_path cls mdc q p`
+was. `derivationR.unlock` is removed. The laws are `derivationR_timeless`,
+`derivationR_cfractional`, `derivationR_cfrac_valid`, `derivationR_agree`,
+`derivationR_forget` and `derivationR_not_null` (were `mdc_path_*`), and
+`_at_derivationR_strict_valid` (was `mdc_path_strict_valid`).
+
+2026.12.11: `CPP_LOGIC` has the `Rep` `tptstoR` in place of the `mpred`
+`tptsto`. Write `p |-> tptstoR ty q v` where `tptsto ty q p v` was. The laws
+on the `Rep` keep the names of the old instances of `tptstoR`, except
+`tptstoR_agree` (was `tptstoR_observe_agree`) and `tptstoR_cfrac_valid` (was
+`tptstoR_observe_cfrac_valid`). The laws on the pointer are
+`_at_tptstoR_reference_to`, `_at_tptstoR_realigned`,
+`_at_tptstoR_same_address_frac`, `_at_tptstoR_type_ptr` and
+`_at_tptstoR_ptr_congP_transport` (were `tptsto_*`). `_at_tptstoR_type_ptr` is
+not an instance; `tptstoR_type_ptrR` is. The axiom `tptsto_nonnull` is now the
+lemma `_at_tptstoR_nonnull`. `tptsto_disjoint` and `tptsto_same_address_excl`
+are `tptstoR_disjoint` and `_at_tptstoR_same_address_excl`. The accessors
+`*_tptsto_acc` are `*_tptstoR_acc`. `_at_tptstoR`, `tptstoR_tptsto_acc` and
+`tptstoR.unlock` are removed.
+
+2026.12.11: `Rep` and its theory are generic in the pointer interface.
+`rep_defs.v` has the module type `REP_DEFS` and `rep.v` has the module type
+`REP_THEORY`; `CPP_LOGIC` takes the definitions of `Rep` as a parameter. The
+instances for the axiomatic pointers are the exported modules `rep_defs.REP`
+and `rep.RT`. Short names do not change. Qualified names gain the module name:
+`rep_defs.INTERNAL` is `rep_defs.REP.INTERNAL`.
+
 2026.12.02: `CPP_LOGIC` has a new axiom, `tptsto_same_address_frac`: two
 `tptsto` facts at the same address have fractions that add up to at most 1.
 Models of `CPP_LOGIC` must supply it. The lemma `tptsto_same_address_excl`
