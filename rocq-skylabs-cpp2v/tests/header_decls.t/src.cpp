@@ -8,6 +8,13 @@ constexpr int View::ce;
 int cx = 1;
 template <> int S2<int>::x = 7;
 
+template <> auto twice<int>(int x) { return x * 2; }
+auto later() { return 1; }
+
 unsigned long npos() { return S<int>::npos; }
 
-int use() { return vt<int> + View::ce; }
+int use(const Holder &h) {
+  int i = h.b;
+  return h.b.get() + h.b.ref() + i + peek(h.b) + twice(2) + vt<int> + later() +
+         View::ce;
+}

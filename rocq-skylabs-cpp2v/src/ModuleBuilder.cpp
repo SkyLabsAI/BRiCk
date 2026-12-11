@@ -313,6 +313,19 @@ public:
                 }
             }
         } else if (defn == nullptr && decl->getPreviousDecl() == nullptr) {
+            // Skip a declaration whose return type has a placeholder that is
+            // not deduced, for example a member of a class template instance
+            // whose body is not instantiated. No expression in this
+            // translation unit can name the function ([dcl.spec.auto.general]/13),
+            // and the type that we can print (<<auto>>) is not the type of a
+            // definition in a different translation unit. Without the
+            // declaration, this translation unit is a [sub_module] of a
+            // translation unit that defines the function.
+            if (not decl->isDependentContext() and
+                decl->getReturnType()->isUndeducedType()) {
+                debug("undeduced return type");
+                return;
+            }
             debug("first-decl");
             go(decl, decl_flags, false);
         } else {

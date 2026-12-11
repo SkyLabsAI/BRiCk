@@ -1,6 +1,6 @@
 A translation unit of a header is a [sub_module] of a translation unit that
-includes it, also when the header only declares a static data member that
-the other unit defines.
+includes it, also when the header only declares a static data member or a
+function with a deduced return type that the other unit defines.
 
   $ setup_project
 
@@ -50,7 +50,9 @@ the other unit defines.
                    (Eexplicit_cast cast_style.functional "int"
                       (Ecast (Cnoop "int") (Eint 1 "int"))))))]
        : list (obj_name * option ObjValue * option ObjValue)
-       = ["use()"%cpp_name; "npos()"%cpp_name]
+       = ["Box<int>::ref() const"%cpp_name; "Box<int>::get() const"%cpp_name;
+          "use(const Holder&)"%cpp_name; "peek(const Box<int>&)"%cpp_name;
+          "npos()"%cpp_name; "later()"%cpp_name; "twice<int>(int)"%cpp_name]
        : list obj_name
        = []
        : list obj_name
@@ -91,5 +93,7 @@ the other unit defines.
                    (Eexplicit_cast cast_style.functional "int"
                       (Ecast (Cnoop "int") (Eint 1 "int"))))))]
        : list (obj_name * option ObjValue * option ObjValue)
-       = ["use()"%cpp_name; "npos()"%cpp_name]
+       = ["Box<int>::ref() const"%cpp_name; "Box<int>::get() const"%cpp_name;
+          "use(const Holder&)"%cpp_name; "peek(const Box<int>&)"%cpp_name;
+          "npos()"%cpp_name; "later()"%cpp_name; "twice<int>(int)"%cpp_name]
        : list obj_name
