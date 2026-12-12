@@ -14,8 +14,11 @@
 #include "SpecCollector.hpp"
 #include "ToCoq.hpp"
 #include "clang/Basic/Builtins.h"
+#include "clang/Basic/Diagnostic.h"
+#include "clang/Basic/Version.inc"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Sema/Sema.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include <set>
 
 using namespace clang;
@@ -59,8 +62,8 @@ private:
 public:
     Elaborate(clang::CompilerInstance *ci, bool templates, Trace::Mask trace,
               bool rec = false)
-        : ci_(ci), templates_(templates), trace_(trace & Trace::Elaborate),
-          recursive_(rec) {}
+        : ci_(ci), templates_(templates),
+          trace_(trace & Trace::Elaborate), recursive_(rec) {}
 
     void Visit(Decl *d, Flags flags) {
         if (visited_.find(d->getID()) == visited_.end()) {
@@ -158,16 +161,9 @@ public:
             if (decl->isMoveAssignmentOperator()) {
                 if (trace_)
                     trace("move assignment", *decl);
-
-                ci_->getSema().DefineImplicitMoveAssignment(decl->getLocation(),
-                                                            decl);
-
             } else if (decl->isCopyAssignmentOperator()) {
                 if (trace_)
                     trace("copy assignment", *decl);
-
-                ci_->getSema().DefineImplicitCopyAssignment(decl->getLocation(),
-                                                            decl);
             } else {
                 warning(decl, "cannot generate body for defaulted method");
             }
@@ -200,18 +196,12 @@ public:
             if (decl->isDefaultConstructor()) {
                 if (trace_)
                     trace("constructor", *decl);
-                ci_->getSema().DefineImplicitDefaultConstructor(
-                    decl->getLocation(), decl);
             } else if (decl->isCopyConstructor()) {
                 if (trace_)
                     trace("copy constructor", *decl);
-                ci_->getSema().DefineImplicitCopyConstructor(
-                    decl->getLocation(), decl);
             } else if (decl->isMoveConstructor()) {
                 if (trace_)
                     trace("move constructor", *decl);
-                ci_->getSema().DefineImplicitMoveConstructor(
-                    decl->getLocation(), decl);
             } else {
                 warning(decl, "unknown defaulted constructor");
             }
@@ -225,7 +215,6 @@ public:
         if (not decl->hasBody() && decl->isDefaulted()) {
             if (trace_)
                 trace("destructor", *decl);
-            ci_->getSema().DefineImplicitDestructor(decl->getLocation(), decl);
         }
     }
 
@@ -254,26 +243,208 @@ void ToCoqConsumer::elab(Decl *d, bool rec) {
 }
 
 bool ToCoqConsumer::HandleTopLevelDecl(DeclGroupRef decl) {
-    if (elaborate_) {
-        for (auto i : decl) {
-            elab(i, true);
-        }
+    if (not tu_scope_)
+        tu_scope_ = compiler_->getSema().TUScope;
+    for (auto i : decl) {
+        elab(i, true);
     }
     return true;
 }
 
 void ToCoqConsumer::HandleCXXImplicitFunctionInstantiation(FunctionDecl *decl) {
-    if (elaborate_)
-        elab(decl);
+    elab(decl);
 }
 
 void ToCoqConsumer::HandleInlineFunctionDefinition(FunctionDecl *decl) {
-    if (elaborate_)
-        elab(decl);
+    elab(decl);
 }
 
 void ToCoqConsumer::HandleTagDeclDefinition(TagDecl *decl) {
-    if (elaborate_) {
-        elab(decl);
+    elab(decl);
+}
+
+// Make [fn] look as if clang did not instantiate its definition.  If a later
+// definition needs [fn], clang then instantiates it again.
+static void forgetInstantiation(FunctionDecl *fn) {
+    fn->setBody(nullptr);
+    // The instantiation added the local declarations of the body to [fn].  A
+    // new instantiation adds new ones, so remove the old ones: they are not
+    // in the new body.  Keep the parameters, which belong to the declaration.
+    // Also keep the local classes and enumerations (for example the closure
+    // type of a lambda): a specialization that clang made for the body can
+    // use them as template arguments, and it stays.
+    llvm::SmallVector<Decl *, 8> locals;
+    for (auto *d : fn->decls())
+        if (!isa<ParmVarDecl>(d) && !isa<TagDecl>(d) &&
+            d->getDeclContext() == fn)
+            locals.push_back(d);
+    for (auto *d : locals)
+        fn->removeDecl(d);
+    if (auto *info = fn->getTemplateSpecializationInfo())
+        info->setPointOfInstantiation(SourceLocation());
+    else if (auto *info = fn->getMemberSpecializationInfo())
+        info->setPointOfInstantiation(SourceLocation());
+}
+
+// Define [decl], an implicit special member function that the elaborator
+// deferred.  The program does not odr-use [decl], so the definition is
+// speculative.  Thus, if its body is ill-formed, restore the declaration and
+// leave it without a body.  Also forget the function definitions that clang
+// instantiated or implicitly defined for it, and the exception specifications
+// that clang resolved for it: the program does not need them, and they can be
+// ill-formed.  Clang does not report an error again when it uses them later,
+// so a later definition could succeed although it is ill-formed.
+bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
+    Sema &sema = compiler_->getSema();
+    auto &diagnostics = compiler_->getDiagnostics();
+    DiagnosticErrorTrap errors(diagnostics);
+    const bool suppress_diagnostics = diagnostics.getSuppressAllDiagnostics();
+    auto *const defaulted_info = decl->getDefaultedOrDeletedInfo();
+    const QualType type = decl->getType();
+    const bool invalid = decl->isInvalidDecl();
+    const bool referenced = decl->isThisDeclarationReferenced();
+    const bool will_have_body = decl->willHaveBody();
+    const SourceLocation loc = decl->getLocation();
+
+    Speculation speculation;
+    speculation_ = &speculation;
+    diagnostics.setSuppressAllDiagnostics(true);
+    {
+#if CLANG_VERSION_MAJOR >= 21
+        Sema::GlobalEagerInstantiationScope eager_instantiations(sema, true,
+                                                                 true);
+#else
+        Sema::GlobalEagerInstantiationScope eager_instantiations(sema, true);
+#endif
+        if (auto *ctor = dyn_cast<CXXConstructorDecl>(decl)) {
+            if (ctor->isDefaultConstructor())
+                sema.DefineImplicitDefaultConstructor(loc, ctor);
+            else if (ctor->isCopyConstructor())
+                sema.DefineImplicitCopyConstructor(loc, ctor);
+            else if (ctor->isMoveConstructor())
+                sema.DefineImplicitMoveConstructor(loc, ctor);
+        } else if (auto *dtor = dyn_cast<CXXDestructorDecl>(decl)) {
+            sema.DefineImplicitDestructor(loc, dtor);
+        } else if (auto *method = dyn_cast<CXXMethodDecl>(decl)) {
+            if (method->isMoveAssignmentOperator())
+                sema.DefineImplicitMoveAssignment(loc, method);
+            else if (method->isCopyAssignmentOperator())
+                sema.DefineImplicitCopyAssignment(loc, method);
+        }
+        eager_instantiations.perform();
     }
+    diagnostics.setSuppressAllDiagnostics(suppress_diagnostics);
+    speculation_ = nullptr;
+
+    const bool valid = !errors.hasErrorOccurred() && !decl->isInvalidDecl() &&
+                       decl->doesThisDeclarationHaveABody();
+    if (valid && elaborate_)
+        return true;
+    // Without elaboration, a valid definition only gives its verdict: undo
+    // the definition as below, and print [decl] and the other defaulted
+    // members that clang defined for it as [Defaulted].
+    if (valid) {
+        definable_defaults_.insert(decl->getCanonicalDecl());
+        for (auto *fn : speculation.implicit_definitions)
+            if (fn->isDefaulted())
+                definable_defaults_.insert(fn->getCanonicalDecl());
+    }
+
+    decl->setBody(nullptr);
+    if (defaulted_info)
+        decl->setDefaultedOrDeletedInfo(defaulted_info);
+    decl->setType(type);
+    decl->setInvalidDecl(invalid);
+    decl->setReferenced(referenced);
+    decl->setWillHaveBody(will_have_body);
+    for (auto *fn : speculation.instantiated)
+        forgetInstantiation(fn);
+    // The implicit definitions of other members can call functions whose
+    // instantiation failed.  The loop in [defineDeferredDefaults] defines
+    // these members again, each one on its own.
+    for (auto *fn : speculation.implicit_definitions)
+        if (fn != decl)
+            fn->setBody(nullptr);
+    // In reverse order, so that each function gets its first saved type.
+    for (auto it = speculation.old_types.rbegin();
+         it != speculation.old_types.rend(); ++it)
+        it->first->setType(it->second);
+    return valid;
+}
+
+// Add to [deferred_defaults_] the defaulted special members of the class
+// [rd] and of its member classes that have no body.
+void ToCoqConsumer::collectDefaults(CXXRecordDecl *rd) {
+    if (!rd->isCompleteDefinition() || rd->isDependentContext() ||
+        rd->isInvalidDecl())
+        return;
+    for (auto *d : rd->decls()) {
+        if (auto *nested = dyn_cast<CXXRecordDecl>(d)) {
+            collectDefaults(nested);
+        } else if (auto *ctd = dyn_cast<ClassTemplateDecl>(d)) {
+            collectDefaults(ctd);
+        } else if (auto *md = dyn_cast<CXXMethodDecl>(d)) {
+            if (!md->isDefaulted() || md->isDeleted() ||
+                md->doesThisDeclarationHaveABody() || md->willHaveBody() ||
+                md->isInvalidDecl())
+                continue;
+            auto *ctor = dyn_cast<CXXConstructorDecl>(md);
+            if ((ctor && (ctor->isDefaultConstructor() ||
+                          ctor->isCopyOrMoveConstructor())) ||
+                isa<CXXDestructorDecl>(md) || md->isCopyAssignmentOperator() ||
+                md->isMoveAssignmentOperator())
+                deferred_defaults_.insert(md);
+        }
+    }
+}
+
+void ToCoqConsumer::collectDefaults(ClassTemplateDecl *ctd) {
+    // A definition can add specializations, so copy the list first.
+    SmallVector<ClassTemplateSpecializationDecl *, 8> specs(
+        ctd->specializations().begin(), ctd->specializations().end());
+    for (auto *spec : specs)
+        collectDefaults(spec);
+}
+
+void ToCoqConsumer::collectDefaults(DeclContext *dc) {
+    for (auto *d : dc->decls()) {
+        if (auto *rd = dyn_cast<CXXRecordDecl>(d))
+            collectDefaults(rd);
+        else if (auto *ctd = dyn_cast<ClassTemplateDecl>(d))
+            collectDefaults(ctd);
+        else if (isa<NamespaceDecl, LinkageSpecDecl, ExportDecl>(d))
+            collectDefaults(cast<DeclContext>(d));
+    }
+}
+
+// Define the defaulted special members that have no body, in every mode.
+// At this point, clang has already done the instantiations that the program
+// needs, with all diagnostics.
+void ToCoqConsumer::defineDeferredDefaults() {
+    // At the end of the translation unit, clang sets [TUScope] to null, but
+    // definitions use it, for example to look up builtins.  The parser keeps
+    // the scope until [HandleTranslationUnit] returns.
+    llvm::SaveAndRestore<Scope *> tu_scope(compiler_->getSema().TUScope,
+                                           tu_scope_);
+    // A definition can instantiate more classes, with more members.  Thus
+    // collect the members again after the definitions, until there are no
+    // new members.  [deferred_defaults_] keeps the members that cpp2v tried
+    // to define, so cpp2v tries each member once.
+    size_t i = 0;
+    while (true) {
+        collectDefaults(
+            compiler_->getASTContext().getTranslationUnitDecl());
+        if (i == deferred_defaults_.size())
+            break;
+        for (; i < deferred_defaults_.size(); ++i) {
+            FunctionDecl *decl = deferred_defaults_[i];
+            // If the program odr-uses [decl], clang has already defined it.
+            if (decl->doesThisDeclarationHaveABody() ||
+                decl->willHaveBody() || decl->isDeleted() ||
+                decl->isInvalidDecl())
+                continue;
+            defineIfValid(decl);
+        }
+    }
+    deferred_defaults_.clear();
 }

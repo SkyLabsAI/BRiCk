@@ -536,6 +536,7 @@ End WithAlignment.
         <$> traverse (T:=eta list) traverseMember u.(u_fields)
         <*> traverseN u.(u_dtor)
         <*> mret u.(u_trivially_destructible)
+        <*> traverse (T:=eta option) traverseN u.(u_pass_by_temporary)
         <*> traverse (T:=eta option) traverseN u.(u_delete)
         <*> mret u.(u_size)
         <*> mret u.(u_alignment).
@@ -549,6 +550,7 @@ End WithAlignment.
         <*> traverse (T:=eta list) (prod.traverse traverseN traverseN) s.(s_overrides)
         <*> traverseN s.(s_dtor)
         <*> mret s.(s_trivially_destructible)
+        <*> traverse (T:=eta option) traverseN s.(s_pass_by_temporary)
         <*> traverse (T:=eta option) traverseN s.(s_delete)
         <*> mret s.(s_layout)
         <*> mret s.(s_size)
@@ -559,6 +561,7 @@ End WithAlignment.
       Build_Opaque o.(o_size) o.(o_alignment)
         <$> traverseN o.(o_dtor)
         <*> mret o.(o_trivially_destructible)
+        <*> traverse (T:=eta option) traverseN o.(o_pass_by_temporary)
         <*> traverse (T:=eta option) traverseN o.(o_delete)
         <*> mret o.(o_reason)
         <*> mret o.(o_bitfields).

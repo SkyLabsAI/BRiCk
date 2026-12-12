@@ -101,6 +101,7 @@ static void test(const clang::Decl *decl, CoqPrinter &print,
 
 void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     if (Context.getDiagnostics().getClient()->getNumErrors() == 0) {
+        defineDeferredDefaults();
         toCoqModule(&Context, Context.getTranslationUnitDecl());
     }
 }
@@ -270,6 +271,7 @@ void ToCoqConsumer::writeTemplates(const char *name, Cache &cache,
                                    ::Module &mod, bool noimport) {
     CoqPrinter print(fmt, /*templates*/ true, cache);
     ClangPrinter cprint(compiler_, &ctxt, trace_, comment_, typedefs_);
+    cprint.setDefinableDefaults(&definable_defaults_);
 
     if (not noimport) {
         print.output() << "Import skylabs.lang.cpp.mparser." << fmt::line
@@ -306,6 +308,7 @@ void ToCoqConsumer::writeStatic(const char *name, Cache &cache,
                                 ::Module &mod, bool noimport) {
     CoqPrinter print(fmt, /*templates*/ false, cache);
     ClangPrinter cprint(compiler_, &ctxt, trace_, comment_, typedefs_);
+    cprint.setDefinableDefaults(&definable_defaults_);
 
     if (not noimport) {
         print.output() << "Import skylabs.lang.cpp.parser." << fmt::line
@@ -424,6 +427,7 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
             CoqPrinter static_print(fmt, /*templates*/ false, cache);
             ClangPrinter static_cprint(compiler_, ctxt, trace_, comment_,
                                        typedefs_);
+            static_cprint.setDefinableDefaults(&definable_defaults_);
             printCache(mod, cache, static_print, static_cprint, true);
         }
 
@@ -467,6 +471,7 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
             Cache cache;
             CoqPrinter print(fmt, /*templates*/ false, cache);
             ClangPrinter cprint(compiler_, ctxt, trace_, comment_, typedefs_);
+            cprint.setDefinableDefaults(&definable_defaults_);
 
             if (interactive_.has_value()) {
                 // Since we are in interactive mode, the parser is already

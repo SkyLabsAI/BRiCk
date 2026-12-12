@@ -41,51 +41,6 @@ Proof. iIntros "Q W R". iApply ("Q" with "(W R)"). Qed.
 
 #[local] Remove Hints Ar_Definite CC_C : typeclass_instances.
 
-(**
-[Kreturn ty Q] is the continuation of the body of a function or method
-whose declared return type is [ty].
-
-A function returning cv <<void>> may <<return;>> or fall off the end
-([stmt.return]); the result object then carries the constness of [cv],
-matching the fraction [cQp.mk (q_const cv) 1] that callers receive.
-Normal completion of a non-void function is undefined behavior. The frontend
-makes the implicit <<return 0;>> at the end of <<main>> explicit.
-*)
-Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (ty : type) (Q : ptr -> mpred) (rt : ReturnType) : mpred :=
-  match rt with
-  | Normal | ReturnVoid =>
-    match drop_qualifiers ty with
-    | Tvoid => Forall p : ptr, p |-> primR Tvoid (cQp.mk (q_const (take_qualifiers ty)) 1) Vvoid -* Q p
-    | _ => ERROR "Kreturn: normal completion of a non-void function"
-    end
-  | ReturnVal p => Q p
-  (* [ReturnNRVO] must have been turned into [ReturnVal] by the [Kfree] of the
-     scope declaring the variable: reaching the function boundary means the
-     returned name was not an automatic variable of this function. *)
-  | Break | Continue | ReturnNRVO _ _ => False
-  (* A [goto] whose label no enclosing block found (see [Kblock] and
-     [Klabels]): into a nested statement, forward past a declaration, or
-     back in a <<switch>> body to before the <<case>> that was entered. *)
-  | Goto _ => False
-  end.
-#[global] Arguments Kreturn_inner _ _ _ _ _ _ !rt /.
-
-Definition Kreturn `{Σ : cpp_logic, σ : genv} (ty : type) (Q : ptr -> mpred) : Kpred :=
-  KP $ Kreturn_inner ty Q.
-#[global] Hint Opaque Kreturn : typeclass_instances.
-
-Section Kreturn.
-  Context `{Σ : cpp_logic, σ : genv}.
-
-  Lemma Kreturn_frame ty (Q Q' : ptr -> mpred) (rt : ReturnType) :
-    Forall p, Q p -* Q' p
-                |-- Kreturn ty Q rt -* Kreturn ty Q' rt.
-  Proof.
-    iIntros "HQ". destruct rt; cbn; try case_match; auto.
-    all: iIntros "HR" (?) "R"; iApply "HQ"; by iApply "HR".
-  Qed.
-End Kreturn.
-
 (** ** Weakest precondition of a constructor: Initial construction step. *)
 (**
 Makes [this] and immediate [members] of [cls] strictly valid, to
@@ -475,6 +430,54 @@ Module Type FUNC_F
 
 #[local] Arguments wpi : simpl never.
 
+(**
+[Kreturn tu ty Q] is the continuation of the body of a function or method
+whose declared return type is [ty].
+
+A function returning cv <<void>> may <<return;>> or fall off the end
+([stmt.return]); the result object then carries the constness of [cv],
+matching the fraction [cQp.mk (q_const cv) 1] that callers receive.
+Normal completion of a non-void function is undefined behavior. The frontend
+makes the implicit <<return 0;>> at the end of <<main>> explicit.
+*)
+Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ty : type) (Q : ptr -> mpred) (rt : ReturnType) : mpred :=
+  match rt with
+  | Normal | ReturnVoid =>
+    match drop_qualifiers ty with
+    | Tvoid => Forall p : ptr, p |-> primR Tvoid (cQp.mk (q_const (take_qualifiers ty)) 1) Vvoid -* Q p
+    | _ => ERROR "Kreturn: normal completion of a non-void function"
+    end
+  (* [pass_copy]: the result object can be a copy ([temp_copy], [class.temporary]/3). *)
+  | ReturnVal p => pass_copy tu ty p Q
+  (* [ReturnNRVO] must have been turned into [ReturnVal] by the [Kfree] of the
+     scope declaring the variable: reaching the function boundary means the
+     returned name was not an automatic variable of this function. *)
+  | Break | Continue | ReturnNRVO _ _ => False
+  (* A [goto] whose label no enclosing block found (see [Kblock] and
+     [Klabels]): into a nested statement, forward past a declaration, or
+     back in a <<switch>> body to before the <<case>> that was entered. *)
+  | Goto _ => False
+  end.
+#[global] Arguments Kreturn_inner _ _ _ _ _ _ _ !rt /.
+
+Definition Kreturn `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ty : type) (Q : ptr -> mpred) : Kpred :=
+  KP $ Kreturn_inner tu ty Q.
+#[global] Hint Opaque Kreturn : typeclass_instances.
+
+Section Kreturn.
+  Context `{Σ : cpp_logic, σ : genv}.
+
+  Lemma Kreturn_frame tu tu' ty (Q Q' : ptr -> mpred) (rt : ReturnType) :
+    sub_module tu tu' ->
+    Forall p, Q p -* Q' p
+                |-- Kreturn tu ty Q rt -* Kreturn tu' ty Q' rt.
+  Proof.
+    intros Hsub. iIntros "HQ". destruct rt; cbn -[pass_copy]; try case_match; auto.
+    all: try by iApply (pass_copy_frame with "HQ").
+    all: iIntros "HR" (?) "R"; iApply "HQ"; by iApply "HR".
+  Qed.
+End Kreturn.
+
 (** ** Binding parameters *)
 
 Definition wp_make_mutables `{Σ : cpp_logic, σ : genv} (tu : translation_unit) :=
@@ -597,7 +600,7 @@ place to support `XX_shift` lemmas. This could be fixed.
     | Impl body =>
       let ρ vap := Remp None vap f.(f_return) in
       letI* ρ, cleanup := bind_vars tu f.(f_arity) f.(f_params) args ρ in
-      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn f.(f_return) $ fun x => |={top}=>?u |> Q x)
+      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn tu f.(f_return) $ fun x => |={top}=>?u |> Q x)
     | Builtin builtin =>
       let ts := List.map snd f.(f_params) in
       wp_builtin_func builtin (Tfunction $ @FunctionType _ f.(f_cc) f.(f_arity) f.(f_return) ts) args Q
@@ -627,7 +630,7 @@ Section wp_func.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; iIntros (?) "Q".
+    all: iApply Kreturn_frame; [done|]; iIntros (?) "Q".
     all: iApply ("HQ" with "Q").
   Qed.
 
@@ -644,7 +647,7 @@ Section wp_func.
     iApply bind_vars_frame; [done|]. iIntros (??) "wp !>"; iRevert "wp".
     iApply wp_frame; [done|]. iIntros (?).
     iApply Kcleanup_frame; [done|].
-    iApply Kreturn_frame. auto.
+    iApply Kreturn_frame; [done|]. auto.
   Qed.
 
   Lemma wp_func_elim tu f args Q :
@@ -781,7 +784,7 @@ parameters.
     | thisp :: rest_vals =>
       let ρ va := Remp (Some thisp) va m.(m_return) in
       letI* ρ, cleanup := bind_vars tu m.(m_arity) m.(m_params) rest_vals ρ in
-      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn m.(m_return) $ fun x => |={top}=>?u |> Q x)
+      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn tu m.(m_return) $ fun x => |={top}=>?u |> Q x)
     | _ => ERROR "wp_method: no arguments"
     end
   | Some Defaulted =>
@@ -844,7 +847,7 @@ Section wp_method.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; iIntros (?) "Q".
+    all: iApply Kreturn_frame; [done|]; iIntros (?) "Q".
     all: iApply ("HQ" with "Q").
   Qed.
 
@@ -875,7 +878,7 @@ Section wp_method.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_frame; auto.
+    all: iApply Kreturn_frame; [done|auto].
   Qed.
 
   Lemma wp_method_elim tu m args Q :
@@ -1183,6 +1186,25 @@ that implies [type_ptr].
         ((Exists q, srcp |-> primR (Tref ty) q (Vref src) ** True) //\\
          wp_union_copy ctor.(c_class) un src thisp
            (|={top}=>?u |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -* Q p)))
+    | thisp :: rest_vals, Some (Gstruct cls) =>
+      (* A struct's defaulted copy or move constructor runs the initializer
+         list that clang makes when it defines the constructor, and an
+         empty body (see [defaulted_copy]). The rest is as for a struct
+         constructor with a body, below. *)
+      match defaulted_copy.inits tu ctor.(c_class) cls ctor.(c_params) with
+      | Some inits =>
+        let ty := Tnamed ctor.(c_class) in
+        thisp |-> tblockR ty 1$m **
+        |>
+        let ρ vap := Remp (Some thisp) vap Tvoid in
+        letI* ρ, cleanup := bind_vars tu ctor.(c_arity) ctor.(c_params) rest_vals ρ in
+        letI* := wp_struct_initializer_list tu cls ρ ctor.(c_class) thisp inits in
+        letI* := wp tu ρ (Sseq []) in
+        letI* := Kcleanup tu cleanup in
+        letI* := Kreturn_void in
+        |={top}=>?u |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -* Q p
+      | None => UNSUPPORTED "wp_ctor: defaulted constructor"
+      end
     | _, _ => UNSUPPORTED "wp_ctor: defaulted constructors"
     end
   | Some (UserDefined ib | CompilerProvided ib) =>
@@ -1264,21 +1286,23 @@ Section wp_ctor.
     iIntros "HQ". rewrite wp_ctor.unlock.
     destruct c as [c_class c_params c_cc c_arity c_exception c_body]; cbn.
     destruct c_body as [[|[inits body]|[inits body]]|]; auto.
-    { destruct args as [|thisp [|srcp [|??]]]; auto.
-      case_match; auto. case_match; auto.
-      iIntros "[$ wp] !>". iDestruct "wp" as (src) "wp". iExists src.
-      iSplit; first by iDestruct "wp" as "[$ _]". iDestruct "wp" as "[_ wp]".
-      iApply (wp_union_copy_frame with "[HQ] wp").
-      iIntros ">wp !> !> %p R". iApply "HQ". by iApply "wp". }
     all: repeat case_match; auto.
-    all: iIntros "($ & wp) !>"; iRevert "wp".
-    all: iApply bind_vars_frame; [done|]; iIntros (??).
-    all: initializer_list_frame.
-    all: iApply wp_frame; [done|]; iIntros (?).
-    all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_void_frame; iIntros ">HR !> !> % ?".
-    all: iApply "HQ".
-    all: by iApply "HR".
+    all: lazymatch goal with
+      | |- context [wp_union_copy] =>
+        iIntros "[$ wp] !>"; iDestruct "wp" as (src) "wp"; iExists src;
+        iSplit; [by iDestruct "wp" as "[$ _]"|]; iDestruct "wp" as "[_ wp]";
+        iApply (wp_union_copy_frame with "[HQ] wp");
+        iIntros ">wp !> !> % R"; iApply "HQ"; by iApply "wp"
+      | _ =>
+        iIntros "($ & wp) !>"; iRevert "wp";
+        iApply bind_vars_frame; [done|]; iIntros (??);
+        initializer_list_frame;
+        iApply wp_frame; [done|]; iIntros (?);
+        iApply Kcleanup_frame; [done|];
+        iApply Kreturn_void_frame; iIntros ">HR !> !> % ?";
+        iApply "HQ";
+        by iApply "HR"
+      end.
   Qed.
 
   (** Unsupported *)
@@ -1293,20 +1317,22 @@ Section wp_ctor.
     rewrite wp_ctor.unlock.
     destruct c as [c_class c_params c_cc c_arity c_exception c_body]; cbn.
     destruct c_body as [[|[inits body]|[inits body]]|]; auto.
-    { destruct args as [|thisp [|srcp [|??]]]; auto.
-      case_match; auto. case_match; auto.
-      iIntros "[$ wp] !>". iDestruct "wp" as (src) "wp". iExists src.
-      iSplit; first by iDestruct "wp" as "[$ _]". iDestruct "wp" as "[_ wp]".
-      iApply (wp_union_copy_frame with "[] wp").
-      iIntros "wp !> !> %p R". by iApply "wp". }
     all: repeat case_match; auto.
-    all: iIntros "($ & wp) !>"; iRevert "wp".
-    all: iApply bind_vars_frame; [done|]; iIntros (??).
-    all: initializer_list_frame.
-    all: iApply wp_frame; [done|]; iIntros (?).
-    all: iApply Kcleanup_frame; [done|].
-    all: iApply Kreturn_void_frame; iIntros "HQ !> !> % ?".
-    all: by iApply "HQ".
+    all: lazymatch goal with
+      | |- context [wp_union_copy] =>
+        iIntros "[$ wp] !>"; iDestruct "wp" as (src) "wp"; iExists src;
+        iSplit; [by iDestruct "wp" as "[$ _]"|]; iDestruct "wp" as "[_ wp]";
+        iApply (wp_union_copy_frame with "[] wp");
+        iIntros "wp !> !> % R"; by iApply "wp"
+      | _ =>
+        iIntros "($ & wp) !>"; iRevert "wp";
+        iApply bind_vars_frame; [done|]; iIntros (??);
+        initializer_list_frame;
+        iApply wp_frame; [done|]; iIntros (?);
+        iApply Kcleanup_frame; [done|];
+        iApply Kreturn_void_frame; iIntros "HQ !> !> % ?";
+        by iApply "HQ"
+      end.
   Qed.
 
   Lemma wp_ctor_elim tu c args Q :

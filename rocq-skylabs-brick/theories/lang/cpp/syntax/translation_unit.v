@@ -64,6 +64,8 @@ Record Opaque' : Set := Build_Opaque
   (* ^ the name of the destructor; see [s_dtor] *)
 ; o_trivially_destructible : bool
   (* ^ whether objects of the record type are trivially destructible *)
+; o_pass_by_temporary : option obj_name
+  (* ^ see [s_pass_by_temporary] *)
 ; o_delete : option obj_name
   (* ^ name of [operator delete], if it exists.
      See [s_delete] for more information. *)
@@ -79,7 +81,7 @@ Record Opaque' : Set := Build_Opaque
      enumeration. Accesses to all other bit-fields are stuck. *)
 }.
 Notation Opaque := Opaque'.
-#[global] Arguments Build_Opaque _ _ _ _ _ _ _ : assert.
+#[global] Arguments Build_Opaque _ _ _ _ _ _ _ _ : assert.
 #[global] Instance Opaque_eq_dec : EqDecision Opaque.
 Proof. solve_decision. Defined.
 
@@ -711,6 +713,31 @@ Fixpoint is_trivially_destructible (tu : translation_unit) (ty : type) {struct t
                | _ => false
                end) ty.
 
+(** [temp_copy_ctor tu ty] says whether the implementation can make a
+    temporary copy of an object of type [ty] when a function call returns it
+    or passes it by value ([class.temporary]/3), and with which constructor
+    (see [s_pass_by_temporary]). Only class types can be copied this way: a
+    scalar result has no address that the program can see before the copy.
+    A class that [tu] does not define gives [TempCopyUnknown]; a larger
+    translation unit can only make the answer more precise. *)
+Variant temp_copy : Set :=
+| NoTempCopy
+| TempCopy (ctor : obj_name)
+| TempCopyUnknown.
+
+Definition temp_copy_ctor (tu : translation_unit) (ty : type) : temp_copy :=
+  let of_flag f := match f with None => NoTempCopy | Some c => TempCopy c end in
+  match drop_qualifiers ty with
+  | Tnamed cls =>
+      match tu.(types) !! cls with
+      | Some (Gstruct s) => of_flag s.(s_pass_by_temporary)
+      | Some (Gunion u) => of_flag u.(u_pass_by_temporary)
+      | Some (Gopaque o) => of_flag o.(o_pass_by_temporary)
+      | _ => TempCopyUnknown
+      end
+  | _ => NoTempCopy
+  end.
+
 (**
 TODO: The following work on complete types seems misplaced.
 *)
@@ -982,3 +1009,127 @@ Question: do we need [complete_symbol_table]? This is not expected.
 Goal: enable recursion on proofs of [complete_type_table], e.g. for defining
 [anyR] (FM-215).
 *)
+
+(** ** Defaulted copy and move constructors of structs
+
+When a translation unit does not use a defaulted copy or move constructor of
+a non-union class [X], clang does not define it, and cpp2v prints its body as
+[Defaulted]. The constructor then has the meaning that C++23
+[class.copy.ctor]/14 gives it: it direct-initializes each base and each
+non-static data member from the corresponding subobject of the source [x],
+in declaration order. For the move constructor, [x] is the xvalue
+<<static_cast<X&&>(x)>>. [defaulted_copy.inits] makes this initializer list.
+It is the list that clang makes when it defines the member (and that cpp2v
+prints with elaboration), so [wp_ctor] (in <<logic/func.v>>) runs it with
+[wp_struct_initializer_list], like the list of any other constructor.
+
+Each subobject is initialized as follows:
+- A scalar member is initialized from the value of <<x.m>> ([Cl2r], or
+  [Cnull2ptr] for <<std::nullptr_t>>). So the copy reads each member: a
+  scalar member without a value cannot be copied, although C++ allows it for a
+  trivially copyable class, which it copies as bytes.
+- An lvalue reference member is bound to the referent of <<x.m>>.
+- A base [B], or a member of class type [B], is initialized by a call to a
+  constructor of [B], with the source subobject as argument.
+- Other members (arrays, rvalue references, other types) are not supported:
+  [defaulted_copy.inits] returns [None].
+
+Which constructor of [B] the call uses is the result of overload resolution
+([class.copy.ctor]/14, [over.match.ctor]). The translation unit does not
+always declare all constructors of [B]: constructor templates, for example,
+are declared only for the specializations that the translation unit uses. So
+the rule uses only one constructor, the one with the exact parameter type
+<<cv B&>> (copy) or <<cv B&&>> (move), where [cv] are the qualifiers of the
+source subobject, and only if the translation unit declares it. Overload
+resolution selects this constructor whenever it exists:
+- Its implicit conversion sequence is the identity, which no other
+  constructor can improve on. A constructor template can produce the same
+  signature, but then the non-template constructor wins
+  ([over.match.best.general]/2.4).
+- An inherited constructor with this parameter type is not a candidate
+  ([over.match.funcs.general]/9).
+- If overload resolution is ambiguous or selects a deleted constructor, the
+  defaulted constructor of [X] is deleted ([class.copy.ctor]/10), and cpp2v
+  prints no deleted constructor.
+- A constructor whose constraints are not satisfied is not viable
+  ([over.match.viable]/3), and cpp2v does not print it.
+If [B] has no such constructor, overload resolution can select another one
+(for example <<B(const B&)>> to move a [B] that has no move constructor, or
+a constructor template), so [defaulted_copy.inits] returns [None] and the
+constructor is unsupported. A volatile class subobject is unsupported for the
+same reason.
+
+cpp2v declares the implicit copy and move constructors that clang has not
+declared yet ([Oimplicit_copy_ctor] and [Oimplicit_move_ctor] in
+<<parser.v>>), except the deleted ones, so the constructors of a class [B]
+with only implicit members are always available.
+
+Soundness. The rule adds no heap-logic predicate: it is the initializer list
+of an elaborated constructor, and each part of it is checked by the rules
+for expressions. The only choice that the rule makes is the constructor of
+each class subobject, and the argument above shows that it is the
+constructor that C++ selects.
+*)
+Module defaulted_copy.
+  (** [source cls x pty] describes the parameter [x : pty] of a copy or move
+      constructor of [cls]. It is [Some (mv, cq, e)], where [mv] is [true]
+      for the move constructor, [cq] is [true] if the source object is
+      [const], and [e] is the glvalue of the source object. *)
+  Definition source (cls : globname) (x : localname) (pty : type)
+      : option (bool * bool * Expr) :=
+    let X := Tnamed cls in
+    if bool_decide (pty = Tref (Tconst X)) then Some (false, true, Evar x pty)
+    else if bool_decide (pty = Tref X) then Some (false, false, Evar x pty)
+    else if bool_decide (pty = Trv_ref X) then
+      Some (true, false, Eexplicit_cast cast_style.static pty (Ecast (Cnoop pty) (Evar x pty)))
+    else None.
+
+  (** The reference type that binds a source subobject of class [c]. *)
+  Definition ref_to (mv cq : bool) (c : globname) : type :=
+    let t := if cq then Tconst (Tnamed c) else Tnamed c in
+    if mv then Trv_ref t else Tref t.
+
+  (** The constructor of [c] with parameter type [ref_to mv cq c], if [tu]
+      declares it. *)
+  Definition ctor (tu : translation_unit) (mv cq : bool) (c : globname) : option name :=
+    let n := Nscoped c (Nctor [ref_to mv cq c]) in
+    if tu.(symbols) !! n is Some (Oconstructor _) then Some n else None.
+
+  Definition base (tu : translation_unit) (mv cq : bool) (src : Expr) (b : globname)
+      : option Initializer :=
+    n ← ctor tu mv cq b;
+    let e := Ecast (Cderived2base [] (ref_to mv cq b)) src in
+    mret {| init_path := InitBase b ; init_init := Econstructor n [e] (Tnamed b) |}.
+
+  Definition field (tu : translation_unit) (mv cq : bool) (src : Expr) (m : Member)
+      : option Initializer :=
+    let e := Emember false src m.(mem_name) m.(mem_mutable) m.(mem_type) in
+    let init (e : Expr) := Some {| init_path := InitField m.(mem_name) ; init_init := e |} in
+    let '(mq, t) := decompose_type m.(mem_type) in
+    match t with
+    | Tnamed c =>
+      if q_volatile mq then None else
+      (* <<x.m>> is [const] if [m] is [const], or if [x] is [const] and [m]
+         is not [mutable] ([expr.ref]/6.2). *)
+      n ← ctor tu mv (q_const mq || (cq && negb m.(mem_mutable))) c;
+      init (Econstructor n [e] m.(mem_type))
+    | Tref _ => init e
+    (* clang reads a [std::nullptr_t] glvalue with a null pointer
+       conversion, not with [Cl2r] ([conv.lval]/3.1). *)
+    | Tnullptr => init (Ecast (Cnull2ptr t) e)
+    | _ => if is_scalar_type t then init (Ecast Cl2r e) else None
+    end.
+
+  (** The initializer list of the defaulted copy or move constructor of
+      [cls] with parameters [params], or [None] if it is not supported. *)
+  Definition inits (tu : translation_unit) (cls : globname) (s : Struct)
+      (params : list (localname * type)) : option (list Initializer) :=
+    match params with
+    | [(x, pty)] =>
+      '(mv, cq, src) ← source cls x pty;
+      bs ← mapM (base tu mv cq src) (List.map fst s.(s_bases));
+      fs ← mapM (field tu mv cq src) s.(s_fields);
+      mret (bs ++ fs)
+    | _ => None
+    end.
+End defaulted_copy.

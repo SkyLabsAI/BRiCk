@@ -79,6 +79,9 @@ Section with_cpp.
       WPm (Fret Rdone, KFcallee (m_return m) (ReturnVal pr) :: K) Φ)%I with "[HK]" as "Hret".
     { iIntros (pr) ">Q". wp_tau. by iApply "HK". }
     destruct rt; simpl; try done; try by iApply "Hret".
+    (* The machine does not copy the result object: the case of
+       [pass_copy] without a copy. *)
+    all: try by iApply "Hret"; iApply (pass_copy_elim with "Q").
     all: destruct (drop_qualifiers (m_return m)) eqn:Hret;
       try by iDestruct (ERROR_elim with "Q") as "[]".
     all: destruct (q_const (take_qualifiers (m_return m))) eqn:Hc;
@@ -157,7 +160,8 @@ Section with_cpp.
     1,2: iApply (eval_items_sound with "M H"); [done|done|done| |].
     all: try by rewrite /= map_map; f_equal; apply map_ext => -[t e].
     all: iIntros (acc) "H".
-    all: destruct (acc_insert acc nil) as [|this ps] eqn:Hres; simpl;
+    (* The machine passes the argument objects: [pass_copies] without a copy. *)
+    all: destruct (acc_insert acc nil) as [|this ps] eqn:Hres; simpl; iDestruct (pass_copies_elim with "H") as "H";
       first by iDestruct "H" as "[]".
     all: iApply mwp_tau; first by rewrite /= Hres.
     all: iNext; rewrite /dispatch /wp_mfptr wp_fptr_unseal; iApply (wp_fptr_m_elim with "H").
@@ -286,7 +290,8 @@ Section with_cpp.
       3: iApply (eval_items_rl_sound with "M H"); [done| |].
       1,2: iApply (eval_items_sound with "M H"); [done|done|done| |].
       all: try by rewrite /= map_map; apply map_ext => -[t e].
-      all: iIntros (acc) "H"; simpl.
+      (* The machine passes the argument objects: [pass_copies] without a copy. *)
+      all: iIntros (acc) "H"; simpl; iDestruct (pass_copies_elim with "H") as "H".
       all: iApply mwp_tau; first done.
       all: iNext; rewrite wp_fptr_unseal; iApply (wp_fptr_m_elim with "H").
       all: iIntros (r) "H"; wp_tau.

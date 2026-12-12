@@ -46,7 +46,9 @@
               s_overrides := [("B::~B()"%cpp_name, "D::~D()"%cpp_name)];
               s_dtor := "D::~D()";
               s_trivially_destructible := false;
-              s_delete := None;
+              s_pass_by_temporary := None;
+              s_delete :=
+                Some "operator delete(void*, unsigned long)"%cpp_name;
               s_layout := Unspecified;
               s_size := 16;
               s_alignment := 8;
@@ -65,6 +67,7 @@
               s_overrides := [];
               s_dtor := "P::~P()";
               s_trivially_destructible := true;
+              s_pass_by_temporary := Some "P::P(P&&)"%cpp_name;
               s_delete := None;
               s_layout := Standard;
               s_size := 1;
@@ -83,6 +86,7 @@
               s_overrides := [];
               s_dtor := "Q::~Q()";
               s_trivially_destructible := true;
+              s_pass_by_temporary := Some "Q::Q(Q&&)"%cpp_name;
               s_delete := None;
               s_layout := Standard;
               s_size := 1;

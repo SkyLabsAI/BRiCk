@@ -692,6 +692,96 @@ static fmt::Formatter &printTriviallyDestructible(CoqPrinter &print,
     return print.output() << fmt::BOOL(decl.hasTrivialDestructor());
 }
 
+/// Print whether the implementation can make a temporary copy of an object
+/// of this class when a function call passes or returns it by value.
+///
+/// [class.temporary]/3 allows this for a class with at least one eligible
+/// copy or move constructor, where each such constructor is trivial, and a
+/// destructor that is trivial or deleted. Clang does this when it passes the
+/// class in registers (`canPassInRegisters`). That rule depends on the ABI
+/// and is not always the rule of the standard (for example, the Microsoft
+/// ABI ignores a non-trivial move constructor). A sound model must allow the
+/// copy in both cases, so print `true` if one of the two rules allows it.
+/// `true` is the conservative value: it adds behaviors.
+static bool passByTemporary(const CXXRecordDecl &decl) {
+    if (decl.isDependentContext() || !decl.isCompleteDefinition())
+        return true;
+    if (decl.canPassInRegisters())
+        return true;
+    auto dtor = decl.getDestructor();
+    bool dtor_ok = decl.hasTrivialDestructor() || (dtor && dtor->isDeleted());
+    // At least one copy or move constructor must not be deleted: otherwise
+    // the object is always constructed in place (guaranteed copy elision).
+    // The implicit constructors are not always declared yet, so ask for them
+    // too.
+    bool has_live_copy_or_move =
+        (decl.needsImplicitCopyConstructor() &&
+         !decl.defaultedCopyConstructorIsDeleted()) ||
+        (decl.needsImplicitMoveConstructor() &&
+         !decl.defaultedMoveConstructorIsDeleted());
+    for (auto ctor : decl.ctors())
+        if (ctor->isCopyOrMoveConstructor() && !ctor->isDeleted())
+            has_live_copy_or_move = true;
+    return dtor_ok && has_live_copy_or_move &&
+           !decl.hasNonTrivialCopyConstructor() &&
+           !decl.hasNonTrivialMoveConstructor();
+}
+
+/// Print `None` if the class cannot be passed by temporary, else `Some` of
+/// the name of the constructor that copies the temporary ("the eligible
+/// trivial constructor", [class.temporary]/3). The logic copies with it.
+/// All eligible trivial constructors copy the object representation, so any
+/// of them is correct. A constructor that the translation unit declares comes
+/// first, because a proof can use its specification: the move constructor,
+/// as for NRVO, then the copy constructor. Else an implicit constructor gets
+/// its name, although the translation unit does not declare it.
+/// The constructor is trivial: `[[clang::trivial_abi]]` classes, which Clang
+/// passes in registers without a trivial constructor, are not supported
+/// (`supportedRecord`). For every other class, both rules of
+/// `passByTemporary` (Clang's `canPassInRegisters` and the rule of the
+/// standard) require an eligible trivial copy or move constructor.
+static fmt::Formatter &printPassByTemporary(CoqPrinter &print,
+                                            const CXXRecordDecl &decl,
+                                            ClangPrinter &cprint,
+                                            const ASTContext &ctxt) {
+    if (!passByTemporary(decl))
+        return print.none();
+    const CXXConstructorDecl *move = nullptr, *copy = nullptr;
+    for (auto c : decl.ctors()) {
+        if (c->isDeleted() || !c->isTrivial())
+            continue;
+        if (c->isMoveConstructor() && !move)
+            move = c;
+        else if (c->isCopyConstructor() && !copy)
+            copy = c;
+    }
+#if CLANG_VERSION_MAJOR >= 22
+    QualType rec =
+        ctxt.getTagType(ElaboratedTypeKeyword::None, std::nullopt, &decl, false);
+#else
+    QualType rec = QualType(decl.getTypeForDecl(), 0);
+#endif
+    QualType param;
+    if (move)
+        param = move->getParamDecl(0)->getType();
+    else if (copy)
+        param = copy->getParamDecl(0)->getType();
+    else if (decl.needsImplicitMoveConstructor() &&
+             !decl.defaultedMoveConstructorIsDeleted())
+        param = ctxt.getRValueReferenceType(rec);
+    else
+        param = ctxt.getLValueReferenceType(
+            decl.implicitCopyConstructorHasConstParam() ? rec.withConst()
+                                                        : rec);
+    guard::some some(print);
+    guard::ctor _(print, "Nscoped", false);
+    cprint.printName(print, decl) << fmt::nbsp;
+    guard::ctor n(print, "Nctor", false);
+    print.output() << "(";
+    cprint.printQualType(print, param, loc::of(decl));
+    return print.output() << " :: nil)";
+}
+
 static fmt::Formatter &printLayoutType(CoqPrinter &print,
                                        const CXXRecordDecl &decl,
                                        ClangPrinter &cprint) {
@@ -749,6 +839,7 @@ static fmt::Formatter &printStruct(CoqPrinter &print, const CXXRecordDecl &decl,
     printStructOverrides(print, decl, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint, ctxt) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::line;
     printLayoutType(print, decl, cprint) << fmt::nbsp;
     printSizeAlign(decl, layout, print, cprint) << fmt::line;
@@ -778,6 +869,7 @@ static fmt::Formatter &printUnion(CoqPrinter &print, const CXXRecordDecl &decl,
     printFields(decl, layout, print, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint, ctxt) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::line;
     return printSizeAlign(decl, layout, print, cprint);
 }
@@ -808,6 +900,9 @@ static fmt::Formatter &printCStruct(CoqPrinter &print, const RecordDecl &decl,
     print.output() << "nil" << fmt::nbsp;
     print.none() << fmt::nbsp;
     print.boolean(true) << fmt::nbsp;
+    // C has no constructors, and a C program cannot see the address of the
+    // result object of a call.
+    print.none() << fmt::nbsp;
     print.none() << fmt::line;
     print.output() << "POD" << fmt::nbsp;
     printSizeAlign(decl, layout, print, cprint) << fmt::nbsp;
@@ -837,6 +932,9 @@ static fmt::Formatter &printCUnion(CoqPrinter &print, const RecordDecl &decl,
     printFields(decl, layout, print, cprint) << fmt::nbsp;
     print.none() << fmt::nbsp;
     print.boolean(true) << fmt::nbsp;
+    // C has no constructors, and a C program cannot see the address of the
+    // result object of a call.
+    print.none() << fmt::nbsp;
     print.none() << fmt::line;
     return printSizeAlign(decl, layout, print, cprint);
 }
@@ -1052,6 +1150,7 @@ static bool printOpaqueRecord(CoqPrinter &print, const CXXRecordDecl &decl,
     printSizeAlign(decl, &layout, print, cprint) << fmt::nbsp;
     cprint.printDtorName(print, decl) << fmt::nbsp;
     printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+    printPassByTemporary(print, decl, cprint, ctxt) << fmt::nbsp;
     printDeleteName(print, decl, cprint) << fmt::nbsp;
     print.str(msg) << fmt::nbsp;
     printBitFields(print, decl, cprint, ctxt);
@@ -1124,10 +1223,28 @@ static bool hasPotentiallyOverlappingField(const CXXMethodDecl &decl) {
     return false;
 }
 
+/// Print the body of a defaulted special member that clang did not define.
+/// cpp2v tries to define every such member at the end of the translation
+/// unit (see `ToCoqConsumer::defineIfValid`).  Without elaboration, cpp2v
+/// then removes a valid definition, and the member prints as `Defaulted`.
+/// Otherwise the definition is ill-formed here, or cpp2v did not try it.
+/// `Defaulted` has the meaning of the definition, so print no body.  In a
+/// template, the member has no definition yet, and `Defaulted` only says that
+/// it is defaulted.
+static fmt::Formatter &printUndefinedDefault(CoqPrinter &print,
+                                             const FunctionDecl &decl,
+                                             ClangPrinter &cprint) {
+    if (decl.isDependentContext() || cprint.isDefinableDefault(decl))
+        return print.output() << "(Some Defaulted)";
+    return print.none();
+}
+
 /// Print the body of a union's defaulted copy/move operation.
 static fmt::Formatter &printDefaultedUnionCopyOrMove(CoqPrinter &print,
                                                      const CXXMethodDecl &decl,
                                                      ClangPrinter &cprint) {
+    if (!decl.hasBody())
+        return printUndefinedDefault(print, decl, cprint);
     if (hasPotentiallyOverlappingField(decl)) {
         unsupported(cprint, loc::of(decl),
                     "copy/move of a union with a [[no_unique_address]] member");
@@ -1168,6 +1285,48 @@ static fmt::Formatter &printFunction(CoqPrinter &print,
     }
 }
 
+/// Whether [decl] has a twin: another non-template member function of its
+/// class with the same name, qualifiers and parameter types, where one of
+/// the two has a trailing requires-clause. Such functions differ only by
+/// their constraints (two destructors always do), and BRiCk names do not
+/// record constraints, so cpp2v prints both under one name. Overload
+/// resolution (or destructor selection) chooses between them, so the body
+/// of neither belongs to the name: cpp2v prints no body for either.
+///
+/// The rule does not evaluate the constraints, because their satisfaction
+/// can depend on the translation unit (for example on whether a type is
+/// complete), and translation units that link must agree on the name.
+static bool hasTwin(const CXXMethodDecl &decl) {
+    if (decl.isDependentContext())
+        return false;
+    auto &ctx = decl.getASTContext();
+    auto canon = decl.getCanonicalDecl();
+    bool constrained = bool(decl.getTrailingRequiresClause());
+    for (auto d : decl.getParent()->decls()) {
+        auto m = dyn_cast<CXXMethodDecl>(d);
+        if (not m or m->getCanonicalDecl() == canon or
+            m->getDeclName() != decl.getDeclName() or
+            m->param_size() != decl.param_size() or
+            m->isVariadic() != decl.isVariadic() or
+            m->getMethodQualifiers() != decl.getMethodQualifiers() or
+            m->getRefQualifier() != decl.getRefQualifier())
+            continue;
+        if (not constrained and not m->getTrailingRequiresClause())
+            continue;
+        // Compare canonical parameter types: like BRiCk names, they drop
+        // top-level qualifiers and adjust arrays and functions to pointers.
+        bool same = true;
+        for (unsigned i = 0; i < m->param_size(); ++i)
+            same = same and
+                   ctx.getCanonicalParamType(m->getParamDecl(i)->getType()) ==
+                       ctx.getCanonicalParamType(
+                           decl.getParamDecl(i)->getType());
+        if (same)
+            return true;
+    }
+    return false;
+}
+
 static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
                                    ClangPrinter &cprint, const ASTContext &) {
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
@@ -1186,14 +1345,16 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
     cprint.printAttrs(print, decl) << fmt::nbsp;
-    if (isDefaultedUnionCopyOrMove(decl)) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
     } else if (auto body = decl.getBody()) {
         guard::some some(print);
         guard::ctor _(print, orDefaultBodyCtorName(decl));
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl, cprint);
     } else {
         return print.none();
     }
@@ -1323,7 +1484,9 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    if (isDefaultedUnionCopyOrMove(decl)) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
     } else if (auto body = decl.getBody()) {
         guard::some s(print);
@@ -1332,7 +1495,7 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
         printInitializerList(print, decl, cprint) << fmt::tuple_sep;
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl, cprint);
     } else {
         return print.none();
     }
@@ -1366,14 +1529,16 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
     printClassName(print, decl.getParent(), cprint, loc::of(decl)) << fmt::nbsp;
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    if (auto body = decl.getBody()) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (auto body = decl.getBody()) {
         if (decl.isImplicit() || decl.isDefaulted())
             return printCompilerProvidedDtorBody(print, decl, *body, cprint);
         guard::some some(print);
         guard::ctor _(print, "UserDefined");
         return cprint.printStmt(print, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl, cprint);
     } else {
         return print.none();
     }

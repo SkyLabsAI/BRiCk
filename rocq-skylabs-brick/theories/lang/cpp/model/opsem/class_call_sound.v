@@ -92,7 +92,9 @@ Section with_cpp.
     iApply (eval_items_sound with "M H"); [done|exact: order_of_call_not_rl|done| |].
     { rewrite /= map_map. f_equal. apply map_ext => -[t e]. done. }
     iIntros (acc) "H".
-    destruct (acc_insert acc nil) as [|fp ps] eqn:Hres; simpl.
+    destruct (acc_insert acc nil) as [|fp ps] eqn:Hres; simpl;
+      (* The machine passes the argument objects: [pass_copies] without a copy. *)
+      iDestruct (pass_copies_elim with "H") as "H".
     { iExFalso. iApply (UNREACHABLE_elim with "H"). }
     iApply mwp_tau; first by rewrite /= Hres. iNext.
     rewrite wp_fptr_unseal. iApply (wp_fptr_m_elim with "H").
@@ -289,7 +291,8 @@ Section with_cpp.
       3: iApply (eval_items_rl_sound with "M H"); [done| |].
       1,2: iApply (eval_items_sound with "M H"); [done|done|done| |].
       all: try by rewrite /= map_map; apply map_ext => -[t e].
-      all: iIntros (acc) "H"; simpl.
+      (* The machine passes the argument objects: [pass_copies] without a copy. *)
+      all: iIntros (acc) "H"; simpl; iDestruct (pass_copies_elim with "H") as "H".
       all: iApply mwp_tau; first done.
       all: iNext; rewrite wp_fptr_unseal; iApply (wp_fptr_m_elim with "H").
       all: iIntros (r) "H".

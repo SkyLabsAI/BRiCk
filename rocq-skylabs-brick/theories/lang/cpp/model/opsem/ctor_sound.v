@@ -168,16 +168,18 @@ Section with_cpp.
               map (item_m tu ρ) (map (fun '(t, e) => CIarg t e) (combine ts es)).
     { rewrite map_map. by apply map_ext => -[t e]. }
     iApply (args_nd_sound _ _ _ _
-              (fun ps fs => ▷ (this |-> tblockR (Tnamed cls) (cQp.mut 1) -∗
+              (fun ps fs => pass_copies tu (map fst (combine ts es)) ps (fun ps =>
+                 ▷ (this |-> tblockR (Tnamed cls) (cQp.mut 1) -∗
                  wp_fptr (type_of_value (Oconstructor c')) (_global cnd) (this :: ps)
                    (fun r => interp tu (FreeTemps.seqs_rev (early_destroy tu
                       (zip_with (fun '((ty, _) : type * Expr) (p : ptr) => (ty, p)) (combine ts es) ps)))
-                      (r |-> primR Tvoid (cQp.mut 1) Vvoid ∗ Q fs))))%I
+                      (r |-> primR Tvoid (cQp.mut 1) Vvoid ∗ Q fs)))))%I
               _ _ Hsub
               (length (map (item_m tu ρ) (map (fun '(t, e) => CIarg t e) (combine ts es))))
               (map (fun '(t, e) => CIarg t e) (combine ts es)) nil with "M H").
     { by rewrite length_map. }
-    iIntros (acc) "H". simpl.
+    (* The machine passes the argument objects: [pass_copies] without a copy. *)
+    iIntros (acc) "H". simpl. iDestruct (pass_copies_elim with "H") as "H".
     iApply mwp_tau; first done. iNext.
     iSpecialize ("H" with "B").
     rewrite wp_fptr_unseal. iApply (wp_fptr_m_elim with "H").
