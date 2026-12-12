@@ -65,7 +65,7 @@
 </div>
 
 <div class="doc">
-<a id="lab208"></a><h2 class="section">Naming conventions</h2>
+<a id="lab393"></a><h2 class="section">Naming conventions</h2>
 
 
 <div class="paragraph"> </div>
@@ -91,7 +91,7 @@
  
 <div class="paragraph"> </div>
 
-<a id="lab209"></a><h2 class="section">Function types</h2>
+<a id="lab394"></a><h2 class="section">Function types</h2>
 
 <div class="paragraph"> </div>
 
@@ -263,7 +263,7 @@ the several function-like things in the language, with quirky rules
 </div>
 
 <div class="doc">
-<a id="lab210"></a><h2 class="section">Attributes</h2>
+<a id="lab395"></a><h2 class="section">Attributes</h2>
 
 </div>
 <div class="code">
@@ -306,7 +306,7 @@ the several function-like things in the language, with quirky rules
 </div>
 
 <div class="doc">
-<a id="lab211"></a><h2 class="section">Structured names</h2>
+<a id="lab396"></a><h2 class="section">Structured names</h2>
  Atomic names are effectively path components. 
 </div>
 <div class="code">
@@ -417,7 +417,7 @@ Template arguments
 </div>
 
 <div class="doc">
-<a id="lab212"></a><h2 class="section">Types</h2>
+<a id="lab397"></a><h2 class="section">Types</h2>
 
 <div class="paragraph"> </div>
 
@@ -482,7 +482,7 @@ substitutions small.
 </div>
 
 <div class="doc">
-<a id="lab213"></a><h2 class="section">Expressions</h2>
+<a id="lab398"></a><h2 class="section">Expressions</h2>
 
 <div class="paragraph"> </div>
 
@@ -575,7 +575,7 @@ program because, in part, C++ has no type for references to members.
 the bit-field <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a></span> of declared type <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#alias_table.t"><span class="id" title="definition">t</span></a></span>. cpp2v emits it, rather than
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Emember"><span class="id" title="constructor">Emember</span></a></span>, for every bit-field access. Static typing treats it like
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Emember"><span class="id" title="constructor">Emember</span></a></span> <span class="inlinecode"><span class="id" title="var">arrow</span></span> <span class="inlinecode"><span class="id" title="var">obj</span></span> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Nid"><span class="id" title="constructor">Nid</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>)</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#alias_table.t"><span class="id" title="definition">t</span></a></span>, but no rule gives it a pointer: see
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_bitfield_glval"><span class="id" title="section">wp_bitfield_glval</span></a></span> in ../logic/wp.v.
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_bitfield_glval"><span class="id" title="definition">wp_bitfield_glval</span></a></span> in ../logic/wp.v.
 
 </div>
 <div class="code">
@@ -585,7 +585,7 @@ the bit-field <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.s
 <div class="doc">
 Bit-field glvalues and their consumers have their own nodes, so that the
 semantics can tell them apart by their head constructor (see
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_bitfield_glval"><span class="id" title="section">wp_bitfield_glval</span></a></span> in ../logic/wp.v). cpp2v emits them following Clang
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_bitfield_glval"><span class="id" title="definition">wp_bitfield_glval</span></a></span> in ../logic/wp.v). cpp2v emits them following Clang
 (<code>Expr::refersToBitField()</code>), which follows when C++ says that the result
 of an expression is a bit-field (&lt;https://eel.is/c++draft/expr.cond5>,
 <https://eel.is/c++draft/expr.comma1&gt;, &lt;https://eel.is/c++draft/expr.ass1>,
@@ -830,7 +830,7 @@ A declaration condition initializes a fresh variable before every test.
 </div>
 
 <div class="doc">
-<a id="lab214"></a><h2 class="section">Casts</h2>
+<a id="lab399"></a><h2 class="section">Casts</h2>
 
 </div>
 <div class="code">
@@ -1236,7 +1236,7 @@ struct Foo : T { };
 </div>
 
 <div class="doc">
-<a id="lab215"></a><h2 class="section">C++ with structured names</h2>
+<a id="lab400"></a><h2 class="section">C++ with structured names</h2>
 
 </div>
 <div class="code">
@@ -1310,7 +1310,7 @@ Proof.&nbsp;rewrite&nbsp;/field_name.t.&nbsp;refine&nbsp;_.&nbsp;Defined.<br/>
 </div>
 
 <div class="doc">
-<a id="lab216"></a><h2 class="section">Derived forms</h2>
+<a id="lab401"></a><h2 class="section">Derived forms</h2>
 
 </div>
 <div class="code">
@@ -1396,7 +1396,7 @@ Proof.&nbsp;rewrite&nbsp;/field_name.t.&nbsp;refine&nbsp;_.&nbsp;Defined.<br/>
 </div>
 
 <div class="doc">
-<a id="lab217"></a><h2 class="section">Dependent names, types, and terms</h2>
+<a id="lab402"></a><h2 class="section">Dependent names, types, and terms</h2>
 
 </div>
 <div class="code">
@@ -1592,7 +1592,7 @@ Proof.&nbsp;rewrite&nbsp;/field_name.t.&nbsp;refine&nbsp;_.&nbsp;Defined.<br/>
 </div>
 
 <div class="doc">
-<a id="lab218"></a><h2 class="section">Names that identify no entity</h2>
+<a id="lab403"></a><h2 class="section">Names that identify no entity</h2>
 
 
 <div class="paragraph"> </div>

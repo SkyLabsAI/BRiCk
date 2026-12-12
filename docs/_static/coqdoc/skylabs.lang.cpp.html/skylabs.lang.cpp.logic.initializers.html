@@ -474,7 +474,7 @@ Unfold for one type, failing if there's nothing to do.
 
 <div class="doc">
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_initialize"><span class="id" title="abbreviation">wp_initialize</span></a></span> provides "constructor" semantics for types. For
-aggregates, simply delegates to <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span>, but for primitives, the
+aggregates, simply delegates to <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span>, but for primitives, the
 semantics is to evaluate the primitive and initialize the location
 with the value.
 
@@ -485,9 +485,9 @@ machine.
 
 <div class="paragraph"> </div>
 
-NOTE <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_initialize"><span class="id" title="abbreviation">wp_initialize</span></a></span> is very similar to <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span> except that
+NOTE <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_initialize"><span class="id" title="abbreviation">wp_initialize</span></a></span> is very similar to <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span> except that
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_initialize"><span class="id" title="abbreviation">wp_initialize</span></a></span> can be used to initialize all values (including
-references) whereas <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span> is only safe to initialize
+references) whereas <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span> is only safe to initialize
 non-primitives (arrays and aggregates).
 
 <div class="paragraph"> </div>
@@ -762,7 +762,7 @@ right&nbsp;now.&nbsp;So,&nbsp;for&nbsp;the&nbsp;time&nbsp;being,&nbsp;we&nbsp;pr
 </div>
 
 <div class="doc">
-  For value types, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_initialize"><span class="id" title="abbreviation">wp_initialize</span></a></span> <span class="inlinecode">-|-</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_operand"><span class="id" title="section">wp_operand</span></a></span>.
+  For value types, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_initialize"><span class="id" title="abbreviation">wp_initialize</span></a></span> <span class="inlinecode">-|-</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_operand"><span class="id" title="definition">wp_operand</span></a></span>.
 
 <div class="paragraph"> </div>
 
@@ -841,7 +841,7 @@ right&nbsp;now.&nbsp;So,&nbsp;for&nbsp;the&nbsp;time&nbsp;being,&nbsp;we&nbsp;pr
 </div>
 
 <div class="doc">
-  For aggregate types, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_initialize"><span class="id" title="abbreviation">wp_initialize</span></a></span> <span class="inlinecode">-|-</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span>.
+  For aggregate types, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_initialize"><span class="id" title="abbreviation">wp_initialize</span></a></span> <span class="inlinecode">-|-</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span>.
   
 </div>
 <div class="code">

@@ -1484,8 +1484,8 @@ breaks this block down producing usable† memory.
 **Alternative**: Because constructor calls are *always* syntactically
 distinguished (since C++ does not allow taking a pointer to a
 constructor), we know that any invocation of a constructor will be
-from a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span> which means that the C++ abstract machine will
-already own the memory (see the documentation for <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span> in
+from a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span> which means that the C++ abstract machine will
+already own the memory (see the documentation for <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span> in
 <span class="inlinecode"><span class="id" title="var">wp.v</span></span>). In order to enforce this semantically within the abstract
 machine, we would need a new predicate to say "a constructor with the
 given specification" (rather than simply desugaring this to "a

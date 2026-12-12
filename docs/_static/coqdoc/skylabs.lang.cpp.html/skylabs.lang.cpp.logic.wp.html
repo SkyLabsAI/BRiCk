@@ -451,7 +451,7 @@ existentials.<br/>
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#bf_designator"><span class="id" title="record">bf_designator</span></a></span> designates the bit-field <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#bfd_field"><span class="id" title="projection">bfd_field</span></a></span> of an object of
     class <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#bfd_cls"><span class="id" title="projection">bfd_cls</span></a></span>, described by <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#bfd_info"><span class="id" title="projection">bfd_info</span></a></span> (see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#bitfield_lookup"><span class="id" title="definition">bitfield_lookup</span></a></span>). It is
     what a bit-field glvalue denotes besides the pointer to the object: see
-    <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_bitfield_glval"><span class="id" title="section">wp_bitfield_glval</span></a></span>. 
+    <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_bitfield_glval"><span class="id" title="definition">wp_bitfield_glval</span></a></span>. 
 </div>
 <div class="code">
 <span class="id" title="keyword">Record</span> <a id="bf_designator" class="idref" href="#bf_designator"><span class="id" title="record">bf_designator</span></a> : <span class="id" title="keyword">Set</span> := <span class="id" title="var">Build_bf_designator</span><br/>
@@ -1072,13 +1072,13 @@ lvalues
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_bitfield_glval"><span class="id" title="section">wp_bitfield_glval</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#exprtype.exprtype.tu"><span class="id" title="variable">tu</span></a></span> <span class="inlinecode">ρ</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> <span class="inlinecode"><span class="id" title="var">Q</span></span> evaluates the glvalue <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span>, which may denote
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_bitfield_glval"><span class="id" title="definition">wp_bitfield_glval</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#exprtype.exprtype.tu"><span class="id" title="variable">tu</span></a></span> <span class="inlinecode">ρ</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> <span class="inlinecode"><span class="id" title="var">Q</span></span> evaluates the glvalue <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span>, which may denote
       a bit-field, and passes <span class="inlinecode"><span class="id" title="var">Q</span></span> what it denotes:
 <ul class="doclist">
 <li> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a>,</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode"><span class="id" title="var">d</span>)</span>: the bit-field <span class="inlinecode"><span class="id" title="var">d</span></span> of the object at <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a></span>;
 
 </li>
-<li> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a>,</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a>)</span>: the ordinary object at <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a></span>, as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_glval"><span class="id" title="abbreviation">wp_glval</span></a></span> would.
+<li> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a>,</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a>)</span>: the ordinary object at <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a></span>, as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.derived_sound.html#derived_sound_F.wp_glval"><span class="id" title="abbreviation">wp_glval</span></a></span> would.
 
 </li>
 </ul>
@@ -1086,13 +1086,13 @@ lvalues
 <div class="paragraph"> </div>
 
       A bit-field has no address, so this judgment never yields a pointer to
-      one, and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_lval"><span class="id" title="abbreviation">wp_lval</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_xval"><span class="id" title="abbreviation">wp_xval</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_glval"><span class="id" title="abbreviation">wp_glval</span></a></span> have no rule for
+      one, and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_lval"><span class="id" title="definition">wp_lval</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_xval"><span class="id" title="definition">wp_xval</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.derived_sound.html#derived_sound_F.wp_glval"><span class="id" title="abbreviation">wp_glval</span></a></span> have no rule for
       bit-fields. Whether <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> denotes a bit-field can depend on the
       evaluation, e.g. for <code>c ? s.bf : x</code>, hence the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.mtraverse.html#option"><span class="id" title="section">option</span></a></span>.
 
 <div class="paragraph"> </div>
 
-      Its rules are in <span class="inlinecode"><span class="id" title="var">expr_bitfield.v</span></span>. Unlike <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_lval"><span class="id" title="abbreviation">wp_lval</span></a></span>, it has no
+      Its rules are in <span class="inlinecode"><span class="id" title="var">expr_bitfield.v</span></span>. Unlike <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_lval"><span class="id" title="definition">wp_lval</span></a></span>, it has no
       <span class="inlinecode"><span class="id" title="var">well_typed</span></span> axiom: its result is not a reference to the type of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span>. 
 </div>
 <div class="code">
@@ -1209,7 +1209,7 @@ lvalues
 </div>
 
 <div class="doc">
-  Separate from <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_BASE.with_cpp.wp_init_frame"><span class="id" title="variable">wp_init_frame</span></a></span> because it'll likely have to be proved
+  Separate from <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init_frame"><span class="id" title="definition">wp_init_frame</span></a></span> because it'll likely have to be proved
   separately (by induction on the type equivalence).
   
 </div>
@@ -2168,7 +2168,7 @@ Discarded values.
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_mfptr"><span class="id" title="definition">wp_mfptr</span></a></span> <span class="inlinecode"><span class="id" title="var">this_ty</span></span> <span class="inlinecode"><span class="id" title="var">fty</span></span> <span class="inlinecode">..</span> is the analogue of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_fptr"><span class="id" title="section">wp_fptr</span></a></span> for member functions.
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_mfptr"><span class="id" title="definition">wp_mfptr</span></a></span> <span class="inlinecode"><span class="id" title="var">this_ty</span></span> <span class="inlinecode"><span class="id" title="var">fty</span></span> <span class="inlinecode">..</span> is the analogue of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_fptr"><span class="id" title="definition">wp_fptr</span></a></span> for member functions.
 
 <div class="paragraph"> </div>
 
@@ -2176,10 +2176,10 @@ Discarded values.
 
 <div class="paragraph"> </div>
 
-      NOTE the current implementation desugars this to <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_fptr"><span class="id" title="section">wp_fptr</span></a></span> but this is not
+      NOTE the current implementation desugars this to <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_fptr"><span class="id" title="definition">wp_fptr</span></a></span> but this is not
            accurate according to the standard because a member function can not
            be cast to a regular function that takes an extra parameter.
-           We could fix this by splitting <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_fptr"><span class="id" title="section">wp_fptr</span></a></span> more, but we are deferring that
+           We could fix this by splitting <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_fptr"><span class="id" title="definition">wp_fptr</span></a></span> more, but we are deferring that
            for now.
 
 <div class="paragraph"> </div>

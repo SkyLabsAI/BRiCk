@@ -87,7 +87,7 @@
 
 <div class="doc">
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#std_initlist_ctor_available"><span class="id" title="definition">std_initlist_ctor_available</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#exprtype.exprtype.tu"><span class="id" title="variable">tu</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.aggregate.html#borrow_structR.cls"><span class="id" title="variable">cls</span></a></span> <span class="inlinecode"><span class="id" title="var">aety</span></span> holds when <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.aggregate.html#borrow_structR.cls"><span class="id" title="variable">cls</span></a></span> declares the
-constructor that <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES.with_resolve.wp_init_initlist_std"><span class="id" title="variable">wp_init_initlist_std</span></a></span> reduces <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Einitlist_std"><span class="id" title="constructor">Einitlist_std</span></a></span> to.
+constructor that <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.init_sound.html#init_sound_F.wp_init_initlist_std"><span class="id" title="lemma">wp_init_initlist_std</span></a></span> reduces <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Einitlist_std"><span class="id" title="constructor">Einitlist_std</span></a></span> to.
 
 <div class="paragraph"> </div>
 
@@ -505,9 +505,9 @@ The value for the corresponding character literal.
 the ternary operator <span class="inlinecode"><span class="id" title="var">_</span></span> <span class="inlinecode">?</span> <span class="inlinecode"><span class="id" title="var">_</span></span> <span class="inlinecode">:</span> <span class="inlinecode"><span class="id" title="var">_</span></span> has the value category
 <a id="lab39"></a><h1 class="section">of the "then" and "else" expressions (which must be the same).</h1>
 
-<a id="lab40"></a><h1 class="section">We express this with 4 rules, one for each of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_lval"><span class="id" title="abbreviation">wp_lval</span></a></span>,</h1>
+<a id="lab40"></a><h1 class="section">We express this with 4 rules, one for each of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_lval"><span class="id" title="definition">wp_lval</span></a></span>,</h1>
 
-<a id="lab41"></a><h1 class="section"><span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_operand"><span class="id" title="section">wp_operand</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.wp_xval"><span class="id" title="abbreviation">wp_xval</span></a></span>, and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span>.</h1>
+<a id="lab41"></a><h1 class="section"><span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_operand"><span class="id" title="definition">wp_operand</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_xval"><span class="id" title="definition">wp_xval</span></a></span>, and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span>.</h1>
 
      
 </div>
@@ -904,7 +904,7 @@ Gets the type used in an expression like `sizeof` and `alignof`
 
 <div class="doc">
 NOTE this assumes that the C++ abstract machine already owns the array
-        that is being initialized, see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES.with_resolve.wp_init_initlist_array"><span class="id" title="variable">wp_init_initlist_array</span></a></span> 
+        that is being initialized, see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.array_sound.html#array_sound_F.wp_init_initlist_array"><span class="id" title="lemma">wp_init_initlist_array</span></a></span> 
 </div>
 <div class="code">
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="EXPR_DEFS.wp_array_init_fill" class="idref" href="#EXPR_DEFS.wp_array_init_fill"><span class="id" title="definition">wp_array_init_fill</span></a> (<a id="ety:293" class="idref" href="#ety:293"><span class="id" title="binder">ety</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.core.html#type"><span class="id" title="inductive">type</span></a>) (<a id="base:294" class="idref" href="#base:294"><span class="id" title="binder">base</span></a> : <a class="idref" href="skylabs.lang.cpp.semantics.values.html#PTRS_INTF_AXIOM.ptr"><span class="id" title="axiom">ptr</span></a>) (<a id="es:295" class="idref" href="#es:295"><span class="id" title="binder">es</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Expr"><span class="id" title="inductive">Expr</span></a>) (<a id="f:296" class="idref" href="#f:296"><span class="id" title="binder">f</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Expr"><span class="id" title="inductive">Expr</span></a>) (<a id="sz:297" class="idref" href="#sz:297"><span class="id" title="binder">sz</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#N"><span class="id" title="inductive">N</span></a>)<br/>
@@ -1195,8 +1195,8 @@ Like <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr
 
 <div class="paragraph"> </div>
 
-     NOTE Since <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_operand"><span class="id" title="section">wp_operand</span></a></span> can be used to prove <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span> but not vice-versa, we
-          use <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_operand"><span class="id" title="section">wp_operand</span></a></span> to specify the semantics of any expression that is guaranteed
+     NOTE Since <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_operand"><span class="id" title="definition">wp_operand</span></a></span> can be used to prove <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span> but not vice-versa, we
+          use <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_operand"><span class="id" title="definition">wp_operand</span></a></span> to specify the semantics of any expression that is guaranteed
           to return a primitive.
    
 </div>
@@ -1502,7 +1502,7 @@ Like <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr
 <div class="paragraph"> </div>
 
  The `*` operator is an lvalue, but this does not perform an access yet
-        (see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES.with_resolve.wp_operand_cast_l2r"><span class="id" title="variable">wp_operand_cast_l2r</span></a></span> instead).
+        (see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_sound.html#expr_sound_F.wp_operand_cast_l2r"><span class="id" title="lemma">wp_operand_cast_l2r</span></a></span> instead).
 
 <div class="paragraph"> </div>
 
@@ -2500,7 +2500,7 @@ To a reference. A failing cast throws <code>std::bad_cast</code>
 
 <div class="paragraph"> </div>
 
-        NOTE: We do not require <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.has_type"><span class="id" title="definition">has_type</span></a></span> in <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES.with_resolve.wp_operand_alignof"><span class="id" title="variable">wp_operand_alignof</span></a></span>, this is guaranteed
+        NOTE: We do not require <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.has_type"><span class="id" title="definition">has_type</span></a></span> in <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_lval_sound.html#expr_lval_sound_F.wp_operand_alignof"><span class="id" title="lemma">wp_operand_alignof</span></a></span>, this is guaranteed
         by the compiler.
      
 </div>
@@ -2884,7 +2884,7 @@ Pseudo destructors arise from calling the destructor on
 Initializing an array using an initializer list.
         In the clang AST, the types <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init.ty"><span class="id" title="variable">ty</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tarray"><span class="id" title="constructor">Tarray</span></a></span> <span class="inlinecode"><span class="id" title="var">ety</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.object_repr.html#with_rawable.sz"><span class="id" title="variable">sz</span></a></span> are now always the
         same, in particular, in the expression `new C<span class="inlinecode">10</span>{}`. We say that
-        the index to <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init"><span class="id" title="section">wp_init</span></a></span> is the dynamic type and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typing.html#type_of"><span class="id" title="definition">type_of</span></a></span> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Einitlist"><span class="id" title="constructor">Einitlist</span></a></span> <span class="inlinecode">..)</span>
+        the index to <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp_init"><span class="id" title="definition">wp_init</span></a></span> is the dynamic type and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typing.html#type_of"><span class="id" title="definition">type_of</span></a></span> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Einitlist"><span class="id" title="constructor">Einitlist</span></a></span> <span class="inlinecode">..)</span>
         is the static type. For santity, we require that the general shape of the
         two types match, but we pull the size of the array from the dynamic type.
      
@@ -3219,7 +3219,7 @@ Using an initializer list to create a `struct`.
 
 <div class="paragraph"> </div>
 
-        The typing premise checks the expression that <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES.with_resolve.wp_init_initlist_std"><span class="id" title="variable">wp_init_initlist_std</span></a></span>
+        The typing premise checks the expression that <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.init_sound.html#init_sound_F.wp_init_initlist_std"><span class="id" title="lemma">wp_init_initlist_std</span></a></span>
         evaluates, with <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#backing"><span class="id" title="definition">backing</span></a></span> in place of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Eopaque_ref"><span class="id" title="constructor">Eopaque_ref</span></a></span> <span class="inlinecode">0</span>. 
 </div>
 <div class="code">

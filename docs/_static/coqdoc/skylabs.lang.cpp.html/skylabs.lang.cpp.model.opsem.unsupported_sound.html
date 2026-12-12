@@ -1,0 +1,149 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs.lang.cpp.model.opsem.unsupported_sound</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab325"></a><h1 class="section">Soundness of the rules for unsupported forms</h1>
+
+
+<div class="paragraph"> </div>
+
+The machine does not support the forms of this file. It loops on them
+(<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Aloop"><span class="id" title="constructor">Aloop</span></a></span>). Thus, each rule holds vacuously (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a></span>).
+
+<div class="paragraph"> </div>
+
+The axiom <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.end_provides_storage"><span class="id" title="lemma">end_provides_storage</span></a></span> of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES"><span class="id" title="module">EXPR_RULES</span></a></span> is not about a form of the
+machine. It has no proof here: the lemma is admitted. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.iris.extra.proofmode.proofmode</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.logic.html#"><span class="id" title="library">skylabs.lang.cpp.logic</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_base.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.sound_base</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">Module</span> <span class="id" title="keyword">Type</span> <a id="unsupported_sound_F" class="idref" href="#unsupported_sound_F"><span class="id" title="module">unsupported_sound_F</span></a> (<span class="id" title="keyword">Import</span> <span class="id" title="var">Mem</span> : <a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#OPSEM_MEM"><span class="id" title="module">OPSEM_MEM</span></a>) (<span class="id" title="keyword">Import</span> <span class="id" title="var">Env</span> : <a class="idref" href="skylabs.lang.cpp.model.opsem.opsem_env.html#OPSEM_ENV"><span class="id" title="module">OPSEM_ENV</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Mem"><span class="id" title="module">Mem</span></a>).<br/>
+<span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.WPE"><span class="id" title="module">Env.WPE</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.const"><span class="id" title="module">Env.const</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.builtins"><span class="id" title="module">Env.builtins</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.cptr"><span class="id" title="module">Env.cptr</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.destroy"><span class="id" title="module">Env.destroy</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.initializers"><span class="id" title="module">Env.initializers</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.call"><span class="id" title="module">Env.call</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.func"><span class="id" title="module">Env.func</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.atomics"><span class="id" title="module">Env.atomics</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E"><span class="id" title="module">Env.E</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.S"><span class="id" title="module">Env.S</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E__newdelete"><span class="id" title="module">Env.E__newdelete</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E__bitfield"><span class="id" title="module">Env.E__bitfield</span></a>.<br/>
+
+<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Set</span> <span class="id" title="keyword">Printing</span> <span class="id" title="var">Coercions</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Section</span> <a id="unsupported_sound_F.with_cpp" class="idref" href="#unsupported_sound_F.with_cpp"><span class="id" title="section">with_cpp</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Context</span> {<a id="unsupported_sound_F.with_cpp.thread_info" class="idref" href="#unsupported_sound_F.with_cpp.thread_info"><span class="id" title="variable">thread_info</span></a> : <a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.bi.monpred.html#biIndex"><span class="id" title="class">biIndex</span></a>} {<a id="4a6b4ac3aed6f4e942471ff72cc8de9c" class="idref" href="#4a6b4ac3aed6f4e942471ff72cc8de9c"><span class="id" title="variable">Σ</span></a> : <a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.base_logic.lib.iprop.html#gFunctors"><span class="id" title="class">gFunctors</span></a>} {<a id="unsupported_sound_F.with_cpp.CL" class="idref" href="#unsupported_sound_F.with_cpp.CL"><span class="id" title="variable">CL</span></a> : <a class="idref" href="skylabs.lang.cpp.logic.mpred.html#LC.cpp_logic"><span class="id" title="class">cpp_logic</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#thread_info:1"><span class="id" title="variable">thread_info</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#ebf069dbc779b42a15c441a6d39d5f83"><span class="id" title="variable">Σ</span></a>}.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Context</span> {<a id="38ceaeba783dc38069e6a579524a3efd" class="idref" href="#38ceaeba783dc38069e6a579524a3efd"><span class="id" title="variable">σ</span></a> : <a class="idref" href="skylabs.lang.cpp.semantics.genv.html#genv"><span class="id" title="class">genv</span></a>}.<br/>
+
+<br/>
+&nbsp;&nbsp;#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Notation</span> <a id="unsupported_sound_F.RULE" class="idref" href="#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> <span class="id" title="var">ax</span> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">ltac</span>:(<span class="id" title="keyword">let</span> <span class="id" title="var">T</span> := <span class="id" title="keyword">type</span> <span class="id" title="keyword">of</span> (<span class="id" title="var">ax</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.with_cpp.thread_info"><span class="id" title="variable">thread_info</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#4a6b4ac3aed6f4e942471ff72cc8de9c"><span class="id" title="variable">Σ</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.with_cpp.CL"><span class="id" title="variable">CL</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#38ceaeba783dc38069e6a579524a3efd"><span class="id" title="variable">σ</span></a>) <span class="id" title="tactic">in</span> <span class="id" title="tactic">exact</span> <span class="id" title="var">T</span>) (<span class="id" title="var">only</span> <span class="id" title="var">parsing</span>).<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.wp_operand_int2ptr" class="idref" href="#unsupported_sound_F.wp_operand_int2ptr"><span class="id" title="lemma">wp_operand_int2ptr</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E_rules.wp_operand_int2ptr"><span class="id" title="axiom">E_rules.wp_operand_int2ptr</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span>; <span class="id" title="tactic">rewrite</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.wp_operand_unseal"><span class="id" title="method">wp_operand_unseal</span></a>. <span class="id" title="var">iIntros</span> "_" (<span class="id" title="var">tu'</span> <span class="id" title="var">Hsub</span>) "#M". <span class="id" title="var">iIntros</span> (<span class="id" title="var">K</span> <span class="id" title="var">Φ</span>) "HK". <span class="id" title="var">iApply</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a>. <span class="id" title="var">done</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.wp_operand_ptr2int" class="idref" href="#unsupported_sound_F.wp_operand_ptr2int"><span class="id" title="lemma">wp_operand_ptr2int</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E_rules.wp_operand_ptr2int"><span class="id" title="axiom">E_rules.wp_operand_ptr2int</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span>; <span class="id" title="tactic">rewrite</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.wp_operand_unseal"><span class="id" title="method">wp_operand_unseal</span></a>. <span class="id" title="var">iIntros</span> "_" (<span class="id" title="var">tu'</span> <span class="id" title="var">Hsub</span>) "#M". <span class="id" title="var">iIntros</span> (<span class="id" title="var">K</span> <span class="id" title="var">Φ</span>) "HK". <span class="id" title="var">iApply</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a>. <span class="id" title="var">done</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.wp_operand_global_member" class="idref" href="#unsupported_sound_F.wp_operand_global_member"><span class="id" title="lemma">wp_operand_global_member</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E_rules.wp_operand_global_member"><span class="id" title="axiom">E_rules.wp_operand_global_member</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span>; <span class="id" title="tactic">rewrite</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.wp_operand_unseal"><span class="id" title="method">wp_operand_unseal</span></a>. <span class="id" title="var">iIntros</span> "_" (<span class="id" title="var">tu'</span> <span class="id" title="var">Hsub</span>) "#M". <span class="id" title="var">iIntros</span> (<span class="id" title="var">K</span> <span class="id" title="var">Φ</span>) "HK". <span class="id" title="var">iApply</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a>. <span class="id" title="var">done</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.wp_operand_arrayloop_index" class="idref" href="#unsupported_sound_F.wp_operand_arrayloop_index"><span class="id" title="lemma">wp_operand_arrayloop_index</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E_rules.wp_operand_arrayloop_index"><span class="id" title="axiom">E_rules.wp_operand_arrayloop_index</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span>; <span class="id" title="tactic">rewrite</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.wp_operand_unseal"><span class="id" title="method">wp_operand_unseal</span></a>. <span class="id" title="var">iIntros</span> "_" (<span class="id" title="var">tu'</span> <span class="id" title="var">Hsub</span>) "#M". <span class="id" title="var">iIntros</span> (<span class="id" title="var">K</span> <span class="id" title="var">Φ</span>) "HK". <span class="id" title="var">iApply</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a>. <span class="id" title="var">done</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.wp_lval_string" class="idref" href="#unsupported_sound_F.wp_lval_string"><span class="id" title="lemma">wp_lval_string</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E_rules.wp_lval_string"><span class="id" title="axiom">E_rules.wp_lval_string</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span>; <span class="id" title="tactic">rewrite</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.wp_lval_unseal"><span class="id" title="method">wp_lval_unseal</span></a>. <span class="id" title="var">iIntros</span> "_" (<span class="id" title="var">tu'</span> <span class="id" title="var">Hsub</span>) "#M". <span class="id" title="var">iIntros</span> (<span class="id" title="var">K</span> <span class="id" title="var">Φ</span>) "HK". <span class="id" title="var">iApply</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a>. <span class="id" title="var">done</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.wp_operand_array_new" class="idref" href="#unsupported_sound_F.wp_operand_array_new"><span class="id" title="lemma">wp_operand_array_new</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E__newdelete.wp_operand_array_new"><span class="id" title="axiom">E__newdelete.wp_operand_array_new</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span>; <span class="id" title="tactic">rewrite</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.wp_operand_unseal"><span class="id" title="method">wp_operand_unseal</span></a>. <span class="id" title="var">iIntros</span> "_" (<span class="id" title="var">tu'</span> <span class="id" title="var">Hsub</span>) "#M". <span class="id" title="var">iIntros</span> (<span class="id" title="var">K</span> <span class="id" title="var">Φ</span>) "HK". <span class="id" title="var">iApply</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a>. <span class="id" title="var">done</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.wp_operand_delete" class="idref" href="#unsupported_sound_F.wp_operand_delete"><span class="id" title="lemma">wp_operand_delete</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E__newdelete.wp_operand_delete"><span class="id" title="axiom">E__newdelete.wp_operand_delete</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span>; <span class="id" title="tactic">rewrite</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.wp_operand_unseal"><span class="id" title="method">wp_operand_unseal</span></a>. <span class="id" title="var">iIntros</span> "_" (<span class="id" title="var">tu'</span> <span class="id" title="var">Hsub</span>) "#M". <span class="id" title="var">iIntros</span> (<span class="id" title="var">K</span> <span class="id" title="var">Φ</span>) "HK". <span class="id" title="var">iApply</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a>. <span class="id" title="var">done</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.wp_operand_array_delete" class="idref" href="#unsupported_sound_F.wp_operand_array_delete"><span class="id" title="lemma">wp_operand_array_delete</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E__newdelete.wp_operand_array_delete"><span class="id" title="axiom">E__newdelete.wp_operand_array_delete</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span>; <span class="id" title="tactic">rewrite</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.wp_operand_unseal"><span class="id" title="method">wp_operand_unseal</span></a>. <span class="id" title="var">iIntros</span> "_" (<span class="id" title="var">tu'</span> <span class="id" title="var">Hsub</span>) "#M". <span class="id" title="var">iIntros</span> (<span class="id" title="var">K</span> <span class="id" title="var">Φ</span>) "HK". <span class="id" title="var">iApply</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.wp_model.html#mwp_loop"><span class="id" title="lemma">mwp_loop</span></a>. <span class="id" title="var">done</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsupported_sound_F.end_provides_storage" class="idref" href="#unsupported_sound_F.end_provides_storage"><span class="id" title="lemma">end_provides_storage</span></a> : <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a> (@<a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#Env.E_rules.end_provides_storage"><span class="id" title="axiom">E_rules.end_provides_storage</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(*&nbsp;TODO:&nbsp;a&nbsp;memory&nbsp;axiom,&nbsp;out&nbsp;of&nbsp;scope&nbsp;of&nbsp;the&nbsp;model.&nbsp;*)</span><br/>
+&nbsp;&nbsp;<span class="id" title="var">Admitted</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.with_cpp"><span class="id" title="section">with_cpp</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F"><span class="id" title="module">unsupported_sound_F</span></a>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

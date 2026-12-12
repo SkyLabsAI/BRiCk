@@ -1,0 +1,209 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs.lang.cpp.model.opsem.sound_all</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab302"></a><h1 class="section">The model of the rules of BRiCk</h1>
+
+
+<div class="paragraph"> </div>
+
+Each file <span class="inlinecode"><span class="id" title="var">X_sound.v</span></span> is a module type <span class="inlinecode"><span class="id" title="var">X_sound_F</span></span> over a memory of the
+machine (<span class="inlinecode"><span class="id" title="var">Mem</span></span> <span class="inlinecode">:</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#OPSEM_MEM"><span class="id" title="module">OPSEM_MEM</span></a></span>), an instance of the program logic
+(<span class="inlinecode"><span class="id" title="var">Env</span></span> <span class="inlinecode">:</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.opsem_env.html#OPSEM_ENV"><span class="id" title="module">OPSEM_ENV</span></a></span> <span class="inlinecode"><span class="id" title="var">Mem</span></span>) and the files that it uses. A soundness lemma has
+the name of the axiom of BRiCk that it proves, and the statement of that
+axiom (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.RULE"><span class="id" title="abbreviation">RULE</span></a></span> <span class="inlinecode">(@<span class="id" title="var">E_rules.X</span>)</span>).
+
+<div class="paragraph"> </div>
+
+For a memory <span class="inlinecode"><span class="id" title="var">Mem</span></span>, the functor <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel"><span class="id" title="module">OpsemModel</span></a></span> makes the program logic at the
+model (<span class="inlinecode"><span class="id" title="var">Env</span></span> <span class="inlinecode">:=</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.opsem_env.html#OpsemEnv"><span class="id" title="module">OpsemEnv</span></a></span> <span class="inlinecode"><span class="id" title="var">Mem</span></span>, see <span class="inlinecode"><span class="id" title="var">opsem_env.v</span></span>) and the module <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.sub_module.html#sub_module_mismatch.sound"><span class="id" title="lemma">sound</span></a></span>,
+the sum of all files. An <span class="inlinecode"><span class="id" title="keyword">Include</span></span> of a file gives the module <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.sub_module.html#sub_module_mismatch.sound"><span class="id" title="lemma">sound</span></a></span> for
+each file that the file uses. Thus all files and adequacy are about one
+instance <span class="inlinecode"><span class="id" title="var">Env</span></span>.
+
+<div class="paragraph"> </div>
+
+The checks <span class="inlinecode">&lt;:</span> of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.sub_module.html#sub_module_mismatch.sound"><span class="id" title="lemma">sound</span></a></span> are the proof that the model has the rules of
+four module types of BRiCk: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES"><span class="id" title="module">EXPR_RULES</span></a></span> (<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">expr.v</span></span>), <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES"><span class="id" title="module">STMT_RULES</span></a></span>
+(<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">stmt.v</span></span>), <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.compile.html#COMPILE_SIG"><span class="id" title="module">COMPILE_SIG</span></a></span> (<span class="inlinecode"><span class="id" title="var">compile.v</span></span>) and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.typeid.html#Expr__typeid"><span class="id" title="module">Expr__typeid</span></a></span>
+(<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">typeid.v</span></span>). Rocq checks that each axiom of these module types has a
+lemma in <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.sub_module.html#sub_module_mismatch.sound"><span class="id" title="lemma">sound</span></a></span> with a convertible statement. The derived rules of
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES"><span class="id" title="module">EXPR_RULES</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES"><span class="id" title="module">STMT_RULES</span></a></span> are in <span class="inlinecode"><span class="id" title="var">derived_sound.v</span></span>. Rocq does not check
+that a soundness proof uses no declared rule of <span class="inlinecode"><span class="id" title="var">Env</span></span>; the command
+<span class="inlinecode"><span class="id" title="keyword">Print</span></span> <span class="inlinecode"><span class="id" title="keyword">Assumptions</span></span> on the lemmas of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.sub_module.html#sub_module_mismatch.sound"><span class="id" title="lemma">sound</span></a></span> does.
+
+<div class="paragraph"> </div>
+
+These soundness lemmas are admitted (see the <span class="inlinecode"><span class="id" title="var">TODO</span>(<span class="id" title="var">discrepancy</span>)</span> comments):
+<ul class="doclist">
+<li> in <span class="inlinecode"><span class="id" title="var">call_sound.v</span></span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.call_sound.html#call_sound_F.wp_operand_call"><span class="id" title="lemma">wp_operand_call</span></a></span>;
+
+</li>
+<li> in <span class="inlinecode"><span class="id" title="var">expr_cast_sound.v</span></span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_cast_sound.html#expr_cast_sound_F.wp_operand_cast_null"><span class="id" title="lemma">wp_operand_cast_null</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_cast_sound.html#expr_cast_sound_F.wp_operand_cast_null_int"><span class="id" title="lemma">wp_operand_cast_null_int</span></a></span>,
+  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_cast_sound.html#expr_cast_sound_F.wp_operand_implicit_init"><span class="id" title="lemma">wp_operand_implicit_init</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_cast_sound.html#expr_cast_sound_F.wp_operand_cast_derived2base"><span class="id" title="lemma">wp_operand_cast_derived2base</span></a></span>,
+  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_cast_sound.html#expr_cast_sound_F.wp_operand_cast_base2derived"><span class="id" title="lemma">wp_operand_cast_base2derived</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_cast_sound.html#expr_cast_sound_F.wp_operand_cast_null2memberptr"><span class="id" title="lemma">wp_operand_cast_null2memberptr</span></a></span>;
+
+</li>
+<li> in <span class="inlinecode"><span class="id" title="var">mcall_sound.v</span></span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F.wp_operand_this"><span class="id" title="lemma">wp_operand_this</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F.wp_operand_member_call"><span class="id" title="lemma">wp_operand_member_call</span></a></span>,
+  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F.wp_operand_operator_call"><span class="id" title="lemma">wp_operand_operator_call</span></a></span>;
+
+</li>
+<li> in <span class="inlinecode"><span class="id" title="var">rtti_sound.v</span></span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.rtti_sound.html#rtti_sound_F.wp_operand_cast_dynamic_ptr"><span class="id" title="lemma">wp_operand_cast_dynamic_ptr</span></a></span>,
+  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.rtti_sound.html#rtti_sound_F.wp_operand_cast_dynamic_void"><span class="id" title="lemma">wp_operand_cast_dynamic_void</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.rtti_sound.html#rtti_sound_F.wp_lval_cast_dynamic_ref"><span class="id" title="lemma">wp_lval_cast_dynamic_ref</span></a></span>,
+  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.rtti_sound.html#rtti_sound_F.wp_xval_cast_dynamic_ref"><span class="id" title="lemma">wp_xval_cast_dynamic_ref</span></a></span>;
+
+</li>
+<li> in <span class="inlinecode"><span class="id" title="var">unsupported_sound.v</span></span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F.end_provides_storage"><span class="id" title="lemma">end_provides_storage</span></a></span>, an axiom about memory
+  that is out of the scope of the model.
+
+</li>
+</ul>
+The lemma <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.ref_sound.html#ref_sound_F.reference_to_has_type_ref"><span class="id" title="lemma">reference_to_has_type_ref</span></a></span> of <span class="inlinecode"><span class="id" title="var">ref_sound.v</span></span> is also admitted.
+Some soundness lemmas use it, for example the rules of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES"><span class="id" title="module">STMT_RULES</span></a></span> that
+bind a reference.
+
+<div class="paragraph"> </div>
+
+Three module types of rules have no check <span class="inlinecode">&lt;:</span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr_bitfield.html#Expr__bitfield"><span class="id" title="module">Expr__bitfield</span></a></span>
+(<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">expr_bitfield.v</span></span>), <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#Expr__newdelete"><span class="id" title="module">Expr__newdelete</span></a></span> (<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">new_delete.v</span></span>) and
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.atomics.html#ATOMICS_SIG"><span class="id" title="module">ATOMICS_SIG</span></a></span> (<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">atomics.v</span></span>). Each one has definitions and rules in
+one module type. A module of such a type must have the same definitions as
+the declared module of <span class="inlinecode"><span class="id" title="var">Env</span></span> (<span class="inlinecode"><span class="id" title="var">Env.E__bitfield</span></span>, <span class="inlinecode"><span class="id" title="var">Env.E__newdelete</span></span>,
+<span class="inlinecode"><span class="id" title="var">Env.atomics</span></span>), thus copies or aliases of them. The soundness lemmas of
+their rules (<span class="inlinecode"><span class="id" title="var">bitfield_sound.v</span></span>, <span class="inlinecode"><span class="id" title="var">new_delete_sound.v</span></span>,
+<span class="inlinecode"><span class="id" title="var">unsupported_sound.v</span></span>, <span class="inlinecode"><span class="id" title="var">atomic_sound.v</span></span>) also have the names of the axioms,
+but only <span class="inlinecode"><span class="id" title="keyword">Print</span></span> <span class="inlinecode"><span class="id" title="keyword">Assumptions</span></span> checks them. See the TODO in <span class="inlinecode"><span class="id" title="var">opsem_env.v</span></span>. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.logic.html#"><span class="id" title="library">skylabs.lang.cpp.logic</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.compile.html#"><span class="id" title="library">skylabs.lang.cpp.compile</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.opsem_env.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.opsem_env</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.aux_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.aux_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.array_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.array_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_binop_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.expr_binop_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.atomic_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.atomic_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_agg_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.expr_agg_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.bitfield_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.bitfield_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.ref_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.ref_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.call_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.call_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.func_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.func_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.subobj_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.subobj_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.ctor_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.ctor_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.virt_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.virt_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.class_call_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.class_call_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_cast_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.expr_cast_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_lval_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.expr_lval_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_misc_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.expr_misc_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.expr_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.init_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.init_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.mcall_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.new_delete_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.new_delete_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.rtti_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.rtti_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.stmt_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_switch_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.stmt_switch_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.unsupported_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.derived_sound.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.derived_sound</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.adequacy.html#"><span class="id" title="library">skylabs.lang.cpp.model.opsem.adequacy</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">Module</span> <a id="OpsemModel" class="idref" href="#OpsemModel"><span class="id" title="module">OpsemModel</span></a> (<span class="id" title="var">Mem</span> : <a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#OPSEM_MEM"><span class="id" title="module">OPSEM_MEM</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Module</span> <a id="OpsemModel.Env" class="idref" href="#OpsemModel.Env"><span class="id" title="module">Env</span></a> := <a class="idref" href="skylabs.lang.cpp.model.opsem.opsem_env.html#OpsemEnv"><span class="id" title="module">OpsemEnv</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Module</span> <span class="id" title="keyword">Export</span> <a id="OpsemModel.sound" class="idref" href="#OpsemModel.sound"><span class="id" title="module">sound</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;: <a class="idref" href="skylabs.lang.cpp.logic.expr.html#EXPR_RULES"><span class="id" title="module">EXPR_RULES</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.WPE"><span class="id" title="module">Env.WPE</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.const"><span class="id" title="module">Env.const</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.destroy"><span class="id" title="module">Env.destroy</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.initializers"><span class="id" title="module">Env.initializers</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.call"><span class="id" title="module">Env.call</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.E"><span class="id" title="module">Env.E</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;: <a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES"><span class="id" title="module">STMT_RULES</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.WPE"><span class="id" title="module">Env.WPE</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.const"><span class="id" title="module">Env.const</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.destroy"><span class="id" title="module">Env.destroy</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.initializers"><span class="id" title="module">Env.initializers</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.S"><span class="id" title="module">Env.S</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;: <a class="idref" href="skylabs.lang.cpp.compile.html#COMPILE_SIG"><span class="id" title="module">COMPILE_SIG</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.WPE"><span class="id" title="module">Env.WPE</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.const"><span class="id" title="module">Env.const</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.builtins"><span class="id" title="module">Env.builtins</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.destroy"><span class="id" title="module">Env.destroy</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.initializers"><span class="id" title="module">Env.initializers</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.func"><span class="id" title="module">Env.func</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;: <a class="idref" href="skylabs.lang.cpp.logic.typeid.html#Expr__typeid"><span class="id" title="module">Expr__typeid</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env.WPE"><span class="id" title="module">Env.WPE</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.aux_sound.html#aux_sound_F"><span class="id" title="module">aux_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.array_sound.html#array_sound_F"><span class="id" title="module">array_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.ref_sound.html#ref_sound_F"><span class="id" title="module">ref_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.call_sound.html#call_sound_F"><span class="id" title="module">call_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_binop_sound.html#expr_binop_sound_F"><span class="id" title="module">expr_binop_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.atomic_sound.html#atomic_sound_F"><span class="id" title="module">atomic_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_agg_sound.html#expr_agg_sound_F"><span class="id" title="module">expr_agg_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.bitfield_sound.html#bitfield_sound_F"><span class="id" title="module">bitfield_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.func_sound.html#func_sound_F"><span class="id" title="module">func_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.subobj_sound.html#subobj_sound_F"><span class="id" title="module">subobj_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.ctor_sound.html#ctor_sound_F"><span class="id" title="module">ctor_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.virt_sound.html#virt_sound_F"><span class="id" title="module">virt_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.class_call_sound.html#class_call_sound_F"><span class="id" title="module">class_call_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_cast_sound.html#expr_cast_sound_F"><span class="id" title="module">expr_cast_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_lval_sound.html#expr_lval_sound_F"><span class="id" title="module">expr_lval_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_misc_sound.html#expr_misc_sound_F"><span class="id" title="module">expr_misc_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.expr_sound.html#expr_sound_F"><span class="id" title="module">expr_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.init_sound.html#init_sound_F"><span class="id" title="module">init_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F"><span class="id" title="module">mcall_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.new_delete_sound.html#new_delete_sound_F"><span class="id" title="module">new_delete_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.rtti_sound.html#rtti_sound_F"><span class="id" title="module">rtti_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_sound.html#stmt_sound_F"><span class="id" title="module">stmt_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_switch_sound.html#stmt_switch_sound_F"><span class="id" title="module">stmt_switch_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.derived_sound.html#derived_sound_F"><span class="id" title="module">derived_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.unsupported_sound.html#unsupported_sound_F"><span class="id" title="module">unsupported_sound_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Include</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.adequacy.html#adequacy_F"><span class="id" title="module">adequacy_F</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#Mem"><span class="id" title="module">Mem</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.Env"><span class="id" title="module">Env</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">End</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel.sound"><span class="id" title="module">sound</span></a>.<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.sound_all.html#OpsemModel"><span class="id" title="module">OpsemModel</span></a>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

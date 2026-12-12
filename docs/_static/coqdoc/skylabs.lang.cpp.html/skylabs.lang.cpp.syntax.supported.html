@@ -63,7 +63,7 @@
 </div>
 
 <div class="doc">
-<a id="lab251"></a><h2 class="section">Supported Check</h2>
+<a id="lab436"></a><h2 class="section">Supported Check</h2>
 
 
 <div class="paragraph"> </div>
@@ -90,7 +90,7 @@
 <div class="paragraph"> </div>
 
     Without an extension, each <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.supported.html#walk.Gap"><span class="id" title="constructor">Gap</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.supported.html#walk.Unsupported"><span class="id" title="constructor">Unsupported</span></a></span> mirrors a place where the
-    semantics in <span class="inlinecode"><span class="id" title="library">logic</span>/</span> gets stuck: an <span class="inlinecode"><span class="id" title="abbreviation">UNSUPPORTED</span></span> or <span class="inlinecode"><span class="id" title="abbreviation">ERROR</span></span> case, a <span class="inlinecode"><span class="id" title="var">False</span></span>, or a missing <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp"><span class="id" title="section">wp</span></a></span>
+    semantics in <span class="inlinecode"><span class="id" title="library">logic</span>/</span> gets stuck: an <span class="inlinecode"><span class="id" title="abbreviation">UNSUPPORTED</span></span> or <span class="inlinecode"><span class="id" title="abbreviation">ERROR</span></span> case, a <span class="inlinecode"><span class="id" title="var">False</span></span>, or a missing <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp"><span class="id" title="definition">wp</span></a></span>
     rule. See <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.inductive_pointers.html#PTRS_IMPL.tests"><span class="id" title="section">tests</span></a>/<span class="id" title="var">supported_report.v</span></span>.
  
 </div>
@@ -380,7 +380,7 @@ Compare-exchange only has rules for integers and booleans.
 </div>
 
 <div class="doc">
-The builtins with a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.builtins.html#BUILTINS_DERIVED.wp_builtin"><span class="id" title="section">wp_builtin</span></a></span> rule (see <span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">builtins.v</span></span>). 
+The builtins with a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#BuiltinsModel.wp_builtin"><span class="id" title="section">wp_builtin</span></a></span> rule (see <span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">builtins.v</span></span>). 
 </div>
 <div class="code">
 &nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="walk.known_builtin" class="idref" href="#walk.known_builtin"><span class="id" title="definition">known_builtin</span></a> (<a id="b:58" class="idref" href="#b:58"><span class="id" title="binder">b</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#BuiltinFn"><span class="id" title="abbreviation">BuiltinFn</span></a>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#bool"><span class="id" title="inductive">bool</span></a> :=<br/>
@@ -478,7 +478,7 @@ An object of class type is destroyed by its destructor.
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.with_resolver.wp_switch"><span class="id" title="variable">wp_switch</span></a></span> needs the <span class="inlinecode"><span class="id" title="tactic">case</span></span>s and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#delete_operator.default"><span class="id" title="definition">default</span></a></span> of a block at its top level,
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_switch_sound.html#stmt_switch_sound_F.wp_switch"><span class="id" title="lemma">wp_switch</span></a></span> needs the <span class="inlinecode"><span class="id" title="tactic">case</span></span>s and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.new_delete.html#delete_operator.default"><span class="id" title="definition">default</span></a></span> of a block at its top level,
       not after a declaration, labeled or not (see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#wp_switch_block"><span class="id" title="definition">wp_switch_block</span></a></span> in
       <span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">stmt.v</span></span>). 
 </div>
@@ -1007,7 +1007,7 @@ No extension: the gaps of the semantics only.
 </div>
 
 <div class="doc">
-<a id="lab252"></a><h2 class="section">Per-entity report</h2>
+<a id="lab437"></a><h2 class="section">Per-entity report</h2>
 
 
 <div class="paragraph"> </div>
@@ -1106,7 +1106,7 @@ A name the <span class="inlinecode"><span class="id" title="var">cpp.spec</span>
 </div>
 
 <div class="doc">
-<a id="lab253"></a><h2 class="section">Dropped symbols</h2>
+<a id="lab438"></a><h2 class="section">Dropped symbols</h2>
 
 
 <div class="paragraph"> </div>
@@ -1396,7 +1396,7 @@ The entry for entity <span class="inlinecode"><span class="id" title="var">n</sp
 </div>
 
 <div class="doc">
-<a id="lab254"></a><h2 class="section"><span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.supported.html#report.closure"><span class="id" title="definition">closure</span></a></span> computes the whole closure</h2>
+<a id="lab439"></a><h2 class="section"><span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.supported.html#report.closure"><span class="id" title="definition">closure</span></a></span> computes the whole closure</h2>
 
 </div>
 <div class="code">

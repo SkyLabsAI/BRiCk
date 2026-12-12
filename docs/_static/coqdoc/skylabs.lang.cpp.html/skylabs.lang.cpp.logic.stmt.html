@@ -95,7 +95,7 @@
 </div>
 
 <div class="doc">
-apply the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp"><span class="id" title="section">wp</span></a></span> calculation to the body of a switch
+apply the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp"><span class="id" title="definition">wp</span></a></span> calculation to the body of a switch
 
 <div class="paragraph"> </div>
 
@@ -111,7 +111,7 @@ apply the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic
 <div class="paragraph"> </div>
 
     Supporting 1 should not be difficult in principle.
-    Full support for 2 seems to require a more sophisticated setup for <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp"><span class="id" title="section">wp</span></a></span>.
+    Full support for 2 seems to require a more sophisticated setup for <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp"><span class="id" title="definition">wp</span></a></span>.
     In other work, this sort of thing is handled as essentially unstructured
     programs.
 
@@ -154,7 +154,7 @@ apply the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS"><span class="id" title="module">STMT_DEFS</span></a></span> has the definitions of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.stmt.html#Stmt"><span class="id" title="abbreviation">Stmt</span></a></span>, and no rule of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp"><span class="id" title="section">wp</span></a></span>. Its only
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS"><span class="id" title="module">STMT_DEFS</span></a></span> has the definitions of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.stmt.html#Stmt"><span class="id" title="abbreviation">Stmt</span></a></span>, and no rule of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.wpe_model.html#WpeModel.wp"><span class="id" title="definition">wp</span></a></span>. Its only
     assumptions are the parameter <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS.with_resolver.static_initialized"><span class="id" title="variable">static_initialized</span></a></span> and the instances
     for it. A model instantiates <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS"><span class="id" title="module">STMT_DEFS</span></a></span> to state the rules that it
     proves. 
@@ -218,7 +218,7 @@ weakest pre-condition for statements
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS.Kfree"><span class="id" title="definition">Kfree</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.destroy.html#DESTROY_F.temps.proofmode.free"><span class="id" title="variable">free</span></a></span> <span class="inlinecode"><span class="id" title="var">Q</span></span> destroys <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.destroy.html#DESTROY_F.temps.proofmode.free"><span class="id" title="variable">free</span></a></span>, the variables of one declaration, on
         every exit from their scope and then continues as <span class="inlinecode"><span class="id" title="var">Q</span></span>. The exception
         is a variable returned with named return value optimization
-        (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#ReturnNRVO"><span class="id" title="constructor">ReturnNRVO</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a></span>, see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.with_resolver.wp_return_nrvo"><span class="id" title="variable">wp_return_nrvo</span></a></span>): it *is* the returned
+        (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#ReturnNRVO"><span class="id" title="constructor">ReturnNRVO</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a></span>, see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_sound.html#stmt_sound_F.wp_return_nrvo"><span class="id" title="lemma">wp_return_nrvo</span></a></span>): it *is* the returned
         object, so the destruction of the innermost variable named <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a></span> is
         skipped and the return continues as an ordinary <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#ReturnVal"><span class="id" title="constructor">ReturnVal</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#with_cpp.TEST.p"><span class="id" title="variable">p</span></a></span>. A
         declaration of other variables, made after <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a></span> or in a nested block,
@@ -548,7 +548,7 @@ weakest pre-condition for statements
 
 <div class="paragraph"> </div>
 
-        A <code>goto l;</code> exits its statement with <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#Goto"><span class="id" title="constructor">Goto</span></a></span> <span class="inlinecode"><span class="id" title="var">l</span></span> (see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.with_resolver.wp_goto"><span class="id" title="variable">wp_goto</span></a></span>).
+        A <code>goto l;</code> exits its statement with <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#Goto"><span class="id" title="constructor">Goto</span></a></span> <span class="inlinecode"><span class="id" title="var">l</span></span> (see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_sound.html#stmt_sound_F.wp_goto"><span class="id" title="lemma">wp_goto</span></a></span>).
 
 <div class="paragraph"> </div>
 
@@ -566,8 +566,8 @@ weakest pre-condition for statements
         continuation sends a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#Goto"><span class="id" title="constructor">Goto</span></a></span> <span class="inlinecode"><span class="id" title="var">l</span></span> for a label <span class="inlinecode"><span class="id" title="var">l</span></span> of such a statement to
         the block from that statement on, run again with the continuation it
         had there (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS.Klabels"><span class="id" title="definition">Klabels</span></a></span>). This is an unrolling rule, like
-        <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.with_resolver.wp_while_unroll"><span class="id" title="variable">wp_while_unroll</span></a></span>; the rule with an invariant for the label,
-        <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_block_label_inv"><span class="id" title="lemma">wp_block_label_inv</span></a></span>, is derived from it by Löb induction. The
+        <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_sound.html#stmt_sound_F.wp_while_unroll"><span class="id" title="lemma">wp_while_unroll</span></a></span>; the rule with an invariant for the label,
+        <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.derived_sound.html#derived_sound_F.wp_block_label_inv"><span class="id" title="lemma">wp_block_label_inv</span></a></span>, is derived from it by Löb induction. The
         <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#Goto"><span class="id" title="constructor">Goto</span></a></span> <span class="inlinecode"><span class="id" title="var">l</span></span> reaches that continuation from the statements after the
         label, from statements nested in them, and from the scope of the
         declarations after the label, through the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS.Kfree"><span class="id" title="definition">Kfree</span></a></span> of each one: the
@@ -815,7 +815,7 @@ weakest pre-condition for statements
 <div class="doc">
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS.Kblock"><span class="id" title="definition">Kblock</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span> <span class="inlinecode"><span class="id" title="var">ss</span></span> <span class="inlinecode"><span class="id" title="var">k</span></span> continues a statement followed by <span class="inlinecode"><span class="id" title="var">ss</span></span> in a block;
         <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span> <span class="inlinecode"><span class="id" title="var">ss'</span></span> <span class="inlinecode"><span class="id" title="var">k'</span></span> runs the statements <span class="inlinecode"><span class="id" title="var">ss'</span></span> of that block (it is
-        <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_block"><span class="id" title="abbreviation">wp_block</span></a></span> <span class="inlinecode">ρ</span>). Normal completion runs <span class="inlinecode"><span class="id" title="var">ss</span></span>; <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#Goto"><span class="id" title="constructor">Goto</span></a></span> <span class="inlinecode"><span class="id" title="var">l</span></span> runs the suffix
+        <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.derived_sound.html#derived_sound_F.wp_block"><span class="id" title="abbreviation">wp_block</span></a></span> <span class="inlinecode">ρ</span>). Normal completion runs <span class="inlinecode"><span class="id" title="var">ss</span></span>; <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#Goto"><span class="id" title="constructor">Goto</span></a></span> <span class="inlinecode"><span class="id" title="var">l</span></span> runs the suffix
         of <span class="inlinecode"><span class="id" title="var">ss</span></span> labeled <span class="inlinecode"><span class="id" title="var">l</span></span>, if any (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS.jump_to"><span class="id" title="definition">jump_to</span></a></span>). 
 </div>
 <div class="code">
@@ -935,7 +935,7 @@ weakest pre-condition for statements
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_block_head"><span class="id" title="abbreviation">wp_block_head</span></a></span> <span class="inlinecode">ρ</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp.s"><span class="id" title="variable">s</span></a></span> <span class="inlinecode"><span class="id" title="var">ss</span></span> <span class="inlinecode"><span class="id" title="var">Q</span></span>: the statement <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp.s"><span class="id" title="variable">s</span></a></span>, then the rest <span class="inlinecode"><span class="id" title="var">ss</span></span> of
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.derived_sound.html#derived_sound_F.wp_block_head"><span class="id" title="abbreviation">wp_block_head</span></a></span> <span class="inlinecode">ρ</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp.s"><span class="id" title="variable">s</span></a></span> <span class="inlinecode"><span class="id" title="var">ss</span></span> <span class="inlinecode"><span class="id" title="var">Q</span></span>: the statement <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp.s"><span class="id" title="variable">s</span></a></span>, then the rest <span class="inlinecode"><span class="id" title="var">ss</span></span> of
         its block. 
 </div>
 <div class="code">
@@ -1425,11 +1425,11 @@ No jump comes back.
 </div>
 
 <div class="doc">
-The invariant rule, by Löb induction, as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.wp_while_inv"><span class="id" title="lemma">wp_while_inv</span></a></span> for
+The invariant rule, by Löb induction, as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.derived_sound.html#derived_sound_F.wp_while_inv"><span class="id" title="lemma">wp_while_inv</span></a></span> for
         <code>while</code>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.bi.cfractional.html#valid_5.P"><span class="id" title="variable">P</span></a></span> holds on reaching <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp.s"><span class="id" title="variable">s</span></a></span>, and the jump has to
         re-establish it. The later that the induction needs comes from the
         step a block takes before each statement
-        (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS.wp_block_head_later_frame"><span class="id" title="lemma">wp_block_head_later_frame</span></a></span>) and, for the user, from <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES.with_resolver.wp_goto"><span class="id" title="variable">wp_goto</span></a></span>. 
+        (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_DEFS.wp_block_head_later_frame"><span class="id" title="lemma">wp_block_head_later_frame</span></a></span>) and, for the user, from <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.stmt_sound.html#stmt_sound_F.wp_goto"><span class="id" title="lemma">wp_goto</span></a></span>. 
 </div>
 <div class="code">
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="STMT_RULES.wp_block_label_inv" class="idref" href="#STMT_RULES.wp_block_label_inv"><span class="id" title="lemma">wp_block_label_inv</span></a> (<a id="P:512" class="idref" href="#P:512"><span class="id" title="binder">P</span></a> : <span class="id" title="definition">mpred</span>) <a id="ae38acd24a8e6bed466a6e3596c48d7a" class="idref" href="#ae38acd24a8e6bed466a6e3596c48d7a"><span class="id" title="binder">ρ</span></a> <a id="s:514" class="idref" href="#s:514"><span class="id" title="binder">s</span></a> <a id="ss:515" class="idref" href="#ss:515"><span class="id" title="binder">ss</span></a> <a id="Q:516" class="idref" href="#Q:516"><span class="id" title="binder">Q</span></a> :<br/>
