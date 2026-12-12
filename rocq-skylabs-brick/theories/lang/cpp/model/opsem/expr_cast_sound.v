@@ -729,6 +729,27 @@ Section with_cpp.
       ([align_of_named] needs the layout of the class in [σ]). The proof
       covers the classes with an alignment ([cast_derived2base_sound] with
       [has_type_null_ok]). *)
+  (** ** Conversions to a virtual base
+      The machine does not model virtual bases: it loops on
+      [Cderived2vbase]. *)
+  Lemma wp_lval_cast_derived2vbase : RULE (@E_rules.wp_lval_cast_derived2vbase).
+  Proof.
+    intros. rewrite wp_lval_unseal. iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_".
+    iApply mwp_loop. by rewrite /=.
+  Qed.
+
+  Lemma wp_xval_cast_derived2vbase : RULE (@E_rules.wp_xval_cast_derived2vbase).
+  Proof.
+    intros. rewrite wp_xval_unseal. iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_".
+    iApply mwp_loop. by rewrite /=.
+  Qed.
+
+  Lemma wp_operand_cast_derived2vbase : RULE (@E_rules.wp_operand_cast_derived2vbase).
+  Proof.
+    intros. rewrite wp_operand_unseal. iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_".
+    iApply mwp_loop. by rewrite /=.
+  Qed.
+
   Lemma wp_operand_cast_derived2base : RULE (@E_rules.wp_operand_cast_derived2base).
   Proof.
     intros tu ρ e ty path Q. apply: cast_derived2base_sound.

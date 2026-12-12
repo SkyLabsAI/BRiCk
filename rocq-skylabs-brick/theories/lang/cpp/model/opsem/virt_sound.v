@@ -127,8 +127,20 @@ Section with_cpp.
     iApply mwp_tau; first by rewrite /= Hres. iNext.
     rewrite /dispatch Hdec /resolve_virtual.
     iDestruct "H" as (path) "H".
-    destruct (get_impl cls path fn) as [[[fa impl] off]|] eqn:Hgi;
-      last by iDestruct "H" as "[_ []]".
+    destruct (get_impl cls path fn) as [[[fa impl] off]|] eqn:Hgi; last first.
+    { (* the machine loops on the dispatch through virtual bases *)
+      destruct (dispatch.vdispatch σ cls path fn) eqn:Hvd;
+        last by iDestruct "H" as "[_ []]".
+      iApply (mwp_mem _ _
+        (Floop, KFcall_ret tu' vc rty (call_ifree ft.(ft_params) ps) (acc_free acc 1) :: K));
+        first done.
+      iSplit; last by iNext; iApply mwp_loop.
+      iIntros (m) "Hm". iDestruct "H" as "[H _]".
+      iDestruct "H" as (q) "(D & %Hne & _)".
+      iDestruct (mem_interp_derivation with "Hm D") as %Hd; first done.
+      iPureIntro. split.
+      + exists path. split; first done. split; first exact/Hd. by rewrite Hgi Hvd.
+      + move=> c' [path' [_ [/Hd -> Hc]]]. by rewrite Hgi Hvd in Hc. }
     iApply (mwp_mem _ _
       (Fcall (Tmember_func (tqualified tq (Tnamed impl)) (normalize_type fty)) fa
          (_offset_ptr this off :: ps),
@@ -154,13 +166,13 @@ Section with_cpp.
     plan σ (Feval vc tu' ρ (Emember_call arrow (inl (fn, ct, fty)) obj es), K) =
     match ct with
     | Virtual =>
-        match decompose_type (tqualified cv (Tnamed nm)) with
-        | (tq, Tnamed cls) =>
+        match receiver_shape_of Virtual obj, decompose_type (tqualified cv (Tnamed nm)) with
+        | RPlain, (tq, Tnamed cls) =>
             plan_mcall_fin tu' ρ (evaluation_order.order_of (language_version tu) OOCall)
               arrow obj (normalize_type fty) es
               (CallVFin vc tq cls fn (normalize_type fty)
                  (type_of (Emember_call arrow (inl (fn, ct, fty)) obj es))) K
-        | _ => Aloop
+        | _, _ => Aloop
         end
     | _ =>
         plan_mcall_fin tu' ρ (evaluation_order.order_of (language_version tu) OOCall)
@@ -178,6 +190,7 @@ Section with_cpp.
       (Q : ptr -> FreeTemps.t -> epred) K Φ :
     sub_module tu tu' ->
     arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vk, cv, nm) ->
+    receiver_shape_of Virtual obj = RPlain ->
     denoteModule tu' -∗
     wp_mcall tu ρ arrow (dispatch Virtual fty fn (tqualified cv (Tnamed nm)))
       (evaluation_order.order_of (language_version tu) OOCall) obj fty es Q -∗
@@ -186,11 +199,24 @@ Section with_cpp.
             KFrecv vc (type_of (Emember_call arrow (inl (fn, Virtual, fty)) obj es)) free :: K) Φ) -∗
     WPm (Feval vc tu' ρ (Emember_call arrow (inl (fn, Virtual, fty)) obj es), K) Φ.
   Proof.
-    iIntros (Hsub Hagg) "#M H HK".
+    iIntros (Hsub Hagg Hrs) "#M H HK".
     have Hp := plan_emcall_vs_eq _ _ ρ vc _ Virtual fn fty _ es _ _ _ K ltac:(done) Hsub Hagg.
+    rewrite Hrs in Hp.
     destruct (decompose_type (tqualified cv (Tnamed nm))) as [tq t] eqn:Hdec.
     destruct t; try by iApply mwp_loop; rewrite Hp.
     by iApply (wp_mcall_virtual_sound with "M H HK").
+  Qed.
+
+  (** The machine loops on a virtual call whose object expression is a
+      conversion to a virtual base. *)
+  Lemma wp_emcall_vbase_loop tu tu' ρ vc arrow fn fty obj es vk cv nm e0 vty nv K Φ :
+    sub_module tu tu' ->
+    arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vk, cv, nm) ->
+    receiver_shape_of Virtual obj = RVbase e0 vty nv ->
+    ⊢ WPm (Feval vc tu' ρ (Emember_call arrow (inl (fn, Virtual, fty)) obj es), K) Φ.
+  Proof.
+    move=> Hsub Hagg Hrs. iApply mwp_loop.
+    by rewrite (plan_emcall_vs_eq _ _ ρ vc _ Virtual fn fty _ es _ _ _ K ltac:(done) Hsub Hagg) Hrs.
   Qed.
 
   (** The operator call with a method of virtual dispatch
@@ -198,18 +224,19 @@ Section with_cpp.
   Lemma wp_opcall_virtual_sound tu tu' ρ c vc eo fn fty eobj es rty
       (Q : ptr -> FreeTemps.t -> epred) K Φ :
     sub_module tu tu' ->
-    plan σ c = match decompose_type (type_of eobj) with
-               | (tq, Tnamed cls) =>
+    receiver_shape_of Virtual eobj = RPlain ->
+    plan σ c = match receiver_shape_of Virtual eobj, decompose_type (type_of eobj) with
+               | RPlain, (tq, Tnamed cls) =>
                    plan_mcall_fin tu' ρ eo false eobj (normalize_type fty) es
                      (CallVFin vc tq cls fn (normalize_type fty) rty) K
-               | _ => Aloop
+               | _, _ => Aloop
                end ->
     denoteModule tu' -∗
     wp_mcall tu ρ false (dispatch Virtual fty fn (type_of eobj)) eo eobj fty es Q -∗
     (∀ r free, Q r free -∗ WPm (Fret (Robj r), KFrecv vc rty free :: K) Φ) -∗
     WPm c Φ.
   Proof.
-    iIntros (Hsub Hp) "#M H HK".
+    iIntros (Hsub Hrs Hp) "#M H HK". rewrite Hrs in Hp.
     destruct (decompose_type (type_of eobj)) as [tq t] eqn:Hdec.
     destruct t; try by iApply mwp_loop; rewrite Hp.
     by iApply (wp_mcall_virtual_sound with "M H HK").
