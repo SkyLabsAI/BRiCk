@@ -396,17 +396,54 @@ bool ToCoqConsumer::deduceIfValid(FunctionDecl *fn) {
 // header) then has the same declaration as a unit that calls it. At this
 // point, clang has already done the instantiations that the program needs,
 // with all diagnostics.
-void ToCoqConsumer::deduceReturnTypes(TranslationUnitDecl *tu) {
+//
+// Return false if a deduction failed and [deduction_plan_] asks for a new
+// parse. The undo of [deduceIfValid] is not complete: for example, local
+// classes, closure types and variable instantiations stay. Thus, do not print
+// a unit after a failed deduction. In the new parse, no deduction fails if
+// the deductions that succeeded do not depend on the ones that failed. The
+// unit is then the unit of the program that also calls the deduced
+// functions.
+bool ToCoqConsumer::deduceReturnTypes(TranslationUnitDecl *tu) {
     llvm::SaveAndRestore<Scope *> tu_scope(compiler_->getSema().TUScope,
                                            tu_scope_);
     UndeducedFunctions undeduced;
     undeduced.TraverseDecl(tu);
+    const auto count = undeduced.found.size();
+    std::vector<bool> deduce(count, true);
+    if (auto *plan = deduction_plan_) {
+        if (not plan->candidates)
+            plan->candidates = count;
+        else if (*plan->candidates == count and plan->deduce.size() == count)
+            deduce = plan->deduce;
+        else
+            // This parse is not the same as the first one.
+            deduce.assign(count, false);
+    }
+
     for (auto *fn : undeduced.found)
         for (auto *redecl : fn->redecls())
             undeduced_types_.try_emplace(redecl, redecl->getType());
-    for (auto *fn : undeduced.found)
+    std::vector<bool> succeeded(count, false);
+    bool failed = false;
+    for (std::size_t i = 0; i < count; ++i) {
+        auto *fn = undeduced.found[i];
         // An earlier instantiation can deduce [fn].
-        if (fn->getReturnType()->isUndeducedType() and not fn->isInvalidDecl())
-            deduceIfValid(fn);
+        if (deduce[i] and fn->getReturnType()->isUndeducedType() and
+            not fn->isInvalidDecl()) {
+            if (deduceIfValid(fn))
+                succeeded[i] = true;
+            else
+                failed = true;
+        }
+    }
     undeduced_types_.clear();
+
+    if (auto *plan = deduction_plan_) {
+        plan->parse_again = failed;
+        if (failed)
+            plan->deduce = std::move(succeeded);
+        return not failed;
+    }
+    return true;
 }
