@@ -1004,7 +1004,8 @@ Each subobject is initialized as follows:
 - An lvalue reference member is bound to the referent of <<x.m>>.
 - A base [B], or a member of class type [B], is initialized by a call to a
   constructor of [B], with the source subobject as argument.
-- Other members (arrays, rvalue references, other types) are not supported:
+- Other members (arrays, rvalue references, and types that BRiCk does not
+  support, such as <<long double>>) are not supported:
   [defaulted_copy.inits] returns [None].
 
 Which constructor of [B] the call uses is the result of overload resolution
@@ -1013,8 +1014,11 @@ always declare all constructors of [B]: constructor templates, for example,
 are declared only for the specializations that the translation unit uses. So
 the rule uses only one constructor, the one with the exact parameter type
 <<cv B&>> (copy) or <<cv B&&>> (move), where [cv] are the qualifiers of the
-source subobject, and only if the translation unit declares it. Overload
-resolution selects this constructor whenever it exists:
+source subobject, and only if the translation unit declares it. BRiCk names
+do not record a trailing ellipsis, so the name of <<B(cv B&, ...)>> is the
+same. Clang also uses that constructor as the copy constructor, and the call
+passes no variadic argument. Overload resolution selects this constructor
+whenever it exists:
 - Its implicit conversion sequence is the identity, which no other
   constructor can improve on. A constructor template can produce the same
   signature, but then the non-template constructor wins
@@ -1026,10 +1030,13 @@ resolution selects this constructor whenever it exists:
   prints no deleted constructor.
 - A constructor whose constraints are not satisfied is not viable
   ([over.match.viable]/3), and cpp2v does not print it.
-If [B] has no such constructor, overload resolution can select another one
-(for example <<B(const B&)>> to move a [B] that has no move constructor, or
-a constructor template), so [defaulted_copy.inits] returns [None] and the
-constructor is unsupported. A volatile class subobject is unsupported for the
+If [B] has no such constructor, overload resolution can select another one,
+for example <<B(const B&)>> to move a [B] that has no move constructor, or
+to copy a non-const source (<<X(X&) = default>>) when [B] has no
+<<B(B&)>>. The rule does not use <<B(const B&)>> in these cases: a
+constructor template that the translation unit does not declare, such as
+<<template<class T> B(T&)>>, can be a better match. So
+[defaulted_copy.inits] returns [None] and the constructor is unsupported. A volatile class subobject is unsupported for the
 same reason.
 
 cpp2v declares the implicit copy and move constructors that clang has not
