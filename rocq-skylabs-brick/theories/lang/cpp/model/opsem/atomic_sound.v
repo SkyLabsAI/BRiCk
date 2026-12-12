@@ -57,12 +57,12 @@ Proof.
 Qed.
 
 (** The results of [atomic_eval] are values of the type. *)
-Lemma atom_eval_bound sz sgn f n1 n2 :
-  bitsize.bound (int_rank.bitsize sz) sgn (atom_eval sz sgn f n1 n2).
+Lemma atom_eval_bound info sz sgn f n1 n2 :
+  bitsize.bound (int_rank.bitsize info sz) sgn (atom_eval info sz sgn f n1 n2).
 Proof.
   rewrite /atom_eval. destruct sgn; first exact: to_signed_bounded.
   rewrite /bitsize.bound /bitsize.min_val /bitsize.max_val /trim.
-  destruct (int_rank.bitsize sz); rewrite /=;
+  destruct (int_rank.bitsize info sz); rewrite /=;
     try generalize (Z_mod_lt (f n1 n2) (2 ^ 8) ltac:(lia));
     try generalize (Z_mod_lt (f n1 n2) (2 ^ 16) ltac:(lia));
     try generalize (Z_mod_lt (f n1 n2) (2 ^ 32) ltac:(lia));
@@ -227,8 +227,8 @@ Section with_cpp.
     [| has_type_prop (Vint arg) (Tnum sz sgn) |] **
     wrap_shift M (fun Q =>
       Exists n, _eqv p |-> primR (Tnum sz sgn) 1$m (Vint n) **
-        (_eqv p |-> primR (Tnum sz sgn) 1$m (Vint (atom_eval sz sgn f n arg)) -*
-         Q (Vint (if post then atom_eval sz sgn f n arg else n)))) Q
+        (_eqv p |-> primR (Tnum sz sgn) 1$m (Vint (atom_eval (genv_abi σ) sz sgn f n arg)) -*
+         Q (Vint (if post then atom_eval (genv_abi σ) sz sgn f n arg else n)))) Q
     ⊢ wp_atom_m M ao (Tnum sz sgn) [p; memorder; Vint arg] Q.
   Proof.
     move=> Hf Hst Hxc. iIntros "[_ H]".
@@ -243,10 +243,10 @@ Section with_cpp.
     iIntros (Q' m) "[H Hm]". iDestruct "H" as (n) "[>Hp HQ]".
     iDestruct (observe (has_type (Vint n) (Tnum sz sgn)) with "Hp") as "#T0".
     iDestruct (load_step with "[$Hp $Hm]") as "(%Hex & %Hdet & Hpt & _ & Hm)"; first done.
-    set n' := atom_eval sz sgn f n arg.
+    set n' := atom_eval (genv_abi σ) sz sgn f n arg.
     iAssert (has_type (Vint n') (Tnum sz sgn)) as "#T".
     { iApply has_type_prop_has_type_noptr; first done.
-      iPureIntro. apply has_int_type. exact: atom_eval_bound. }
+      iPureIntro. apply/(has_int_type _ (HA:=GenvAbiFor_refl _ _)). exact: atom_eval_bound. }
     iDestruct (mem_interp_store _ _ false _ _ (Vint n') (Vint n') with "Hm Hpt T")
       as "[%Hex' Hstore]"; first done.
     iModIntro. iSplit.

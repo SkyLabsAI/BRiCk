@@ -50,11 +50,11 @@ Import Env.WPE Env.const Env.builtins Env.cptr Env.destroy Env.initializers Env.
 (** ** Values of bit-fields *)
 
 (** The facts that [bitfield_expr.info_ok] gives. *)
-Lemma info_ok_inv info ty :
-  bitfield_expr.info_ok info ty = true ->
+Lemma info_ok_inv target info ty :
+  bitfield_expr.info_ok target info ty = true ->
   exists sz, drop_qualifiers ty = Tnum sz info.(bf_signed) /\
     (info.(bf_width) <> 0)%N /\
-    (info.(bf_width) <= bitsize.bitsN (int_rank.bitsize sz))%N.
+    (info.(bf_width) <= bitsize.bitsN (int_rank.bitsize target sz))%N.
 Proof.
   rewrite /bitfield_expr.info_ok => /andb_true_iff [/bool_decide_eq_true_1 Hd H].
   rewrite Hd. destruct (drop_qualifiers (bf_type info)); try discriminate H.
@@ -63,7 +63,7 @@ Proof.
   subst. by eauto.
 Qed.
 
-Lemma info_ok_arith info ty : bitfield_expr.info_ok info ty = true -> arith_type ty.
+Lemma info_ok_arith target info ty : bitfield_expr.info_ok target info ty = true -> arith_type ty.
 Proof. move=> /info_ok_inv [sz [Hd _]]. by rewrite /arith_type Hd. Qed.
 
 (** A value in the range of a bit-field is a value of the declared type of
@@ -83,12 +83,12 @@ Proof.
 Qed.
 
 Lemma info_ok_has_type_prop {σ : genv} info ty z :
-  bitfield_expr.info_ok info ty = true ->
+  bitfield_expr.info_ok (genv_abi σ) info ty = true ->
   bitfield.in_range info.(bf_signed) info.(bf_width) z ->
   has_type_prop (Vint z) ty.
 Proof.
   move=> /info_ok_inv [sz [Hd [Hw Hle]]] Hr.
-  apply has_type_prop_drop_qualifiers. rewrite Hd. apply has_int_type.
+  apply has_type_prop_drop_qualifiers. rewrite Hd. apply/(has_int_type _ (HA:=GenvAbiFor_refl _ _)).
   exact: in_range_bound.
 Qed.
 
@@ -370,7 +370,7 @@ Section with_cpp.
     iApply mwp_tau; first by rewrite /= Hok. iNext.
     iApply ("H" $! tu' with "[//] M"). iIntros (p od free) "H".
     destruct od as [d|].
-    - destruct (bf_ok σ d && bitfield_expr.info_ok d.(bfd_info) (erase_qualifiers (type_of e)))
+    - destruct (bf_ok σ d && bitfield_expr.info_ok (genv_abi σ) d.(bfd_info) (erase_qualifiers (type_of e)))
         eqn:Hg; last by iApply mwp_loop; rewrite /= Hg.
       move: Hg => /andb_true_iff [Hbf Hinfo].
       iDestruct "H" as (q cs mm z) "H".
@@ -384,7 +384,7 @@ Section with_cpp.
       iSplit; first by iDestruct "H" as "[(B & _) _]".
       iDestruct "H" as "[_ Q]". iNext. iApply ("HK" with "[] Q").
       + iApply (has_type_ty_eq _ _ _ Hty').
-        iApply has_type_prop_has_type_noptr; first exact: arith_type_nonptr (info_ok_arith _ _ Hinfo).
+        iApply has_type_prop_has_type_noptr; first exact: arith_type_nonptr (info_ok_arith _ _ _ Hinfo).
         iPureIntro. exact: info_ok_has_type_prop Hinfo Hr.
       + iPureIntro. constructor.
     - (* An ordinary object: the load of [KFl2r]. *)
