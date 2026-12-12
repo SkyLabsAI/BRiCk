@@ -22,6 +22,7 @@ Section with_cpp.
   Lemma gnu_null_int Q :
     Q (Vint 0) FreeTemps.id |-- wp_operand tu ρ (Egnu_null "long") Q.
   Proof.
+    have HAbi := GenvAbi_refl σ.
     iIntros "Q". iApply wp_operand_int. iSplit; last done.
     iPureIntro. apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)). red; simpl.
     case: (abi.long_size (genv_abi σ)) => /=; lia.

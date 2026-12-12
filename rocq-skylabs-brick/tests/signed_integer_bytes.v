@@ -14,7 +14,7 @@ Require Import skylabs.lang.cpp.logic.raw.
 Section tests.
   Context `{Σ : cpp_logic} {σ : genv}.
 
-  Example signed_zero sz :
+  Example signed_zero sz {info} {HA : GenvAbiFor σ sz info} :
     raw_bytes_of_val σ (Tnum sz Signed) (Vint 0)
       (replicate (N.to_nat (int_rank.bytesN info sz)) (raw_int_byte 0)).
   Proof. exact: (raw_bytes_of_val_int_zeros sz). Qed.
@@ -34,7 +34,7 @@ Section tests.
     primR "short"%cpp_type q (Vint 0).
   Proof.
     rewrite primR_to_rawsR. iIntros "(T & R)".
-    iExists _. iFrame. iPureIntro. apply raw_bytes_of_val_int_zeros.
+    iExists _. iFrame. iPureIntro. apply: (raw_bytes_of_val_int_zeros int_rank.Ishort).
   Qed.
 
   Example split_short q :
