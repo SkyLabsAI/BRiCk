@@ -711,6 +711,11 @@ Section with_genv.
   Axiom align_of_named : forall nm al,
     glob_def σ nm ≫= GlobDecl_valid_align_of (genv_abi σ) = Some al ->
     align_of (Tnamed nm) = Some al.
+  (** [align_of_named_abi] is the axiom [align_of_named] with the ABI from [GenvAbi]. *)
+  Lemma align_of_named_abi {info} {HA : GenvAbi σ info} : forall nm al,
+    glob_def σ nm ≫= GlobDecl_valid_align_of info = Some al ->
+    align_of (Tnamed nm) = Some al.
+  Proof. destruct HA as [<-]. exact: align_of_named. Qed.
 
   Axiom align_of_array : forall (ty : type) n,
       align_of (Tarray ty n) = align_of ty.
@@ -794,7 +799,7 @@ Section with_genv.
     valid_alignment st.(s_size) st.(s_alignment) ->
     align_of (Tnamed gn) = GlobDecl_align_of tu.(abi) (Gstruct st).
   Proof.
-    intros Hvalid. apply align_of_named.
+    intros Hvalid. rewrite -(genv_abi_tu _ _ Hσ). apply align_of_named.
     rewrite (glob_def_genv_compat_struct st Hl) /GlobDecl_valid_align_of /=.
     by rewrite bool_decide_true.
   Qed.
@@ -807,7 +812,7 @@ Section with_genv.
     valid_alignment o.(o_size) o.(o_alignment) ->
     align_of (Tnamed gn) = GlobDecl_align_of tu.(abi) (Gopaque o).
   Proof.
-    intros Hvalid. apply align_of_named.
+    intros Hvalid. rewrite -(genv_abi_tu _ _ Hσ). apply align_of_named.
     rewrite (glob_def_genv_compat_opaque o Hl) /GlobDecl_valid_align_of /=.
     by rewrite bool_decide_true.
   Qed.

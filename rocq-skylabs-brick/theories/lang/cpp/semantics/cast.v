@@ -191,6 +191,8 @@ Section conv_int.
        conv_int tu ty ty' v v' ->
        has_type_prop v ty /\ has_type_prop v' ty'.
   Proof using Hmod.
+    (* The definition under proof mentions [genv_abi]. *)
+    have HAbi := GenvAbi_refl σ.
     rewrite /conv_int.
     destruct (representation_type tu ty) eqn:src_ty; rewrite /=; try tauto;
     destruct (representation_type tu ty') eqn:dst_ty; rewrite /=; try tauto;
@@ -205,11 +207,11 @@ Section conv_int.
         | H : representation_type _ ?ty = ?ty2 |- has_type_prop _ ?ty =>
             eapply has_type_prop_representation_type_not_raw => /=; try congruence; try rewrite H
         end; subst; eauto.
-    { eapply has_int_type. apply to_signed_bounded. }
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)). apply to_signed_bounded. }
     { destruct v; simpl; try tauto.
       eapply has_int_type' in H2.
       destruct H2 as [[?[??]] | [?[??]]]; congruence. }
-    { eapply has_int_type.
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)).
       red; rewrite /=/bitsize.max_val/trim.
       generalize (Z_mod_lt z (2 ^ int_rank.bitsN (genv_abi σ) sz0) ltac:(lia)).
       destruct sz0 => /=; try case: (abi.long_size (genv_abi σ)) => /=; lia. }
@@ -219,7 +221,7 @@ Section conv_int.
       generalize (Z_mod_lt z (2 ^ char_type.bitsN t) ltac:(lia)).
       destruct t; try lia. }
     { eapply has_bool_type. case_match; lia. }
-    { eapply has_int_type.
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)).
       eapply has_type_prop_char' in H0.
       red.
       generalize (of_char_bounded (char_type.bitsN t) (signedness_of_char σ t) (int_rank.bitsN (genv_abi σ) sz) sgn n

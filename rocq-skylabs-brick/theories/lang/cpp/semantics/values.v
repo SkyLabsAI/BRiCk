@@ -498,11 +498,19 @@ Module Type RAW_BYTES_MIXIN
   #[global] Instance val_related_flip_proper : PROPER genv_eq iff.
   Proof. intros σ1 σ2 [??]; repeat intro. split; exact: val_related_mono. Qed.
 
+  (** [raw_bytes_of_val_int_bound_abi] is the axiom
+      [raw_bytes_of_val_int_bound] with the ABI from [GenvAbiFor]. *)
+  Lemma raw_bytes_of_val_int_bound_abi {σ sz} {info} {HA : GenvAbiFor σ sz info} {sgn z rs} :
+      raw_bytes_of_val σ (Tnum sz sgn) (Vint z) rs ->
+      int_rank.bound info sz sgn z.
+  Proof. destruct HA as [[<-]]. exact: raw_bytes_of_val_int_bound. Qed.
+
   (** TODO: Arguably misplaced *)
-  Lemma raw_bytes_of_val_uint_length {σ} v rs sz sgn :
+  Lemma raw_bytes_of_val_uint_length {σ} v rs sz {info} {HA : GenvAbiFor σ sz info} sgn :
     raw_bytes_of_val σ (Tnum sz sgn) v rs ->
     length rs = int_rank.bytesNat info sz.
   Proof.
+    destruct HA as [[<-]].
     move => /raw_bytes_of_val_sizeof/=.
     rewrite /int_rank.bytesN /bitsize.bytesN.
     inversion 1. lia.
