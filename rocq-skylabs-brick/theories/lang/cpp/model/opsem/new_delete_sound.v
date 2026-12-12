@@ -194,10 +194,10 @@ Section with_cpp.
   Proof.
     intros ρ tu oinit new_fn pa new_args aty Q targs nfty Htargs sz al Hsz Hal.
     rewrite wp_operand_unseal. iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    set es := new_implicits pa sz al ++ new_args.
+    set es := new_implicits tu.(abi) pa sz al ++ new_args.
     have Hp : plan σ (Feval VCo tu' ρ (Enew new_fn new_args (new_form.Allocating pa) aty None oinit), K) =
               plan_new σ tu' ρ new_fn new_args pa aty oinit K by reflexivity.
-    rewrite /plan_new Hsz Hal in Hp.
+    rewrite /plan_new Hsz Hal -(abi_compat _ _ Hsub) in Hp.
     destruct (scalar_type aty) as [[ty c]|] eqn:Hs; last by iApply mwp_loop.
     destruct (if oinit is None then c else false) eqn:Hc; first by iApply mwp_loop.
     rewrite -/nfty in Hp.
@@ -225,19 +225,19 @@ Section with_cpp.
     iDestruct "H" as (sz al Hsz Hal) "H".
     have Hp : plan σ (Feval VCo tu' ρ (Enew new_fn [storage_expr] new_form.NonAllocating aty None oinit), K) =
               plan_new σ tu' ρ new_fn [storage_expr] false aty oinit K by reflexivity.
-    rewrite /plan_new Hsz Hal in Hp.
+    rewrite /plan_new Hsz Hal -(abi_compat _ _ Hsub) in Hp.
     destruct (scalar_type aty) as [[ty c]|] eqn:Hs; last by iApply mwp_loop.
     destruct (if oinit is None then c else false) eqn:Hc; first by iApply mwp_loop.
     rewrite -/nfty in Hp.
     destruct (as_function nfty) as [ft|] eqn:Haf; last by iApply mwp_loop.
-    have Hft : args_for ft = ([Tsize_t; Tptr Tvoid], Ar_Definite) by apply (inj Some).
+    have Hft : args_for ft = ([abi.size_t_type tu.(abi); Tptr Tvoid], Ar_Definite) by apply (inj Some).
     have Har : ft_arity ft = Ar_Definite by exact: (f_equal snd Hft).
     rewrite Har in Hp.
     destruct (bool_decide _ && _) eqn:Hg; last by iApply mwp_loop.
     move: Hg => /andb_prop [/bool_decide_eq_true Hlen Hsc].
     rewrite -Hft.
     iApply mwp_tau; first exact: Hp. iNext.
-    iApply (new_call_sound _ _ _ _ [Eint sz Tsize_t; storage_expr] _ _ _ _
+    iApply (new_call_sound _ _ _ _ [Eint sz (abi.size_t_type tu.(abi)); storage_expr] _ _ _ _
               (fun free res => Exists storage_ptr : ptr,
                  res |-> primR (Tptr Tvoid) 1$m (Vptr storage_ptr) **
                  [| storage_ptr <> nullptr |] **
