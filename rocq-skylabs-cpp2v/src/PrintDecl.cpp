@@ -1428,13 +1428,22 @@ static fmt::Formatter &printVar(CoqPrinter &print, const VarDecl &decl,
         return print.output() << "global_init.Extern";
     } else if (dyn_cast<FunctionDecl>(decl.getDeclContext())) {
         return print.output() << "global_init.Delayed";
-    } else if (auto e = decl.getInit()) {
+    } else if (auto e = decl.getAnyInitializer()) {
+        // [getAnyInitializer] also finds the in-class initializer of a static
+        // data member that is defined out of its class (<<const int S::N;>>).
+        // Program startup (planned in BRiCk#640) must not zero-initialize it.
         guard::ctor _(print, "global_init.Init");
         return cprint.printExprAt(print, e, decl.getType());
     } else if (decl.getTemplateSpecializationKind() ==
                TemplateSpecializationKind::TSK_ImplicitInstantiation) {
         return print.output() << "global_init.ImplicitInit";
-    } else
+    } else if (decl.isThisDeclarationADefinition() == VarDecl::DeclarationOnly)
+        // For example, a static data member that is declared in its class
+        // and defined in a different translation unit. [global_init.NoInit]
+        // is only for a definition, which is zero-initialized
+        // ([basic.start.static]).
+        return print.output() << "global_init.Extern";
+    else
         return print.output() << "global_init.NoInit";
 }
 } // namespace

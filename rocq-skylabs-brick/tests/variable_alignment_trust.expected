@@ -2,7 +2,7 @@
           (Ovar
              (Tunsupported
                 "C-linkage variable named in the C++ mangling namespace")
-             global_init.NoInit),
+             global_init.Extern),
         Some
           (Ovar (Tunsupported "variable aligned above the page size")
              global_init.NoInit),
