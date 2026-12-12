@@ -81,11 +81,32 @@ Module Import translation_unit.
   efficiency.
   *)
 
-  Definition raw_symbol_table : Type := NM.Raw.t ObjValue.
-  Definition raw_type_table : Type := NM.Raw.t GlobDecl.
+  (** Only map payloads vary. Keep ordering, conflict resolution and all
+      metadata independent of the representation of source annotations. *)
+  Module Type Storage.
+    Parameter wrap : Set -> Set.
+    Parameter pure : forall {A : Set}, A -> wrap A.
+    Parameter erase : forall {A : Set}, wrap A -> A.
+    Parameter result : Type.
+    Parameter finish : NM.t (wrap ObjValue) -> NM.t (wrap GlobDecl) ->
+      alias_table.t -> list StaticAssert -> abi.t -> list name -> result.
+  End Storage.
+
+  Module Plain.
+    Definition wrap (A : Set) := A.
+    Definition pure {A : Set} (x : A) := x.
+    Definition erase {A : Set} (x : A) := x.
+    Definition result := translation_unit.
+    Definition finish s t a checks info dropped : result :=
+      makeTranslationUnit s t a [] checks info ∅ ∅ ∅ ∅ dropped.
+  End Plain.
+
+  Module Build (V : Storage).
+  Definition raw_symbol_table : Type := NM.Raw.t (V.wrap ObjValue).
+  Definition raw_type_table : Type := NM.Raw.t (V.wrap GlobDecl).
   Definition raw_alias_table : Type := NM.Raw.t (list name).
 
-  #[global] Instance raw_structured_insert : forall {T}, Insert globname T (NM.Raw.t T) := _.
+  #[export] Instance raw_structured_insert : forall {T}, Insert globname T (NM.Raw.t T) := _.
 
   Definition dup_info := list (name * (GlobDecl + ObjValue)).
   (** The accumulator of [t]: duplicates as in [dup_info], and [(n, None)] for
@@ -95,34 +116,31 @@ Module Import translation_unit.
   (** This representation is isomorphic to [translation_unit * list name] as shown by [decls]. *)
   Definition t : Type :=
     raw_symbol_table -> raw_type_table -> list name -> raw_alias_table -> list StaticAssert -> dup_acc ->
-    (raw_symbol_table -> raw_type_table -> list name -> raw_alias_table -> list StaticAssert -> dup_acc -> translation_unit * dup_info) ->
-    translation_unit * dup_info.
+    (raw_symbol_table -> raw_type_table -> list name -> raw_alias_table -> list StaticAssert -> dup_acc -> V.result * dup_info) ->
+    V.result * dup_info.
 
-  Definition merge_obj_value (a b : ObjValue) : option ObjValue :=
-    if sub_module.ObjValue_le a b then
-      Some b
-    else if sub_module.ObjValue_le b a then Some a
-         else None.
+  Definition merge {A : Set} (le : A -> A -> bool) (a b : V.wrap A) : option (V.wrap A) :=
+    let x := V.erase a in let y := V.erase b in
+    if le x y then Some b else if le y x then Some a else None.
+
+  Definition merge_obj_value := merge sub_module.ObjValue_le.
 
   (** Constructs a [translation_unit.t] with _one_ symbol, mapping [n] to [v].
       A symbol whose name may not identify one entity ([has_unsupportedN]) is
       dropped: two such entities would otherwise share one [_global n], and so
       one address. [decls] records it in [dropped_symbols]. *)
-  Definition _symbols (n : name) (v : ObjValue) : t :=
+  Definition store_symbol (n : name) (v : V.wrap ObjValue) : t :=
     fun s t ga a asserts dups k =>
       if has_unsupportedN n then k s t ga a asserts ((n, None) :: dups) else
       match s !! n with
       | None => k (<[n := v]> s) t ga a asserts dups
       | Some v' => match merge_obj_value v v' with
                   | Some v => k (<[n:=v]> s) t ga a asserts dups
-                  | None => k s t ga a asserts ((n, Some (inr v)) :: (n, Some (inr v')) :: dups)
+                  | None => k s t ga a asserts ((n, Some (inr (V.erase v))) :: (n, Some (inr (V.erase v'))) :: dups)
                   end
       end.
-  Definition merge_glob_decl (a b : GlobDecl) : option GlobDecl :=
-    if sub_module.GlobDecl_le a b then
-      Some b
-    else if sub_module.GlobDecl_le b a then Some a
-         else None.
+  Definition _symbols n (v : ObjValue) := store_symbol n (V.pure v).
+  Definition merge_glob_decl := merge sub_module.GlobDecl_le.
 
   (** A type whose name may not identify one entity ([has_unsupportedN]) is
       replaced by this, so that no fact about it is available. *)
@@ -130,9 +148,10 @@ Module Import translation_unit.
     Gunsupported ("Name " ++ pretty.print_name n ++ " may denote several types")%pstring.
 
   (** Constructs a [translation_unit.t] with _one_ type, mapping [n] to [v]. *)
-  Definition _types (n : name) (v : GlobDecl) : t :=
+  Definition store_type (n : name) (v : V.wrap GlobDecl) : t :=
     fun s t ga a asserts dups k =>
-      if bool_decide (Gtypedef (Tnamed n) = v \/ Gtypedef (Tenum n) = v)
+      let closed := V.erase v in
+      if bool_decide (Gtypedef (Tnamed n) = closed \/ Gtypedef (Tenum n) = closed)
       then
         (* ignore self-aliases. These arise when you do
            something like
@@ -142,14 +161,15 @@ Module Import translation_unit.
          *)
         k s t ga a asserts dups
       else
-        let v := if has_unsupportedN n then unsupported_name n else v in
+        let v := if has_unsupportedN n then V.pure (unsupported_name n) else v in
         match t !! n with
         | None => k s (<[n := v]> t) ga a asserts dups
         | Some v' => match merge_glob_decl v v' with
                     | Some v => k s (<[n:=v]> t) ga a asserts dups
-                    | None => k s t ga a asserts ((n, Some (inl v)) :: (n, Some (inl v')) :: dups)
+                    | None => k s t ga a asserts ((n, Some (inl (V.erase v))) :: (n, Some (inl (V.erase v'))) :: dups)
                     end
         end.
+  Definition _types n (v : GlobDecl) := store_type n (V.pure v).
 
   Definition _type_alias (n : name) (ty : type) : t :=
     _types n (Gtypedef ty).
@@ -209,29 +229,21 @@ Module Import translation_unit.
   Definition type_conflict (n : name) : GlobDecl :=
     Gunsupported ("Name collision on " ++ pretty.print_name n ++ " replaced by this unsupported type")%pstring.
 
-  Definition decls (ds : PArray.array t) (info : abi.t) : translation_unit * dup_info :=
+  Definition decls (ds : PArray.array t) (info : abi.t) : V.result * dup_info :=
     decls' ds ∅ ∅ [] ∅ [] [] $ fun s t ga a asserts acc =>
         let dups : dup_info :=
           List.fold_right (fun '(n, d) r => if d is Some d then (n, d) :: r else r) [] acc in
         let dropped :=
           List.fold_right (fun '(n, d) r => if d is None then n :: r else r) [] acc in
-        pair {|
-            (* Discard the accumulated AVL insertion proofs before VM
-               reification; canonicalization preserves the underlying tree. *)
-            symbols := NM.map_canon $
-              List.fold_left (fun t '(n, _) => <[n:=conflict n]> t) dups (NM.from_raw s);
-            types := List.fold_left (fun t '(n, d) =>
-                       if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
-            namespace_aliases := (Listset (sort.sort ga), NM.from_raw $ NM.Raw.map (fun x => Listset $ sort.sort x) a);
-            initializer := nil;	(** TODO *)
-            asserts := sort_static_assert.sort asserts;
-            abi := info;
-            msymbols := ∅;
-            mtypes := ∅;
-            maliases := ∅;
-            minstances := ∅;
-            dropped_symbols := sort.sort dropped
-          |} dups.
+        (* Discard AVL insertion proofs before VM reification. *)
+        let syms := NM.map_canon $
+          List.fold_left (fun t '(n, _) => <[n:=V.pure (conflict n)]> t) dups (NM.from_raw s) in
+        let tys := List.fold_left (fun t '(n, d) =>
+          if d is inl _ then <[n:=V.pure (type_conflict n)]> t else t) dups (NM.from_raw t) in
+        let aliases := (Listset (sort.sort ga), NM.from_raw $ NM.Raw.map (fun x => Listset $ sort.sort x) a) in
+        (V.finish syms tys aliases (sort_static_assert.sort asserts) info (sort.sort dropped), dups).
+  End Build.
+  Include Build Plain.
 
   Definition list_decls (ls : list translation_unit.t) :=
     decls $ PArray.of_list _skip ls.
@@ -331,6 +343,14 @@ Definition Dglobal_using_namespace (alias : name) : K :=
 Definition Dstatic_assert (msg : option PrimString.string) (e : Expr) : K :=
   _static_assert msg e.
 
+Module Type Symbols.
+  Parameter t : Type.
+  Parameter _symbols : name -> ObjValue -> t.
+End Symbols.
+
+Module Implicits (S : Symbols).
+Import S.
+#[local] Notation K := S.t (only parsing).
 Definition Oimplicit_default_ctor (n : globname) : K :=
   let ctor := Oconstructor
                 {| c_class := n
@@ -407,6 +427,9 @@ Definition Oimplicit_dtor (n : globname) : K :=
                 ; d_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; d_body := Some Defaulted |} in
   _symbols (Nscoped n $ Ndtor) dtor.
+
+End Implicits.
+Include Implicits translation_unit.
 
 Definition Qconst_volatile : type -> type := tqualified QCV.
 Definition Qconst : type -> type := tqualified QC.

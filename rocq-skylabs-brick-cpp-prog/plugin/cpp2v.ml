@@ -104,13 +104,48 @@ let report_duplicates check_duplicates env evd err =
     | Some Ignore | None -> ()
     end
 
-let cpp_command (attrs : attrs) name (abi : Constrexpr.constr_expr option)
-    (defns : Constrexpr.constr_expr list) =
+(* Template smart constructors inspect their arguments (e.g. to infer
+   dependent types). Normalizing them on an abstract location projection
+   would reify all branches of those matches. Template insertion only needs
+   the key. Use fresh local assumptions for the annotated payloads during
+   normalization, then substitute the actual terms before kernel checking.
+   No constants or assumptions are added to the global environment. *)
+let template_payloads env evd ds =
+  let is_ref id = EConstr.eq_constr evd (to_econstr (lib_ref ("templates." ^ id))) in
+  let symbol = is_ref "symbol" and typ = is_ref "type" in
+  let env = ref env and subst = ref [] in
+  let save i decl =
+    match EConstr.kind evd decl with
+    | Constr.App (hd, [|params; key; body|]) when symbol hd || typ hd ->
+      let value = EConstr.to_constr evd body in
+      begin match Constr.kind value with
+      | Constr.Lambda (_, _, b) when not (Vars.noccurn 1 b) ->
+        let id = Namegen.next_ident_away_from
+          (Names.Id.of_string ("cpp_payload" ^ string_of_int i))
+          (fun id -> Environ.mem_named id !env) in
+        let ty = Retyping.get_type_of !env evd body |> EConstr.to_constr evd in
+        let binder = Context.make_annot id Sorts.Relevant in
+        env := Environ.push_named Environ.ProofVar
+          (Context.Named.Declaration.LocalAssum (binder, ty)) !env;
+        subst := (id, value) :: !subst;
+        EConstr.mkApp (hd, [|params; key; EConstr.mkVar id|])
+      | _ -> decl
+      end
+    | _ -> decl in
+  let ds = Array.mapi save ds in
+  let restore body = match !subst with
+    | [] -> body
+    | bindings -> EConstr.of_constr (Vars.replace_vars bindings (EConstr.to_constr evd body)) in
+  !env, ds, restore
+
+let cpp_command ?(located = false) ?(templates = false) (attrs : attrs) name
+    (abi : Constrexpr.constr_expr option) (defns : Constrexpr.constr_expr list) =
+  let builder id = if templates then "templates." ^ id else if located then "located." ^ id else id in
   (* Create the definition *)
   let {check_duplicates; _} = attrs in
   let env = Global.env() in
-  let e_decl = to_econstr (lib_ref "t") in
-  let e_decl_skip = to_econstr (lib_ref "skip") in
+  let e_decl = to_econstr (lib_ref (builder "t")) in
+  let e_decl_skip = to_econstr (lib_ref (builder "skip")) in
   let inst =
     let t = Constr.kind (decl_of_ref "empty_array").const_type in
     let h = match t with Constr.App(h, _) -> h | _ -> assert false in
@@ -140,14 +175,17 @@ let cpp_command (attrs : attrs) name (abi : Constrexpr.constr_expr option)
     in
     List.fold_left f ([], evd) defns
   in
+  let ds = Array.of_list (List.rev body) in
+  let env, ds, restore = if templates then template_payloads env evd ds
+    else env, ds, Fun.id in
   let body =
     let inst = EConstr.EInstance.make inst in
-    EConstr.mkArray (inst, Array.of_list (List.rev body), e_decl_skip, e_decl)
+    EConstr.mkArray (inst, ds, e_decl_skip, e_decl)
   in
-  let body = EConstr.mkApp (to_econstr (lib_ref "decls"), [|body; abi|]) in
+  let body = EConstr.mkApp (to_econstr (lib_ref (builder "decls")), [|body; abi|]) in
   let body =
-    let rt = force_body (decl_of_ref "result_type") in
-    Vnorm.cbv_vm env evd body (EConstr.of_constr rt)
+    let rt = force_body (decl_of_ref (builder "result_type")) in
+    Vnorm.cbv_vm env evd body (EConstr.of_constr rt) |> restore
   in
   (* The term should have type <<translation_unit.t * dup_info>>
      where <<dup_info>> is a list.

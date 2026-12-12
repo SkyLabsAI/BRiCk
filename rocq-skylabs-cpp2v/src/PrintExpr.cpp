@@ -2219,7 +2219,9 @@ public:
                 cprint.printQualType(print, member->getType(), loc::of(member));
         } else if (auto ed = dyn_cast<EnumConstantDecl>(member)) {
             guard::ctor _{print, "Enum", false};
-            cprint.printName(print, *ed);
+            // ParserExpr.Emember destructures the qualified enumerator
+            // name. The surrounding expression already carries its location.
+            cprint.printNameAsKey(print, *ed);
 
         } else if (auto vd = dyn_cast<VarDecl>(member)) {
             always_assert(vd->isStaticDataMember() &&
@@ -3222,6 +3224,8 @@ fmt::Formatter &ClangPrinter::printExpr(CoqPrinter &print,
     if (trace(Trace::Expr))
         trace("printExpr", loc::of(expr));
 
+    LocationTable::Guard location{locationTable(), print, "ELocInfo",
+                                  loc::of(expr)};
     auto depth = print.output().get_depth();
     PrintExpr{print, *this, li}.Visit(expr);
     if (depth != print.output().get_depth()) {

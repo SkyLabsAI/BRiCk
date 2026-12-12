@@ -411,28 +411,36 @@ public:
     void printListItem(const Stmt *stmt, CoqPrinter &print,
                        ClangPrinter &cprint, ASTContext &ctxt) {
         if (auto cs = dyn_cast_or_null<CaseStmt>(stmt)) {
-            llvm::APSInt lo, hi;
-            auto rhs = cs->getRHS();
-            if (!constexprEvalInt(*cs->getLHS(), ctxt, lo) ||
-                (rhs && !constexprEvalInt(*rhs, ctxt, hi))) {
-                // not evaluatable
-                guard::ctor _{print, "Sunsupported"};
-                print.str("unsupported (dependent) case label");
-            } else if (rhs) {
-                // evaluatable range
-                guard::ctor _{print, "Scase"};
-                guard::ctor __(print, "Range");
-                print.output() << lo << fmt::nbsp << hi;
-            } else {
-                // evaluatable simple case
-                guard::ctor _{print, "Scase"};
-                guard::ctor __(print, "Exact");
-                print.output() << lo;
+            {
+                LocationTable::Guard location{cprint.locationTable(), print,
+                                              "SLocInfo", loc::of(cs)};
+                llvm::APSInt lo, hi;
+                auto rhs = cs->getRHS();
+                if (!constexprEvalInt(*cs->getLHS(), ctxt, lo) ||
+                    (rhs && !constexprEvalInt(*rhs, ctxt, hi))) {
+                    // not evaluatable
+                    guard::ctor _{print, "Sunsupported"};
+                    print.str("unsupported (dependent) case label");
+                } else if (rhs) {
+                    // evaluatable range
+                    guard::ctor _{print, "Scase"};
+                    guard::ctor __(print, "Range");
+                    print.output() << lo << fmt::nbsp << hi;
+                } else {
+                    // evaluatable simple case
+                    guard::ctor _{print, "Scase"};
+                    guard::ctor __(print, "Exact");
+                    print.output() << lo;
+                }
             }
             print.cons();
             printListItem(cs->getSubStmt(), print, cprint, ctxt);
         } else if (auto ds = dyn_cast_or_null<DefaultStmt>(stmt)) {
-            print.output() << "Sdefault";
+            {
+                LocationTable::Guard location{cprint.locationTable(), print,
+                                              "SLocInfo", loc::of(ds)};
+                print.output() << "Sdefault";
+            }
             print.cons();
             if (ds->getSubStmt())
                 printListItem(ds->getSubStmt(), print, cprint, ctxt);
@@ -739,6 +747,8 @@ fmt::Formatter &ClangPrinter::printStmt(CoqPrinter &print,
                                         const clang::Stmt *stmt) {
     if (trace(Trace::Stmt))
         trace("printStmt", loc::of(stmt));
+    LocationTable::Guard location{locationTable(), print, "SLocInfo",
+                                  loc::of(stmt)};
     __attribute__((unused)) auto depth = print.output().get_depth();
     PrintStmt::printer.Visit(stmt, print, *this, *this->context_);
     always_assert(depth == print.output().get_depth());

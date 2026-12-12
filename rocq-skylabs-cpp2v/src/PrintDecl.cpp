@@ -226,25 +226,31 @@ template <typename T> struct DeclPrinter {
         if (ClangPrinter::debug && cprint.trace(Trace::Decl))
             cprint.trace("DeclPrinter::print", loc::of(decl));
         auto printDecl = [&](ClangPrinter &cprint) {
-            if (print.templates()) {
-                // We print untemplated code and template specializations
-                // elsewhere.
-                if (!decl.isTemplated() || isSpecialized(decl))
-                    return false;
+            const bool meta = print.templates();
+            if (meta && (!decl.isTemplated() || isSpecialized(decl)))
+                return false;
 
-                guard::ctor _(print, templated_ctor);
-                cprint.printNameComment(print, decl) << fmt::nbsp;
+            // Template typedefs go in maliases, not mtypes.
+            const bool located = cprint.emitLocations() && ctor != "Dtype" &&
+                                 !(meta && ctor == "Dtypedef");
+            const bool symbol = ctor == "Dfunction" || ctor == "Dmethod" ||
+                                ctor == "Dconstructor" ||
+                                ctor == "Ddestructor" || ctor == "Dvariable";
+            guard::ctor entry(print, located ? (symbol ? "Lsymbol" : "Ltype")
+                                             : (meta ? templated_ctor : ctor));
+            cprint.printNameComment(print, decl) << fmt::nbsp;
+            if (meta)
                 cprint.printTemplateParamsForDecl(print, decl) << fmt::nbsp;
-                cprint.printNameAsKey(print, decl) << fmt::nbsp;
-                print_body(print, box, cprint, ctxt);
-                return true;
+            cprint.printNameAsKey(print, decl) << fmt::nbsp;
+            if (located) {
+                guard::ctor binder(print, "fun L =>", false);
+                guard::ctor value(print, ("Values." + ctor).str(), false);
+                auto cp = cprint.payloadPrinter();
+                print_body(print, box, cp, ctxt);
             } else {
-                guard::ctor _(print, ctor);
-                cprint.printNameComment(print, decl) << fmt::nbsp;
-                cprint.printNameAsKey(print, decl) << fmt::nbsp;
                 print_body(print, box, cprint, ctxt);
-                return true;
             }
+            return true;
         };
         auto printDeclWith = [&]() {
             auto cp = cprint.withDecl(&decl);
@@ -1046,15 +1052,24 @@ static bool printOpaqueRecord(CoqPrinter &print, const CXXRecordDecl &decl,
 
     const auto &layout = ctxt.getASTRecordLayout(&decl);
 
-    guard::ctor _(print, "Dopaque");
-    cprint.printName(print, decl) << fmt::nbsp;
-    guard::ctor _2(print, "Build_Opaque");
-    printSizeAlign(decl, &layout, print, cprint) << fmt::nbsp;
-    cprint.printDtorName(print, decl) << fmt::nbsp;
-    printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
-    printDeleteName(print, decl, cprint) << fmt::nbsp;
-    print.str(msg) << fmt::nbsp;
-    printBitFields(print, decl, cprint, ctxt);
+    guard::ctor _(print, cprint.emitLocations() ? "Ltype" : "Dopaque");
+    cprint.printNameAsKey(print, decl) << fmt::nbsp;
+    auto emit = [&](ClangPrinter &cp) {
+        guard::ctor value(print, "Build_Opaque");
+        printSizeAlign(decl, &layout, print, cp) << fmt::nbsp;
+        cp.printDtorName(print, decl) << fmt::nbsp;
+        printTriviallyDestructible(print, decl, cp) << fmt::nbsp;
+        printDeleteName(print, decl, cp) << fmt::nbsp;
+        print.str(msg) << fmt::nbsp;
+        printBitFields(print, decl, cp, ctxt);
+    };
+    if (cprint.emitLocations()) {
+        guard::ctor binder(print, "fun L => Gopaque", false);
+        auto cp = cprint.payloadPrinter();
+        emit(cp);
+    } else {
+        emit(cprint);
+    }
     return true;
 }
 

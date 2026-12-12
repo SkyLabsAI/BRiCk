@@ -67,6 +67,43 @@ arguments `ARGS`.
 dune exec -- cpp2v ${ARGS}
 ```
 
+## Source locations
+
+`--loc-info=local` (the default) records nodes whose file or spelling
+location is in the main file. Use `--loc-info=all` to include headers or
+`--loc-info=none` to generate the original unannotated format. Use a matching
+BRiCk and cpp-prog plugin when compiling located output, including separate
+`--templates` files.
+
+The existing `source`, `static__source`, `meta__source` and `templates`
+definitions still return the ordinary semantic values. For an output named
+`source`, the following definitions are also available:
+
+- `located__source`: the same symbol and type maps with `Ls -> value` entries
+  (both ordinary and template). Keys, aliases, instances and assertions are
+  unannotated. Apply an entry to `no_locations` for its closed value.
+- `loc_table__source`: a primitive array indexed by the `uint63` in each
+  annotation. A row contains both the file and spelling positions. Byte
+  offsets are zero-based, lines and columns one-based. Missing positions use
+  `dummy_location`.
+- `file_names__source`: a primitive array indexed by the `file` field of a
+  position. Paths beneath the translator's working directory are relative to
+  it. Other paths retain Clang's spelling.
+
+The same prefixes apply to named `cpp.prog` quotations and to `templates`
+for a separate template output. Indices are local to one output. Shared
+name/type definitions remain closed; a reference can carry a location without
+changing the shared definition.
+
+For Ltac2, `Require Import skylabs.lang.cpp.syntax.locations_ltac2.` and use
+`SourceLocation.for_source` on the generated constant to get the located TU
+and both tables. Look up an entry, keep its `Ls` argument abstract, and use
+`SourceLocation.split` on a node to obtain its index and inner term.
+`SourceLocation.resolve` takes both tables and the index. Inspect template
+bodies syntactically: normalizing a dependent smart constructor on an abstract
+operand can expand its pattern match. See `tests/locations.t/check.v` for a
+working example.
+
 ## Shared host/Docker execution
 
 The package also installs `cpp2v-run` and `cpp2v-toolchain` for running commands
