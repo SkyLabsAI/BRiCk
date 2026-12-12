@@ -156,6 +156,88 @@ Theorem genv_abi_tu tu g :
     genv_abi g = abi tu.
 Proof. intros [H]. rewrite /genv_abi. symmetry. exact: abi_compat. Qed.
 
+(** ** The ABI of a [genv] as a closed record
+
+Statements of lemmas and hints do not mention [genv_abi σ]: sizes that depend
+on [genv_abi σ] do not compute for an abstract [σ]. They take a premise
+[GenvAbi σ info] and use [info].
+
+The only ways to prove [GenvAbi σ info] are:
+
+- a fact [H : tu ⊧ σ] in the context. The hint [solve_GenvAbi] sets [info]
+  to the [lazy] normal form of [abi tu]. This reduction is call-by-need: it
+  unfolds [tu] to its record constructor, takes the field [abi], and
+  normalizes only that field. Thus the cost does not depend on the size of
+  [tu]. The kernel checks the proof term with the conversion [abi tu ≡ info],
+  with the same reduction.
+- an assumption [GenvAbi σ info] in the context.
+
+[GenvAbi] adds no assumption: [GenvAbi_tu] is a proved equality. *)
+(* A record, not a definitional class: a solver for equalities must not
+   prove [GenvAbi σ ?info] by reflexivity. *)
+Class GenvAbi (σ : genv) (info : abi.t) : Prop :=
+  { genv_abi_eq : genv_abi σ = info }.
+#[global] Hint Mode GenvAbi + - : typeclass_instances.
+
+Lemma GenvAbi_tu tu σ : tu ⊧ σ -> GenvAbi σ tu.(translation_unit.abi).
+Proof. constructor. exact: genv_abi_tu. Qed.
+
+(** Use [rewrite -(GenvAbi_eq HA)] to replace [info] by [genv_abi σ] in the
+    proof of a lemma. *)
+Lemma GenvAbi_eq {σ info} : GenvAbi σ info -> genv_abi σ = info.
+Proof. by case. Qed.
+
+(** [solve_GenvAbi] proves [GenvAbi σ ?info] from a fact [tu ⊧ σ] in the
+    context. *)
+Ltac solve_GenvAbi :=
+  lazymatch goal with
+  | |- GenvAbi ?σ ?i =>
+      lazymatch goal with
+      | H : ?tu ⊧ σ |- _ =>
+          let info := eval lazy in tu.(translation_unit.abi) in
+          unify i info;
+          (* The kernel checks [abi tu ≡ info] with a head reduction of
+             [abi tu]. *)
+          exact_no_check (GenvAbi_tu tu σ H)
+      end
+  end.
+#[global] Hint Extern 0 (GenvAbi _ _) => solve_GenvAbi : typeclass_instances.
+
+(** [GenvAbiFor σ sz info] is [GenvAbi σ info] for statements about values
+    of rank [sz]. The size of a rank other than [long] is the same on all
+    ABIs. Thus for such a rank, [info] is [genv_abi σ], the sizes compute by
+    [simpl], and the search does not look for a fact [tu ⊧ σ]: a proof about
+    [int] does not depend on such a fact. *)
+(* A record, not a definitional class: unification must not unfold it and
+   ignore [sz]. *)
+Class GenvAbiFor (σ : genv) (sz : int_rank) (info : abi.t) : Prop :=
+  { genv_abi_for : GenvAbi σ info }.
+#[global] Hint Mode GenvAbiFor + + - : typeclass_instances.
+
+#[global] Instance GenvAbiFor_char σ : GenvAbiFor σ int_rank.Ichar (genv_abi σ) | 0.
+Proof. by repeat constructor. Qed.
+#[global] Instance GenvAbiFor_short σ : GenvAbiFor σ int_rank.Ishort (genv_abi σ) | 0.
+Proof. by repeat constructor. Qed.
+#[global] Instance GenvAbiFor_int σ : GenvAbiFor σ int_rank.Iint (genv_abi σ) | 0.
+Proof. by repeat constructor. Qed.
+#[global] Instance GenvAbiFor_longlong σ : GenvAbiFor σ int_rank.Ilonglong (genv_abi σ) | 0.
+Proof. by repeat constructor. Qed.
+#[global] Instance GenvAbiFor_128 σ : GenvAbiFor σ int_rank.I128 (genv_abi σ) | 0.
+Proof. by repeat constructor. Qed.
+(** For [long] and for a rank that is not known, use [GenvAbi]. *)
+#[global] Instance GenvAbiFor_lookup σ sz info :
+  GenvAbi σ info -> GenvAbiFor σ sz info | 10.
+Proof. by constructor. Qed.
+
+(** Internal. [GenvAbi_refl] and [GenvAbiFor_refl] are not instances. Use
+    them only in the proof of a statement that does not depend on the ABI,
+    or in a proof that unfolds a BRiCk definition that mentions
+    [genv_abi σ]. A statement must not get [genv_abi σ] from them. *)
+Lemma GenvAbi_refl σ : GenvAbi σ (genv_abi σ).
+Proof. by constructor. Qed.
+Lemma GenvAbiFor_refl σ sz : GenvAbiFor σ sz (genv_abi σ).
+Proof. constructor. exact: GenvAbi_refl. Qed.
+
 Theorem genv_compat_submodule : forall m σ, m ⊧ σ -> sub_module m σ.(genv_tu).
 Proof. by destruct 1. Qed.
 

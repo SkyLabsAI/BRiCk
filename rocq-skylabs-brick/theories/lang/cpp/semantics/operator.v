@@ -137,6 +137,18 @@ Axiom eval_unop_not : forall w (sgn : signed) (a : Z),
     has_type_prop (Vint b) (Tnum w sgn) ->
     eval_unop Ubnot (Tnum w sgn) (Tnum w sgn)
               (Vint a) (Vint b).
+(** [eval_unop_not_abi] is the axiom [eval_unop_not] with the ABI from
+    [GenvAbiFor]. *)
+Lemma eval_unop_not_abi w {info} {HA : GenvAbiFor σ w info} (sgn : signed) (a : Z) :
+    let b := match sgn with
+             | Signed => -1 - a
+             | Unsigned => bitFlipZU (int_rank.bitsN info w) a
+             end in
+    has_type_prop (Vint a) (Tnum w sgn) ->
+    has_type_prop (Vint b) (Tnum w sgn) ->
+    eval_unop Ubnot (Tnum w sgn) (Tnum w sgn)
+              (Vint a) (Vint b).
+Proof. destruct HA as [[<-]]. exact: eval_unop_not. Qed.
 
 (* The builtin unary `+` operator is the identity on arithmetic types.
    https://eel.is/c++draft/expr.unary.op#7
@@ -161,6 +173,17 @@ Axiom eval_minus_int : forall ty a c,
     end ->
     has_type_prop (Vint c) ty ->
     eval_unop Uminus ty ty (Vint a) (Vint c).
+(** [eval_minus_int_abi] is the axiom [eval_minus_int] with the ABI from [GenvAbi]. *)
+Lemma eval_minus_int_abi {info} {HA : GenvAbi σ info} : forall ty a c,
+    has_type_prop (Vint a) ty ->
+    match arith_as ty with
+    | Some (_, Signed) => c = 0 - a
+    | Some (w, Unsigned) => c = trim (int_rank.bitsN info w) (0 - a)
+    | None => False
+    end ->
+    has_type_prop (Vint c) ty ->
+    eval_unop Uminus ty ty (Vint a) (Vint c).
+Proof. destruct HA as [<-]. exact: eval_minus_int. Qed.
 Axiom eval_minus_float : forall f a,
     eval_unop Uminus (Tfloat_ f) (Tfloat_ f)
       (Vfloat f a) (Vfloat f (float_value.opp a)).
@@ -177,7 +200,7 @@ Axiom eval_minus_float : forall f a,
     NOTE: Integral conversions will occur outside of [eval_binop_pure] to
           make the arguments homogeneous.
  *)
-Let eval_int_op (bo : BinOp) (o : Z -> Z -> Z) : Prop :=
+Let eval_int_op (info : abi.t) (bo : BinOp) (o : Z -> Z -> Z) : Prop :=
   forall ty (a b c : Z),
     has_type_prop (Vint a) ty ->
     has_type_prop (Vint b) ty ->
@@ -189,9 +212,17 @@ Let eval_int_op (bo : BinOp) (o : Z -> Z -> Z) : Prop :=
     has_type_prop (Vint c) ty ->
     eval_binop_pure bo ty ty ty (Vint a) (Vint b) (Vint c).
 
-Axiom eval_add : Hnf (eval_int_op Badd Z.add).
-Axiom eval_sub : Hnf (eval_int_op Bsub Z.sub).
-Axiom eval_mul : Hnf (eval_int_op Bmul Z.mul).
+Axiom eval_add : Hnf (eval_int_op (genv_abi σ) Badd Z.add).
+Axiom eval_sub : Hnf (eval_int_op (genv_abi σ) Bsub Z.sub).
+Axiom eval_mul : Hnf (eval_int_op (genv_abi σ) Bmul Z.mul).
+(** [eval_add_abi], [eval_sub_abi] and [eval_mul_abi] are the axioms
+    [eval_add], [eval_sub] and [eval_mul] with the ABI from [GenvAbi]. *)
+Lemma eval_add_abi {info} {HA : GenvAbi σ info} : Hnf (eval_int_op info Badd Z.add).
+Proof. destruct HA as [<-]. exact: eval_add. Qed.
+Lemma eval_sub_abi {info} {HA : GenvAbi σ info} : Hnf (eval_int_op info Bsub Z.sub).
+Proof. destruct HA as [<-]. exact: eval_sub. Qed.
+Lemma eval_mul_abi {info} {HA : GenvAbi σ info} : Hnf (eval_int_op info Bmul Z.mul).
+Proof. destruct HA as [<-]. exact: eval_mul. Qed.
 
 (** Floating arithmetic uses the same built-in operator clauses as integral
     arithmetic after the usual arithmetic conversions
@@ -296,6 +327,25 @@ Axiom eval_shl : forall ty `{supports_arith ty_by} w sgn (a b : Z),
              end in
     has_type_prop (Vint c) ty ->
     eval_binop_pure Bshl ty ty_by ty (Vint a) (Vint b) (Vint c).
+(** [eval_shl_abi] is the axiom [eval_shl] with the ABI from [GenvAbiFor]. *)
+Lemma eval_shl_abi ty `{supports_arith ty_by} w {info} {HA : GenvAbiFor σ w info} sgn (a b : Z) :
+    arith_as ty = Some (w, sgn) ->
+    (0 <= b < int_rank.bitsN info w)%Z ->
+    (if lang_version.le lang_version.Cpp20 (language_version tu) then True
+     else match sgn with
+          | Signed => (0 <= a)%Z /\
+              has_type_prop (Vint (Z.shiftl a b)) (Tnum w Unsigned)
+          | Unsigned => True
+          end) ->
+    has_type_prop (Vint a) ty ->
+    has_type_prop (Vint b) ty_by ->
+    let c := match sgn with
+             | Signed => to_signed (int_rank.bitsize info w) (Z.shiftl a b)
+             | Unsigned => trim (int_rank.bitsN info w) (Z.shiftl a b)
+             end in
+    has_type_prop (Vint c) ty ->
+    eval_binop_pure Bshl ty ty_by ty (Vint a) (Vint b) (Vint c).
+Proof. destruct HA as [[<-]]. exact: eval_shl. Qed.
 
 Axiom eval_shr : forall ty `{supports_arith ty_by} w sgn (a b : Z),
     arith_as ty = Some (w, sgn) ->
@@ -310,6 +360,21 @@ Axiom eval_shr : forall ty `{supports_arith ty_by} w sgn (a b : Z),
              end in
     has_type_prop (Vint c) ty ->
     eval_binop_pure Bshr ty ty_by ty (Vint a) (Vint b) (Vint c).
+(** [eval_shr_abi] is the axiom [eval_shr] with the ABI from [GenvAbiFor]. *)
+Lemma eval_shr_abi ty `{supports_arith ty_by} w {info} {HA : GenvAbiFor σ w info} sgn (a b : Z) :
+    arith_as ty = Some (w, sgn) ->
+    (0 <= b < int_rank.bitsN info w)%Z ->
+    (if lang_version.le lang_version.Cpp20 (language_version tu) then True
+     else (0 <= a)%Z) ->
+    has_type_prop (Vint a) ty ->
+    has_type_prop (Vint b) ty_by ->
+    let c := match sgn with
+             | Signed => Z.shiftr a b
+             | Unsigned => trim (int_rank.bitsN info w) (Z.shiftr a b)
+             end in
+    has_type_prop (Vint c) ty ->
+    eval_binop_pure Bshr ty ty_by ty (Vint a) (Vint b) (Vint c).
+Proof. destruct HA as [[<-]]. exact: eval_shr. Qed.
 
 (** ** comparison operators
 

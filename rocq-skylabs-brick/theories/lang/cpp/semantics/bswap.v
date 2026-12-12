@@ -9,17 +9,17 @@ Section has_type_prop.
     Lemma has_type_prop_bswap8:
       forall v,
         has_type_prop (Vint (bswap8 v)) Tuchar.
-    Proof. intros *; apply has_int_type; red; generalize (bswap8_bounded v); simpl; lia. Qed.
+    Proof. intros *; apply/has_int_type; red; generalize (bswap8_bounded v); simpl; lia. Qed.
 
     Lemma has_type_prop_bswap16:
       forall v,
         has_type_prop (Vint (bswap16 v)) Tushort.
-    Proof. intros *; apply has_int_type; red; generalize (bswap16_bounded v); simpl; lia. Qed.
+    Proof. intros *; apply/has_int_type; red; generalize (bswap16_bounded v); simpl; lia. Qed.
 
     Lemma has_type_prop_bswap32:
       forall v,
         has_type_prop (Vint (bswap32 v)) Tuint.
-    Proof. intros *; apply has_int_type; red; generalize (bswap32_bounded v); simpl; lia. Qed.
+    Proof. intros *; apply/has_int_type; red; generalize (bswap32_bounded v); simpl; lia. Qed.
 
     (** The size of [long] comes from the ABI. *)
     Lemma has_type_prop_bswap_long {info} {HA : GenvAbi σ info} :
@@ -34,18 +34,18 @@ Section has_type_prop.
     Lemma has_type_prop_bswap64:
       forall v,
         has_type_prop (Vint (bswap64 v)) Tulonglong.
-    Proof. intros *; apply has_int_type; red; generalize (bswap64_bounded v); simpl; lia. Qed.
+    Proof. intros *; apply/has_int_type; red; generalize (bswap64_bounded v); simpl; lia. Qed.
 
     Lemma has_type_prop_bswap128:
       forall v,
         has_type_prop (Vint (bswap128 v)) Tuint128_t.
-    Proof. intros *; apply has_int_type; red; generalize (bswap128_bounded v); simpl; lia. Qed.
+    Proof. intros *; apply/has_int_type; red; generalize (bswap128_bounded v); simpl; lia. Qed.
 
     Lemma has_type_prop_bswap sz {info} {HA : GenvAbiFor σ sz info} :
       forall v,
         has_type_prop (Vint (bswap (int_rank.bitsize info sz) v)) (Tnum sz Unsigned).
     Proof.
-      intros *; destruct sz;
+      have HA' := genv_abi_for (GenvAbiFor:=HA). intros *; destruct sz;
         eauto using
           has_type_prop_bswap8,
         has_type_prop_bswap16,
