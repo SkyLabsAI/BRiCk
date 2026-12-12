@@ -75,7 +75,7 @@ Module Type PTRS.
     our pointers need not represent an address
     (<https://eel.is/c++draft/basic.compound#def:represents_the_address>).
     Function [ptr_vaddr] maps a pointer to the address it represents, if any.
-    See also documentation of [tptsto] and [pinned_ptr].
+    See also documentation of [tptstoR] and [pinned_ptr].
     (Compilers might temporarily store objects elsewhere, but only as a
     semantics-preserving optimization, which we ignore in our model of the C++
     abstract machine).

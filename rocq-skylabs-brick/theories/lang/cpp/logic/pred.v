@@ -64,10 +64,20 @@ Lemma nonptr_prim_type_erase_qualifiers : forall (ty : type),
     nonptr_prim_type ty = nonptr_prim_type (erase_qualifiers ty).
 Proof. induction ty; simpl; eauto. Qed.
 
+(**
+[CPP_LOGIC] takes the definitions of [Rep] for its pointer type as the
+parameter [RD] (see [REP_DEFS] in [rep_defs.v]). Thus it can declare a
+predicate as a representation predicate, and state laws with [|->].
+
+A predicate [fooR] that is a [Rep] has its laws on the [Rep] when that is
+possible. A law that also needs the pointer [p], for example for a predicate
+that is not a [Rep], is on [p |-> fooR ...]; its name starts with [_at_].
+*)
 Module Type CPP_LOGIC
   (Import P : PTRS_INTF)
   (Import INTF : VALUES_INTF_FUNCTOR P)
-  (Import CC : CPP_LOGIC_CLASS).
+  (Import CC : CPP_LOGIC_CLASS)
+  (Import RD : REP_DEFS P CC).
 
   Implicit Types (p : ptr).
 
@@ -85,7 +95,7 @@ Module Type CPP_LOGIC
       (<https://eel.is/c++draft/basic.compound#3.1>), except that our concept
       of validity survives deallocation; a pointer is only valid according to
       the standard (or "standard-valid") if it is _both_ valid ([_valid_ptr
-      vt p]) and live ([live_ptr p]); we require both where needed (e.g.
+      vt p]) and live ([p |-> liveR]); we require both where needed (e.g.
       [eval_ptr_eq]).
 
       When the duration of a region of storage ends [note 1], contained objects [o] go
@@ -93,10 +103,10 @@ Module Type CPP_LOGIC
       _invalid pointer values_ (<https://eel.is/c++draft/basic.compound#3.1>);
       this is called _pointer zapping_ [note 1].
       In our semantics, that only consumes the non-persistent predicate
-      [live_ptr p], not the persistent predicate [_valid_ptr vt p].
+      [p |-> liveR], not the persistent predicate [_valid_ptr vt p].
 
       Following Cerberus, [live_alloc_id] tracks liveness per allocation
-      ID (see comments for [ptr]), and [live_ptr] is derived from it. Hence,
+      ID (see comments for [ptr]), and [liveR] is derived from it. Hence,
       a pointer [p] past-the-end of [o] also becomes dangling when [o] is
       deallocated.
 
@@ -154,7 +164,7 @@ Module Type CPP_LOGIC
 
        In the future, [has_type (Vref (x ., ``::C::r``)) (Tref (Tref Tint))]
        may not hold since [Tref (Tref Tint)] is not a valid C++ type. The
-       current blocker to this is that we use [tptsto] to represent
+       current blocker to this is that we use [tptstoR] to represent
        ownership of references. This would need to change.
 
        Note that the following code is (currently?) legal according to our
@@ -217,14 +227,14 @@ Module Type CPP_LOGIC
       (** The introduction and elimination forms are not the same
           to avoid using [has_type] as types that are not C++ types.
           In practice, the only way to prove a [reference_to] is to have
-          a [tptsto] assertion.
+          a [tptstoR] assertion.
 
           **A note on 0-sized objects**
           0-sized objects are problematic from the point of view of C++ (they are not
           permitted by the standard, but they are supported by standard compilers).
           The problem with 0-sized objects is that they do not have a unique identity
           but the BRiCk semantics will give them an identity using
-          [struct_padding]/[union_padding].
+          [structR]/[unionR].
 
           Mitigation: We currently address this by forbidding reasoning about
                       constructors of 0-sized objects.
@@ -262,36 +272,35 @@ Module Type CPP_LOGIC
   End with_cpp_logic.
 
     (** *** Typed points-to predicate.
-    Fact [tptsto t q p v] asserts the following things:
+    Fact [p |-> tptstoR ty q v] asserts the following things:
     1. Pointer [p] points to value [v].
     2. We have fractional ownership [q] (in the separation logic sense).
-    3. Pointer [p] points to a memory location with C++ type [t].
+    3. Pointer [p] points to a memory location with C++ type [ty].
     However:
     1. Value [v] need not be initialized.
-    2. Hence, [v] might not satisfy [has_type_prop t v].
+    2. Hence, [v] might not satisfy [has_type_prop ty v].
 
-    [tptsto] is only used to represent memory cells that contain
+    [tptstoR] is only used to represent memory cells that contain
     values representable as a single [val]. This includes:
     - value types (see [is_value_type]), and
     - reference types. Note that all gl-values, i.e. x-values ([Trv_ref])
       and l-values ([Tref]), are represented using [Tref].
-    These requirements justify the axiom [tptsto_valid_type].
+    These requirements justify the axiom [tptstoR_heap_type].
 
     We use this predicate both for pointers to actual memory and for pointers to
     C++ locations that are not stored in memory (as an optimization).
+
+    The theory of [tptstoR] is in [heap_pred/tptsto.v].
     *)
-    Parameter tptsto : forall `{cpp_logic} {σ}
-      (t : Rtype) (q : cQp.t) (a : ptr) (v : val), mpred.
+    Parameter tptstoR : forall `{Σ : cpp_logic} {σ : genv}
+      (ty : Rtype) (q : cQp.t) (v : val), Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance tptsto_valid_type
-      : forall (t : Rtype) (q : cQp.t) (a : ptr) (v : val),
-        Observe [| is_heap_type t |] (tptsto t q a v).
-
-    Axiom tptsto_nonnull : forall {σ} ty q a,
-      tptsto ty q nullptr a |-- False.
+    #[global] Declare Instance tptstoR_heap_type
+      : forall (ty : Rtype) (q : cQp.t) (v : val),
+        Observe [| is_heap_type ty |] (tptstoR ty q v).
 
     (** The points-to of [Trealigned n ty] is that of [ty] when the pointer
         has both alignments, as for [type_ptr_realigned]. For instance, an
@@ -299,32 +308,35 @@ Module Type CPP_LOGIC
         <<typedef int X32 __attribute__((aligned(32)))>>, and a variable of
         type <<X32>> through an <<int*>>. [is_heap_type (Trealigned n ty)]
         restricts [ty] to the scalar types [Trealigned] can wrap. *)
-    Axiom tptsto_realigned : forall {σ} n ty q p v,
-      [| aligned_ptr_ty ty p |] ** tptsto (Trealigned n ty) q p v -|-
+    Axiom _at_tptstoR_realigned : forall {σ} n ty q p v,
+      [| aligned_ptr_ty ty p |] ** p |-> tptstoR (Trealigned n ty) q v -|-
       [| aligned_ptr_ty (Trealigned n ty) p /\ is_heap_type (Trealigned n ty) |] **
-        tptsto ty q p v.
+        p |-> tptstoR ty q v.
 
-    #[global] Declare Instance tptsto_timeless : Timeless4 tptsto.
-    #[global] Declare Instance tptsto_cfractional {σ} ty : CFractional2 (tptsto ty).
+    #[global] Declare Instance tptstoR_timeless : forall {σ} ty q v,
+      Timeless (tptstoR ty q v).
+    #[global] Declare Instance tptstoR_cfractional : forall {σ} ty,
+      CFractional1 (tptstoR ty).
 
-    #[global] Declare Instance tptsto_cfrac_valid {σ} t : CFracValid2 (tptsto t).
+    #[global] Declare Instance tptstoR_cfrac_valid : forall {σ} ty,
+      CFracValid1 (tptstoR ty).
 
-    #[global] Declare Instance tptsto_welltyped : forall {σ} p ty q v,
-      Observe (has_type_or_undef v ty) (tptsto ty q p v).
+    #[global] Declare Instance tptstoR_welltyped : forall {σ} ty q v,
+      Observe (pureR (has_type_or_undef v ty)) (tptstoR ty q v).
 
-    #[global] Declare Instance tptsto_reference_to : forall {σ} p ty q v,
-      Observe (reference_to ty p) (tptsto ty q p v).
+    #[global] Declare Instance _at_tptstoR_reference_to : forall {σ} p ty q v,
+      Observe (reference_to ty p) (p |-> tptstoR ty q v) | 100.
 
     (**
-    NOTE: We'll eventually need the stronger [tptsto_learn : ∀ {σ} ty
-    q1 q2 p v1 v2, <absorb> (tptsto ty q1 p v1) //\\ <absorb> (tptsto
-    ty q2 p v2) |-- [! v1 = v2 !]] but setting up the proof in
+    NOTE: We'll eventually need the stronger [tptstoR_learn : ∀ {σ} ty
+    q1 q2 v1 v2, <absorb> (tptstoR ty q1 v1) //\\ <absorb> (tptstoR
+    ty q2 v2) |-- [! v1 = v2 !]] but setting up the proof in
     [simple_pred] now would be a bit of a digression.
     *)
-    #[global] Declare Instance tptsto_agree : forall {σ} ty q1 q2 p v1 v2,
+    #[global] Declare Instance tptstoR_agree : forall {σ} ty q1 q2 v1 v2,
       Observe2 [| v1 = v2 |]
-               (tptsto ty q1 p v1)
-               (tptsto ty q2 p v2).
+               (tptstoR ty q1 v1)
+               (tptstoR ty q2 v2).
 
     End with_cpp_logic.
 
@@ -346,19 +358,19 @@ Module Type CPP_LOGIC
     (** This pointer is from a live allocation; this does not imply
     [_valid_ptr], because even overflowing offsets preserve the allocation ID.
     *)
-    Definition live_ptr (p : ptr) :=
-      default False%I (live_alloc_id <$> ptr_alloc_id p).
+    Definition liveR : Rep :=
+      as_Rep (fun p => default False%I (live_alloc_id <$> ptr_alloc_id p)).
 
     (** We consider [nullptr] as live, following Krebbers, as a way to
     simplify stating rules for pointer comparison. *)
-    Axiom nullptr_live : |-- live_ptr nullptr.
+    Axiom _at_liveR_nullptr : |-- nullptr |-> liveR.
 
-    Axiom tptsto_live : forall {σ} ty (q : cQp.t) p v,
-      tptsto ty q p v |-- live_ptr p ** True.
+    Axiom tptstoR_live : forall {σ} ty (q : cQp.t) v,
+      tptstoR ty q v |-- liveR ** True.
 
-    (** Two [tptsto] facts at the same address own the same bytes, so their
+    (** Two [tptstoR] facts at the same address own the same bytes, so their
         fractions add up to at most 1.
-        - [tptsto] is for scalar objects. They have a non-zero size and are
+        - [tptstoR] is for scalar objects. They have a non-zero size and are
           not bit-fields, and a scalar is not nested within another scalar.
           Two such objects whose lifetimes overlap occupy disjoint bytes
           (https://eel.is/c++draft/intro.object#10).
@@ -368,20 +380,20 @@ Module Type CPP_LOGIC
           does, so that two of them at one address also have fractions that
           add up to at most 1.
         - Placement [new] consumes the ownership of the storage, so the
-          storage and the new object do not both have [tptsto]. *)
-    Axiom tptsto_same_address_frac : forall {σ} ty1 ty2 q1 q2 p1 p2 v1 v2,
+          storage and the new object do not both have [tptstoR]. *)
+    Axiom _at_tptstoR_same_address_frac : forall {σ} ty1 ty2 q1 q2 p1 p2 v1 v2,
       same_address p1 p2 ->
       Observe2 [| (cQp.frac q1 + cQp.frac q2 ≤ 1)%Qp |]
-        (tptsto ty1 q1 p1 v1) (tptsto ty2 q2 p2 v2).
+        (p1 |-> tptstoR ty1 q1 v1) (p2 |-> tptstoR ty2 q2 v2).
 
   End with_cpp_logic.
 
-    (** [mdc_path σ this mdc q p] state that [p] is a pointer to a (live)
+    (** [p |-> derivationR this mdc q] states that [p] is a pointer to a (live)
         object of type [this] that is part of an object that can be reached
-        using the *path* [mdc]. The ownership [mdc_path] is only exposed to
+        using the *path* [mdc]. The ownership [derivationR] is only exposed to
         the program for an object of class <<C>> if <<C>> has <<virtual>>
         methods (or base classes, which are not currently supported).
-        - if [mdc = []] then this object mdc_path is not initialized yet,
+        - if [mdc = []] then the derivation of this object is not initialized yet,
           e.g. because its base classes are still being constructed.
         - otherwise, [mdc] is the *path* from the most derived class to this
           object. For example, suppose you have:
@@ -401,44 +413,48 @@ Module Type CPP_LOGIC
           for a fully constructed object of type `D` (at pointer [d]), you would
           have:
           [[
-          mdc_path "::B" ["::D","::B"]      1 (d ., _base "::B") **
-          mdc_path "::A" ["::D","::B","::A"] 1 (d ,, _base "::B" ,, _base "::A") **
-          mdc_path "::A" ["::D","::C","::A"] 1 (d ,, _base "::C" ,, _base "::A")
+          (d ., _base "::B") |-> derivationR "::B" ["::D","::B"] 1 **
+          (d ,, _base "::B" ,, _base "::A") |-> derivationR "::A" ["::D","::B","::A"] 1 **
+          (d ,, _base "::C" ,, _base "::A") |-> derivationR "::A" ["::D","::C","::A"] 1
           ]]
           in the partially constructed state, where "::D" has not yet been constructed
           but the base classes have been, you have the following:
           [[
-          mdc_path "::B" ["::B"]      1 (d ., _base "::B") **
-          mdc_path "::A" ["::B","::A"] 1 (d ,, _base "::B" ,, _base "::A") **
-          mdc_path "::A" ["::C","::A"] 1 (d ,, _base "::C" ,, _base "::A")
+          (d ., _base "::B") |-> derivationR "::B" ["::B"] 1 **
+          (d ,, _base "::B" ,, _base "::A") |-> derivationR "::A" ["::B","::A"] 1 **
+          (d ,, _base "::C" ,, _base "::A") |-> derivationR "::A" ["::C","::A"] 1
           ]]
-          Note that you do not get [mdc_path "::D" [] 1 d] at this point, you
-          get [mdc_path "::D" ["::D"] 1 d] when you update all the other paths
+          Note that you do not get [d |-> derivationR "::D" [] 1] at this point, you
+          get [d |-> derivationR "::D" ["::D"] 1] when you update all the other paths
           (but not atomically).
 
-        [mdc_path] is primarily used to dispatch <<virtual>> function calls.
+        [derivationR] is primarily used to dispatch <<virtual>> function calls.
         Compilers can use the ownership here to represent dynamic dispatch
         tables.
      *)
-    Parameter mdc_path : forall `{cpp_logic} {σ}
-        (this : globname) (most_derived : list globname),
-        cQp.t -> ptr -> mpred.
+    Parameter derivationR : forall `{Σ : cpp_logic} {σ : genv}
+        (cls : globname) (mdc : list globname), cQp.t -> Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance mdc_path_cfractional this mdc : CFractional1 (mdc_path this mdc).
-    #[global] Declare Instance mdc_path_cfrac_valid cls path : CFracValid1 (mdc_path cls path).
-    #[global] Declare Instance mdc_path_timeless : Timeless4 (mdc_path).
-    #[global] Declare Instance mdc_path_strict_valid this mdc q p : Observe (strict_valid_ptr p) (mdc_path this mdc q p).
-    #[global] Declare Instance mdc_path_agree cls1 cls2 q1 q2 p mdc1 mdc2 :
-      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |] (mdc_path cls1 mdc1 q1 p) (mdc_path cls2 mdc2 q2 p).
+    #[global] Declare Instance derivationR_cfractional : forall cls mdc,
+      CFractional (derivationR cls mdc).
+    #[global] Declare Instance derivationR_cfrac_valid : forall cls mdc,
+      CFracValid0 (derivationR cls mdc).
+    #[global] Declare Instance derivationR_timeless : forall cls mdc q,
+      Timeless (derivationR cls mdc q).
+    #[global] Declare Instance _at_derivationR_strict_valid : forall cls mdc q p,
+      Observe (strict_valid_ptr p) (p |-> derivationR cls mdc q).
+    #[global] Declare Instance derivationR_agree : forall cls1 cls2 q1 q2 mdc1 mdc2,
+      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |]
+        (derivationR cls1 mdc1 q1) (derivationR cls2 mdc2 q2).
 
-    (** this allows you to forget an object mdc_path, necessary for doing
+    (** this allows you to forget an object derivation, necessary for doing
         placement [new] over an existing object.
      *)
-    Axiom mdc_path_forget : forall σ mdc this p,
-        mdc_path this mdc 1$m p |-- |={↑pred_ns}=> mdc_path this nil 1$m p.
+    Axiom derivationR_forget : forall σ mdc this,
+        derivationR this mdc 1$m |-- |={↑pred_ns}=> derivationR this nil 1$m.
 
   End with_cpp_logic.
 
@@ -447,44 +463,44 @@ Module Type CPP_LOGIC
       note that in the presence of code-loading, function calls will
       require an extra side-condition that the code is loaded.
      *)
-    Parameter code_at : forall `{cpp_logic} {σ},
-      Func -> ptr -> mpred.
-    Parameter method_at : forall `{cpp_logic} {σ},
-      Method -> ptr -> mpred.
-    Parameter ctor_at : forall `{cpp_logic} {σ},
-      Ctor -> ptr -> mpred.
-    Parameter dtor_at : forall `{cpp_logic} {σ},
-      Dtor -> ptr -> mpred.
+    Parameter func_atR : forall `{cpp_logic} {σ},
+      Func -> Rep.
+    Parameter method_atR : forall `{cpp_logic} {σ},
+      Method -> Rep.
+    Parameter ctor_atR : forall `{cpp_logic} {σ},
+      Ctor -> Rep.
+    Parameter dtor_atR : forall `{cpp_logic} {σ},
+      Dtor -> Rep.
 
 
     Section with_genv.
       Context `{cpp_logic} {σ}.
 
-      #[global] Declare Instance code_at_persistent : forall f p, Persistent (code_at f p).
-      #[global] Declare Instance code_at_affine : forall f p, Affine (code_at f p).
-      #[global] Declare Instance code_at_timeless : forall f p, Timeless (code_at f p).
+      #[global] Declare Instance func_atR_persistent : forall f, Persistent (func_atR f).
+      #[global] Declare Instance func_atR_affine : forall f, Affine (func_atR f).
+      #[global] Declare Instance func_atR_timeless : forall f, Timeless (func_atR f).
 
-      #[global] Declare Instance method_at_persistent : forall f p, Persistent (method_at f p).
-      #[global] Declare Instance method_at_affine : forall f p, Affine (method_at f p).
-      #[global] Declare Instance method_at_timeless : forall f p, Timeless (method_at f p).
+      #[global] Declare Instance method_atR_persistent : forall f, Persistent (method_atR f).
+      #[global] Declare Instance method_atR_affine : forall f, Affine (method_atR f).
+      #[global] Declare Instance method_atR_timeless : forall f, Timeless (method_atR f).
 
-      #[global] Declare Instance ctor_at_persistent : forall f p, Persistent (ctor_at f p).
-      #[global] Declare Instance ctor_at_affine : forall f p, Affine (ctor_at f p).
-      #[global] Declare Instance ctor_at_timeless : forall f p, Timeless (ctor_at f p).
+      #[global] Declare Instance ctor_atR_persistent : forall f, Persistent (ctor_atR f).
+      #[global] Declare Instance ctor_atR_affine : forall f, Affine (ctor_atR f).
+      #[global] Declare Instance ctor_atR_timeless : forall f, Timeless (ctor_atR f).
 
-      #[global] Declare Instance dtor_at_persistent : forall f p, Persistent (dtor_at f p).
-      #[global] Declare Instance dtor_at_affine : forall f p, Affine (dtor_at f p).
-      #[global] Declare Instance dtor_at_timeless : forall f p, Timeless (dtor_at f p).
+      #[global] Declare Instance dtor_atR_persistent : forall f, Persistent (dtor_atR f).
+      #[global] Declare Instance dtor_atR_affine : forall f, Affine (dtor_atR f).
+      #[global] Declare Instance dtor_atR_timeless : forall f, Timeless (dtor_atR f).
 
-      Axiom code_at_live   : forall f p,   code_at f p |-- live_ptr p.
-      Axiom method_at_live : forall f p, method_at f p |-- live_ptr p.
-      Axiom ctor_at_live   : forall f p,   ctor_at f p |-- live_ptr p.
-      Axiom dtor_at_live   : forall f p,   dtor_at f p |-- live_ptr p.
+      Axiom func_atR_live   : forall f,   func_atR f |-- liveR.
+      Axiom method_atR_live : forall f, method_atR f |-- liveR.
+      Axiom ctor_atR_live   : forall f,   ctor_atR f |-- liveR.
+      Axiom dtor_atR_live   : forall f,   dtor_atR f |-- liveR.
 
-      Axiom code_at_strict_valid   : forall f p,   code_at f p |-- strict_valid_ptr p.
-      Axiom method_at_strict_valid : forall f p, method_at f p |-- strict_valid_ptr p.
-      Axiom ctor_at_strict_valid   : forall f p,   ctor_at f p |-- strict_valid_ptr p.
-      Axiom dtor_at_strict_valid   : forall f p,   dtor_at f p |-- strict_valid_ptr p.
+      Axiom _at_func_atR_strict_valid : forall f (p : ptr), p |-> func_atR f |-- strict_valid_ptr p.
+      Axiom _at_method_atR_strict_valid : forall f (p : ptr), p |-> method_atR f |-- strict_valid_ptr p.
+      Axiom _at_ctor_atR_strict_valid : forall f (p : ptr), p |-> ctor_atR f |-- strict_valid_ptr p.
+      Axiom _at_dtor_atR_strict_valid : forall f (p : ptr), p |-> dtor_atR f |-- strict_valid_ptr p.
 
     End with_genv.
 
@@ -496,18 +512,18 @@ Module Type CPP_LOGIC
     Section with_cpp_logic.
       Context `{cpp_logic} {σ}.
 
-      Axiom code_at_mono : forall f f' p,
+      Axiom func_atR_mono : forall f f',
         ObjValue_ler (Ofunction f) (Ofunction f') ->
-        code_at f' p |-- code_at f p.
-      Axiom method_at_mono : forall m m' p,
+        func_atR f' |-- func_atR f.
+      Axiom method_atR_mono : forall m m',
         ObjValue_ler (Omethod m) (Omethod m') ->
-        method_at m' p |-- method_at m p.
-      Axiom ctor_at_mono : forall c c' p,
+        method_atR m' |-- method_atR m.
+      Axiom ctor_atR_mono : forall c c',
         ObjValue_ler (Oconstructor c) (Oconstructor c') ->
-        ctor_at c' p |-- ctor_at c p.
-      Axiom dtor_at_mono : forall d d' p,
+        ctor_atR c' |-- ctor_atR c.
+      Axiom dtor_atR_mono : forall d d',
         ObjValue_ler (Odestructor d) (Odestructor d') ->
-        dtor_at d' p |-- dtor_at d p.
+        dtor_atR d' |-- dtor_atR d.
     End with_cpp_logic.
 
   Section with_cpp_logic.
@@ -619,8 +635,8 @@ Module Type CPP_LOGIC
     Axiom type_ptr_off_nonnull : forall ty p o,
       type_ptr ty (p ,, o) |-- [| p <> nullptr |].
 
-    #[global] Declare Instance tptsto_type_ptr : forall ty q p v,
-      Observe (type_ptr ty p) (tptsto ty q p v).
+    Axiom _at_tptstoR_type_ptr : forall ty q p v,
+      Observe (type_ptr ty p) (p |-> tptstoR ty q v).
 
     (* All objects in the C++ abstract machine have a size;
        but [size_of] is an approximation to that size and sometimes it is not
@@ -757,7 +773,7 @@ Module Type CPP_LOGIC
     Definition ptr_congP (σ : genv) (p1 p2 : ptr) : mpred :=
       [| ptr_cong σ p1 p2 |] ** type_ptr Tbyte p1 ** type_ptr Tbyte p2.
 
-    (* All [tptsto Tbyte] facts can be transported over [ptr_congP] [ptr]s.
+    (* All [tptstoR Tbyte] facts can be transported over [ptr_congP] [ptr]s.
 
        High level meaning:
        In the C++ object model, a single byte of storage can be accessed through different pointers,
@@ -769,7 +785,7 @@ Module Type CPP_LOGIC
        and the other half of the ownership can live at [c ,, _field "::C" "x"].
 
        The standard justifies this as follows:
-       1) (cf. [tptsto] comment) [tptsto ty q p v] ensures that [p] points to a memory
+       1) (cf. [tptstoR] comment) [p |-> tptstoR ty q v] ensures that [p] points to a memory
           location with C++ type [ty] and which has some value [v].
        2) (cf. [Section type_ptr_object_representation]) [type_ptr Tbyte] holds for all of the
           bytes (i.e. the "object reprsentation") constituting well-typed C++ objects.
@@ -777,10 +793,10 @@ Module Type CPP_LOGIC
           out [rawR]/[RAW_BYTES]:
           a) all values [v] can be converted into (potentially many) [raw_byte]s -
              which capture its "object representation"
-          b) all [tptsto ty] facts can be shattered into (potentially many)
-             [tptsto Tbyte _ _ (Vraw _)] facts corresponding to its "object representation"
-       4) [tptsto Tbyte _ _ (Vraw _)] can be transported over [ptr_congP] [ptr]s:
-          a) [tptso Tbyte _ _ (Vraw _)] facts deal with the "object representation" directly
+          b) all [tptstoR ty] facts can be shattered into (potentially many)
+             [tptstoR Tbyte _ (Vraw _)] facts corresponding to its "object representation"
+       4) [tptstoR Tbyte _ (Vraw _)] can be transported over [ptr_congP] [ptr]s:
+          a) [tptstoR Tbyte _ (Vraw _)] facts deal with the "object representation" directly
              and thus permit erasing the structure of pointers in favor of reasoning about
              relative byte offsets from a shared [ptr]-prefix.
           b) the [ptr]s are [ptr_congP] so we know that:
@@ -792,10 +808,10 @@ Module Type CPP_LOGIC
      *)
     (* TODO: improve our axiomatic support for raw values - including "shattering"
        non-raw values into their constituent raw pieces - to enable deriving
-       [tptsto_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
+       [_at_tptstoR_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
      *)
-    Axiom tptsto_ptr_congP_transport : forall {σ} q p1 p2 v,
-      ptr_congP σ p1 p2 |-- tptsto Tbyte q p1 v -* tptsto Tbyte q p2 v.
+    Axiom _at_tptstoR_ptr_congP_transport : forall {σ} q p1 p2 v,
+      ptr_congP σ p1 p2 |-- p1 |-> tptstoR Tbyte q v -* p2 |-> tptstoR Tbyte q v.
 
     (**
      ** Deducing pointer equalities
@@ -813,7 +829,7 @@ Module Type CPP_LOGIC
       _valid_ptr tv p |--
       [| same_address p nullptr <-> p = nullptr |].
 
-    (** [type_ptr ty p] can survive the object's destruction, and [live_ptr p]
+    (** [type_ptr ty p] can survive the object's destruction, and [p |-> liveR]
         only states that its allocation is alive. Even together, they do not
         establish that the pointed-to object is alive. In particular, they must
         not be used to identify storage pointers with placement-new objects
@@ -822,57 +838,55 @@ Module Type CPP_LOGIC
   End with_cpp_logic.
 
     (** Padding
-        [struct_padding] and [union_padding] represent the object state of an aggregate.
+        [structR] and [unionR] represent the object state of an aggregate.
         Ownership of this token implies that the object is a alive. They only given when
         an object is fully constructed, and are taken back at the end of the lifetime.
         This is related to the "construction state" in Tahina's work, i.e.
         <https://inria.hal.science/file/index/docid/674663/filename/cpp-construction.pdf>
      *)
-    Axiom struct_padding : forall `{cpp_logic} {σ},
-      ptr -> globname -> cQp.t -> mpred.
+    Parameter structR : forall `{cpp_logic} {σ : genv} (cls : globname) (q : cQp.t), Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance struct_padding_timeless : Timeless3 struct_padding.
-    #[global] Declare Instance struct_padding_fractional : forall p cls, CFractional (struct_padding p cls).
-    #[global] Declare Instance struct_padding_frac_valid : forall p cls, CFracValid0 (struct_padding p cls).
+    #[global] Declare Instance structR_timeless : Timeless2 structR.
+    #[global] Declare Instance structR_fractional : forall cls, CFractional (structR cls).
+    #[global] Declare Instance structR_frac_valid : forall cls, CFracValid0 (structR cls).
 
-    #[global] Declare Instance struct_padding_type_ptr_observe : forall p cls q,
-        Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
+    #[global] Declare Instance _at_structR_type_ptr_observe : forall p cls q,
+        Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
 
     (** The padding of an object is owned memory, so the allocation of the
-        object is live. Like [tptsto_live], this gives liveness only in an
-        absorbing context, because [live_ptr] is not persistent. *)
-    Axiom struct_padding_live : forall p cls q,
-      struct_padding p cls q |-- live_ptr p ** True.
+        object is live. Like [tptstoR_live], this gives liveness only in an
+        absorbing context, because [liveR] is not persistent. *)
+    Axiom structR_live : forall cls q,
+      structR cls q |-- liveR ** True.
 
   End with_cpp_logic.
 
-  (** [union_padding cls q active_member] is [q] ownership of
+  (** [unionR cls q active_member] is [q] ownership of
     the union padding for union [cls] for the active member
     [active_member]. When there is no active member the [active_member]
     is [None], otherwise it is [Some idx] where [idx] is the numeric
     index of member field.
     *)
-  Parameter union_padding : forall `{cpp_logic} {σ},
-    ptr -> globname -> cQp.t -> option nat -> mpred.
+  Parameter unionR : forall `{cpp_logic} {σ : genv} (cls : globname) (q : cQp.t) (i : option nat), Rep.
 
   Section with_cpp_logic.
     Context `{cpp_logic} {σ}.
 
-    #[global] Declare Instance union_padding_timeless :  Timeless4 union_padding.
-    #[global] Declare Instance union_padding_fractional : forall p cls, CFractional1 (union_padding p cls).
-    #[global] Declare Instance union_padding_frac_valid : forall p cls, CFracValid1 (union_padding p cls).
+    #[global] Declare Instance union_timeless :  Timeless3 unionR.
+    #[global] Declare Instance union_fractional : forall cls, CFractional1 (unionR cls).
+    #[global] Declare Instance union_frac_valid : forall cls, CFracValid1 (unionR cls).
 
-    #[global] Declare Instance union_padding_type_ptr_observe : forall p cls q active,
-        Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
-    #[global] Declare Instance union_padding_agree : forall p cls q q' i i',
-        Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
+    #[global] Declare Instance _at_unionR_type_ptr_observe : forall p cls q i,
+        Observe (type_ptr (Tnamed cls) p) (p |-> unionR cls q i).
+    #[global] Declare Instance unionR_agree : forall cls q q' i i',
+        Observe2 [| i = i' |] (unionR cls q i) (unionR cls q' i').
 
-    (** See [struct_padding_live]. *)
-    Axiom union_padding_live : forall p cls q i,
-      union_padding p cls q i |-- live_ptr p ** True.
+    (** See [structR_live]. *)
+    Axiom unionR_live : forall cls q i,
+      unionR cls q i |-- liveR ** True.
 
   End with_cpp_logic.
 
@@ -889,7 +903,8 @@ Module Type VALID_PTR_AXIOMS
   (Import P : PTRS_INTF)
   (Import INTF : VALUES_INTF_FUNCTOR P)
   (Import CC : CPP_LOGIC_CLASS)
-  (Import CPP : CPP_LOGIC P INTF CC).
+  (Import RD : REP_DEFS P CC)
+  (Import CPP : CPP_LOGIC P INTF CC RD).
 
   Implicit Types (p : ptr).
 
@@ -1001,22 +1016,22 @@ Module Type VALID_PTR_AXIOMS
   End with_cpp.
 End VALID_PTR_AXIOMS.
 
-Declare Module L : CPP_LOGIC PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC.
+Declare Module L : CPP_LOGIC PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC REP.
 Export L.
 
-Declare Module Export VALID_PTR : VALID_PTR_AXIOMS PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC L.
+Declare Module Export VALID_PTR : VALID_PTR_AXIOMS PTRS_INTF_AXIOM VALUES_INTF_AXIOM LC REP L.
 
 Section valid_ptr_code.
   Context `{cpp_logic} {σ}.
 
-  Lemma code_at_valid   : forall f p,   code_at f p |-- valid_ptr p.
-  Proof. intros. rewrite code_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma method_at_valid : forall f p, method_at f p |-- valid_ptr p.
-  Proof. intros. rewrite method_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma ctor_at_valid   : forall f p,   ctor_at f p |-- valid_ptr p.
-  Proof. intros. rewrite ctor_at_strict_valid; apply strict_valid_valid. Qed.
-  Lemma dtor_at_valid   : forall f p,   dtor_at f p |-- valid_ptr p.
-  Proof. intros. rewrite dtor_at_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_func_atR_valid : forall f (p : ptr), p |-> func_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_func_atR_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_method_atR_valid : forall f (p : ptr), p |-> method_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_method_atR_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_ctor_atR_valid : forall f (p : ptr), p |-> ctor_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_ctor_atR_strict_valid; apply strict_valid_valid. Qed.
+  Lemma _at_dtor_atR_valid : forall f (p : ptr), p |-> dtor_atR f |-- valid_ptr p.
+  Proof. intros. rewrite _at_dtor_atR_strict_valid; apply strict_valid_valid. Qed.
 End valid_ptr_code.
 
 mlock Definition exposed_ptr `{cpp_logic} p : mpred :=
@@ -1370,44 +1385,9 @@ Section with_cpp.
   pointer zapping.
   *)
   Definition _valid_live_ptr vt (p : ptr) : mpred :=
-    _valid_ptr vt p ∗ live_ptr p.
+    _valid_ptr vt p ∗ p |-> liveR.
   Definition valid_live_ptr p : mpred := _valid_live_ptr Relaxed p.
   Definition strict_valid_live_ptr p : mpred := _valid_live_ptr Strict p.
-
-  #[global] Instance tptsto_as_cfractional ty : AsCFractional2 (tptsto ty).
-  Proof. solve_as_cfrac. Qed.
-
-  #[global] Instance mdc_path_as_cfractional this mdc :
-    AsCFractional1 (mdc_path this mdc).
-  Proof. solve_as_cfrac. Qed.
-
-  #[global] Instance tptsto_observe_nonnull t q p v :
-    Observe [| p <> nullptr |] (tptsto t q p v).
-  Proof.
-    apply: observe_intro.
-    destruct (decide (p = nullptr)); subst; last by eauto.
-    rewrite {1}tptsto_nonnull. exact: bi.False_elim.
-  Qed.
-
-  Lemma tptsto_disjoint ty c1 c2 q p v1 v2 :
-    tptsto ty (cQp.mk c1 1) p v1 ** tptsto ty (cQp.mk c2 q) p v2 |-- False.
-  Proof.
-    iIntros "[T1 T2]".
-    iDestruct (tptsto_agree with "T1 T2") as %->.
-    iCombine "T1 T2" as "T".
-    by iDestruct (cfrac_valid_2 with "T") as %?%Qp.not_add_le_l.
-  Qed.
-
-  (** Full ownership of a scalar excludes other ownership at the same address
-      ([tptsto_same_address_frac]). *)
-  Lemma tptsto_same_address_excl ty1 ty2 q p1 p2 v1 v2 :
-    same_address p1 p2 ->
-    tptsto ty1 1$m p1 v1 ** tptsto ty2 q p2 v2 |-- False.
-  Proof.
-    iIntros (Hsa) "[T1 T2]".
-    have ? := tptsto_same_address_frac ty1 ty2 1$m q p1 p2 v1 v2 Hsa.
-    by iDestruct (observe_2 [| _ |] with "T1 T2") as %?%Qp.not_add_le_l.
-  Qed.
 
   (** Equal offsets keep equal addresses. *)
   Lemma same_address_offset p1 p2 o z :
@@ -1489,24 +1469,17 @@ Section with_cpp.
     rewrite valid_ptr_alloc_id same_alloc_iff. iIntros "!%". case; naive_solver.
   Qed.
 
-  Lemma live_has_alloc_id p :
-    live_ptr p ⊢ ∃ aid, [| ptr_alloc_id p = Some aid |] ∗ live_alloc_id aid.
-  Proof. rewrite /live_ptr; iIntros. case: (ptr_alloc_id p) => /= [aid|]; eauto. Qed.
+  (** Unfolding of [liveR]. *)
+  Lemma _at_liveR (p : ptr) :
+    p |-> liveR ⊣⊢ default False%I (live_alloc_id <$> ptr_alloc_id p).
+  Proof. by rewrite /liveR _at_as_Rep. Qed.
 
-  #[global] Instance struct_padding_as_fractional p cls : AsCFractional0 (struct_padding p cls).
-  Proof. solve_as_cfrac. Qed.
-  #[global] Instance struct_padding_valid_observe p q cls : Observe (strict_valid_ptr p) (struct_padding p cls q).
-  Proof. rewrite -type_ptr_strict_valid; apply _. Qed.
-  #[global] Instance struct_paddingR_valid_observe p q cls : Observe (valid_ptr p) (struct_padding p cls q).
-  Proof. rewrite -strict_valid_valid; apply _. Qed.
-
-  #[global] Instance union_padding_as_fractional p cls : AsCFractional1 (union_padding p cls).
-  Proof. solve_as_cfrac. Qed.
-
-  #[global] Instance union_padding_strict_valid_observe p q cls i : Observe (strict_valid_ptr p) (union_padding p cls q i).
-  Proof. rewrite -type_ptr_strict_valid; apply _. Qed.
-  #[global] Instance union_padding_valid_observe p q cls i : Observe (valid_ptr p) (union_padding p cls q i).
-  Proof. rewrite -strict_valid_valid; apply _. Qed.
+  Lemma _at_liveR_has_alloc_id (p : ptr) :
+    p |-> liveR ⊢ ∃ aid, [| ptr_alloc_id p = Some aid |] ∗ live_alloc_id aid.
+  Proof.
+    rewrite _at_liveR. iIntros.
+    case: (ptr_alloc_id p) => /= [aid|]; eauto.
+  Qed.
 
 End with_cpp.
 

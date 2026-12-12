@@ -106,7 +106,6 @@ Section with_cpp.
 End with_cpp.
 
 Notation uninitR := uninit.uninitR.
-Notation tptstoR := tptsto.tptstoR.
 Notation tptsto_fuzzyR := tptsto.tptsto_fuzzyR.
 Notation blockR := block.blockR.
 Notation primR := prim.primR.

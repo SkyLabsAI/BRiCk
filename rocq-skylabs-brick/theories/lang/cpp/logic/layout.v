@@ -74,7 +74,7 @@ Section with_Σ.
   Axiom implicit_destruct_ptr : forall ty, Reduce (implicit_destruct_ty (Tptr ty)).
   Axiom implicit_destruct_member_pointer : forall cls ty, Reduce (implicit_destruct_ty (Tmember_pointer cls ty)).
   (** ^^ TODO: the above axioms need to be lowered or proven. They are not provable
-      now because we can not decompose [tptsto ty q Vundef] (which is what we
+      now because we can not decompose [tptstoR ty q Vundef] (which is what we
       get from [anyR]). *)
 
   (** implicit destruction of an aggregate.

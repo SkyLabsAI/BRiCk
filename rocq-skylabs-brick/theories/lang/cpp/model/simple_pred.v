@@ -347,6 +347,9 @@ End SimpleCPP_VIRTUAL.
 Module SimpleCPP.
   Include SimpleCPP_BASE.
   Include SimpleCPP_VIRTUAL.
+  (** [Rep] and its definitions for the pointers of this model. *)
+  Include REP_DEFS PTRS_IMPL.
+  Include REP_THEORY PTRS_IMPL.
 
   Definition runtime_val := runtime_val'.
 
@@ -358,10 +361,10 @@ Module SimpleCPP.
     Axiom live_alloc_id_timeless : forall aid, Timeless (live_alloc_id aid).
     #[global] Existing Instance live_alloc_id_timeless.
 
-    Definition live_ptr (p : ptr) :=
-      default False%I (live_alloc_id <$> ptr_alloc_id p).
-    Axiom nullptr_live : |-- live_ptr nullptr.
-    Typeclasses Opaque live_ptr.
+    Definition liveR : Rep :=
+      as_Rep (fun p => default False%I (live_alloc_id <$> ptr_alloc_id p)).
+    Axiom _at_liveR_nullptr : |-- nullptr |-> liveR.
+    Typeclasses Opaque liveR.
 
     (** pointer validity *)
     (** Pointers past the end of an object/array can be valid; see
@@ -1471,7 +1474,7 @@ Module SimpleCPP.
       - by apply val_and_agree.
     Qed.
 
-    (* Needed by tptsto_cfractional *)
+    (* Needed by tptstoR_cfractional *)
     #[local] Instance oaddr_encodes_fractional t oa p v :
       CFractional (λ q, oaddr_encodes t q oa p v).
     Proof. rewrite /oaddr_encodes. destruct oa; [apply _ | exact (val_cfractional p v)]. Qed.
@@ -1498,64 +1501,88 @@ Module SimpleCPP.
     Proof. by rewrite code_own_strict_valid strict_valid_valid. Qed.
     Typeclasses Opaque code_own.
 
-    (** Code assertions are closed under [ObjValue_ler]: [code_at f p]
+    (** Code assertions are closed under [ObjValue_ler]: [p |-> func_atR f]
         holds if [p] runs code described by some [f' ≥ f]. *)
-    Definition code_at {_ : genv} (f : Func) (p : ptr) : mpred :=
-      Exists f', [| ObjValue_ler (Ofunction f) (Ofunction f') |] ** code_own p (inl (inl (inl f'))).
-    Definition method_at {_ : genv} (m : Method) (p : ptr) : mpred :=
-      Exists m', [| ObjValue_ler (Omethod m) (Omethod m') |] ** code_own p (inl (inl (inr m'))).
-    Definition ctor_at {_ : genv} (c : Ctor) (p : ptr) : mpred :=
-      Exists c', [| ObjValue_ler (Oconstructor c) (Oconstructor c') |] ** code_own p (inl (inr c')).
-    Definition dtor_at {_ : genv} (d : Dtor) (p : ptr) : mpred :=
-      Exists d', [| ObjValue_ler (Odestructor d) (Odestructor d') |] ** code_own p (inr d').
+    Definition func_atR {_ : genv} (f : Func) : Rep :=
+      as_Rep (fun p => Exists f', [| ObjValue_ler (Ofunction f) (Ofunction f') |] ** code_own p (inl (inl (inl f')))).
+    Definition method_atR {_ : genv} (m : Method) : Rep :=
+      as_Rep (fun p => Exists m', [| ObjValue_ler (Omethod m) (Omethod m') |] ** code_own p (inl (inl (inr m')))).
+    Definition ctor_atR {_ : genv} (c : Ctor) : Rep :=
+      as_Rep (fun p => Exists c', [| ObjValue_ler (Oconstructor c) (Oconstructor c') |] ** code_own p (inl (inr c'))).
+    Definition dtor_atR {_ : genv} (d : Dtor) : Rep :=
+      as_Rep (fun p => Exists d', [| ObjValue_ler (Odestructor d) (Odestructor d') |] ** code_own p (inr d')).
 
-    Instance code_at_persistent : forall f p, Persistent (code_at f p) := _.
-    Instance code_at_affine : forall f p, Affine (code_at f p) := _.
-    Instance code_at_timeless : forall f p, Timeless (code_at f p) := _.
+    Instance func_atR_persistent : forall f, Persistent (func_atR f) := _.
+    Instance func_atR_affine : forall f, Affine (func_atR f) := _.
+    Instance func_atR_timeless : forall f, Timeless (func_atR f) := _.
 
-    Instance method_at_persistent : forall f p, Persistent (method_at f p) := _.
-    Instance method_at_affine : forall f p, Affine (method_at f p) := _.
-    Instance method_at_timeless : forall f p, Timeless (method_at f p) := _.
+    Instance method_atR_persistent : forall f, Persistent (method_atR f) := _.
+    Instance method_atR_affine : forall f, Affine (method_atR f) := _.
+    Instance method_atR_timeless : forall f, Timeless (method_atR f) := _.
 
-    Instance ctor_at_persistent : forall f p, Persistent (ctor_at f p) := _.
-    Instance ctor_at_affine : forall f p, Affine (ctor_at f p) := _.
-    Instance ctor_at_timeless : forall f p, Timeless (ctor_at f p) := _.
+    Instance ctor_atR_persistent : forall f, Persistent (ctor_atR f) := _.
+    Instance ctor_atR_affine : forall f, Affine (ctor_atR f) := _.
+    Instance ctor_atR_timeless : forall f, Timeless (ctor_atR f) := _.
 
-    Instance dtor_at_persistent : forall f p, Persistent (dtor_at f p) := _.
-    Instance dtor_at_affine : forall f p, Affine (dtor_at f p) := _.
-    Instance dtor_at_timeless : forall f p, Timeless (dtor_at f p) := _.
+    Instance dtor_atR_persistent : forall f, Persistent (dtor_atR f) := _.
+    Instance dtor_atR_affine : forall f, Affine (dtor_atR f) := _.
+    Instance dtor_atR_timeless : forall f, Timeless (dtor_atR f) := _.
 
-    Axiom code_at_live   : forall f p, code_at f p |-- live_ptr p.
-    Axiom method_at_live : forall f p, method_at f p |-- live_ptr p.
-    Axiom ctor_at_live   : forall f p, ctor_at f p |-- live_ptr p.
-    Axiom dtor_at_live   : forall f p, dtor_at f p |-- live_ptr p.
+    Axiom func_atR_live   : forall f, func_atR f |-- liveR.
+    Axiom method_atR_live : forall f, method_atR f |-- liveR.
+    Axiom ctor_atR_live   : forall f, ctor_atR f |-- liveR.
+    Axiom dtor_atR_live   : forall f, dtor_atR f |-- liveR.
 
     Section with_genv.
-      Lemma code_at_strict_valid f p : code_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma method_at_strict_valid f p : method_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma ctor_at_strict_valid f p : ctor_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma dtor_at_strict_valid f p : dtor_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
+      Lemma _at_func_atR_strict_valid f p : p |-> func_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /func_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_method_atR_strict_valid f p : p |-> method_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /method_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_ctor_atR_strict_valid f p : p |-> ctor_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /ctor_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_dtor_atR_strict_valid f p : p |-> dtor_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /dtor_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
 
-      Lemma code_at_mono f f' p :
+      Lemma func_atR_mono f f' :
         ObjValue_ler (Ofunction f) (Ofunction f') ->
-        code_at f' p |-- code_at f p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma method_at_mono m m' p :
+        func_atR f' |-- func_atR f.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /func_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma method_atR_mono m m' :
         ObjValue_ler (Omethod m) (Omethod m') ->
-        method_at m' p |-- method_at m p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma ctor_at_mono c c' p :
+        method_atR m' |-- method_atR m.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /method_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma ctor_atR_mono c c' :
         ObjValue_ler (Oconstructor c) (Oconstructor c') ->
-        ctor_at c' p |-- ctor_at c p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma dtor_at_mono d d' p :
+        ctor_atR c' |-- ctor_atR c.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /ctor_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma dtor_atR_mono d d' :
         ObjValue_ler (Odestructor d) (Odestructor d') ->
-        dtor_at d' p |-- dtor_at d p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
+        dtor_atR d' |-- dtor_atR d.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /dtor_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
     End with_genv.
 
     (** physical representation of pointers.
@@ -1575,7 +1602,7 @@ Module SimpleCPP.
       [| is_Some (size_of resolve ty) |] **
 
       strict_valid_ptr p ** valid_ptr (p ,, o_sub resolve ty 1).
-      (* TODO: inline valid_ptr, and assert validity of the range, like we should do in tptsto!
+      (* TODO: inline valid_ptr, and assert validity of the range, like we should do in tptstoR!
       For 0-byte objects, should we assert ownership of one byte, to get character pointers? *)
       (* [alloc_own (alloc_id p) (l, h) **
       [| l <= ptr_addr p <= ptr_addr (p ,, o_sub resolve ty 1) <= h |]] *)
@@ -1740,75 +1767,84 @@ Module SimpleCPP.
 
     (* todo(gmm): this isn't accurate, but it is sufficient to show that the axioms are
     instantiatable. *)
-    Definition mdc_path {_ : genv} (this : globname) (most_derived : list globname)
-               (q : cQp.t) (p : ptr) : mpred :=
-      strict_valid_ptr p ** derivation_own p q this most_derived.
+    Definition derivationR {_ : genv} (cls : globname) (mdc : list globname)
+               (q : cQp.t) : Rep :=
+      as_Rep (fun p => strict_valid_ptr p ** derivation_own p q cls mdc).
 
-    Instance mdc_path_cfractional this mdc : CFractional1 (mdc_path this mdc) := _.
-    Lemma mdc_path_cfrac_valid : forall cls path,
-      CFracValid1 (mdc_path cls path).
-    Proof. intros cls path. solve_cfrac_valid. Qed.
-    Instance mdc_path_timeless this mdc q p : Timeless (mdc_path this mdc q p) := _.
-    Instance mdc_path_strict_valid this mdc q p : Observe (strict_valid_ptr p) (mdc_path this mdc q p).
-    Proof. refine _. Qed.
-    Instance mdc_path_agree cls1 cls2 q1 q2 p mdc1 mdc2 :
-      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |] (mdc_path cls1 mdc1 q1 p) (mdc_path cls2 mdc2 q2 p).
+    Instance derivationR_cfractional cls mdc : CFractional (derivationR cls mdc).
+    Proof. rewrite /derivationR. apply _. Qed.
+    Instance derivationR_cfrac_valid cls mdc : CFracValid0 (derivationR cls mdc).
+    Proof. rewrite /derivationR. solve_cfrac_valid. Qed.
+    Instance derivationR_timeless cls mdc q : Timeless (derivationR cls mdc q).
+    Proof. rewrite /derivationR. apply _. Qed.
+    Instance _at_derivationR_strict_valid this mdc q p :
+      Observe (strict_valid_ptr p) (p |-> derivationR this mdc q).
+    Proof. rewrite /derivationR _at_as_Rep. apply _. Qed.
+    Instance derivationR_agree cls1 cls2 q1 q2 mdc1 mdc2 :
+      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |]
+        (derivationR cls1 mdc1 q1) (derivationR cls2 mdc2 q2).
     Proof.
-      rewrite /mdc_path.
+      rewrite /derivationR. apply as_Rep_only_provable_observe_2 => p.
+      apply observe_2_intro_only_provable.
       iIntros "[_ A] [_ B]".
       iDestruct (observe_2 [| _ = _ |] with "A B") as %Heq; inversion Heq; eauto.
     Qed.
 
-    (** this allows you to forget an object mdc_path, necessary for doing
+    (** this allows you to forget an object derivation, necessary for doing
         placement [new] over an existing object.
      *)
-    Theorem mdc_path_forget : forall mdc this p,
-        mdc_path this mdc 1$m p |-- |={↑pred_ns}=> mdc_path this nil 1$m p.
+    Theorem derivationR_forget : forall mdc this,
+        derivationR this mdc 1$m |-- |={↑pred_ns}=> derivationR this nil 1$m.
     Proof.
-      rewrite /mdc_path; intros.
+      intros. apply Rep_entails_at => p.
+      rewrite _at_fupd /derivationR !_at_as_Rep.
       iIntros "[$ D]".
       iDestruct (own_update with "D") as ">$"; eauto.
       by apply singleton_update, cmra_update_exclusive.
     Qed.
 
-    Definition tptsto (t : type) (q : cQp.t) (p : ptr) (v : val) : mpred :=
-      [| p <> nullptr |] ** [| is_heap_type t |] **
-      Exists (oa : option addr),
-        type_ptr t p ** (* use the appropriate ghost state instead *)
-        mem_inj_own p oa **
-        oaddr_encodes t q oa p v ** has_type_or_undef v t.
-    (* TODO: [tptsto] should not include [type_ptr] wholesale, but its
-    pieces in the new model, replacing [mem_inj_own], and [tptsto_type_ptr]
+    Definition tptstoR (ty : type) (q : cQp.t) (v : val) : Rep :=
+      as_Rep (fun p =>
+        [| p <> nullptr |] ** [| is_heap_type ty |] **
+        type_ptr ty p ** (* use the appropriate ghost state instead *)
+        has_type_or_undef v ty **
+        Exists (oa : option addr),
+          mem_inj_own p oa ** oaddr_encodes ty q oa p v).
+    (* TODO: [tptstoR] should not include [type_ptr] wholesale, but its
+    pieces in the new model, replacing [mem_inj_own], and [_at_tptstoR_type_ptr]
     should be proved properly. *)
 
-    #[global] Instance tptsto_valid_type
-      : forall (t : type) (q : cQp.t) (a : ptr) (v : val),
-        Observe [| is_heap_type t |] (tptsto t q a v).
-    Proof. rewrite /tptsto; refine _. Qed.
+    #[global] Instance tptstoR_heap_type
+      : forall (ty : type) (q : cQp.t) (v : val),
+        Observe [| is_heap_type ty |] (tptstoR ty q v).
+    Proof. rewrite /tptstoR; refine _. Qed.
 
-    #[global] Instance tptsto_type_ptr : forall ty q p v,
-        Observe (type_ptr ty p) (tptsto ty q p v) := _.
+    Lemma _at_tptstoR_type_ptr : forall ty q p v,
+        Observe (type_ptr ty p) (p |-> tptstoR ty q v).
+    Proof. intros. rewrite /tptstoR _at_as_Rep. apply _. Qed.
 
     (* TODO (JH): We shouldn't be axiomatizing this in our model in the long-run *)
-    Axiom tptsto_live : forall ty (q : cQp.t) p v,
-      tptsto ty q p v |-- live_ptr p ** True.
+    Axiom tptstoR_live : forall ty (q : cQp.t) v,
+      tptstoR ty q v |-- liveR ** True.
 
     (* TODO: an axiom of this model. Ghost cells ([mem_inj_own p None]) are
     keyed by allocation and offset, not by address, so two allocations at the
     same address have separate cells. A model that keys the cells of pointers
     with an address by that address proves it. *)
-    Axiom tptsto_same_address_frac : forall ty1 ty2 q1 q2 p1 p2 v1 v2,
+    Axiom _at_tptstoR_same_address_frac : forall ty1 ty2 q1 q2 p1 p2 v1 v2,
       same_address p1 p2 ->
       Observe2 [| (cQp.frac q1 + cQp.frac q2 ≤ 1)%Qp |]
-        (tptsto ty1 q1 p1 v1) (tptsto ty2 q2 p2 v2).
+        (p1 |-> tptstoR ty1 q1 v1) (p2 |-> tptstoR ty2 q2 v2).
 
-    #[global] Instance tptsto_nonnull_obs ty q a :
-      Observe False (tptsto ty q nullptr a).
-    Proof. iDestruct 1 as (Hne) "_". naive_solver. Qed.
+    #[global] Instance _at_tptstoR_nonnull_obs ty q v :
+      Observe False (nullptr |-> tptstoR ty q v).
+    Proof.
+      rewrite /tptstoR _at_as_Rep. iDestruct 1 as (Hne) "_". naive_solver.
+    Qed.
 
-    Theorem tptsto_nonnull ty q a :
-      tptsto ty q nullptr a |-- False.
-    Proof. rewrite tptsto_nonnull_obs. iDestruct 1 as "[]". Qed.
+    Theorem _at_tptstoR_nonnull ty q v :
+      nullptr |-> tptstoR ty q v |-- False.
+    Proof. rewrite _at_tptstoR_nonnull_obs. iDestruct 1 as "[]". Qed.
 
     #[local] Lemma oaddr_encodes_realigned n ty q oa p v :
       is_heap_type (Trealigned n ty) ->
@@ -1820,96 +1856,101 @@ Module SimpleCPP.
       by rewrite /oaddr_encodes /addr_encodes /encodes /pure_encodes Henc.
     Qed.
 
-    Lemma tptsto_realigned n ty q p v :
-      [| aligned_ptr_ty ty p |] ** tptsto (Trealigned n ty) q p v -|-
+    Lemma _at_tptstoR_realigned n ty q p v :
+      [| aligned_ptr_ty ty p |] ** p |-> tptstoR (Trealigned n ty) q v -|-
       [| aligned_ptr_ty (Trealigned n ty) p /\ is_heap_type (Trealigned n ty) |] **
-        tptsto ty q p v.
+        p |-> tptstoR ty q v.
     Proof.
-      rewrite /tptsto. iSplit.
-      - iIntros "(%Hal & %Hnn & %Hh & %oa & T & M & E & H)".
+      rewrite /tptstoR !_at_as_Rep. iSplit.
+      - iIntros "(%Hal & %Hnn & %Hh & T & H & %oa & M & E)".
         have [Hht _] := is_heap_type_realigned _ _ Hh.
         iDestruct (bi.equiv_entails_1_1 _ _ (type_ptr_realigned n ty p) with "[$T]")
           as "[%Hal' T]"; first by iPureIntro.
-        iRevert "E H".
         rewrite oaddr_encodes_realigned // /has_type_or_undef has_type_realigned.
-        iIntros "E H".
         iSplitR; first by iPureIntro. iSplitR; first by iPureIntro.
-        iSplitR; first by iPureIntro. iExists oa. iFrame.
-      - iIntros "([%Hal' %Hh] & %Hnn & %Hht & %oa & T & M & E & H)".
+        iSplitR; first by iPureIntro.
+        iFrame "T H". iExists oa. iFrame.
+      - iIntros "([%Hal' %Hh] & %Hnn & %Hht & T & H & %oa & M & E)".
         iDestruct (bi.equiv_entails_1_2 _ _ (type_ptr_realigned n ty p) with "[$T]")
           as "[%Hal T]"; first by iPureIntro.
         iSplitR; first by iPureIntro. iSplitR; first by iPureIntro.
-        iSplitR; first by iPureIntro. iExists oa.
-        rewrite oaddr_encodes_realigned // /has_type_or_undef has_type_realigned.
+        iSplitR; first by iPureIntro.
+        rewrite /has_type_or_undef has_type_realigned.
+        iFrame "T H". iExists oa.
+        rewrite oaddr_encodes_realigned //.
         iFrame.
     Qed.
 
     (* Relies on [oaddr_encodes_fractional] *)
-    #[global] Instance tptsto_cfractional ty : CFractional2 (tptsto ty) := _.
+    #[global] Instance tptstoR_cfractional ty : CFractional1 (tptstoR ty).
+    Proof. rewrite /tptstoR. apply _. Qed.
 
-    #[global] Instance tptsto_timeless ty q p v :
-      Timeless (tptsto ty q p v) := _.
+    #[global] Instance tptstoR_timeless ty q v :
+      Timeless (tptstoR ty q v).
+    Proof. rewrite /tptstoR. apply _. Qed.
 
-    #[global] Instance tptsto_cfrac_valid ty :
-      CFracValid2 (tptsto ty).
-    Proof. solve_cfrac_valid. Qed.
+    #[global] Instance tptstoR_cfrac_valid ty :
+      CFracValid1 (tptstoR ty).
+    Proof. rewrite /tptstoR. solve_cfrac_valid. Qed.
 
     Lemma val_update (p : ptr) (v v' : val) :
       val_ p v 1$m |-- |==> val_ p v' 1$m.
     Proof. by apply own_update, singleton_update, cmra_update_exclusive. Qed.
 
-    Lemma tptsto_ghost_intro ty q p v :
+    Lemma _at_tptstoR_ghost_intro ty q p v :
       is_heap_type ty ->
       type_ptr ty p ** mem_inj_own p None ** val_ p v q **
-      has_type_or_undef v ty |-- tptsto ty q p v.
+      has_type_or_undef v ty |-- p |-> tptstoR ty q v.
     Proof.
       intros Hheap. iIntros "(#T & #M & V & #Hv)".
       iAssert [| p <> nullptr |] as %Hnn.
       { iDestruct "T" as "[$ _]". }
-      rewrite /tptsto. iSplit; first done. iSplit; first done.
-      iExists None. iFrame "T M Hv". iFrame "V".
+      rewrite /tptstoR _at_as_Rep. iSplit; first done. iSplit; first done.
+      iFrame "T Hv". iExists None. iFrame "M V".
     Qed.
 
-    Lemma tptsto_physical_intro ty q p v a vs :
+    Lemma _at_tptstoR_physical_intro ty q p v a vs :
       is_heap_type ty ->
       type_ptr ty p ** mem_inj_own p (Some a) ** encodes ty v vs **
       bytes a vs q ** vbytes a vs q ** has_type_or_undef v ty |--
-      tptsto ty q p v.
+      p |-> tptstoR ty q v.
     Proof.
       intros Hheap. iIntros "(#T & #M & E & B & V & #Hv)".
       iAssert [| p <> nullptr |] as %Hnn.
       { iDestruct "T" as "[$ _]". }
-      rewrite /tptsto. iSplit; first done. iSplit; first done.
-      iExists (Some a). iFrame "T M Hv". iExists vs. iFrame.
+      rewrite /tptstoR _at_as_Rep. iSplit; first done. iSplit; first done.
+      iFrame "T Hv". iExists (Some a). iFrame "M". iExists vs. iFrame.
     Qed.
 
-    Lemma tptsto_ghost_update ty p v v' :
-      mem_inj_own p None ** tptsto ty 1$m p v ** has_type_or_undef v' ty |--
-      |==> tptsto ty 1$m p v'.
+    Lemma _at_tptstoR_ghost_update ty p v v' :
+      mem_inj_own p None ** p |-> tptstoR ty 1$m v ** has_type_or_undef v' ty |--
+      |==> p |-> tptstoR ty 1$m v'.
     Proof.
       iIntros "(#M & H & #Hv)".
-      iDestruct "H" as (Hnn Hheap oa) "(#T & #M' & E & _)".
+      iEval (rewrite /tptstoR _at_as_Rep) in "H".
+      iDestruct "H" as (Hnn Hheap) "(#T & _ & %oa & #M' & E)".
       iDestruct (mem_inj_own_agree with "M M'") as %<-.
       iRename "E" into "V".
       iMod (val_update with "V") as "V".
-      iModIntro. iApply tptsto_ghost_intro; first exact Hheap.
+      iModIntro. iApply _at_tptstoR_ghost_intro; first exact Hheap.
       iFrame "T M V Hv".
     Qed.
 
 
-    Lemma tptsto_view ty q p v :
-      tptsto ty q p v ⊢
+    Lemma _at_tptstoR_view ty q p v :
+      p |-> tptstoR ty q v ⊢
       ∃ oa, mem_inj_own p oa ∗ oaddr_encodes ty q oa p v.
     Proof.
-      iDestruct 1 as (Hnn Hheap oa) "(_ & M & E & _)".
+      rewrite /tptstoR _at_as_Rep.
+      iDestruct 1 as (Hnn Hheap) "(_ & _ & %oa & M & E)".
       iExists oa. iFrame.
     Qed.
 
-    Lemma tptsto_agree_and ty q1 q2 p v1 v2 :
-      <absorb> (tptsto ty q1 p v1) ∧
-      <absorb> (tptsto ty q2 p v2) ⊢ ⌜v1 = v2⌝.
+    Lemma _at_tptstoR_agree_and ty q1 q2 p v1 v2 :
+      <absorb> (p |-> tptstoR ty q1 v1) ∧
+      <absorb> (p |-> tptstoR ty q2 v2) ⊢ ⌜v1 = v2⌝.
     Proof.
-      rewrite !tptsto_view !bi.absorbingly_exist bi.and_exist_r.
+      rewrite !_at_tptstoR_view !bi.absorbingly_exist bi.and_exist_r.
       iDestruct 1 as (oa1) "H".
       iDestruct (bi.and_exist_l with "H") as (oa2) "H".
       iEval (rewrite !bi.absorbingly_sep !bi.sep_and) in "H".
@@ -1922,15 +1963,21 @@ Module SimpleCPP.
       - iDestruct "H" as "[_ [_ E]]". iExact "E".
     Qed.
 
-    #[global] Instance tptsto_agree ty q1 q2 p v1 v2 :
-      Observe2 [| v1 = v2 |] (tptsto ty q1 p v1) (tptsto ty q2 p v2).
+    #[global] Instance tptstoR_agree ty q1 q2 v1 v2 :
+      Observe2 [| v1 = v2 |] (tptstoR ty q1 v1) (tptstoR ty q2 v2).
     Proof.
+      rewrite /tptstoR. apply as_Rep_only_provable_observe_2=>p.
       apply observe_2_intro_only_provable.
-      iIntros "P Q". iApply (tptsto_agree_and ty q1 q2 p v1 v2).
+      iIntros "P Q". iApply (_at_tptstoR_agree_and ty q1 q2 p v1 v2).
+      rewrite /tptstoR !_at_as_Rep.
       iSplit.
       - iApply bi.absorbingly_intro. iExact "P".
       - iApply bi.absorbingly_intro. iExact "Q".
     Qed.
+
+    Lemma _at_tptstoR_agree p ty q1 q2 v1 v2 :
+      Observe2 [| v1 = v2 |] (p |-> tptstoR ty q1 v1) (p |-> tptstoR ty q2 v2).
+    Proof. apply _. Qed.
 
     Lemma offset_pinned_ptr_pure : forall σ o z va p,
       eval_offset σ o = Some z ->
@@ -2214,7 +2261,7 @@ Module SimpleCPP.
     Definition ptr_congP (σ : genv) (p1 p2 : ptr) : mpred :=
       [| ptr_cong σ p1 p2 |] ** type_ptr Tbyte p1 ** type_ptr Tbyte p2.
 
-    (* All [tptsto Tbyte] facts can be transported over [ptr_congP] [ptr]s.
+    (* All [tptstoR Tbyte] facts can be transported over [ptr_congP] [ptr]s.
 
        High level meaning:
        In the C++ object model, a single byte of storage can be accessed through different pointers,
@@ -2226,7 +2273,7 @@ Module SimpleCPP.
        and the other half of the ownership can live at [c ,, _field "::C" "x"].
 
        The standard justifies this as follows:
-       1) (cf. [tptsto] comment) [tptsto ty q p v] ensures that [p] points to a memory
+       1) (cf. [tptstoR] comment) [p |-> tptstoR ty q v] ensures that [p] points to a memory
           location with C++ type [ty] and which has some value [v].
        2) (cf. [Section type_ptr_object_representation]) [type_ptr Tbyte] holds for all of the
           bytes (i.e. the "object reprsentation") constituting well-typed C++ objects.
@@ -2234,10 +2281,10 @@ Module SimpleCPP.
           out [rawR]/[RAW_BYTES]:
           a) all values [v] can be converted into (potentially many) [raw_byte]s -
              which capture its "object representation"
-          b) all [tptsto ty] facts can be shattered into (potentially many)
-             [tptsto Tbyte _ _ (Vraw _)] facts corresponding to its "object representation"
-       4) [tptsto Tbyte _ _ (Vraw _)] can be transported over [ptr_congP] [ptr]s:
-          a) [tptso Tbyte _ _ (Vraw _)] facts deal with the "object representation" directly
+          b) all [tptstoR ty] facts can be shattered into (potentially many)
+             [tptstoR Tbyte _ (Vraw _)] facts corresponding to its "object representation"
+       4) [tptstoR Tbyte _ (Vraw _)] can be transported over [ptr_congP] [ptr]s:
+          a) [tptstoR Tbyte _ (Vraw _)] facts deal with the "object representation" directly
              and thus permit erasing the structure of pointers in favor of reasoning about
              relative byte offsets from a shared [ptr]-prefix.
           b) the [ptr]s are [ptr_congP] so we know that:
@@ -2249,32 +2296,40 @@ Module SimpleCPP.
      *)
     (* TODO: improve our axiomatic support for raw values - including "shattering"
        non-raw values into their constituent raw pieces - to enable deriving
-       [tptsto_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
+       [_at_tptstoR_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
      *)
-    Lemma tptsto_ptr_congP_transport : forall q p1 p2 v,
-      ptr_congP σ p1 p2 |-- tptsto Tbyte q p1 v -* tptsto Tbyte q p2 v.
+    Lemma _at_tptstoR_ptr_congP_transport : forall q p1 p2 v,
+      ptr_congP σ p1 p2 |-- p1 |-> tptstoR Tbyte q v -* p2 |-> tptstoR Tbyte q v.
     Proof.
       iIntros (q p1 p2 v) "(%Hcong & #T1 & #T2)".
       iDestruct (type_ptr_strict_valid with "T1") as "V1".
       iDestruct (_valid_ptr_offset_defined with "V1") as %Hdef.
       have Ekey := storage_key_cong σ p1 p2 Hdef Hcong.
-      rewrite /tptsto /mem_inj_own /oaddr_encodes /val_ /ghost_mem_own Ekey.
-      iIntros "(%Hnn & %Hheap & %oa & _ & Mem & Enc & Hval)".
+      rewrite /tptstoR !_at_as_Rep.
+      rewrite /mem_inj_own /oaddr_encodes /val_ /ghost_mem_own Ekey.
+      iIntros "(%Hnn & %Hheap & _ & Hval & %oa & Mem & Enc)".
       iSplit; first (iDestruct "T2" as "[$ _]").
       iSplit; first done.
-      iExists oa. iFrame "T2 Mem Enc Hval".
+      iFrame "T2 Hval". iExists oa. iFrame "Mem Enc".
     Qed.
 
-    Theorem tptsto_welltyped : forall p ty q (v : val),
-      Observe (has_type_or_undef v ty) (tptsto ty q p v).
-    Proof. intros. rewrite /tptsto. refine _. Qed.
+    Theorem tptstoR_welltyped : forall ty q (v : val),
+      Observe (pureR (has_type_or_undef v ty)) (tptstoR ty q v).
+    Proof.
+      intros. rewrite /tptstoR. apply: as_Rep_observe.
+    Qed.
+
+    Lemma _at_tptstoR_welltyped p ty q v :
+      Observe (has_type_or_undef v ty) (p |-> tptstoR ty q v).
+    Proof. apply: _at_observe_pureR. apply: tptstoR_welltyped. Qed.
 
     (* TODO: the [Notation] connects to the wrong definition *)
-    #[local] Theorem tptsto_reference_to : forall p ty q (v : val),
-      Observe (reference_to ty p) (tptsto ty q p v).
+    #[local] Theorem _at_tptstoR_reference_to : forall p ty q (v : val),
+      Observe (reference_to ty p) (p |-> tptstoR ty q v).
     Proof.
       intros. apply: observe_intro_persistent.
       iIntros "H".
+      pose proof (_at_tptstoR_type_ptr ty q p v).
       iDestruct (observe (type_ptr ty p) with "H") as
         "(%Hnn & %Hal & _ & #Hs & _)".
       rewrite /reference_to.
@@ -2286,50 +2341,47 @@ Module SimpleCPP.
 
   End with_cpp.
 
-    Axiom struct_padding : forall `{!cpp_logic thread_info Σ} {σ:genv},
-      ptr -> globname -> cQp.t -> mpred.
+    Parameter structR : forall `{!cpp_logic thread_info Σ} {σ:genv} (cls : globname) (q : cQp.t), Rep.
 
   Section with_cpp.
     Context `{cpp_logic}.
 
-    #[global] Declare Instance struct_padding_timeless {σ:genv} :  Timeless3 struct_padding.
-    #[global] Declare Instance struct_padding_fractional : forall {σ : genv} p cls, CFractional (struct_padding p cls).
-    #[global] Declare Instance struct_padding_frac_valid :  forall {σ : genv} p cls, CFracValid0 (struct_padding p cls).
+    #[global] Declare Instance structR_timeless {σ:genv} :  Timeless2 structR.
+    #[global] Declare Instance structR_fractional : forall {σ : genv} cls, CFractional (structR cls).
+    #[global] Declare Instance structR_frac_valid :  forall {σ : genv} cls, CFracValid0 (structR cls).
 
-    #[global] Declare Instance struct_padding_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
-    (* Like [tptsto_live], an axiom of this model. *)
-    Axiom struct_padding_live : forall {σ : genv} p cls q,
-      struct_padding p cls q |-- live_ptr p ** True.
+    #[global] Declare Instance _at_structR_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
+    (* Like [tptstoR_live], an axiom of this model. *)
+    Axiom structR_live : forall {σ : genv} cls q,
+      structR cls q |-- liveR ** True.
 
   End with_cpp.
 
-    Axiom union_padding : forall `{!cpp_logic thread_info Σ} {σ:genv},
-      ptr -> globname -> cQp.t -> option nat -> mpred.
+    Parameter unionR : forall `{!cpp_logic thread_info Σ} {σ:genv} (cls : globname) (q : cQp.t) (i : option nat), Rep.
 
   Section with_cpp.
     Context `{cpp_logic}.
 
-    #[global] Declare Instance union_padding_timeless {σ:genv} :  Timeless4 union_padding.
-    #[global] Declare Instance union_padding_fractional : forall {σ : genv} p cls, CFractional1 (union_padding p cls).
-    #[global] Declare Instance union_padding_frac_valid :  forall {σ : genv} p cls, CFracValid1 (union_padding p cls).
+    #[global] Declare Instance union_timeless {σ:genv} :  Timeless3 unionR.
+    #[global] Declare Instance union_fractional : forall {σ : genv} cls, CFractional1 (unionR cls).
+    #[global] Declare Instance union_frac_valid :  forall {σ : genv} cls, CFracValid1 (unionR cls).
 
-    #[global] Declare Instance union_padding_type_ptr_observe : forall {σ : genv} p cls q active,
-        Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
-    #[global] Declare Instance union_padding_agree : forall {σ : genv} p cls q q' i i',
-        Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
-    Axiom union_padding_live : forall {σ : genv} p cls q i,
-      union_padding p cls q i |-- live_ptr p ** True.
+    #[global] Declare Instance _at_unionR_type_ptr_observe : forall {σ : genv} p cls q i,
+        Observe (type_ptr (Tnamed cls) p) (p |-> unionR cls q i).
+    #[global] Declare Instance unionR_agree : forall {σ : genv} cls q q' i i',
+        Observe2 [| i = i' |] (unionR cls q i) (unionR cls q' i').
+    Axiom unionR_live : forall {σ : genv} cls q i,
+      unionR cls q i |-- liveR ** True.
 
   End with_cpp.
-
-  #[global] Instance tptsto_params : Params (@tptsto) 3 := {}.
 
 End SimpleCPP.
 
-Module Type SimpleCPP_INTF := CPP_LOGIC_CLASS <+ CPP_LOGIC PTRS_IMPL VALUES_DEFS_IMPL.
+Module Type SimpleCPP_INTF :=
+  CPP_LOGIC_CLASS <+ REP_DEFS PTRS_IMPL <+ CPP_LOGIC PTRS_IMPL VALUES_DEFS_IMPL.
 Module L <: SimpleCPP_INTF := SimpleCPP.
 
-Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
+Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
   Import SimpleCPP.
 
   Notation strict_valid_ptr := (_valid_ptr Strict).

@@ -14,16 +14,14 @@ Implicit Types (σ : genv) (p : ptr) (o : offset).
 
 (**
 [tptstoR ty q v] is [q] ownership of a memory location of type [ty]
-storing the value [v].
+storing the value [v]. It is a parameter of the logic ([CPP_LOGIC] in
+[pred.v]). This file has its derived theory.
 
 Whereas [tptstoR] is precise w.r.t. the value (i.e., given two
 fractions, one learns the values are equal), [tptstoR_fuzzyR ty q v]
 lets one view the contents of the memory as either [v] or a related
 value [v'] (see [val_related] and [tptsto_fuzzyR_val_related]).
 *)
-mlock Definition tptstoR `{Σ : cpp_logic} {σ : genv} (ty : Rtype) (q : cQp.t) (v : val) : Rep :=
-  as_Rep (fun p => tptsto ty q p v).
-
 mlock Definition tptsto_fuzzyR `{Σ : cpp_logic, σ : genv} (ty : Rtype) (q : cQp.t) (v : val) : Rep :=
   Exists v', [| val_related ty v v' |] ** tptstoR ty q v'.
 
@@ -32,48 +30,18 @@ Section tptstoR.
 
   (** [tptstoR] *)
 
-  Lemma _at_tptstoR (p : ptr) ty q v : p |-> tptstoR ty q v -|- tptsto ty q p v.
-  Proof. by rewrite tptstoR.unlock _at_as_Rep. Qed.
-
-  #[global] Instance tptstoR_timeless ty q v :
-    Timeless (tptstoR ty q v).
-  Proof. rewrite tptstoR.unlock. apply _. Qed.
-
-  #[global] Instance tptstoR_cfractional ty :
-    CFractional1 (tptstoR ty).
-  Proof. rewrite tptstoR.unlock. apply _. Qed.
   #[global] Instance tptstoR_as_cfractional ty :
     AsCFractional1 (tptstoR ty).
   Proof. solve_as_cfrac. Qed.
 
-  #[global] Instance tptstoR_observe_cfrac_valid ty :
-    CFracValid1 (tptstoR ty).
-  Proof. rewrite tptstoR.unlock. solve_cfrac_valid. Qed.
-
-  #[global] Instance tptstoR_observe_agree ty q1 q2 v1 v2 :
-    Observe2 [| v1 = v2 |] (tptstoR ty q1 v1) (tptstoR ty q2 v2).
-  Proof.
-    rewrite tptstoR.unlock; apply: as_Rep_only_provable_observe_2=> p.
-  Qed.
-
   #[global] Instance _at_tptstoR_welltyped p ty q v :
     Observe (has_type_or_undef v ty) (p |-> tptstoR ty q v).
-  Proof. rewrite _at_tptstoR. refine _. Qed.
-  #[global] Instance tptstoR_welltyped ty q v :
-    Observe (pureR (has_type_or_undef v ty)) (tptstoR ty q v).
-  Proof.
-    apply observe_at=>p. rewrite _at_pureR. apply _.
-  Qed.
-
-  #[global] Instance _at_tptstoR_reference_to p ty q v :
-    Observe (reference_to ty p) (p |-> tptstoR ty q v) | 100.
-  Proof. rewrite _at_tptstoR. refine _. Qed.
+  Proof. apply _at_observe_pureR, _. Qed.
 
   #[global] Instance tptstoR_type_ptrR ty q v :
     Observe (type_ptrR ty) (tptstoR ty q v).
   Proof.
-    rewrite tptstoR.unlock type_ptrR_eq/type_ptrR_def.
-    apply as_Rep_observe. intros; apply tptsto_type_ptr.
+    apply observe_at=>p. rewrite _at_type_ptrR. apply _at_tptstoR_type_ptr.
   Qed.
 
   #[global] Instance tptstoR_validR ty q v : Observe validR (tptstoR ty q v).
@@ -82,23 +50,31 @@ Section tptstoR.
   #[global] Instance tptstoR_nonnull ty q v : Observe nonnullR (tptstoR ty q v).
   Proof. trans (type_ptrR ty); apply _. Qed.
 
-  (**
-  The various [tptsto] accessors in this file support low-level
-  mechanisms like constant casts (see [primR_wp_const_val]) and
-  transporting resources along [ptr_congP] and [offset_congP] (see,
-  e.g., [rawR_ptr_congP_transport]).
-  *)
-  Lemma tptstoR_tptsto_acc (p : ptr) ty q v :
-    p |-> tptstoR ty q v |--
-      tptsto ty q p v **
-      (Forall p' q' v', tptsto ty q' p' v' -* p' |-> tptstoR ty q' v').
+  Lemma _at_tptstoR_nonnull ty q v : nullptr |-> tptstoR ty q v |-- False.
   Proof.
-    setoid_rewrite _at_tptstoR. iIntros "$". auto.
+    iIntros "T". iDestruct (observe (nullptr |-> nonnullR) with "T") as "#N".
+    by rewrite _at_nonnullR; iDestruct "N" as %?.
   Qed.
 
-  #[global] Instance tptstoR_heap_type ty q v :
-    Observe [| is_heap_type ty |] (tptstoR ty q v).
-  Proof. rewrite tptstoR.unlock. refine _. Qed.
+  Lemma tptstoR_disjoint ty c1 c2 q v1 v2 :
+    tptstoR ty (cQp.mk c1 1) v1 ** tptstoR ty (cQp.mk c2 q) v2 |-- False.
+  Proof.
+    iIntros "[T1 T2]".
+    iDestruct (observe_2 [| v1 = v2 |] with "T1 T2") as %->.
+    iCombine "T1 T2" as "T".
+    by iDestruct (cfrac_valid_1 with "T") as %?%Qp.not_add_le_l.
+  Qed.
+
+  (** Full ownership of a scalar excludes other ownership at the same address
+      ([_at_tptstoR_same_address_frac]). *)
+  Lemma _at_tptstoR_same_address_excl ty1 ty2 q p1 p2 v1 v2 :
+    same_address p1 p2 ->
+    p1 |-> tptstoR ty1 1$m v1 ** p2 |-> tptstoR ty2 q v2 |-- False.
+  Proof.
+    iIntros (Hsa) "[T1 T2]".
+    have ? := _at_tptstoR_same_address_frac ty1 ty2 1$m q p1 p2 v1 v2 Hsa.
+    by iDestruct (observe_2 [| _ |] with "T1 T2") as %?%Qp.not_add_le_l.
+  Qed.
 
   (** [tptsto_fuzzyR] *)
 
@@ -181,15 +157,19 @@ Section tptstoR.
     intros. rewrite tptsto_fuzzyR.unlock. f_equiv=>v'. do 2!f_equiv. split; by etrans.
   Qed.
 
-  Lemma tptsto_fuzzyR_tptsto_acc (p : ptr) ty q v :
+  (**
+  The various [tptstoR] accessors in this file support low-level
+  mechanisms like constant casts (see [primR_wp_const_val]) and
+  transporting resources along [ptr_congP] and [offset_congP] (see,
+  e.g., [rawR_ptr_congP_transport]).
+  *)
+  Lemma tptsto_fuzzyR_tptstoR_acc (p : ptr) ty q v :
     p |-> tptsto_fuzzyR ty q v |--
-      Exists v', [| val_related ty v v' |] ** tptsto ty q p v' **
-      (Forall p' q' v', [| val_related ty v v' |] -* tptsto ty q' p' v' -* p' |-> tptsto_fuzzyR ty q' v).
+      Exists v', [| val_related ty v v' |] ** p |-> tptstoR ty q v' **
+      (Forall p' q' v', [| val_related ty v v' |] -* p' |-> tptstoR ty q' v' -* p' |-> tptsto_fuzzyR ty q' v).
   Proof.
     setoid_rewrite _at_tptsto_fuzzyR. iIntros "(%v' & %Hval & R)".
-    iDestruct (tptstoR_tptsto_acc with "R") as "(R & HR)".
-    iExists v'. iFrame (Hval) "R". iIntros (??? Hval') "R". iExists _. iFrame (Hval').
-    iApply ("HR" with "R").
+    iExists v'. iFrame (Hval) "R". iIntros (??? Hval') "R". iExists _. by iFrame (Hval').
   Qed.
 
   #[global] Instance tptsto_fuzzyR_heap_type ty q v :
@@ -199,7 +179,7 @@ Section tptstoR.
   (** ** [Trealigned]
 
       An object of type [ty] is one of type [Trealigned n ty] when its
-      address has both alignments ([tptsto_realigned]). Each lemma below
+      address has both alignments ([_at_tptstoR_realigned]). Each lemma below
       lifts this through one layer of definitions, from the layer below. *)
   Lemma tptstoR_realigned n ty q v :
     aligned_ofR ty ** tptstoR (Trealigned n ty) q v -|-
@@ -207,8 +187,8 @@ Section tptstoR.
       tptstoR ty q v.
   Proof.
     apply Rep_equiv_at => p.
-    rewrite !_at_sep _at_only_provable !aligned_ofR_aligned_ptr_ty !_at_tptstoR.
-    rewrite tptsto_realigned.
+    rewrite !_at_sep _at_only_provable !aligned_ofR_aligned_ptr_ty.
+    rewrite _at_tptstoR_realigned.
     by iSplit; [iIntros "[[% %] $]" | iIntros "[[% %] $]"]; iPureIntro.
   Qed.
 
@@ -229,9 +209,9 @@ Section tptstoR.
       by iFrame "∗%".
   Qed.
 
-  (** Liveness, from [tptsto_live]. *)
+  (** Liveness, from [tptstoR_live]. *)
   #[global] Instance tptstoR_live_rep ty q v : LiveRep (tptstoR ty q v).
-  Proof. rewrite tptstoR.unlock. apply as_Rep_live_rep => p. apply tptsto_live. Qed.
+  Proof. by rewrite /LiveRep tptstoR_live /bi_absorbingly comm. Qed.
   #[global] Instance tptsto_fuzzyR_live_rep ty q v : LiveRep (tptsto_fuzzyR ty q v).
   Proof. rewrite tptsto_fuzzyR.unlock. apply _. Qed.
 
