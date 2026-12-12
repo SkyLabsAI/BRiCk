@@ -94,16 +94,16 @@ Section forget.
   Qed.
 
   Lemma derivs_forget tu f ib cls path path' (p : ptr) :
-    p |-> func.derivationsR' tu (cQp.mut 1) true f ib cls path
-    ⊢ |={⊤}=> p |-> func.derivationsR' tu (cQp.mut 1) false f ib cls path'.
+    p |-> identity.derivationsR' tu (cQp.mut 1) true f ib cls path
+    ⊢ |={⊤}=> p |-> identity.derivationsR' tu (cQp.mut 1) false f ib cls path'.
   Proof.
     elim: f ib cls path path' p => [|f IH] ib cls path path' p /=; first by iIntros "$".
     destruct (types tu !! cls) as [[]|]; try by iIntros "$".
-    rewrite !_at_sep !_at_big_sepL. iIntros "[D Bs]". iSplitL "D".
-    - destruct (ib && has_vtable _); last by rewrite !_at_emp.
-      by iApply deriv_forget.
-    - iApply big_sepL_fupd. iApply (big_sepL_mono with "Bs").
-      intros k b _. rewrite !_at_offsetR. by iApply IH.
+    (* a [Gstruct] and a [Gvstruct]: the same two parts *)
+    all: rewrite !_at_sep !_at_big_sepL; iIntros "[D Bs]"; iSplitL "D";
+      [ case_match; [by iApply deriv_forget|by rewrite !_at_emp]
+      | iApply big_sepL_fupd; iApply (big_sepL_mono with "Bs");
+        intros k b _; rewrite !_at_offsetR; by iApply IH ].
   Qed.
 
   (** [wp_unsettle_identity] needs no step. *)
@@ -138,6 +138,12 @@ Section with_cpp.
     have Hdn : forall dn', class_dtor tu c = Some dn' -> dn' = dn.
     { move=> dn' /(class_dtor_sub_module _ _ _ _ Hsub). rewrite Hdt. by case. }
     repeat case_match; try by iMod "H"; iDestruct (ERROR_elim with "H") as "[]".
+    (* a class with virtual bases has no [class_dtor]: the machine looped *)
+    all: try match goal with
+      | Hv : types _ !! _ = Some (Gvstruct _) |- _ =>
+          by exfalso; move: Hdt;
+          rewrite /class_dtor (sub_module_preserves_gvstruct _ _ _ _ Hsub Hv)
+      end.
     all: rewrite (Hdn _ ltac:(by rewrite /class_dtor H)).
     all: rewrite wp_destructor_unfold /= /wp_mfptr wp_fptr_unseal.
     all: iApply (wp_fptr_m_elim with "H").

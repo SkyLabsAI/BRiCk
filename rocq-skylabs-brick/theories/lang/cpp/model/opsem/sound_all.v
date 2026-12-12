@@ -33,13 +33,21 @@ These soundness lemmas are admitted (see the [TODO(discrepancy)] comments):
   [wp_operand_implicit_init], [wp_operand_cast_derived2base],
   [wp_operand_cast_base2derived], [wp_operand_cast_null2memberptr];
 - in [mcall_sound.v]: [wp_operand_this], [wp_operand_member_call],
-  [wp_operand_operator_call];
+  [wp_operand_operator_call], [wp_operand_member_call_dtor_complete];
 - in [rtti_sound.v]: [wp_operand_cast_dynamic_ptr],
   [wp_operand_cast_dynamic_void], [wp_lval_cast_dynamic_ref],
   [wp_xval_cast_dynamic_ref];
 - in [unsupported_sound.v]: [end_provides_storage], an axiom about memory
   that is out of the scope of the model.
 The lemma [reference_to_has_type_ref] of [ref_sound.v] is also admitted.
+
+The machine does not model classes with virtual bases ([Gvstruct]). It
+loops on their construction and destruction, on conversions to a virtual
+base ([Cderived2vbase]), on virtual calls whose object expression is a
+conversion to a virtual base ([receiver_shape_of]) or whose final overrider
+only [vdispatch] finds, and on <<dynamic_cast>> results that are not at a
+static offset. Thus the rules for these cases hold in the model only
+because the machine loops.
 Some soundness lemmas use it, for example the rules of [STMT_RULES] that
 bind a reference.
 

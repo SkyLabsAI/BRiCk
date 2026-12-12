@@ -199,8 +199,20 @@ Section with_cpp.
     iApply mwp_tau; first by rewrite /= Hres. iNext.
     rewrite /dispatch Hdec /resolve_virtual.
     iDestruct "H" as (path) "H".
-    destruct (get_impl cls path fn) as [[[fa impl] off]|] eqn:Hgi;
-      last by iDestruct "H" as "[_ []]".
+    destruct (get_impl cls path fn) as [[[fa impl] off]|] eqn:Hgi; last first.
+    { (* the machine loops on the dispatch through virtual bases *)
+      destruct (dispatch.vdispatch σ cls path fn) eqn:Hvd;
+        last by iDestruct "H" as "[_ []]".
+      iApply (mwp_mem _ _
+        (Floop, KFinit_ret tu' p (call_ifree ft.(ft_params) ps) (acc_free acc 1) :: K));
+        first done.
+      iSplit; last by iNext; iApply mwp_loop.
+      iIntros (m) "Hm". iDestruct "H" as "[H _]".
+      iDestruct "H" as (q) "(D & %Hne & _)".
+      iDestruct (mem_interp_derivation with "Hm D") as %Hd; first done.
+      iPureIntro. split.
+      + exists path. split; first done. split; first exact/Hd. by rewrite Hgi Hvd.
+      + move=> c' [path' [_ [/Hd -> Hc]]]. by rewrite Hgi Hvd in Hc. }
     iApply (mwp_mem _ _
       (Fcall (Tmember_func (tqualified tq (Tnamed impl)) (normalize_type fty)) fa
          (_offset_ptr this off :: ps),
@@ -236,9 +248,12 @@ Section with_cpp.
     by iApply type_ptr_reference_to.
   Qed.
 
+  (* [Hrs] rewrites [receiver_shape_of]: [simpl] must not unfold it. *)
+  #[local] Arguments receiver_shape_of : simpl never.
+
   Lemma wp_init_member_call : RULE (@E_rules.wp_init_member_call).
   Proof.
-    intros tu ρ arrow ct f fty es addr vc cv nm obj ty Q Hagg _. rewrite wp_init_unseal.
+    intros tu ρ arrow ct f fty es addr vc cv nm obj ty Q Hagg _ Hrs. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
     destruct (decompose_type ty') as [cv' t] eqn:Hd.
     destruct t; try by iApply mwp_loop; rewrite /= Hd.
@@ -248,13 +263,26 @@ Section with_cpp.
     rewrite -(call_language_version_sub _ _ Hsub).
     destruct ct.
     - destruct (decompose_type (tqualified cv (Tnamed nm))) as [tq t'] eqn:Hdec.
-      destruct t'; try by iApply mwp_loop; rewrite /= /plan_imcall Hagg /= Hdec.
+      destruct t'; try by iApply mwp_loop; rewrite /= /plan_imcall Hagg /= Hrs Hdec.
       iApply (init_mcall_virtual_sound with "M H HK"); [done|exact: Hdec|].
-      by rewrite /= /plan_imcall Hagg /= Hdec.
+      by rewrite /= /plan_imcall Hagg /= Hrs Hdec.
     - iApply (init_mcall_direct_sound with "M H HK"); first done.
       by rewrite /= /plan_imcall Hagg.
     - iApply (init_mcall_static_sound with "M H HK"); first done.
       by rewrite /= /plan_imcall Hagg.
+  Qed.
+
+  (** The machine loops on a virtual call whose object expression is a
+      conversion to a virtual base ([plan_imcall]). *)
+  Lemma wp_init_member_call_vbase : RULE (@E_rules.wp_init_member_call_vbase).
+  Proof.
+    intros * Hagg _ Hrs. rewrite wp_init_unseal.
+    iIntros "_" (tu' Hsub) "_". iIntros (ty' Hty K Φ) "HK".
+    destruct (decompose_type ty') as [cv' t] eqn:Hd.
+    destruct t; try by iApply mwp_loop; rewrite /= Hd.
+    destruct (q_const cv') eqn:Hc; first by iApply mwp_loop; rewrite /= Hd Hc.
+    iApply (init_check_sound with "HK"); [done|exact: Hd|by rewrite /= Hd Hc|].
+    iIntros "!> _". iApply mwp_loop. by rewrite /= /plan_imcall Hagg /= Hrs.
   Qed.
 
   Lemma wp_init_operator_call : RULE (@E_rules.wp_init_operator_call).
@@ -295,6 +323,8 @@ Section with_cpp.
       all: iIntros (r) "H".
       all: by iApply (init_ret_sound with "M H HK").
     - destruct es as [|eobj es]; first by iDestruct "H" as "[]".
+      destruct (receiver_shape_of Virtual eobj) eqn:Hrs;
+        [|by iApply mwp_loop; rewrite Hp..].
       destruct (decompose_type (type_of eobj)) as [tq t'] eqn:Hdec.
       destruct t'; try by iApply mwp_loop; rewrite Hp /= ?Hdec.
       iApply (init_mcall_virtual_sound with "M H HK"); [done|exact: Hdec|].
