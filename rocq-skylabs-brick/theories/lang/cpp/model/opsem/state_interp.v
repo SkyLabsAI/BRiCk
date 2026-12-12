@@ -438,17 +438,28 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
     [| exists m', mem_identity σ m op cls p m' |]
 
   (** A new-expression creates an object of the scalar type [aty] in the
-      storage at [ps] ([Anew], [wp_operand_new],
-      [wp_operand_non_allocating_new]). The program gives the storage
-      ([blockR] of the size of [aty], aligned for [aty]); it gets an
-      uninitialized object at [pobj], [provides_storage ps pobj aty] and the
-      full new token of the object. The step can also loop (as [Aalloc]),
-      thus the law has no existence part.
+      storage at [s] ([Anew], [wp_operand_new_storage],
+      [wp_operand_non_allocating_new_storage]). The allocation function
+      gave the pointer [ps] to that storage ([same_storage s ps]): [ps] is
+      [s], or [ps] points to an object that was in the storage before. The
+      program gives the storage ([blockR] of the size of [aty] at [s],
+      aligned for [aty]); it gets an uninitialized object at [pobj],
+      [provides_storage s pobj aty] and the full new token of the object.
+      The step can also loop (as [Aalloc]), thus the law has no existence
+      part.
+
+      The law is an assumption on the memory model: [StateInterp] has no
+      instance yet. The law for [s = ps] ([same_storage_refl]) is the
+      law that the model had before [same_storage]; the case with
+      [provides_storage s ps _] is a stronger assumption.
 
       Why a memory model can satisfy this law:
-      - The memory has a map [nt] of the new objects: from [pobj] to the
-        record [d = new_token.mk aty ps 0] and a state (live or ended).
-        [mem_interp m] owns the authoritative part of [nt]. [new_token.R q
+      - [mem_interp m] has a ghost map [nt] of the new objects: from
+        [pobj] to the record [d = new_token.mk aty s 0] and a state (live
+        or ended). [nt] is ghost state, not a part of the memory [m]:
+        [mem_new_obj] does not know [s], and the update of the law
+        chooses the record. [mem_interp m] owns the authoritative part of
+        [nt]. [new_token.R q
         d] at [pobj] is a fragment with the fraction [q] and an agreement
         on [d] at [pobj], together with the persistent
         [provides_storage d.(storage_ptr) pobj d.(alloc_ty)], the fact that
@@ -459,28 +470,47 @@ Class StateInterp `{!cpp_logic thread_info Σ} (σ : genv) {MM : MachineMem} : T
       - [mem_new_obj σ m aty ps pobj m'] holds only if [pobj] has the
         address of [ps] and a new allocation ID (thus [pobj] is not in
         [nt]: the full token is new, and two full tokens at one pointer do
-        not occur). [m'] adds [pobj] to [nt] (live). The model makes
-        [provides_storage ps pobj aty] true for this pair. This agrees with
+        not occur). The update adds [pobj] to [nt] (live), with the
+        storage [s] of the law. [same_storage s ps]
+        gives that [ps] has the address of [s]: [ps] is [s], or
+        [provides_storage s ps _] holds, which the model made true only
+        for an object at the address of [s]
+        ([provides_storage_same_address]). The storage [s] is the pointer
+        at which the program owns the bytes. It is not a function of
+        [ps]: for <<int *p = new int; new (p) int;>>, the bytes of the
+        first object are a [blockR] at [p] ([implicit_destruct_int]) and
+        also, after [end_provides_storage], a [blockR] at the storage of
+        [p]. The second new-expression can use one or the other as [s].
+        The model makes
+        [provides_storage s pobj aty] true for this pair. This agrees with
         [provides_storage_same_address] and with the validity and the
-        non-null axioms: [blockR] of a positive size gives a valid [ps]
+        non-null axioms: [blockR] of a positive size gives a valid [s]
         that is not null ([nullptr_blockR]), and a scalar has a positive
         size.
       - The bytes of [blockR] become the object at [pobj] ([tptstoR] with
         [Vundef], as for [mem_interp_alloc]). The law takes [alignedR] for
-        [aty], thus [pobj] is aligned and [tptsto_type_ptr] holds. No
-        ownership is duplicated: the law takes the bytes and gives one
-        object.
+        [aty] at [s], and [pobj] has the address of [s], thus [pobj] is
+        aligned and [tptsto_type_ptr] holds. No ownership is duplicated:
+        the law takes the bytes and gives one object. An object that was
+        at [ps] before owns none of these bytes: the program gave them
+        back to [s] ([end_provides_storage], [end_destroyed_storage]).
+        These two axioms are the only source of a [blockR] at [s] when
+        [ps] is not [s], and the model admits them
+        ([unsupported_sound.v]). Thus the model gives no evidence for
+        that case.
       - The axiom [end_provides_storage] (a ghost update from the object
         back to [blockR]) agrees: it does not change [nt], and the object
-        stays live in [nt]. The machine does not run delete-expressions
-        yet: the map [nt] is for a future law that gives the storage back
-        at a delete-expression. *)
-; mem_interp_new_obj : forall m aty ty c ps pobj m' sz al,
+        stays live in [nt]. The axiom [end_destroyed_storage] takes the
+        full token: a model can mark the object as ended in [nt]. The
+        machine does not run delete-expressions yet: the map [nt] is for
+        a future law that gives the storage back at a delete-expression. *)
+; mem_interp_new_obj : forall m aty ty c s ps pobj m' sz al,
     mem_new_obj σ m aty ps pobj m' ->
     scalar_type aty = Some (ty, c) -> size_of σ aty = Some sz -> align_of aty = Some al ->
-    ⎡mem_interp m⎤ -∗ _at ps (blockR sz (cQp.mut 1)) -∗ _at ps (alignedR al) ==∗
-    ⎡mem_interp m'⎤ ∗ provides_storage ps pobj aty ∗ pobj |-> tptstoR ty (cQp.mut 1) Vundef ∗
-    _at pobj (new_token.R 1 (new_token.mk aty ps 0))
+    ⎡mem_interp m⎤ -∗ same_storage s ps -∗
+    _at s (blockR sz (cQp.mut 1)) -∗ _at s (alignedR al) ==∗
+    ⎡mem_interp m'⎤ ∗ provides_storage s pobj aty ∗ pobj |-> tptstoR ty (cQp.mut 1) Vundef ∗
+    _at pobj (new_token.R 1 (new_token.mk aty s 0))
 
   (** A load of the bit-field [f] of a run gives the value of the field in
       the run predicate ([bitfieldsR]). Any fraction is sufficient. This is

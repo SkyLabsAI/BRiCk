@@ -64,20 +64,21 @@ Section with_cpp.
   (** ** Lifting lemmas *)
 
   (** The creation of a new object ([Anew], [mem_interp_new_obj]). *)
-  Lemma mwp_new c aty ty cv ps k sz al Φ :
+  Lemma mwp_new c aty ty cv s ps k sz al Φ :
     plan σ c = Anew aty ps k ->
     scalar_type aty = Some (ty, cv) -> size_of σ aty = Some sz -> align_of aty = Some al ->
-    _at ps (blockR sz (cQp.mut 1)) -∗ _at ps (alignedR al) -∗
-    ▷ (∀ pobj, provides_storage ps pobj aty -∗ pobj |-> tptstoR ty (cQp.mut 1) Vundef -∗
-         _at pobj (new_token.R 1 (new_token.mk aty ps 0)) -∗ WPm (k pobj) Φ) -∗
+    same_storage s ps -∗
+    _at s (blockR sz (cQp.mut 1)) -∗ _at s (alignedR al) -∗
+    ▷ (∀ pobj, provides_storage s pobj aty -∗ pobj |-> tptstoR ty (cQp.mut 1) Vundef -∗
+         _at pobj (new_token.R 1 (new_token.mk aty s 0)) -∗ WPm (k pobj) Φ) -∗
     WPm c Φ.
   Proof.
-    iIntros (Hp Hs Hsz Hal) "B A H". iLöb as "IH". iApply mwp_lift; first by rewrite Hp.
+    iIntros (Hp Hs Hsz Hal) "#S B A H". iLöb as "IH". iApply mwp_lift; first by rewrite Hp.
     iIntros (m) "Hm". iApply fupd_mask_intro; first set_solver. iIntros "Hclose".
     iSplit. { iPureIntro. exists c, m. rewrite /mstep Hp /=. by right. }
     iIntros "!>" (c1 m'). rewrite /mstep Hp /=.
     iIntros ([[pobj [Ha ->]]|[-> ->]]); iMod "Hclose" as "_".
-    - iMod (mem_interp_new_obj with "Hm B A") as "($ & PS & T & N)"; [done..|].
+    - iMod (mem_interp_new_obj with "Hm S B A") as "($ & PS & T & N)"; [done..|].
       iModIntro. by iApply ("H" with "PS T N").
     - iModIntro. iFrame "Hm". by iApply ("IH" with "B A H").
   Qed.
@@ -117,22 +118,22 @@ Section with_cpp.
   (** After the call of the allocation function: the creation of the object
       in the storage at [ps] ([KFnew], [Anew]), then its initialization
       ([wp_opt_initialize]) and the result ([KFnew_ret]). *)
-  Lemma new_tail_sound tu tu' ρ aty oinit ps free (Q : val -> FreeTemps.t -> epred)
+  Lemma new_tail_sound tu tu' ρ aty oinit s ps free (Q : val -> FreeTemps.t -> epred)
       ty c sz al K Φ :
     sub_module tu tu' -> scalar_type aty = Some (ty, c) ->
     size_of σ aty = Some sz -> align_of aty = Some al ->
     (if oinit is None then c else false) = false -> ps <> nullptr ->
-    denoteModule tu' -∗
-    _at ps (blockR sz (cQp.mut 1)) -∗ _at ps (alignedR al) -∗
-    (Forall pobj : ptr, provides_storage ps pobj aty -*
+    denoteModule tu' -∗ same_storage s ps -∗
+    _at s (blockR sz (cQp.mut 1)) -∗ _at s (alignedR al) -∗
+    (Forall pobj : ptr, provides_storage s pobj aty -*
        wp_opt_initialize ρ tu oinit aty pobj (fun free' =>
-         pobj |-> new_token.R 1 (new_token.mk aty ps 0) -* Q (Vptr pobj) (free' >*> free)%free)) -∗
+         pobj |-> new_token.R 1 (new_token.mk aty s 0) -* Q (Vptr pobj) (free' >*> free)%free)) -∗
     (∀ v free, has_type v (Tptr aty) -∗ Q v free -∗
        ∀ w, [| val_related (Tptr aty) v w |] -∗ WPm (Fret (Rval w free), K) Φ) -∗
     WPm (Fret (Rval (Vptr ps) free), KFnew tu' ρ aty oinit :: K) Φ.
   Proof.
-    iIntros (Hsub Hs Hsz Hal Hc Hnull) "#M B A H HK".
-    iApply (mwp_new with "B A"); [by rewrite /= bool_decide_false|done..|].
+    iIntros (Hsub Hs Hsz Hal Hc Hnull) "#M S B A H HK".
+    iApply (mwp_new with "S B A"); [by rewrite /= bool_decide_false|done..|].
     iIntros "!>" (pobj) "#PS T N". iSpecialize ("H" with "PS").
     iDestruct (observe (type_ptr ty pobj) with "T") as "#TP".
     iAssert (has_type (Vptr pobj) (Tptr aty)) as "#HT".
@@ -152,7 +153,8 @@ Section with_cpp.
 
   (** The call of the allocation function [new_fn] with the arguments [es]
       ([wp_args] in the order [nd], [wp_fptr], [interp]): the common part
-      of [wp_operand_new] and [wp_operand_non_allocating_new]. The machine
+      of [wp_operand_new_storage] and
+      [wp_operand_non_allocating_new_storage]. The machine
       evaluates the arguments ([Fargs]), calls the function, and destroys
       the arguments ([KFcall_ret]); the stack then receives the result
       object. *)
@@ -190,7 +192,7 @@ Section with_cpp.
       iIntros "Q". wp_tau. by iApply "HK". }
   Qed.
 
-  Lemma wp_operand_new : RULE (@E__newdelete.wp_operand_new).
+  Lemma wp_operand_new_storage : RULE (@E__newdelete.wp_operand_new_storage).
   Proof.
     intros ρ tu oinit new_fn pa new_args aty Q targs nfty Htargs sz al Hsz Hal.
     rewrite wp_operand_unseal. iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -213,12 +215,13 @@ Section with_cpp.
     iApply (recv_ptr_sound with "H"). iIntros (ps) "H".
     case_bool_decide as Hnull.
     { iApply mwp_loop. by rewrite /= bool_decide_true. }
-    iDestruct "H" as "(A & B & H)".
-    iApply (new_tail_sound with "M B [A] H HK"); [done|done|done|done|done|done|].
+    iDestruct "H" as (s) "(S & A & B & H)".
+    iApply (new_tail_sound with "M S B [A] H HK"); [done|done|done|done|done|done|].
     by rewrite -(alignedR_divide_weaken _ al (new_storage_alignment_divide tu new_fn.1 aty al Hal)).
   Qed.
 
-  Lemma wp_operand_non_allocating_new : RULE (@E__newdelete.wp_operand_non_allocating_new).
+  Lemma wp_operand_non_allocating_new_storage :
+    RULE (@E__newdelete.wp_operand_non_allocating_new_storage).
   Proof.
     intros ρ tu oinit new_fn storage_expr aty Q nfty Hargs.
     rewrite wp_operand_unseal. iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
@@ -238,9 +241,10 @@ Section with_cpp.
     rewrite -Hft.
     iApply mwp_tau; first exact: Hp. iNext.
     iApply (new_call_sound _ _ _ _ [Eint sz Tsize_t; storage_expr] _ _ _ _
-              (fun free res => Exists storage_ptr : ptr,
-                 res |-> primR (Tptr Tvoid) 1$m (Vptr storage_ptr) **
-                 [| storage_ptr <> nullptr |] **
+              (fun free res => Exists p storage_ptr : ptr,
+                 res |-> primR (Tptr Tvoid) 1$m (Vptr p) **
+                 [| p <> nullptr |] **
+                 same_storage storage_ptr p **
                  storage_ptr |-> blockR sz 1$m **
                  storage_ptr |-> alignedR al **
                  (Forall (obj_ptr : ptr),
@@ -251,13 +255,14 @@ Section with_cpp.
               with "M H [] [HK]"); [done|done|done|done|done|done| |].
     { iIntros (x vs ifree free) "H". iDestruct "H" as (sp) "[_ H]".
       iNext. iApply (wp_fptr_frame with "[] H"). iIntros (res) "H".
-      iApply (interp_frame with "[] H"). iIntros "H". iExists sp. iExact "H". }
-    iIntros (acc r) "H". iDestruct "H" as (sp) "(P & %Hnn & B & A & H)".
+      iApply (interp_frame with "[] H"). iIntros "(P & N & H)".
+      iDestruct "H" as (s) "H". iExists sp, s. iFrame "P N H". }
+    iIntros (acc r) "H". iDestruct "H" as (sp s) "(P & %Hnn & S & B & A & H)".
     iApply (recv_ptr_sound _ _ (fun p => [| p = sp |])%I with "[P]").
     { rewrite operand_receive.unlock /=. iExists (Vptr sp).
       rewrite _at_primR. iDestruct "P" as "(_ & _ & $)". by iExists sp. }
     iIntros (ps ->).
-    iApply (new_tail_sound with "M B A H HK"); done.
+    iApply (new_tail_sound with "M S B A H HK"); done.
   Qed.
 End with_cpp.
 
