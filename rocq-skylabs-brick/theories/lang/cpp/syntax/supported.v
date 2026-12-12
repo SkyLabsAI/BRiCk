@@ -239,7 +239,7 @@ Section with_monad.
   (** The builtins with a [wp_builtin] rule (see [logic/builtins.v]). *)
   Definition known_builtin (b : BuiltinFn) : bool :=
     bool_decide (b ∈ [ "__builtin_unreachable"; "__builtin_trap"; "__builtin_expect"
-      ; "move"; "forward"; "__builtin_launder"
+      ; "move"; "forward"; "__builtin_launder"; "__builtin_cpu_supports"
       ; "__builtin_ffs"; "__builtin_ffsl"; "__builtin_ffsll"
       ; "__builtin_ctz"; "__builtin_ctzl"; "__builtin_ctzll"
       ; "__builtin_clz"; "__builtin_clzl"; "__builtin_clzll"
