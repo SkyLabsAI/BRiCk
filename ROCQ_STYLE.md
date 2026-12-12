@@ -20,3 +20,7 @@
 - Avoid explicit qualifications when possible. For example,
   - use `length` rather than `Datatypes.length`.
   - AGENT: When editing code that is meant to be simple, semantics-preserving refactoring, the need for additional qualification should be called out explicitly.
+
+- The suffix `R` marks a `Rep`: use `fooR`, NOT `foo_rep`.
+  `R` is the last letter of the name. Put a variant marker before it:
+  `tptsto_fuzzyR`, NOT `tptstoR_fuzzy`.
