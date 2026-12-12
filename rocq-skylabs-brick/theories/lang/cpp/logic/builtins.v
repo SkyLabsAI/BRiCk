@@ -15,7 +15,55 @@ Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.heap_pred.
 Require Import skylabs.lang.cpp.logic.wp.
 
-#[local] Arguments ERROR {_ _} _%_bs : assert.
+(** ** Endianness *)
+(**
+TODO: Justify these things being in this file, or move them where they
+belong.
+*)
+Section endian_conversion.
+  Context `{Σ : cpp_logic} {σ : genv}.
+
+  Definition to_big_end (sz : bitsize) : Z -> Z :=
+    match genv_byte_order σ with
+    | Little => bswap sz
+    | Big => fun x => x
+    end.
+
+  Definition to_little_end (sz : bitsize) : Z -> Z :=
+    match genv_byte_order σ with
+    | Big => bswap sz
+    | Little => fun x => x
+    end.
+
+  Definition to_end (endianness: endian) (sz: bitsize) : Z -> Z :=
+    match endianness with
+    | Big    => to_big_end sz
+    | Little => to_little_end sz
+    end.
+
+  Definition of_big_end := @to_big_end.
+  (** move to builtins.v *)
+  Definition of_little_end := @to_little_end.
+  (** move to builtins.v *)
+  Definition of_end := @to_end.
+
+End endian_conversion.
+
+Section specs.
+  Context `{Σ : cpp_logic, σ : genv}.
+
+  Definition ffs_spec sz (n : Z) (Q : val -> epred) : mpred :=
+    [| has_type_prop (Vint n) (Tnum sz Signed) |] ** Q (Vint (first_set (int_rank.bitsize sz) n)).
+
+  Definition ctz_spec sz (n : Z) (Q : val -> epred) : mpred :=
+    [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] ** Q (Vint (trailing_zeros (int_rank.bitsize sz) n)).
+
+  Definition clz_spec sz (n : Z) (Q : val -> epred) : mpred :=
+    [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] **
+    Q (Vint (leading_zeros (int_rank.bitsize sz) n)).
+End specs.
+
+Module Type BUILTINS_BASE.
 
 (** ** Wp Semantics for builtins *)
 (**
@@ -38,32 +86,8 @@ Section wp_builtin.
     (|={top}=> wp_builtin b fty args (fun v => |={top}=> Q v))
     |-- wp_builtin b fty args Q.
 
-  #[local] Notation PROPER R := (
-    ∀ b fty args,
-    Proper (pointwise_relation _ R ==> R) (wp_builtin b fty args)
-  ) (only parsing).
-  #[global] Instance: Params (@wp_builtin) 6 := {}.
-  #[global] Instance wp_builtin_mono : PROPER bi_entails.
-  Proof.
-    intros * Q1 Q2 HQ.
-    iApply wp_builtin_frame. iIntros (?).
-    by iApply HQ.
-  Qed.
-  #[global] Instance wp_builtin_flip_mono : PROPER (flip bi_entails).
-  Proof. repeat intro. exact: wp_builtin_mono. Qed.
-  #[global] Instance wp_builtin_proper : PROPER equiv.
-  Proof. intros * Q1 Q2 HQ. by split'; apply: wp_builtin_mono=>?; rewrite HQ. Qed.
-
   #[local] Notation Tfunction ret args :=
     (Tfunction $ FunctionType ret args).
-
-  Lemma wp_unreachable : forall Q,
-      False |-- wp_builtin "__builtin_unreachable" (Tfunction Tvoid nil) nil Q.
-  Proof. intros. iIntros "[]". Qed.
-
-  Lemma wp_trap : forall Q,
-      False |-- wp_builtin "__builtin_trap" (Tfunction Tvoid nil) nil Q.
-  Proof. intros. iIntros "[]". Qed.
 
   Axiom wp_expect : forall exp c Q,
       Q exp |-- wp_builtin "__builtin_expect" (Tfunction Tlong (Tlong :: Tlong :: nil)) (exp :: c :: nil) Q.
@@ -83,9 +107,6 @@ Section wp_builtin.
 
   (* Returns one plus the index of the least significant 1-bit of x,
      or if x is zero, returns zero. *)
-  Definition ffs_spec sz (n : Z) (Q : val -> epred) : mpred :=
-    [| has_type_prop (Vint n) (Tnum sz Signed) |] ** Q (Vint (first_set (int_rank.bitsize sz) n)).
-
   Axiom wp_ffs : forall c Q,
           ffs_spec int_rank.Iint c Q
       |-- wp_builtin "__builtin_ffs" (Tfunction Tint (Tint :: nil)) (Vint c :: nil) Q.
@@ -101,9 +122,6 @@ Section wp_builtin.
   (* Returns the number of trailing 0-bits in x, starting at the least
      significant bit position. If x is 0, the result is undefined. *)
 
-  Definition ctz_spec sz (n : Z) (Q : val -> epred) : mpred :=
-    [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] ** Q (Vint (trailing_zeros (int_rank.bitsize sz) n)).
-
   Axiom wp_ctz : forall c Q,
           ctz_spec int_rank.Iint c Q
       |-- wp_builtin "__builtin_ctz" (Tfunction Tint (Tuint :: nil)) (Vint c :: nil) Q.
@@ -118,10 +136,6 @@ Section wp_builtin.
 
   (* Returns the number of leading 0-bits in x, starting at the most significant
      bit position. If x is 0, the result is undefined. *)
-  Definition clz_spec sz (n : Z) (Q : val -> epred) : mpred :=
-    [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] **
-    Q (Vint (leading_zeros (int_rank.bitsize sz) n)).
-
   Axiom wp_clz : forall c Q,
           clz_spec int_rank.Iint c Q
       |-- wp_builtin "__builtin_clz" (Tfunction Tint (Tuint :: nil)) (Vint c :: nil) Q.
@@ -164,40 +178,43 @@ Section wp_builtin.
           (Vptr res :: nil) Q.
 
 End wp_builtin.
+End BUILTINS_BASE.
 
-(** ** Endianness *)
-(**
-TODO: Justify these things being in this file, or move them where they
-belong.
-*)
-Section endian_conversion.
-  Context `{Σ : cpp_logic} {σ : genv}.
+Module Type BUILTINS_DERIVED (Import B : BUILTINS_BASE).
 
-  Definition to_big_end (sz : bitsize) : Z -> Z :=
-    match genv_byte_order σ with
-    | Little => bswap sz
-    | Big => fun x => x
-    end.
+#[local] Arguments ERROR {_ _} _%_bs : assert.
 
-  Definition to_little_end (sz : bitsize) : Z -> Z :=
-    match genv_byte_order σ with
-    | Big => bswap sz
-    | Little => fun x => x
-    end.
+Section wp_builtin.
+  Context `{Σ : cpp_logic, σ : genv}.
+  Implicit Types (Q : val -> epred).
 
-  Definition to_end (endianness: endian) (sz: bitsize) : Z -> Z :=
-    match endianness with
-    | Big    => to_big_end sz
-    | Little => to_little_end sz
-    end.
+  #[local] Notation PROPER R := (
+    ∀ b fty args,
+    Proper (pointwise_relation _ R ==> R) (wp_builtin b fty args)
+  ) (only parsing).
+  #[global] Instance: Params (@wp_builtin) 6 := {}.
+  #[global] Instance wp_builtin_mono : PROPER bi_entails.
+  Proof.
+    intros * Q1 Q2 HQ.
+    iApply wp_builtin_frame. iIntros (?).
+    by iApply HQ.
+  Qed.
+  #[global] Instance wp_builtin_flip_mono : PROPER (flip bi_entails).
+  Proof. repeat intro. exact: wp_builtin_mono. Qed.
+  #[global] Instance wp_builtin_proper : PROPER equiv.
+  Proof. intros * Q1 Q2 HQ. by split'; apply: wp_builtin_mono=>?; rewrite HQ. Qed.
 
-  Definition of_big_end := @to_big_end.
-  (** move to builtins.v *)
-  Definition of_little_end := @to_little_end.
-  (** move to builtins.v *)
-  Definition of_end := @to_end.
+  #[local] Notation Tfunction ret args :=
+    (Tfunction $ FunctionType ret args).
 
-End endian_conversion.
+  Lemma wp_unreachable : forall Q,
+      False |-- wp_builtin "__builtin_unreachable" (Tfunction Tvoid nil) nil Q.
+  Proof. intros. iIntros "[]". Qed.
+
+  Lemma wp_trap : forall Q,
+      False |-- wp_builtin "__builtin_trap" (Tfunction Tvoid nil) nil Q.
+  Proof. intros. iIntros "[]". Qed.
+End wp_builtin.
 
 (** ** Builtin functions *)
 
@@ -321,3 +338,13 @@ Section with_Σ.
     |-- Cbn (Reduce (wp_builtin_func' true b fty args Q)).
   Proof. done. Qed.
 End with_Σ.
+
+End BUILTINS_DERIVED.
+
+Module Type BUILTINS_SIG := BUILTINS_BASE <+ BUILTINS_DERIVED.
+
+(** The instance for BRiCk. [Include] of a module type declares its
+    parameters and axioms, and defines the rest. *)
+Module Export builtins <: BUILTINS_SIG.
+  Include BUILTINS_SIG.
+End builtins.

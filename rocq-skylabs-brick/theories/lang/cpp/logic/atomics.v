@@ -17,6 +17,8 @@ Require Import skylabs.lang.cpp.logic.call.
 
 Export skylabs.iris.extra.bi.atomic1.
 
+Module Type ATOMICS_SIG (Import WPE : WPE_SIG).
+
 #[local] Open Scope Z_scope.
 
 Section with_Σ.
@@ -575,3 +577,10 @@ Section with_Σ.
   Definition AU1_atom_nand_fetch_cst
     := AU1_atom_xxx_fetch_cst _ _ wp_atom_nand_fetch_cst.
 End with_Σ.
+
+End ATOMICS_SIG.
+
+(** The parameters and axioms of BRiCk. *)
+Module Export ATOMICS <: ATOMICS_SIG WPE.
+  Include ATOMICS_SIG WPE.
+End ATOMICS.

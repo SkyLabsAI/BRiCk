@@ -55,20 +55,6 @@ Section with_prop.
     iIntros "X Y Z"; iApply "X"; iApply "Y"; eauto.
   Qed.
 End with_prop.
-Ltac do_frame :=
-  repeat match goal with
-    | |- environments.envs_entails _ ?X =>
-        match X with
-        | _ => iIntros (?)
-        | ((_ ** _) -* (_ ** _)) => iApply sep_frame
-        | ((_ -* _) -* (_ -* _)) => iApply wand_frame
-        | ((bi_forall _) -* (bi_forall _)) => iApply forall_frame; iIntros (?)
-        | ((bi_exist _) -* (bi_exist _)) => iApply exists_frame; iIntros (?)
-        | _ => iApply wp_fptr_frame; iIntros (?)
-        | _ => iApply interp_frame
-        | _ => iApply operand_receive_frame
-        end; eauto
-    end.
 (* END: upstream *)
 
 
@@ -228,7 +214,96 @@ End delete_operator.
 (* END: refactor this *)
 
 
-Module Type Expr__newdelete.
+Definition new_implicits (pass_align : bool) (sz al : N) : list Expr :=
+  (* the evaluation of these expressions implicitly check that the
+     values are representable in their respective types *)
+  [Eint sz Tsize_t] ++
+    if pass_align
+    then [Ecast (Cintegral Talign_val_t) (Eint al Tsize_t)]
+    else [].
+
+(** The token of a new-expression. It does not use the weakest preconditions.
+    Thus it is not in the module type [Expr__newdelete]: each module of that
+    type uses this declaration. *)
+Module new_token.
+  #[local] Open Scope free_scope.
+  #[local] Arguments size_of {_} _ : assert.
+
+  Record t := mk
+    { alloc_ty : type
+    ; storage_ptr : ptr
+    ; overhead : N
+    }.
+
+  Definition mkBase  `{σ : genv} ty storage_base (overhead : N)
+    := mk ty (storage_base .[ Tbyte ! overhead ]) overhead.
+
+  #[global] Notation storage_base d
+    := (d.(storage_ptr) .[ Tuchar ! - d.(overhead) ]).
+
+  Parameter R : forall `{Σ : cpp_logic} {σ : genv} (q : Qp) (data : t), Rep.
+  #[global] Arguments R {_ _ _ σ} _%_Qp _%_N.
+
+  Section with_cpp_logic.
+    Context `{Σ : cpp_logic} {σ : genv}.
+
+    #[global] Declare Instance Observe_provides_storage : forall obj q d,
+        Observe (provides_storage d.(storage_ptr) obj d.(alloc_ty))
+          (obj |-> R q d).
+
+    #[global] Declare Instance Observe_type_size : forall q d,
+        Observe [| exists sz, size_of d.(alloc_ty) = Some sz |]
+          (R q d).
+
+    #[global] Declare Instance R_frac :
+      FracSplittable_1 R.
+    #[global] Declare Instance R_agree :
+      AgreeF1 R.
+
+    (** This guarantees that non-array allocations have 0 overhead bytes.
+
+        This is supported by <https://eel.is/c++draft/expr.new#17>.
+
+        > When a new-expression calls an allocation function and that allocation
+        > has not been extended, the new-expression passes the amount of space
+        > requested to the allocation function as the first argument of type std​::​size_t.
+        > That argument shall be no less than the size of the object being created;
+        > it may be greater than the size of the object being created only if
+        > the object is an array and the allocation function is not a non-allocating
+        > form ([new.delete.placement]). For arrays of char, unsigned char, and std​::​byte,
+        > the difference between the result of the new-expression and the address returned
+        > by the allocation function shall be an integral multiple of the strictest
+        > fundamental alignment requirement of any object type whose size is no greater
+        > than the size of the array being created.
+     *)
+    #[global] Declare Instance new_token_non_array_0_overhead : forall ty q storage_p overhead,
+        TCEq (is_array_type ty) false ->
+        Observe [| overhead = 0%N |] (R q $ mk ty storage_p overhead).
+
+  End with_cpp_logic.
+End new_token.
+
+Module Type Expr__newdelete
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import CALL : CALL_F WPE CONST DESTROY INITIALIZERS).
+
+Ltac do_frame :=
+  repeat match goal with
+    | |- environments.envs_entails _ ?X =>
+        match X with
+        | _ => iIntros (?)
+        | ((_ ** _) -* (_ ** _)) => iApply sep_frame
+        | ((_ -* _) -* (_ -* _)) => iApply wand_frame
+        | ((bi_forall _) -* (bi_forall _)) => iApply forall_frame; iIntros (?)
+        | ((bi_exist _) -* (bi_exist _)) => iApply exists_frame; iIntros (?)
+        | _ => iApply wp_fptr_frame; iIntros (?)
+        | _ => iApply interp_frame
+        | _ => iApply operand_receive_frame
+        end; eauto
+    end.
 
   (** Only the global allocation functions without an alignment
       parameter are required to provide alignment of
@@ -339,61 +414,6 @@ Module Type Expr__newdelete.
 
   #[global] Notation Tbyte := Tuchar (only parsing).
 
-  Module new_token.
-    Record t := mk
-      { alloc_ty : type
-      ; storage_ptr : ptr
-      ; overhead : N
-      }.
-
-    Definition mkBase  `{σ : genv} ty storage_base (overhead : N)
-      := mk ty (storage_base .[ Tbyte ! overhead ]) overhead.
-
-    #[global] Notation storage_base d
-      := (d.(storage_ptr) .[ Tuchar ! - d.(overhead) ]).
-
-    Parameter R : forall `{Σ : cpp_logic} {σ : genv} (q : Qp) (data : t), Rep.
-    #[global] Arguments R {_ _ _ σ} _%_Qp _%_N.
-
-    Section with_cpp_logic.
-      Context `{Σ : cpp_logic} {σ : genv}.
-
-      #[global] Declare Instance Observe_provides_storage : forall obj q d,
-          Observe (provides_storage d.(storage_ptr) obj d.(alloc_ty))
-            (obj |-> R q d).
-
-      #[global] Declare Instance Observe_type_size : forall q d,
-          Observe [| exists sz, size_of d.(alloc_ty) = Some sz |]
-            (R q d).
-
-      #[global] Declare Instance R_frac :
-        FracSplittable_1 R.
-      #[global] Declare Instance R_agree :
-        AgreeF1 R.
-
-      (** This guarantees that non-array allocations have 0 overhead bytes.
-
-          This is supported by <https://eel.is/c++draft/expr.new#17>.
-
-          > When a new-expression calls an allocation function and that allocation
-          > has not been extended, the new-expression passes the amount of space
-          > requested to the allocation function as the first argument of type std​::​size_t.
-          > That argument shall be no less than the size of the object being created;
-          > it may be greater than the size of the object being created only if
-          > the object is an array and the allocation function is not a non-allocating
-          > form ([new.delete.placement]). For arrays of char, unsigned char, and std​::​byte,
-          > the difference between the result of the new-expression and the address returned
-          > by the allocation function shall be an integral multiple of the strictest
-          > fundamental alignment requirement of any object type whose size is no greater
-          > than the size of the array being created.
-       *)
-      #[global] Declare Instance new_token_non_array_0_overhead : forall ty q storage_p overhead,
-          TCEq (is_array_type ty) false ->
-          Observe [| overhead = 0%N |] (new_token.R q $ new_token.mk ty storage_p overhead).
-
-    End with_cpp_logic.
-  End new_token.
-
   Section with_cpp_logic.
     Context `{Σ : cpp_logic} {σ : genv}.
 
@@ -471,14 +491,6 @@ Module Type Expr__newdelete.
            Question: Is it possible for the C++ abstract machine to pass an
            alignment that is different than the alignment of the object type?
          *)
-        Definition new_implicits (pass_align : bool) (sz al : N) : list Expr :=
-          (* the evaluation of these expressions implicitly check that the
-             values are representable in their respective types *)
-          [Eint sz Tsize_t] ++
-            if pass_align
-            then [Ecast (Cintegral Talign_val_t) (Eint al Tsize_t)]
-            else [].
-
         Axiom wp_operand_new :
           forall (oinit : option Expr)
             new_fn (pass_align : bool) new_args aty Q targs
@@ -1068,6 +1080,6 @@ Module Type Expr__newdelete.
   End delete.
 End Expr__newdelete.
 
-Declare Module E__newdelete : Expr__newdelete.
+Declare Module E__newdelete : Expr__newdelete WPE const destroy initializers call.
 
 Export E__newdelete.

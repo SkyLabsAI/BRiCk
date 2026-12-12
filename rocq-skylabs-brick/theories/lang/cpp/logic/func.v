@@ -30,11 +30,14 @@ Lemma wand_frame {PROP : bi} (R Q Q' : PROP) :
   Q -* Q' |-- (R -* Q) -* (R -* Q').
 Proof. iIntros "Q W R". iApply ("Q" with "(W R)"). Qed.
 
+(** The first part of this file does not use the weakest preconditions. It is
+    not in the functor. Thus each instance of the functor has the same
+    definitions (for example [derivationsR]). *)
+
 #[local] Set Printing Coercions.
 
 #[local] Arguments ERROR {_ _} _%_bs.
 #[local] Arguments UNSUPPORTED {_ _} _%_bs.
-#[local] Arguments wpi : simpl never.
 
 #[local] Remove Hints Ar_Definite CC_C : typeclass_instances.
 
@@ -462,6 +465,15 @@ Section with_cpp.
     iIntros "[$ $] $ $".
   Qed.
 End with_cpp.
+
+Module Type FUNC_F
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import BUILTINS : BUILTINS_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY).
+
+#[local] Arguments wpi : simpl never.
 
 (** ** Binding parameters *)
 
@@ -1539,3 +1551,11 @@ Definition dtor_ok `{Σ : cpp_logic, σ : genv} (tu : translation_unit)
   [| type_of_spec spec = type_of_value (Odestructor dtor) |] **
   □ Forall (Q : ptr -> mpred) vals,
   spec.(fs_spec) vals Q -* wp_dtor tu dtor vals Q.
+
+End FUNC_F.
+
+(** The instance for BRiCk. [Include] of a module type declares its
+    parameters and axioms, and defines the rest. *)
+Module Export func <: FUNC_F WPE const builtins destroy initializers.
+  Include FUNC_F WPE const builtins destroy initializers.
+End func.

@@ -23,30 +23,6 @@ Section defs.
   Implicit Types (ty : decltype) (Q : epred).
 
   (*
-  [wp_const tu from to addr ty Q] replaces the [from] ownership of
-  [ty] at [addr] with [to] ownership and then proceeds as [Q].
-
-  This is used to implement [wp_make_const] and [wp_make_mutable].
-
-  TODO: Consider adjusting the [wp_const] theory to use [sub_module]
-  rather than [type_table_le] both for consistency and to benefit from
-  the [RewriteRelation] instance.
-
-  TODO: Consider reordering arguments to [wp_const] in order to bump
-  [Params], ease the statement of [Proper] instances, and speed up
-  setoid rewriting.
-  *)
-  Parameter wp_const : forall (tu : translation_unit) {σ : genv} (from to : cQp.t) (addr : ptr) (ty : decltype) (Q : epred), mpred.
-
-  Axiom wp_const_frame : forall tu tu' f t a ty Q Q',
-    type_table_le tu.(types) tu'.(types) ->
-    Q -* Q' |-- wp_const tu f t a ty Q -* wp_const tu' f t a ty Q'.
-
-  Axiom wp_const_shift : forall tu f t a ty Q,
-    (|={top}=> wp_const tu f t a ty (|={top}=> Q))
-    |-- wp_const tu f t a ty Q.
-
-  (*
   TODO this needs to be extended because if it is casting <<volatile>>,
   then it needs to descend under <<const>>
   *)
@@ -153,6 +129,37 @@ Section defs.
       | Tauto
       | Tresult_parenlist _ _ => False
       end%I.
+End defs.
+
+Module Type CONST_BASE.
+
+Section defs.
+  Context `{Σ : cpp_logic, σ : genv}.
+  Implicit Types (ty : decltype) (Q : epred).
+
+  (*
+  [wp_const tu from to addr ty Q] replaces the [from] ownership of
+  [ty] at [addr] with [to] ownership and then proceeds as [Q].
+
+  This is used to implement [wp_make_const] and [wp_make_mutable].
+
+  TODO: Consider adjusting the [wp_const] theory to use [sub_module]
+  rather than [type_table_le] both for consistency and to benefit from
+  the [RewriteRelation] instance.
+
+  TODO: Consider reordering arguments to [wp_const] in order to bump
+  [Params], ease the statement of [Proper] instances, and speed up
+  setoid rewriting.
+  *)
+  Parameter wp_const : forall (tu : translation_unit) {σ : genv} (from to : cQp.t) (addr : ptr) (ty : decltype) (Q : epred), mpred.
+
+  Axiom wp_const_frame : forall tu tu' f t a ty Q Q',
+    type_table_le tu.(types) tu'.(types) ->
+    Q -* Q' |-- wp_const tu f t a ty Q -* wp_const tu' f t a ty Q'.
+
+  Axiom wp_const_shift : forall tu f t a ty Q,
+    (|={top}=> wp_const tu f t a ty (|={top}=> Q))
+    |-- wp_const tu f t a ty Q.
 
   (* NOTE: we prefer an entailment ([|--]) to a bi-entailment ([-|-]) or an equality
      to be conservative.
@@ -160,6 +167,14 @@ Section defs.
   Axiom wp_const_intro : forall tu f t a ty Q,
     Reduce (wp_const_body (wp_const tu) tu f t a ty Q)
     |-- wp_const tu f t a ty Q.
+End defs.
+End CONST_BASE.
+
+Module Type CONST_DERIVED (Import B : CONST_BASE).
+
+Section defs.
+  Context `{Σ : cpp_logic, σ : genv}.
+  Implicit Types (ty : decltype) (Q : epred).
 
   Lemma wp_const_value_type_intro tu from to (p : ptr) ty Q :
     is_value_type ty ->
@@ -358,3 +373,13 @@ End defs.
 
 Notation wp_make_const tu := (wp_const tu 1$m 1$c).
 Notation wp_make_mutable tu := (wp_const tu 1$c 1$m).
+
+End CONST_DERIVED.
+
+Module Type CONST_SIG := CONST_BASE <+ CONST_DERIVED.
+
+(** The instance for BRiCk. [Include] of a module type declares its
+    parameters and axioms, and defines the rest. *)
+Module Export const <: CONST_SIG.
+  Include CONST_SIG.
+End const.

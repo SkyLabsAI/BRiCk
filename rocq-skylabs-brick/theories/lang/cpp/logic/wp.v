@@ -330,7 +330,6 @@ Record bf_designator : Set := Build_bf_designator
 #[global] Instance bf_designator_eq_dec : EqDecision bf_designator.
 Proof. solve_decision. Defined.
 
-Module WPE.
 Section with_cpp.
   Context `{Σ : cpp_logic}.
 
@@ -701,6 +700,51 @@ Section with_cpp.
   Qed.
 
 
+  (* A type is callable against a type table if all of its arguments and return
+     type are [complete_type]s.
+
+     This effectively means that there is enough information to determine the
+     calling convention.
+   *)
+  Definition callable_type (tt : type_table) (t : type) : Prop :=
+    match t with
+    | Tfunction ft =>
+        match drop_qualifiers ft.(ft_return) with
+        | Tvoid => True
+        | _ => complete_type tt ft.(ft_return)
+        end /\ List.Forall (complete_type tt) ft.(ft_params)
+    | _ => False
+    end.
+
+
+  Lemma callable_type_respects_sub_table te1 te2 t :
+    type_table_le te1 te2 ->
+    callable_type te1 t → callable_type te2 t.
+  Proof.
+    intros Htt.
+    unfold callable_type.
+    have Hct := complete_type_respects_sub_table _ _ _ Htt.
+    case_match => //; [].
+    move => [H1 H2]; split.
+    - revert H1. case_match; by eauto.
+    - revert H2. move : (ft_params _). clear -Hct.
+      elim => [|p ps IHps] H1; inversion H1; econstructor; eauto.
+  Qed.
+
+  Lemma callable_type_respects_sub_module tu1 tu2 t :
+    sub_module tu1 tu2 ->
+    callable_type (types tu1) t → callable_type (types tu2) t.
+  Proof. move => [????]. by apply: callable_type_respects_sub_table. Qed.
+
+End with_cpp.
+
+(** The weakest preconditions and their axioms. A model of the program
+    logic implements this module type. *)
+Module Type WPE_BASE.
+Section with_cpp.
+  Context `{Σ : cpp_logic}.
+
+
   (* The expressions in the C++ language are categorized into five
    * "value categories" as defined in:
    *    http://eel.is/c++draft/expr.prop#basic.lval-1
@@ -782,66 +826,8 @@ Section with_cpp.
       sub_module tu1 tu2 ->
       Forall v f, k1 v f -* k2 v f |-- @wp_lval σ tu1 ρ e k1 -* @wp_lval σ tu2 ρ e k2.
 
-  Section wp_lval_proper.
-    Context {σ : genv}.
-
-    #[local] Notation PROPER M R :=
-      (Proper (M ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ R) ==> R) (@wp_lval σ)) (only parsing).
-
-    #[global] Declare Instance wp_lval_ne : forall n, PROPER eq (dist n).
-
-    #[global] Instance wp_lval_mono : PROPER sub_module (⊢).
-    Proof.
-      repeat red. intros; subst.
-      iIntros "X". iRevert "X".
-      iApply wp_lval_frame; eauto.
-      iIntros (v). iIntros (f). iApply H2.
-    Qed.
-
-    #[global] Instance wp_lval_flip_mono : PROPER (flip sub_module) (flip (⊢)).
-    Proof. repeat intro. red. apply: wp_lval_mono; eauto. Qed.
-
-    #[global] Instance wp_lval_proper : PROPER eq (⊣⊢).
-    Proof.
-      do 12 intro; subst.
-      split'; apply wp_lval_mono; try done.
-      all: by move => ??; rewrite H2.
-    Qed.
-  End wp_lval_proper.
-
-  Section wp_lval.
-    Context {σ : genv} (tu : translation_unit) (ρ : region) (e : Expr).
-    #[local] Notation WP := (wp_lval tu ρ e) (only parsing).
-    Implicit Types P : mpred.
-    Implicit Types Q : ptr → FreeTemps → epred.
-
-    Lemma wp_lval_wand Q1 Q2 : WP Q1 |-- (∀ v f, Q1 v f -* Q2 v f) -* WP Q2.
-    Proof. iIntros "Hwp HK". by iApply (wp_lval_frame with "HK Hwp"). Qed.
-    Lemma fupd_wp_lval Q : (|={top}=> WP Q) |-- WP Q.
-    Proof.
-      rewrite -{2}wp_lval_shift. apply fupd_elim. rewrite -fupd_intro.
-      iIntros "Hwp". iApply (wp_lval_wand with "Hwp"). auto.
-    Qed.
-    Lemma wp_lval_fupd Q : WP (λ v f, |={top}=> Q v f) |-- WP Q.
-    Proof. iIntros "Hwp". by iApply (wp_lval_shift with "[$Hwp]"). Qed.
-
-    (* proof mode *)
-    #[global] Instance elim_modal_fupd_wp_lval p P Q :
-      ElimModal True p false (|={top}=> P) P (WP Q) (WP Q).
-    Proof.
-      rewrite /ElimModal. rewrite bi.intuitionistically_if_elim/=.
-      by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_lval.
-    Qed.
-    #[global] Instance elim_modal_bupd_wp_lval p P Q :
-      ElimModal True p false (|==> P) P (WP Q) (WP Q).
-    Proof.
-      rewrite /ElimModal (bupd_fupd top). exact: elim_modal_fupd_wp_lval.
-    Qed.
-    #[global] Instance add_modal_fupd_wp_lval P Q : AddModal (|={top}=> P) P (WP Q).
-    Proof.
-      rewrite/AddModal. by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_lval.
-    Qed.
-  End wp_lval.
+  #[global] Declare Instance wp_lval_ne : forall {σ : genv} n,
+    Proper (eq ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ (dist n)) ==> dist n) (@wp_lval σ).
 
   (** ** Glvalues that may denote bit-fields *)
   (* BEGIN wp_bitfield_glval *)
@@ -874,66 +860,8 @@ Section with_cpp.
       sub_module tu1 tu2 ->
       Forall v f, k1 v f -* k2 v f |-- @wp_bitfield_glval σ tu1 ρ e k1 -* @wp_bitfield_glval σ tu2 ρ e k2.
 
-  Section wp_bitfield_glval_proper.
-    Context {σ : genv}.
-
-    #[local] Notation PROPER M R :=
-      (Proper (M ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ R) ==> R) (@wp_bitfield_glval σ)) (only parsing).
-
-    #[global] Declare Instance wp_bitfield_glval_ne : forall n, PROPER eq (dist n).
-
-    #[global] Instance wp_bitfield_glval_mono : PROPER sub_module (⊢).
-    Proof.
-      repeat red. intros; subst.
-      iIntros "X". iRevert "X".
-      iApply wp_bitfield_glval_frame; eauto.
-      iIntros (v). iIntros (f). iApply H2.
-    Qed.
-
-    #[global] Instance wp_bitfield_glval_flip_mono : PROPER (flip sub_module) (flip (⊢)).
-    Proof. repeat intro. red. apply: wp_bitfield_glval_mono; eauto. Qed.
-
-    #[global] Instance wp_bitfield_glval_proper : PROPER eq (⊣⊢).
-    Proof.
-      do 12 intro; subst.
-      split'; apply wp_bitfield_glval_mono; try done.
-      all: by move => ??; rewrite H2.
-    Qed.
-  End wp_bitfield_glval_proper.
-
-  Section wp_bitfield_glval.
-    Context {σ : genv} (tu : translation_unit) (ρ : region) (e : Expr).
-    #[local] Notation WP := (wp_bitfield_glval tu ρ e) (only parsing).
-    Implicit Types P : mpred.
-    Implicit Types Q : ptr * option bf_designator → FreeTemps → epred.
-
-    Lemma wp_bitfield_glval_wand Q1 Q2 : WP Q1 |-- (∀ v f, Q1 v f -* Q2 v f) -* WP Q2.
-    Proof. iIntros "Hwp HK". by iApply (wp_bitfield_glval_frame with "HK Hwp"). Qed.
-    Lemma fupd_wp_bitfield_glval Q : (|={top}=> WP Q) |-- WP Q.
-    Proof.
-      rewrite -{2}wp_bitfield_glval_shift. apply fupd_elim. rewrite -fupd_intro.
-      iIntros "Hwp". iApply (wp_bitfield_glval_wand with "Hwp"). auto.
-    Qed.
-    Lemma wp_bitfield_glval_fupd Q : WP (λ v f, |={top}=> Q v f) |-- WP Q.
-    Proof. iIntros "Hwp". by iApply (wp_bitfield_glval_shift with "[$Hwp]"). Qed.
-
-    (* proof mode *)
-    #[global] Instance elim_modal_fupd_wp_bitfield_glval p P Q :
-      ElimModal True p false (|={top}=> P) P (WP Q) (WP Q).
-    Proof.
-      rewrite /ElimModal. rewrite bi.intuitionistically_if_elim/=.
-      by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_bitfield_glval.
-    Qed.
-    #[global] Instance elim_modal_bupd_wp_bitfield_glval p P Q :
-      ElimModal True p false (|==> P) P (WP Q) (WP Q).
-    Proof.
-      rewrite /ElimModal (bupd_fupd top). exact: elim_modal_fupd_wp_bitfield_glval.
-    Qed.
-    #[global] Instance add_modal_fupd_wp_bitfield_glval P Q : AddModal (|={top}=> P) P (WP Q).
-    Proof.
-      rewrite/AddModal. by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_bitfield_glval.
-    Qed.
-  End wp_bitfield_glval.
+  #[global] Declare Instance wp_bitfield_glval_ne : forall {σ : genv} n,
+    Proper (eq ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ (dist n)) ==> dist n) (@wp_bitfield_glval σ).
 
   (** * prvalue *)
   (*
@@ -1014,6 +942,253 @@ Section with_cpp.
   Axiom wp_init_type_equiv : forall (σ : genv) tu ρ ty1 ty2 p e Q,
     ty1 ≡ ty2 -> wp_init tu ρ ty1 p e Q -|- wp_init tu ρ ty2 p e Q.
 
+  #[global] Declare Instance wp_init_ne : forall {σ : genv} n,
+    Proper (eq ==> eq ==> equiv ==> eq ==> eq ==> pointwise_relation _ (dist n) ==> dist n) (@wp_init σ).
+
+  (* BEGIN wp_operand *)
+  (* evaluate a prvalue that "computes the value of an operand of an operator"
+   *)
+  Parameter wp_operand : forall {resolve:genv}, translation_unit -> region -> Expr -> M val.
+  (* END wp_operand *)
+
+  Axiom wp_operand_shift : forall {σ:genv} tu ρ e Q,
+      (|={top}=> wp_operand tu ρ e (fun v free => |={top}=> Q v free))
+    ⊢ wp_operand (resolve:=σ) tu ρ e Q.
+
+  Axiom wp_operand_models : forall {σ:genv} tu ρ e Q,
+      denoteModule tu -* wp_operand tu ρ e Q
+    ⊢ wp_operand tu ρ e Q.
+
+  Axiom wp_operand_frame :
+    forall σ tu1 tu2 ρ e k1 k2,
+      sub_module tu1 tu2 ->
+      Forall v f, k1 v f -* k2 v f |-- @wp_operand σ tu1 ρ e k1 -* @wp_operand σ tu2 ρ e k2.
+
+  (** C++ evaluation semantics guarantees that all expressions of type [t] that
+      evaluate without UB evaluate to a well-typed value of type [t] *)
+  Axiom wp_operand_well_typed : forall {σ : genv} tu ρ e Q,
+        wp_operand tu ρ e (fun v frees => has_type v (type_of e) -* Q v frees)
+    |-- wp_operand tu ρ e Q.
+
+  #[global] Declare Instance wp_operand_ne : forall {σ : genv} n,
+    Proper (eq ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ (dist n)) ==> dist n) (@wp_operand σ).
+
+  (** * xvalues *)
+
+  (* evaluate an expression as an xvalue *)
+  Parameter wp_xval
+    : forall {resolve:genv}, translation_unit -> region -> Expr -> M ptr.
+
+  Axiom wp_xval_well_typed : forall {σ:genv} tu ρ e Q,
+      wp_xval tu ρ e (fun v free => reference_to (type_of e) v -* Q v free)
+    ⊢ wp_xval tu ρ e Q.
+
+  Axiom wp_xval_shift : forall {σ:genv} tu ρ e Q,
+      (|={top}=> wp_xval tu ρ e (fun v free => |={top}=> Q v free))
+    ⊢ wp_xval tu ρ e Q.
+
+  Axiom wp_xval_models : forall {σ:genv} tu ρ e Q,
+      denoteModule tu -* wp_xval tu ρ e Q
+    ⊢ wp_xval tu ρ e Q.
+
+  Axiom wp_xval_frame : forall σ tu1 tu2 ρ e k1 k2,
+      sub_module tu1 tu2 ->
+      Forall v f, k1 v f -* k2 v f |-- @wp_xval σ tu1 ρ e k1 -* @wp_xval σ tu2 ρ e k2.
+
+  #[global] Declare Instance wp_xval_ne : forall {σ : genv} n,
+    Proper (eq ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ (dist n)) ==> dist n) (@wp_xval σ).
+
+  (** * Statements *)
+
+  (* evaluate a statement *)
+  Parameter wp
+    : forall {resolve:genv}, translation_unit -> region -> Stmt -> KpredI -> mpred.
+
+  #[global] Declare Instance wp_ne : forall σ n,
+    Proper (eq ==> eq ==> eq ==> dist n ==> dist n) (@wp σ).
+
+  Axiom wp_shift : forall σ tu ρ s Q,
+      (|={top}=> wp tu ρ s (|={top}=> Q))
+    ⊢ wp (resolve:=σ) tu ρ s Q.
+
+  Axiom wp_models : forall σ tu ρ s Q,
+      denoteModule tu -* wp tu ρ s Q
+    ⊢ wp (resolve:=σ) tu ρ s Q.
+
+  Axiom wp_frame : forall {σ : genv} tu1 tu2 ρ s (k1 k2 : KpredI),
+      sub_module tu1 tu2 ->
+      (Forall rt : ReturnType, k1 rt -* k2 rt) |-- wp tu1 ρ s k1 -* wp tu2 ρ s k2.
+
+  (* this is the low-level specification of C++ code blocks.
+   *
+   * [addr] represents the address of the entry point of the code.
+   * note: the [list ptr] will be related to the register set.
+   *
+   * The calling convention is the one of the whole program [σ]: the code at
+   * [addr] was compiled against it, so no client-chosen type table enters.
+   *)
+  Parameter wp_fptr
+    : forall {σ : genv} (fun_type : type) (* TODO: function type *)
+        (addr : ptr) (ls : list ptr) (Q : ptr -> epred), mpred.
+
+  (* (bind [n] last for consistency with [NonExpansive]). *)
+  #[global] Declare Instance wp_fptr_ne :
+    `{forall n, Proper (pointwise_relation _ (dist n) ==> dist n) (@wp_fptr σ ft addr ls)}.
+
+  (* [wp_fptr] holds only at function types, up to an update.
+
+     The update on the right is needed for consistency: [fupd_spec] lets
+     [wp_fptr] absorb an update on the left, so without it the two axioms
+     derive [(|={top}=> False) |-- False]. That entailment fails in Iris's
+     model of fancy updates, where [ownE top |-- |={top}=> False] although
+     [ownE top] is satisfiable.
+   *)
+  Axiom wp_fptr_complete_type : forall {σ : genv} ft a ls Q,
+      wp_fptr ft a ls Q
+      |-- |={top}=> (wp_fptr ft a ls Q **
+          [| exists cc ar tret targs, ft = Tfunction (@FunctionType _ cc ar tret targs) |]).
+
+  (* this axiom is the standard rule of consequence for weakest
+     pre-condition.
+   *)
+  Axiom wp_fptr_frame_fupd : forall {σ : genv} ft a ls Q1 Q2,
+          (Forall v, Q1 v -* |={top}=> Q2 v)
+      |-- wp_fptr ft a ls Q1 -* wp_fptr ft a ls Q2.
+
+  (* the following two axioms say that we can perform fupd's
+     around the weakeast pre-condition. *)
+  Axiom wp_fptr_fupd : forall {σ : genv} ft a ls Q,
+      wp_fptr ft a ls (λ v, |={top}=> Q v) |-- wp_fptr ft a ls Q.
+  Axiom fupd_spec : forall {σ : genv} ft a ls Q,
+      (|={top}=> wp_fptr ft a ls Q) |-- wp_fptr ft a ls Q.
+
+End with_cpp.
+End WPE_BASE.
+
+(** The theory of the weakest preconditions that follows from [WPE_BASE]. *)
+Module Type WPE_DERIVED (Import B : WPE_BASE).
+Section with_cpp.
+  Context `{Σ : cpp_logic}.
+
+
+  Section wp_lval_proper.
+    Context {σ : genv}.
+
+    #[local] Notation PROPER M R :=
+      (Proper (M ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ R) ==> R) (wp_lval (resolve:=σ))) (only parsing).
+
+    #[global] Instance wp_lval_mono : PROPER sub_module (⊢).
+    Proof.
+      repeat red. intros; subst.
+      iIntros "X". iRevert "X".
+      iApply wp_lval_frame; eauto.
+      iIntros (v). iIntros (f). iApply H2.
+    Qed.
+
+    #[global] Instance wp_lval_flip_mono : PROPER (flip sub_module) (flip (⊢)).
+    Proof. repeat intro. red. apply: wp_lval_mono; eauto. Qed.
+
+    #[global] Instance wp_lval_proper : PROPER eq (⊣⊢).
+    Proof.
+      do 12 intro; subst.
+      split'; apply wp_lval_mono; try done.
+      all: by move => ??; rewrite H2.
+    Qed.
+  End wp_lval_proper.
+
+  Section wp_lval.
+    Context {σ : genv} (tu : translation_unit) (ρ : region) (e : Expr).
+    #[local] Notation WP := (wp_lval tu ρ e) (only parsing).
+    Implicit Types P : mpred.
+    Implicit Types Q : ptr → FreeTemps → epred.
+
+    Lemma wp_lval_wand Q1 Q2 : WP Q1 |-- (∀ v f, Q1 v f -* Q2 v f) -* WP Q2.
+    Proof. iIntros "Hwp HK". by iApply (wp_lval_frame with "HK Hwp"). Qed.
+    Lemma fupd_wp_lval Q : (|={top}=> WP Q) |-- WP Q.
+    Proof.
+      rewrite -{2}wp_lval_shift. apply fupd_elim. rewrite -fupd_intro.
+      iIntros "Hwp". iApply (wp_lval_wand with "Hwp"). auto.
+    Qed.
+    Lemma wp_lval_fupd Q : WP (λ v f, |={top}=> Q v f) |-- WP Q.
+    Proof. iIntros "Hwp". by iApply (wp_lval_shift with "[$Hwp]"). Qed.
+
+    (* proof mode *)
+    #[global] Instance elim_modal_fupd_wp_lval p P Q :
+      ElimModal True p false (|={top}=> P) P (WP Q) (WP Q).
+    Proof.
+      rewrite /ElimModal. rewrite bi.intuitionistically_if_elim/=.
+      by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_lval.
+    Qed.
+    #[global] Instance elim_modal_bupd_wp_lval p P Q :
+      ElimModal True p false (|==> P) P (WP Q) (WP Q).
+    Proof.
+      rewrite /ElimModal (bupd_fupd top). exact: elim_modal_fupd_wp_lval.
+    Qed.
+    #[global] Instance add_modal_fupd_wp_lval P Q : AddModal (|={top}=> P) P (WP Q).
+    Proof.
+      rewrite/AddModal. by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_lval.
+    Qed.
+  End wp_lval.
+
+  Section wp_bitfield_glval_proper.
+    Context {σ : genv}.
+
+    #[local] Notation PROPER M R :=
+      (Proper (M ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ R) ==> R) (wp_bitfield_glval (resolve:=σ))) (only parsing).
+
+    #[global] Instance wp_bitfield_glval_mono : PROPER sub_module (⊢).
+    Proof.
+      repeat red. intros; subst.
+      iIntros "X". iRevert "X".
+      iApply wp_bitfield_glval_frame; eauto.
+      iIntros (v). iIntros (f). iApply H2.
+    Qed.
+
+    #[global] Instance wp_bitfield_glval_flip_mono : PROPER (flip sub_module) (flip (⊢)).
+    Proof. repeat intro. red. apply: wp_bitfield_glval_mono; eauto. Qed.
+
+    #[global] Instance wp_bitfield_glval_proper : PROPER eq (⊣⊢).
+    Proof.
+      do 12 intro; subst.
+      split'; apply wp_bitfield_glval_mono; try done.
+      all: by move => ??; rewrite H2.
+    Qed.
+  End wp_bitfield_glval_proper.
+
+  Section wp_bitfield_glval.
+    Context {σ : genv} (tu : translation_unit) (ρ : region) (e : Expr).
+    #[local] Notation WP := (wp_bitfield_glval tu ρ e) (only parsing).
+    Implicit Types P : mpred.
+    Implicit Types Q : ptr * option bf_designator → FreeTemps → epred.
+
+    Lemma wp_bitfield_glval_wand Q1 Q2 : WP Q1 |-- (∀ v f, Q1 v f -* Q2 v f) -* WP Q2.
+    Proof. iIntros "Hwp HK". by iApply (wp_bitfield_glval_frame with "HK Hwp"). Qed.
+    Lemma fupd_wp_bitfield_glval Q : (|={top}=> WP Q) |-- WP Q.
+    Proof.
+      rewrite -{2}wp_bitfield_glval_shift. apply fupd_elim. rewrite -fupd_intro.
+      iIntros "Hwp". iApply (wp_bitfield_glval_wand with "Hwp"). auto.
+    Qed.
+    Lemma wp_bitfield_glval_fupd Q : WP (λ v f, |={top}=> Q v f) |-- WP Q.
+    Proof. iIntros "Hwp". by iApply (wp_bitfield_glval_shift with "[$Hwp]"). Qed.
+
+    (* proof mode *)
+    #[global] Instance elim_modal_fupd_wp_bitfield_glval p P Q :
+      ElimModal True p false (|={top}=> P) P (WP Q) (WP Q).
+    Proof.
+      rewrite /ElimModal. rewrite bi.intuitionistically_if_elim/=.
+      by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_bitfield_glval.
+    Qed.
+    #[global] Instance elim_modal_bupd_wp_bitfield_glval p P Q :
+      ElimModal True p false (|==> P) P (WP Q) (WP Q).
+    Proof.
+      rewrite /ElimModal (bupd_fupd top). exact: elim_modal_fupd_wp_bitfield_glval.
+    Qed.
+    #[global] Instance add_modal_fupd_wp_bitfield_glval P Q : AddModal (|={top}=> P) P (WP Q).
+    Proof.
+      rewrite/AddModal. by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_bitfield_glval.
+    Qed.
+  End wp_bitfield_glval.
+
   Section wp_init_proper.
     Context {σ : genv}.
 
@@ -1021,10 +1196,8 @@ Section with_cpp.
       Proper (
         T ==> eq ==> equiv ==> eq ==> eq ==>
         pointwise_relation _ R ==> R
-      ) (@wp_init σ)
+      ) (wp_init (resolve:=σ))
     ) (only parsing).
-
-    #[global] Declare Instance wp_init_ne : forall n, PROPER eq (dist n).
 
     #[global] Instance wp_init_mono : PROPER sub_module bi_entails.
     Proof.
@@ -1091,38 +1264,11 @@ Section with_cpp.
 
   (** TODO prove instances for [wp_prval] *)
 
-  (* BEGIN wp_operand *)
-  (* evaluate a prvalue that "computes the value of an operand of an operator"
-   *)
-  Parameter wp_operand : forall {resolve:genv}, translation_unit -> region -> Expr -> M val.
-  (* END wp_operand *)
-
-  Axiom wp_operand_shift : forall {σ:genv} tu ρ e Q,
-      (|={top}=> wp_operand tu ρ e (fun v free => |={top}=> Q v free))
-    ⊢ wp_operand (resolve:=σ) tu ρ e Q.
-
-  Axiom wp_operand_models : forall {σ:genv} tu ρ e Q,
-      denoteModule tu -* wp_operand tu ρ e Q
-    ⊢ wp_operand tu ρ e Q.
-
-  Axiom wp_operand_frame :
-    forall σ tu1 tu2 ρ e k1 k2,
-      sub_module tu1 tu2 ->
-      Forall v f, k1 v f -* k2 v f |-- @wp_operand σ tu1 ρ e k1 -* @wp_operand σ tu2 ρ e k2.
-
-  (** C++ evaluation semantics guarantees that all expressions of type [t] that
-      evaluate without UB evaluate to a well-typed value of type [t] *)
-  Axiom wp_operand_well_typed : forall {σ : genv} tu ρ e Q,
-        wp_operand tu ρ e (fun v frees => has_type v (type_of e) -* Q v frees)
-    |-- wp_operand tu ρ e Q.
-
   Section wp_operand_proper.
     Context {σ : genv}.
 
     #[local] Notation PROPER M R :=
-      (Proper (M ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ R) ==> R) (@wp_operand σ)) (only parsing).
-
-    #[global] Declare Instance wp_operand_ne : forall n, PROPER eq (dist n).
+      (Proper (M ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ R) ==> R) (wp_operand (resolve:=σ))) (only parsing).
 
     #[global] Instance wp_operand_mono : PROPER sub_module (⊢).
     Proof.
@@ -1204,35 +1350,11 @@ Section with_cpp.
     iIntros (??); case_match; eauto.
   Qed.
 
-  (** * xvalues *)
-
-  (* evaluate an expression as an xvalue *)
-  Parameter wp_xval
-    : forall {resolve:genv}, translation_unit -> region -> Expr -> M ptr.
-
-  Axiom wp_xval_well_typed : forall {σ:genv} tu ρ e Q,
-      wp_xval tu ρ e (fun v free => reference_to (type_of e) v -* Q v free)
-    ⊢ wp_xval tu ρ e Q.
-
-  Axiom wp_xval_shift : forall {σ:genv} tu ρ e Q,
-      (|={top}=> wp_xval tu ρ e (fun v free => |={top}=> Q v free))
-    ⊢ wp_xval tu ρ e Q.
-
-  Axiom wp_xval_models : forall {σ:genv} tu ρ e Q,
-      denoteModule tu -* wp_xval tu ρ e Q
-    ⊢ wp_xval tu ρ e Q.
-
-  Axiom wp_xval_frame : forall σ tu1 tu2 ρ e k1 k2,
-      sub_module tu1 tu2 ->
-      Forall v f, k1 v f -* k2 v f |-- @wp_xval σ tu1 ρ e k1 -* @wp_xval σ tu2 ρ e k2.
-
   Section wp_xval_proper.
     Context {σ : genv}.
 
     #[local] Notation PROPER M R :=
       (Proper (M ==> eq ==> eq ==> pointwise_relation _ (pointwise_relation _ R) ==> R) wp_xval) (only parsing).
-
-    #[global] Declare Instance wp_xval_ne n : PROPER eq (dist n).
 
     #[global] Instance wp_xval_mono : PROPER sub_module (⊢).
     Proof.
@@ -1515,30 +1637,9 @@ Section with_cpp.
            (@wp_discard σ).
   Proof. solve_proper. Qed.
 
-  (** * Statements *)
-
-  (* evaluate a statement *)
-  Parameter wp
-    : forall {resolve:genv}, translation_unit -> region -> Stmt -> KpredI -> mpred.
-
-  #[global] Declare Instance wp_ne : forall σ n,
-    Proper (eq ==> eq ==> eq ==> dist n ==> dist n) (@wp σ).
-
-  Axiom wp_shift : forall σ tu ρ s Q,
-      (|={top}=> wp tu ρ s (|={top}=> Q))
-    ⊢ wp (resolve:=σ) tu ρ s Q.
-
-  Axiom wp_models : forall σ tu ρ s Q,
-      denoteModule tu -* wp tu ρ s Q
-    ⊢ wp (resolve:=σ) tu ρ s Q.
-
-  Axiom wp_frame : forall {σ : genv} tu1 tu2 ρ s (k1 k2 : KpredI),
-      sub_module tu1 tu2 ->
-      (Forall rt : ReturnType, k1 rt -* k2 rt) |-- wp tu1 ρ s k1 -* wp tu2 ρ s k2.
-
   #[global] Instance Proper_wp {σ} :
     Proper (sub_module ==> eq ==> eq ==> (⊢) ==> (⊢))
-           (@wp σ).
+           (wp (resolve:=σ)).
   Proof.
     repeat red; intros; subst.
     iIntros "X"; iRevert "X"; iApply wp_frame; eauto.
@@ -1583,78 +1684,6 @@ Section with_cpp.
     Qed.
   End wp.
 
-  (* this is the low-level specification of C++ code blocks.
-   *
-   * [addr] represents the address of the entry point of the code.
-   * note: the [list ptr] will be related to the register set.
-   *
-   * The calling convention is the one of the whole program [σ]: the code at
-   * [addr] was compiled against it, so no client-chosen type table enters.
-   *)
-  Parameter wp_fptr
-    : forall {σ : genv} (fun_type : type) (* TODO: function type *)
-        (addr : ptr) (ls : list ptr) (Q : ptr -> epred), mpred.
-
-  (* (bind [n] last for consistency with [NonExpansive]). *)
-  #[global] Declare Instance wp_fptr_ne :
-    `{forall n, Proper (pointwise_relation _ (dist n) ==> dist n) (@wp_fptr σ ft addr ls)}.
-
-  (* [wp_fptr] holds only at function types, up to an update.
-
-     The update on the right is needed for consistency: [fupd_spec] lets
-     [wp_fptr] absorb an update on the left, so without it the two axioms
-     derive [(|={top}=> False) |-- False]. That entailment fails in Iris's
-     model of fancy updates, where [ownE top |-- |={top}=> False] although
-     [ownE top] is satisfiable.
-   *)
-  Axiom wp_fptr_complete_type : forall {σ : genv} ft a ls Q,
-      wp_fptr ft a ls Q
-      |-- |={top}=> (wp_fptr ft a ls Q **
-          [| exists cc ar tret targs, ft = Tfunction (@FunctionType _ cc ar tret targs) |]).
-
-  (* A type is callable against a type table if all of its arguments and return
-     type are [complete_type]s.
-
-     This effectively means that there is enough information to determine the
-     calling convention.
-   *)
-  Definition callable_type (tt : type_table) (t : type) : Prop :=
-    match t with
-    | Tfunction ft =>
-        match drop_qualifiers ft.(ft_return) with
-        | Tvoid => True
-        | _ => complete_type tt ft.(ft_return)
-        end /\ List.Forall (complete_type tt) ft.(ft_params)
-    | _ => False
-    end.
-
-
-  Lemma callable_type_respects_sub_table te1 te2 t :
-    type_table_le te1 te2 ->
-    callable_type te1 t → callable_type te2 t.
-  Proof.
-    intros Htt.
-    unfold callable_type.
-    have Hct := complete_type_respects_sub_table _ _ _ Htt.
-    case_match => //; [].
-    move => [H1 H2]; split.
-    - revert H1. case_match; by eauto.
-    - revert H2. move : (ft_params _). clear -Hct.
-      elim => [|p ps IHps] H1; inversion H1; econstructor; eauto.
-  Qed.
-
-  Lemma callable_type_respects_sub_module tu1 tu2 t :
-    sub_module tu1 tu2 ->
-    callable_type (types tu1) t → callable_type (types tu2) t.
-  Proof. move => [????]. by apply: callable_type_respects_sub_table. Qed.
-
-  (* this axiom is the standard rule of consequence for weakest
-     pre-condition.
-   *)
-  Axiom wp_fptr_frame_fupd : forall {σ : genv} ft a ls Q1 Q2,
-          (Forall v, Q1 v -* |={top}=> Q2 v)
-      |-- wp_fptr ft a ls Q1 -* wp_fptr ft a ls Q2.
-
   Lemma wp_fptr_frame : forall {σ : genv} ft a ls Q1 Q2,
     (Forall v, Q1 v -* Q2 v)
     |-- wp_fptr ft a ls Q1 -* wp_fptr ft a ls Q2.
@@ -1663,13 +1692,6 @@ Section with_cpp.
     iIntros (v) "? !>". by iApply "H".
   Qed.
 
-  (* the following two axioms say that we can perform fupd's
-     around the weakeast pre-condition. *)
-  Axiom wp_fptr_fupd : forall {σ : genv} ft a ls Q,
-      wp_fptr ft a ls (λ v, |={top}=> Q v) |-- wp_fptr ft a ls Q.
-  Axiom fupd_spec : forall {σ : genv} ft a ls Q,
-      (|={top}=> wp_fptr ft a ls Q) |-- wp_fptr ft a ls Q.
-
   Lemma wp_fptr_shift {σ : genv} ft a ls Q :
     (|={top}=> wp_fptr ft a ls (λ v, |={top}=> Q v)) |-- wp_fptr ft a ls Q.
   Proof.
@@ -1677,7 +1699,7 @@ Section with_cpp.
   Qed.
 
   #[global] Instance Proper_wp_fptr : forall σ ft a ls,
-      Proper (pointwise_relation _ lentails ==> lentails) (@wp_fptr σ ft a ls).
+      Proper (pointwise_relation _ lentails ==> lentails) (wp_fptr (σ:=σ) ft a ls).
   Proof.
     repeat red; intros.
     iApply wp_fptr_frame.
@@ -1721,8 +1743,9 @@ Section with_cpp.
     wp_fptr (Tmember_func this_type fun_type).
 
   (* (bind [n] last for consistency with [NonExpansive]). *)
-  #[global] Declare Instance wp_mfptr_ne :
+  #[global] Instance wp_mfptr_ne :
     `{forall n, Proper (pointwise_relation _ (dist n) ==> dist n) (@wp_mfptr σ ft addr this ls)}.
+  Proof. intros. exact: wp_fptr_ne. Qed.
 
   Lemma wp_mfptr_shift {σ : genv} t t0 v l Q :
     (|={top}=> wp_mfptr t t0 v l (λ v, |={top}=> Q v)) |-- wp_mfptr t t0 v l Q.
@@ -1769,7 +1792,14 @@ Notation mspec_shift := wp_mfptr_shift (only parsing).
 Notation mspec_frame := wp_mfptr_frame (only parsing).
 #[deprecated(since="20241102",note="use [wp_mfptr_frame].")]
 Notation mspec_frame_fupd := wp_mfptr_frame_fupd.
-End WPE.
+End WPE_DERIVED.
+
+(** The signature of the weakest preconditions: parameters and derived
+    theory. *)
+Module Type WPE_SIG := WPE_BASE <+ WPE_DERIVED.
+
+(** The weakest preconditions of BRiCk are abstract. *)
+Declare Module WPE : WPE_SIG.
 
 Export WPE.
 Export stdpp.coPset.
