@@ -152,6 +152,17 @@ cpp.prog noelab flags "-std=c++23" prog cpp:{{
     int f(const int x) requires SC<Z> { return x + 1; }
   };
   template struct A3<int>;
+  // The name of [B2(const B2&, ...)] is [B2::B2(const B2&)]. It is the copy
+  // constructor of [B2], and the copy of [X2] calls it.
+  struct B2 { int b; B2() = default; B2(const B2&, ...) {} };
+  struct X2 { B2 b; };
+  struct EX { int e; EX() = default; explicit EX(const EX&) = default; };
+  struct XE { EX ex; };                       // explicit copy constructor
+  struct NU { [[no_unique_address]] M m; int k; };
+  // Unsupported
+  struct LD { long double d; };               // BRiCk does not support long double
+  struct KC { int k; KC() = default; KC(const KC&) {} };
+  struct KX { KC kc; KX() = default; KX(KX&) = default; }; // KC(KC&) is not declared
 }}.
 
 #[duplicates(error), elaborate]
@@ -250,6 +261,17 @@ cpp.prog elab flags "-std=c++23" prog cpp:{{
     int f(const int x) requires SC<Z> { return x + 1; }
   };
   template struct A3<int>;
+  // The name of [B2(const B2&, ...)] is [B2::B2(const B2&)]. It is the copy
+  // constructor of [B2], and the copy of [X2] calls it.
+  struct B2 { int b; B2() = default; B2(const B2&, ...) {} };
+  struct X2 { B2 b; };
+  struct EX { int e; EX() = default; explicit EX(const EX&) = default; };
+  struct XE { EX ex; };                       // explicit copy constructor
+  struct NU { [[no_unique_address]] M m; int k; };
+  // Unsupported
+  struct LD { long double d; };               // BRiCk does not support long double
+  struct KC { int k; KC() = default; KC(const KC&) {} };
+  struct KX { KC kc; KX() = default; KX(KX&) = default; }; // KC(KC&) is not declared
 }}.
 
 Example agree_all :
@@ -264,7 +286,10 @@ Example agree_all :
      "CM::CM(const CM&)";
      "MC::MC(const MC&)";
      "MU::MU(MU&&)";
-     "HQ::HQ(const HQ&)"]%cpp_name = true.
+     "HQ::HQ(const HQ&)";
+     "X2::X2(const X2&)"; "X2::X2(X2&&)";
+     "EX::EX(const EX&)"; "XE::XE(const XE&)"; "XE::XE(XE&&)";
+     "NU::NU(const NU&)"; "NU::NU(NU&&)"]%cpp_name = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example unsupported_all :
@@ -274,7 +299,8 @@ Example unsupported_all :
      "MC::MC(MC&&)";
      "MU::MU(const MU&)";
      "VM::VM(const VM&)";
-     "XC::XC(const XC&)"; "YC::YC(const YC&)"; "XC3::XC3(XC3&&)"]%cpp_name = true.
+     "XC::XC(const XC&)"; "YC::YC(const YC&)"; "XC3::XC3(XC3&&)";
+     "LD::LD(const LD&)"; "KX::KX(KX&)"]%cpp_name = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example twin_no_body :
@@ -302,4 +328,17 @@ Example unsatisfied_not_printed :
   forallb (fun n => bool_decide (noelab.(symbols) !! n = None))
     ["C<char>::C(const C<char>&)"; "C3<char>::C3(C3<char>&&)";
      "SE<char>::he()"; "SE<char>::nc()"; "SE<char>::nb()"]%cpp_name = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Every [Defaulted] constructor of [noelab] that has a synthesized list and
+    a definition in [elab] has the same list as clang. This also covers the
+    constructors that the lists above do not name. *)
+Definition sweep (tu tu' : translation_unit) : bool :=
+  forallb (fun '(n, _) =>
+    match synth tu n with
+    | Some l => match elaborated tu' n with Some l' => bool_decide (l = l') | None => true end
+    | None => true
+    end) (map_to_list tu.(symbols)).
+
+Example sweep_agree : sweep noelab elab = true.
 Proof. vm_compute. reflexivity. Qed.

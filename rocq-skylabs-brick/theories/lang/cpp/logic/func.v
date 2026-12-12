@@ -1188,9 +1188,11 @@ that implies [type_ptr].
         letI* := Kcleanup tu cleanup in
         letI* := Kreturn_void in
         |={top}=>?u |> Forall p : ptr, p |-> primR Tvoid 1$m Vvoid -* Q p
-      | None => UNSUPPORTED "wp_ctor: defaulted constructor"
+      | None =>
+        UNSUPPORTED "wp_ctor: defaulted struct constructor: not a supported copy or move constructor"
       end
-    | _, _ => UNSUPPORTED "wp_ctor: defaulted constructors"
+    | _, _ =>
+      UNSUPPORTED "wp_ctor: defaulted constructor: not a struct or union, or no this argument"
     end
   | Some (UserDefined ib | CompilerProvided ib) =>
     let inits := ib.1 in

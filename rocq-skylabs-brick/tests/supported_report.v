@@ -151,7 +151,8 @@ Section stuck.
     c.(c_body) = Some Defaulted ->
     tu.(types) !! c.(c_class) = Some (Gstruct st) ->
     defaulted_copy.inits tu c.(c_class) st c.(c_params) = None ->
-    wp_ctor tu c (thisp :: args) Q = UNSUPPORTED "wp_ctor: defaulted constructor"%bs.
+    wp_ctor tu c (thisp :: args) Q = UNSUPPORTED
+      "wp_ctor: defaulted struct constructor: not a supported copy or move constructor"%bs.
   Proof.
     rewrite wp_ctor.unlock /= => -> -> ->.
     by case: args => [|? [|??]].
