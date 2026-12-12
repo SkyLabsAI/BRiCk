@@ -9,8 +9,9 @@
 The machine does not support the forms of this file. It loops on them
 ([Aloop]). Thus, each rule holds vacuously ([mwp_loop]).
 
-The axiom [end_provides_storage] of [EXPR_RULES] is not about a form of the
-machine. It has no proof here: the lemma is admitted. *)
+The axiom [end_provides_storage] of [EXPR_RULES] and the axiom
+[end_destroyed_storage] of [Expr__newdelete] are not about a form of the
+machine. They have no proof here: the lemmas are admitted. *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 
@@ -56,6 +57,11 @@ Section with_cpp.
   Proof. intros; rewrite wp_operand_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
   Lemma end_provides_storage : RULE (@E_rules.end_provides_storage).
+  Proof.
+    (* TODO: a memory axiom, out of scope of the model. *)
+  Admitted.
+
+  Lemma end_destroyed_storage : RULE (@E__newdelete.end_destroyed_storage).
   Proof.
     (* TODO: a memory axiom, out of scope of the model. *)
   Admitted.

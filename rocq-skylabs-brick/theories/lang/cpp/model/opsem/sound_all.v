@@ -37,8 +37,9 @@ These soundness lemmas are admitted (see the [TODO(discrepancy)] comments):
 - in [rtti_sound.v]: [wp_operand_cast_dynamic_ptr],
   [wp_operand_cast_dynamic_void], [wp_lval_cast_dynamic_ref],
   [wp_xval_cast_dynamic_ref];
-- in [unsupported_sound.v]: [end_provides_storage], an axiom about memory
-  that is out of the scope of the model.
+- in [unsupported_sound.v]: [end_provides_storage] and
+  [end_destroyed_storage], axioms about memory that are out of the scope of
+  the model.
 The lemma [reference_to_has_type_ref] of [ref_sound.v] is also admitted.
 Some soundness lemmas use it, for example the rules of [STMT_RULES] that
 bind a reference.

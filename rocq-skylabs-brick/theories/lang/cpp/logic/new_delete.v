@@ -283,6 +283,62 @@ Module new_token.
   End with_cpp_logic.
 End new_token.
 
+(** [same_storage storage_ptr p]: [p] is a pointer to the storage at
+    [storage_ptr]. Either [p] is [storage_ptr], or [p] points to an object
+    for which [storage_ptr] provides (or provided) storage.
+
+    A pointer to an object and the pointer to its storage are different
+    pointer values with one address
+    (<https://eel.is/c++draft/basic.compound#3.1>,
+    <https://eel.is/c++draft/intro.object#3>). C++ lets a program use
+    the pointer to an object as a pointer to the storage of the object:
+    - After the lifetime of an object ends and before its storage is reused
+      or released, a program can use a pointer to the object as a <<void*>>
+      (<https://eel.is/c++draft/basic.life#7>). For example, the program
+      can pass it to a deallocation function or to a placement
+      new-expression.
+    - A new-expression can reuse the storage of an object. Thus, an
+      allocation function can return a pointer to an object that it made in
+      the storage before, for example the link of a free list
+      (<https://eel.is/c++draft/basic.life#2.5>).
+    - The conditions for an array to provide storage are about the array
+      and the storage of the new object. They are not about the pointer
+      that the program gives to the new-expression
+      (<https://eel.is/c++draft/intro.object#3>).
+
+    The rules for new-expressions ([wp_operand_new_storage],
+    [wp_operand_non_allocating_new_storage]) take the ownership of the
+    storage at [storage_ptr] and accept each pointer [p] with
+    [same_storage storage_ptr p] from the allocation function.
+
+    [same_address storage_ptr p] is not sufficient: [p] must have the
+    provenance of the storage. For example, a pointer past the end of an
+    adjacent object can have the address of [storage_ptr]. *)
+mlock Definition same_storage `{Σ : cpp_logic} {σ : genv} (storage_ptr p : ptr) : mpred :=
+  [| p = storage_ptr |] \\// Exists ty, provides_storage storage_ptr p ty.
+#[global] Arguments same_storage {_ _ _ _} _ _ : assert.
+
+Section same_storage.
+  Context `{Σ : cpp_logic} {σ : genv}.
+
+  #[global] Instance same_storage_persistent storage_ptr p :
+    Persistent (same_storage storage_ptr p).
+  Proof. rewrite same_storage.unlock. apply _. Qed.
+  #[global] Instance same_storage_affine storage_ptr p :
+    Affine (same_storage storage_ptr p).
+  Proof. rewrite same_storage.unlock. apply _. Qed.
+  #[global] Instance same_storage_timeless storage_ptr p :
+    Timeless (same_storage storage_ptr p).
+  Proof. rewrite same_storage.unlock. apply _. Qed.
+
+  Lemma same_storage_refl storage_ptr : |-- same_storage storage_ptr storage_ptr.
+  Proof. rewrite same_storage.unlock. by iLeft. Qed.
+
+  Lemma provides_storage_same_storage storage_ptr obj_ptr ty :
+    provides_storage storage_ptr obj_ptr ty |-- same_storage storage_ptr obj_ptr.
+  Proof. rewrite same_storage.unlock. iIntros "?". iRight. by iExists ty. Qed.
+End same_storage.
+
 Module Type Expr__newdelete
     (Import WPE : WPE_SIG)
     (Import CONST : CONST_SIG)
@@ -491,7 +547,58 @@ Ltac do_frame :=
            Question: Is it possible for the C++ abstract machine to pass an
            alignment that is different than the alignment of the object type?
          *)
-        Axiom wp_operand_new :
+        (** A new-expression that calls an allocation function. The
+            allocation function can return each pointer to the storage
+            ([same_storage]): the storage pointer, or a pointer to an
+            object that was in the storage before. See [same_storage]. *)
+        Axiom wp_operand_new_storage :
+          forall (oinit : option Expr)
+            new_fn (pass_align : bool) new_args aty Q targs
+            (nfty := normalize_type new_fn.2)
+            (_ : (args_for <$> as_function nfty) = Some targs)
+            (alloc_sz alloc_al : N)
+            (_ : size_of aty = Some alloc_sz) (_ : align_of aty = Some alloc_al),
+            (let implicit_args := new_implicits pass_align alloc_sz alloc_al in
+             letI* _, vs, ifree, free :=
+               wp_args evaluation_order.nd [] targs (implicit_args ++ new_args) in
+             |> letI* res := wp_fptr nfty (_global new_fn.1) vs in
+                letI* := interp tu ifree in
+                letI* storage_val := operand_receive (Tptr Tvoid) res in
+                Exists p : ptr,
+                  [| storage_val = Vptr p |] **
+                  if bool_decide (p = nullptr) then
+                    [| can_throw <$> tu.(symbols) !! new_fn.1 = Some exception_spec.NoThrow |] **
+                    Q (Vptr p) free
+                    (* ^^ only <<noexcept>> overloads for <<operator new>> are allowed to return <<nullptr>> *)
+                  else
+                    (* The allocation function returns [p], a pointer to the
+                       storage at [storage_ptr] ([same_storage]). The
+                       ownership of the storage is at [storage_ptr]. *)
+                    Exists storage_ptr : ptr,
+                    same_storage storage_ptr p **
+                    (* The global allocation functions without an alignment parameter
+                       must align to <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>> even when the
+                       required alignment is smaller; see [requires_default_alignment]. *)
+                    storage_ptr |-> alignedR (new_storage_alignment tu new_fn.1 alloc_al) **
+                    storage_ptr |-> blockR alloc_sz 1$m **
+                    (Forall (obj_ptr : ptr),
+                       provides_storage storage_ptr obj_ptr aty -*
+                       letI* free' := wp_opt_initialize oinit aty obj_ptr in
+                        (* This also ensures these pointers share their
+                          address (see [provides_storage_same_address]) *)
+                        (* Track the type we are allocating
+                          so it can be checked at <<delete>>.
+                          It is important that this preserves
+                          `const`ness of the type.
+                        *)
+                        obj_ptr |-> new_token.R 1 (new_token.mk aty storage_ptr 0) -*
+                        Q (Vptr obj_ptr) (free' >*> free)))
+        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty None oinit) Q.
+
+        (** The rule for an allocation function that returns the pointer
+            that owns the storage. It is [wp_operand_new_storage] with
+            [same_storage_refl]. *)
+        Lemma wp_operand_new :
           forall (oinit : option Expr)
             new_fn (pass_align : bool) new_args aty Q targs
             (nfty := normalize_type new_fn.2)
@@ -529,6 +636,16 @@ Ltac do_frame :=
                         obj_ptr |-> new_token.R 1 (new_token.mk aty storage_ptr 0) -*
                         Q (Vptr obj_ptr) (free' >*> free)))
         |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty None oinit) Q.
+        Proof.
+          intros. rewrite -wp_operand_new_storage //.
+          iIntros "H". iApply (wp_args_frame with "[] [] H"); first done.
+          iIntros (????) "H !>". iApply (wp_fptr_frame with "[] H").
+          iIntros (?) "H". iApply (interp_frame with "[] H").
+          iIntros "H". iApply (operand_receive_frame with "[] H").
+          iIntros (?) "H". iDestruct "H" as (storage_ptr) "[% H]".
+          iExists storage_ptr. iFrame "%". case_bool_decide; first done.
+          iExists storage_ptr. iFrame "H". iApply same_storage_refl.
+        Qed.
 
         (** The C++ standard distinguishes placement/non-allocating forms in
          *  <https://eel.is/c++draft/new.delete.placement#1>.
@@ -537,7 +654,55 @@ Ltac do_frame :=
          *  because it can be used to construct an object over an existing
          *  object.
          *)
-        Axiom wp_operand_non_allocating_new :
+        Axiom wp_operand_non_allocating_new_storage :
+          forall (oinit : option Expr)
+            new_fn storage_expr aty Q
+            (nfty := normalize_type new_fn.2)
+            (_ : args_for <$> as_function nfty = Some ([Tsize_t; Tptr Tvoid], Ar_Definite)),
+            (Exists alloc_sz alloc_al,
+               [| size_of aty = Some alloc_sz |] **
+               [| align_of aty = Some alloc_al |] ** (** <-- TODO FM-975 *)
+             letI* _, vs, ifree, free :=
+               wp_args evaluation_order.nd [] ([Tsize_t;Tptr Tvoid], Ar_Definite)
+                 [Eint alloc_sz Tsize_t; storage_expr] in
+             Exists p,
+               (Exists size_loc storage_loc,
+                 [| vs = [size_loc; storage_loc] |] **
+                 storage_loc |-> primR (Tptr Tvoid) 1$m (Vptr p) ** True) //\\
+               (|> letI* res := wp_fptr nfty (_global new_fn.1) vs in
+                 letI* := interp tu ifree in
+                 res |-> primR (Tptr Tvoid) 1$m (Vptr p) **
+                 (* ^^ this line requires the function to return the passed pointer.
+                    This is mandated by the standard, see, e.g.
+                    <https://eel.is/c++draft/new.delete.placement#2>
+                  *)
+                  [| p <> nullptr |] **
+                  (* ^^ mostly redundant with next line except for 0-sized objects *)
+                  (* The program passes [p], a pointer to the storage at
+                     [storage_ptr] ([same_storage]). The ownership of the
+                     storage is at [storage_ptr]. *)
+                  Exists storage_ptr,
+                  same_storage storage_ptr p **
+                  storage_ptr |-> blockR alloc_sz 1$m **
+                  storage_ptr |-> alignedR alloc_al **
+                  (Forall (obj_ptr : ptr),
+                      (* This also ensures these pointers share their
+                        address (see [provides_storage_same_address]) *)
+                      provides_storage storage_ptr obj_ptr aty -*
+                      letI* free' := wp_opt_initialize oinit aty obj_ptr in
+                        (* Track the type we are allocating
+                          so it can be checked at [delete].
+                          It is important that this preserves
+                          `const`ness of the type.
+                        *)
+                        obj_ptr |-> new_token.R 1 (new_token.mk aty storage_ptr 0) -*
+                        Q (Vptr obj_ptr) (free' >*> free))))
+        |-- wp_operand (Enew new_fn [storage_expr] new_form.NonAllocating aty None oinit) Q.
+
+        (** The rule for a placement argument that is the pointer that owns
+            the storage. It is [wp_operand_non_allocating_new_storage] with
+            [same_storage_refl]. *)
+        Lemma wp_operand_non_allocating_new :
           forall (oinit : option Expr)
             new_fn storage_expr aty Q
             (nfty := normalize_type new_fn.2)
@@ -576,6 +741,19 @@ Ltac do_frame :=
                         obj_ptr |-> new_token.R 1 (new_token.mk aty storage_ptr 0) -*
                         Q (Vptr obj_ptr) (free' >*> free))))
         |-- wp_operand (Enew new_fn [storage_expr] new_form.NonAllocating aty None oinit) Q.
+        Proof.
+          intros. rewrite -wp_operand_non_allocating_new_storage //.
+          iIntros "H". iDestruct "H" as (alloc_sz alloc_al) "(% & % & H)".
+          iExists alloc_sz, alloc_al. iFrame "%".
+          iApply (wp_args_frame with "[] [] H"); first done.
+          iIntros (????) "H". iDestruct "H" as (storage_ptr) "H".
+          iExists storage_ptr. iSplit; first by iDestruct "H" as "[$ _]".
+          iDestruct "H" as "[_ H]". iNext.
+          iApply (wp_fptr_frame with "[] H").
+          iIntros (?) "H". iApply (interp_frame with "[] H").
+          iIntros "($ & $ & B & A & H)".
+          iExists storage_ptr. iFrame "B A H". iApply same_storage_refl.
+        Qed.
 
         (* A size such that if the requested allocation size is less than this, the C++
            abstract machine is guaranteed to be able to find a suitable overhead such
@@ -665,6 +843,33 @@ Ltac do_frame :=
 
       End new.
     End with_region.
+
+    (** After the destructor of an object that a new-expression made, the
+        storage of the object is plain storage again. This is the ownership
+        step of a delete-expression ([wp_delete_obj]) without the call of
+        the deallocation function. A program that calls the destructor and
+        then a deallocation function itself needs it, for example
+        <<p->~T(); operator delete(p, cache);>>.
+
+        The ownership of the storage is at [storage_ptr]. The program can
+        continue to use [obj_ptr] as a pointer to the storage
+        ([provides_storage_same_storage], [same_storage],
+        <https://eel.is/c++draft/basic.life#7>).
+
+        The new token shows that [obj_ptr] is a complete object that owns
+        all of the storage of its type. This is not true for a potentially
+        overlapping subobject, see [tblockR]. The rule consumes the token.
+        Thus, a later delete-expression on [obj_ptr] has no proof.
+
+        The rule is for an object that is not an array: the overhead is 0.
+
+        Compare [end_provides_storage], which ends the lifetime of an object
+        without a destructor call. *)
+    Axiom end_destroyed_storage : forall (storage_ptr obj_ptr : ptr) aty sz,
+      size_of aty = Some sz ->
+      obj_ptr |-> new_token.R 1 (new_token.mk aty storage_ptr 0) **
+      obj_ptr |-> tblockR (erase_qualifiers aty) 1$m
+      |-- |={⊤}=> storage_ptr |-> blockR sz 1$m.
 
   End with_cpp_logic.
 
