@@ -67,6 +67,139 @@ arguments `ARGS`.
 dune exec -- cpp2v ${ARGS}
 ```
 
+## Source locations
+
+The option `--loc-info` selects the nodes that get a source location:
+
+- `--loc-info=local` is the default. A node gets a location if its file
+  location or its spelling location is in the main file.
+- `--loc-info=all` also gives a location to the nodes from headers.
+- `--loc-info=none` gives no locations. The output has the initial format,
+  without annotations.
+
+An output with locations has the located format. To compile it, use the
+versions of BRiCk and of the cpp-prog plugin that agree with this `cpp2v`.
+This also applies to a file that the option `--templates` makes.
+
+The definitions `source`, `static__source`, `meta__source` and `templates`
+continue to give the ordinary values. For an output with the name `source`,
+these definitions are also available:
+
+- `located__source` contains the same symbol maps and type maps, for ordinary
+  declarations and for templates. Each entry has the type `Ls -> value`.
+  Keys, aliases, instances and assertions have no annotations. Apply an entry
+  to `no_locations` to get its closed value.
+- `loc_table__source` is a primitive array of rows. The `uint63` in an
+  annotation is the index of its row. A row contains the file position and
+  the spelling position. Byte offsets start at zero. Line numbers and column
+  numbers start at one. A position that is not available is
+  `dummy_location`.
+- `file_names__source` is a primitive array of file names. The `file` field
+  of a position is the index of its file name. A path below the working
+  directory of `cpp2v` is relative to that directory. Other paths are the
+  same as in Clang.
+
+A Rocq primitive array holds a maximum of 4,194,303 elements. `cpp2v` stops
+with an error if one of the two tables needs more entries.
+
+The same prefixes apply to a `cpp.prog` quotation that has a name. For a
+separate template output, they apply to `templates`. An index is applicable
+only in its own output.
+
+The shared definitions of names and types stay closed. A reference to a name
+gets the position of the reference. The annotation is around the reference,
+thus the shared definition does not change.
+
+For Ltac2, use this command:
+
+```coq
+Require Import skylabs.lang.cpp.syntax.locations_ltac2.
+```
+
+Then do these steps:
+
+1. Apply `SourceLocation.for_source` to the generated constant. The result
+   contains the located unit and the two tables.
+2. Look up an entry and keep its `Ls` argument abstract.
+3. Apply `SourceLocation.split` to a node. The result contains the index and
+   the inner term of the node.
+4. Apply `SourceLocation.resolve` to the two tables and the index.
+
+Examine the body of a template syntactically. A dependent smart constructor
+matches on its operand. If you normalize it on an abstract operand, the
+result can contain the full match. Refer to `tests/locations.t/check.v` for
+an example.
+
+### Cost of the located format
+
+A located output stores only one unit, `located__source`. The output derives
+the ordinary unit from it:
+
+```coq
+Definition source :=
+  Located.close_with located__source file_names__source loc_table__source.
+```
+
+`Located.close_with` is `Located.close` with two more arguments, the tables.
+It does not use them. They are there because a tactic reads them from the
+definition of `source`. `Located.close` applies each entry of the symbol map and of the type map to
+`no_locations`. The generated file does not reduce this definition. Thus each
+user of `source` does this work:
+
+- `vm_compute` evaluates a constant when a computation gets it for the first
+  time. It keeps the value until the Rocq process stops. Thus the first
+  `vm_compute` on `source` runs `Located.close` on the full unit. Subsequent
+  computations use the stored value.
+- `lazy` and kernel conversion do not use the stored value. They unfold
+  `Located.close` only for the entry that the lookup uses. One lookup is
+  fast, but each use does the work again.
+- `cbv` evaluates the full unit before the lookup, and it does not keep the
+  result. Do not use `cbv` on a term that contains `source`.
+
+To see this, use `Set Debug "vmbytecode"`. A computation on `source` shows
+`getglobal source`. The body of `source` shows an application of
+`Located.close` to `located__source`.
+
+The tables below show measurements from December 2026. The unit is the
+`<gtest/gtest.h>` unit of `brick-libgtest`. It has 35,675 symbols and its
+options include `--no-pruning`. Each value is from one run.
+
+The first table shows a file that only loads the unit and counts its symbols
+two times with `vm_compute`:
+
+| `--loc-info` | Annotations | First computation | Second computation | Peak memory |
+|--------------|------------:|------------------:|-------------------:|------------:|
+| `none`       |           0 |            0.15 s |             0.09 s |      877 MB |
+| `local`      |           0 |            0.66 s |             0.11 s |      931 MB |
+| `all`        |     394,727 |            0.83 s |             0.10 s |    1,112 MB |
+
+- The main file of this unit contains only one `#include`. Thus `local` has
+  no annotations.
+- The first computation on a located unit of this size is approximately 0.5 s
+  to 0.7 s slower.
+- The process keeps the located unit and the ordinary unit in memory at the
+  same time.
+
+The second table shows one lookup that gives the body of a function, for
+different reduction strategies:
+
+| `--loc-info` | `vm_compute` | `lazy`  | `cbn` | `cbv`  |
+|--------------|-------------:|--------:|------:|-------:|
+| `none`       |      0.003 s | 0.001 s | 2.6 s |  3.3 s |
+| `local`      |      0.001 s | 0.02 s  | 1.1 s | 17.9 s |
+| `all`        |      0.001 s | 0.001 s | 1.1 s | 18.5 s |
+
+- The `vm_compute` values do not include the first computation on `source`.
+- `cbn` is slow for each format. The located format does not make it slower.
+
+The third table shows the compilation of the generated file:
+
+| `--loc-info` | Time  | Peak memory | Instructions | Size of the `.vo` file |
+|--------------|------:|------------:|-------------:|-----------------------:|
+| `none`       | 104 s |     6.09 GB |      1,228 G |                19.0 MB |
+| `local`      | 105 s |     6.53 GB |      1,246 G |                22.6 MB |
+| `all`        | 143 s |     7.42 GB |      1,617 G |                42.5 MB |
+
 ## Shared host/Docker execution
 
 The package also installs `cpp2v-run` and `cpp2v-toolchain` for running commands

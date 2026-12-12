@@ -1562,7 +1562,8 @@ public:
             // var_decl->dump();
             // auto found_decl = expr->getFoundDecl();
             // found_decl->dump();
-            cprint.printValueDeclExpr(print, var_decl, names);
+            cprint.withNameLoc(loc::of(expr))
+                .printValueDeclExpr(print, var_decl, names);
         }
     }
 
@@ -1666,7 +1667,7 @@ public:
                                              loc::of(expr))
                 << fmt::nbsp;
 
-            cprint.printName(print, *method);
+            cprint.printName(print, method, loc::of(expr));
             print.output() << fmt::nbsp
                            << (method->isStatic()    ? "Static_dispatch"
                                : method->isVirtual() ? "Virtual"
@@ -1683,7 +1684,7 @@ public:
                                              loc::of(expr))
                 << fmt::nbsp;
 
-            cprint.printName(print, *function);
+            cprint.printName(print, function, loc::of(expr));
             print.output() << fmt::nbsp;
             auto type = emittedFunctionType(*function);
             cprint.printQualType(print, type, loc::of(function));
@@ -2276,18 +2277,21 @@ public:
                 cprint.printQualType(print, member->getType(), loc::of(member));
         } else if (auto ed = dyn_cast<EnumConstantDecl>(member)) {
             guard::ctor _{print, "Enum", false};
-            cprint.printName(print, *ed);
+            // ParserExpr.Emember matches on the qualified name of the
+            // enumerator, thus the name has no annotation. The expression
+            // around it has the location.
+            cprint.printNameAsKey(print, *ed);
 
         } else if (auto vd = dyn_cast<VarDecl>(member)) {
             always_assert(vd->isStaticDataMember() &&
                           "variable referenced through member must be "
                           "a static data member");
             guard::ctor _{print, "Static", false};
-            cprint.printName(print, *vd) << fmt::nbsp;
+            cprint.printName(print, vd, loc::of(expr)) << fmt::nbsp;
             cprint.printQualType(print, member->getType(), loc::of(member));
         } else if (auto md = dyn_cast<CXXMethodDecl>(member)) {
             guard::ctor _{print, "Static", false};
-            cprint.printName(print, *md) << fmt::nbsp;
+            cprint.printName(print, md, loc::of(expr)) << fmt::nbsp;
             cprint.printQualType(print, emittedFunctionType(*md), loc::of(md));
         } else {
             logging::fatal() << "Unknown member in MemberExpr\n";
@@ -2867,7 +2871,7 @@ public:
         print.ctor("Enew");
 
         print.begin_tuple();
-        cprint.printName(print, *new_fn);
+        cprint.printName(print, new_fn, loc::of(expr));
         print.next_tuple();
         auto new_type = emittedFunctionType(*new_fn);
         cprint.printQualType(print, new_type, loc::of(new_fn));
@@ -2940,7 +2944,7 @@ public:
                            << fmt::BOOL(expr->isGlobalDelete()) << fmt::nbsp;
 
             if (auto op = expr->getOperatorDelete()) {
-                cprint.printName(print, *op);
+                cprint.printName(print, op, loc::of(expr));
             } else {
                 logging::fatal() << "missing [delete] operator\n";
                 logging::die();
@@ -3283,6 +3287,8 @@ fmt::Formatter &ClangPrinter::printExpr(CoqPrinter &print,
     if (trace(Trace::Expr))
         trace("printExpr", loc::of(expr));
 
+    LocationTable::Guard location{locationTable(), print, "ELocInfo",
+                                  loc::of(expr)};
     auto depth = print.output().get_depth();
     PrintExpr{print, *this, li}.Visit(expr);
     if (depth != print.output().get_depth()) {

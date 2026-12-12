@@ -60,6 +60,16 @@ static cl::opt<bool> Quiet("q", cl::desc("quiet"), cl::Optional,
 static cl::opt<bool> Comment("comment", cl::desc("include name comments"),
                              cl::Optional, cl::cat(Cpp2V));
 
+static cl::opt<LocInfoMode>
+    LocInfo("loc-info",
+            cl::desc("source location information (default: local)"),
+            cl::values(clEnumValN(LocInfoMode::None, "none",
+                                  "disable location information"),
+                       clEnumValN(LocInfoMode::Local, "local",
+                                  "locations involving the original TU"),
+                       clEnumValN(LocInfoMode::All, "all", "include headers")),
+            cl::init(LocInfoMode::Local), cl::cat(Cpp2V));
+
 static cl::opt<bool> NoElaborate(
     "no-elaborate",
     cl::desc("Do not declare the implicit special member functions, and do "
@@ -171,7 +181,7 @@ public:
         }
         auto *result = new ToCoqConsumer(
             &Compiler, to_opt(VFileOutput), to_opt(Templates), to_opt(NameTest),
-            Trace::fromBits(TraceBits.getBits()), Comment, !NoSharing,
+            Trace::fromBits(TraceBits.getBits()), LocInfo, Comment, !NoSharing,
             CheckTypes, !NoTemplates, !NoPruning, should_elaborate, !NoAliases,
             to_opt(Interactive), to_opt(Attributes));
         return std::unique_ptr<clang::ASTConsumer>(result);

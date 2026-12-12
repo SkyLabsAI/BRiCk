@@ -3,8 +3,8 @@ BRiCk models [long] with the size that the target gives it. On arm32 Linux,
 SkyLabsAI/BRiCk#595 is accepted.
 
   $ setup_project
-  $ cpp2v --module=arm.v test.cpp -- -target arm-linux-gnueabihf -std=c++17
-  $ cpp2v --module=x64.v test.cpp -- -target x86_64-linux-gnu -std=c++17
+  $ cpp2v --loc-info=none --module=arm.v test.cpp -- -target arm-linux-gnueabihf -std=c++17
+  $ cpp2v --loc-info=none --module=x64.v test.cpp -- -target x86_64-linux-gnu -std=c++17
   $ show() { tr -s ' \n' ' ' < "$1" | sed -E 's/\(D/\n(D/g' | grep -o -E "$2"; }
 
 The ABI record names the 32-bit <<long>>, and size_t, ptrdiff_t and uintptr

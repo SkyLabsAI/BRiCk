@@ -322,9 +322,11 @@ void printCache(::Module &mod, Cache &cache, CoqPrinter &print,
 
 void ToCoqConsumer::writeTemplates(const char *name, Cache &cache,
                                    fmt::Formatter &fmt, clang::ASTContext &ctxt,
-                                   ::Module &mod, bool noimport) {
+                                   ::Module &mod, LocationTable *locations,
+                                   bool noimport) {
     CoqPrinter print(fmt, /*templates*/ true, cache);
     ClangPrinter cprint(compiler_, &ctxt, trace_, comment_, typedefs_);
+    cprint.setLocations(locations);
 
     if (not noimport) {
         print.output() << "Import skylabs.lang.cpp.mparser." << fmt::line
@@ -332,25 +334,30 @@ void ToCoqConsumer::writeTemplates(const char *name, Cache &cache,
                        << fmt::line;
     }
 
-    print.output() << "Definition " << name
-                   << " : Mtranslation_unit :=" << fmt::indent << fmt::line
-                   << "Eval reduce_translation_unit in Mtranslation_unit.decls"
-                   << fmt::nbsp;
-
-    print.begin_list();
-    for (auto decl : mod.template_declarations()) {
-        // if (sharing)
-        //     prePrintDecl(decl, c, print, cprint);
-        if (printDecl(decl, print, cprint))
-            print.cons();
+    if (locations) {
+        fmt << "Import LocatedTemplates." << fmt::line
+            << "cpp.templates located__" << name << " defns" << fmt::indent;
+    } else {
+        fmt << "Definition " << name << " : Mtranslation_unit :=" << fmt::indent
+            << fmt::line
+            << "Eval reduce_translation_unit in Mtranslation_unit.decls"
+            << fmt::nbsp;
+        print.begin_list();
     }
-    for (auto decl : mod.template_definitions()) {
-        if (printDecl(decl, print, cprint))
+    auto emit = [&](const clang::Decl *decl) {
+        if (printDecl(decl, print, cprint) && !locations)
             print.cons();
-    }
-    print.end_list();
-
-    print.output() << "." << fmt::outdent << fmt::line;
+    };
+    for (auto decl : mod.template_declarations())
+        emit(decl);
+    for (auto decl : mod.template_definitions())
+        emit(decl);
+    if (!locations)
+        print.end_list();
+    fmt << "." << fmt::outdent << fmt::line;
+    if (locations)
+        fmt << "Definition " << name << " := LocatedTemplates.close located__"
+            << name << "." << fmt::line;
 }
 
 /**
@@ -358,9 +365,11 @@ void ToCoqConsumer::writeTemplates(const char *name, Cache &cache,
  */
 void ToCoqConsumer::writeStatic(const char *name, Cache &cache,
                                 fmt::Formatter &fmt, clang::ASTContext &ctxt,
-                                ::Module &mod, bool noimport) {
+                                ::Module &mod, LocationTable *locations,
+                                bool noimport) {
     CoqPrinter print(fmt, /*templates*/ false, cache);
     ClangPrinter cprint(compiler_, &ctxt, trace_, comment_, typedefs_);
+    cprint.setLocations(locations);
 
     if (not noimport) {
         print.output() << "Import skylabs.lang.cpp.parser." << fmt::line
@@ -368,10 +377,13 @@ void ToCoqConsumer::writeStatic(const char *name, Cache &cache,
                        << fmt::line;
     }
 
+    if (locations)
+        fmt << "Import LocatedStatic." << fmt::line;
     if (attributes_.has_value()) {
         print.output() << "#[" << attributes_.value() << "]" << fmt::line;
     }
-    print.output() << "cpp.prog " << name << fmt::indent << fmt::line;
+    print.output() << (locations ? "cpp.located located__" : "cpp.prog ")
+                   << name << fmt::indent << fmt::line;
     print.output() << "abi ";
     printAbi(print.output(), ctxt) << fmt::line;
     print.output() << "defns" << fmt::indent;
@@ -448,6 +460,28 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
           << fmt::line;
     };
 
+    auto locationPrelude =
+        [&](Formatter &fmt) -> std::unique_ptr<LocationTable> {
+        if (loc_info_ == LocInfoMode::None)
+            return nullptr;
+        fmt << (interactive_ ? "Import " : "Require Import ")
+            << "skylabs.lang.cpp.parser.located." << fmt::line;
+        return std::make_unique<LocationTable>(ctxt->getSourceManager(),
+                                               loc_info_);
+    };
+
+    // Emits the tables and then the definition of the unit. The definition is
+    // an application of Located.close_with that the output does not reduce.
+    // Thus a tactic can read the located unit and the tables from the unit.
+    auto emitClosed = [](CoqPrinter &print, LocationTable &locations,
+                         const std::string &name) {
+        locations.emit(print, name);
+        print.output() << "Definition " << name
+                       << " := Located.close_with located__" << name
+                       << " file_names__" << name << " loc_table__" << name
+                       << "." << fmt::line;
+    };
+
     auto static_and_templates = [&](Formatter &fmt) {
         /* This block generates the following setup:
 
@@ -475,6 +509,7 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
                 << fmt::line << "Require skylabs.lang.cpp.mparser." << fmt::line
                 << fmt::line;
         }
+        auto locations = locationPrelude(fmt);
         fmt << "#[local] Open Scope pstring_scope." << fmt::line;
 
         if (this->sharing_) {
@@ -490,7 +525,12 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
         std::string static_name{"static__"};
         static_name += interactive_.value_or("source");
 
-        writeStatic(static_name.c_str(), cache, fmt, *ctxt, mod, true);
+        writeStatic(static_name.c_str(), cache, fmt, *ctxt, mod,
+                    locations.get(), true);
+        if (locations)
+            fmt << "Definition " << static_name
+                << " := Located.close located__" << static_name << "."
+                << fmt::line;
 
         // fmt << fmt::outdent << "End static." << fmt::line << fmt::line;
         // END: Section static
@@ -501,18 +541,26 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
         std::string meta_name{"meta__"};
         meta_name += interactive_.value_or("source");
 
-        writeTemplates(meta_name.c_str(), cache, fmt, *ctxt, mod);
+        writeTemplates(meta_name.c_str(), cache, fmt, *ctxt, mod,
+                       locations.get());
 
         // fmt << fmt::outdent << "End meta." << fmt::line << fmt::line;
         // END: Section meta
 
-        if (interactive_.has_value()) {
-            fmt << fmt::outdent << "End __cpp_prog." << fmt::line;
+        const auto name = interactive_.value_or("source");
+        if (locations) {
+            fmt << "Definition located__" << name
+                << " := located_with_templates located__" << static_name
+                << " located__" << meta_name << "." << fmt::line;
+            CoqPrinter print(fmt, false, cache);
+            emitClosed(print, *locations, name);
+        } else {
+            fmt << "Definition " << name
+                << " := skylabs.lang.cpp.mparser.tu.with_templates "
+                << static_name << " " << meta_name << "." << fmt::line;
         }
-
-        fmt << "Definition " << interactive_.value_or("source")
-            << " := skylabs.lang.cpp.mparser.tu.with_templates " << static_name
-            << " " << meta_name << "." << fmt::line;
+        if (interactive_.has_value())
+            fmt << fmt::outdent << "End __cpp_prog." << fmt::line;
 
         if (check_types_) {
             check_types(fmt, interactive_.value_or("source").c_str());
@@ -536,15 +584,17 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
                     << "Require Import skylabs.lang.cpp.parser.plugin.cpp2v."
                     << fmt::line;
             }
-            // parser(print);
-            // bytestring(print) << fmt::line;
+            auto locations = locationPrelude(fmt);
 
             if (this->sharing_) {
                 printCache(mod, cache, print, cprint);
             }
 
             writeStatic(interactive_.value_or("source").c_str(), cache, fmt,
-                        *ctxt, mod);
+                        *ctxt, mod, locations.get());
+            if (locations)
+                emitClosed(print, *locations,
+                           interactive_.value_or("source"));
 
             // Close the section if we opened one
             if (interactive_.has_value()) {
@@ -561,7 +611,14 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
         Cache cache;
         fmt << "Require skylabs.lang.cpp.mparser." << fmt::line;
 
-        writeTemplates("templates", cache, fmt, *ctxt, mod);
+        auto locations = locationPrelude(fmt);
+        if (locations)
+            fmt << "Require skylabs.lang.cpp.parser.plugin.cpp2v." << fmt::line;
+        writeTemplates("templates", cache, fmt, *ctxt, mod, locations.get());
+        if (locations) {
+            CoqPrinter print(fmt, true, cache);
+            locations->emit(print, "templates");
+        }
     };
 
     if (output_templates_) {
