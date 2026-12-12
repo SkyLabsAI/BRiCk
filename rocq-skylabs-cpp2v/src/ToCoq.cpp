@@ -101,6 +101,8 @@ static void test(const clang::Decl *decl, CoqPrinter &print,
 
 void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     if (Context.getDiagnostics().getClient()->getNumErrors() == 0) {
+        if (elaborate_)
+            deduceReturnTypes(Context.getTranslationUnitDecl());
         toCoqModule(&Context, Context.getTranslationUnitDecl());
     }
 }

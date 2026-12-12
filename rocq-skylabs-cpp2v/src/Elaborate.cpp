@@ -13,9 +13,12 @@
 #include "ModuleBuilder.hpp"
 #include "SpecCollector.hpp"
 #include "ToCoq.hpp"
+#include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/Basic/Builtins.h"
+#include "clang/Basic/Version.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Sema/Sema.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include <set>
 
 using namespace clang;
@@ -254,6 +257,8 @@ void ToCoqConsumer::elab(Decl *d, bool rec) {
 }
 
 bool ToCoqConsumer::HandleTopLevelDecl(DeclGroupRef decl) {
+    if (not tu_scope_)
+        tu_scope_ = compiler_->getSema().TUScope;
     if (elaborate_) {
         for (auto i : decl) {
             elab(i, true);
@@ -276,4 +281,132 @@ void ToCoqConsumer::HandleTagDeclDefinition(TagDecl *decl) {
     if (elaborate_) {
         elab(decl);
     }
+}
+
+namespace {
+// Collects the functions whose return type has a placeholder that clang did
+// not deduce, and whose definition clang can instantiate. These are members
+// of class template instances, and function template instances, that the
+// program does not odr-use ([temp.inst]/11).
+class UndeducedFunctions : public RecursiveASTVisitor<UndeducedFunctions> {
+public:
+    std::vector<FunctionDecl *> found;
+
+    bool shouldVisitTemplateInstantiations() const { return true; }
+
+    // Clang deduces the return types of the functions in a body when it
+    // instantiates the body.
+    bool TraverseStmt(Stmt *, DataRecursionQueue * = nullptr) { return true; }
+
+    bool VisitFunctionDecl(FunctionDecl *fn) {
+        if (not fn->isDependentContext() and not fn->isInvalidDecl() and
+            fn->getReturnType()->isUndeducedType() and
+            fn->getTemplateInstantiationPattern() != nullptr)
+            found.push_back(fn);
+        return true;
+    }
+};
+} // namespace
+
+// Make [fn] look as if clang did not instantiate its definition. If a later
+// instantiation needs [fn], clang then instantiates it again.
+// The same as in SkyLabsAI/BRiCk#665.
+static void forgetInstantiation(FunctionDecl *fn) {
+    fn->setBody(nullptr);
+    // The instantiation added the local declarations of the body to [fn]. A
+    // new instantiation adds new ones, so remove the old ones: they are not
+    // in the new body. Keep the parameters, which belong to the declaration.
+    // Also keep the local classes and enumerations (for example the closure
+    // type of a lambda): a specialization that clang made for the body can
+    // use them as template arguments, and it stays.
+    llvm::SmallVector<Decl *, 8> locals;
+    for (auto *d : fn->decls())
+        if (!isa<ParmVarDecl>(d) && !isa<TagDecl>(d) &&
+            d->getDeclContext() == fn)
+            locals.push_back(d);
+    for (auto *d : locals)
+        fn->removeDecl(d);
+    if (auto *info = fn->getTemplateSpecializationInfo())
+        info->setPointOfInstantiation(SourceLocation());
+    else if (auto *info = fn->getMemberSpecializationInfo())
+        info->setPointOfInstantiation(SourceLocation());
+}
+
+// Instantiate the definition of [fn] to deduce its return type. The program
+// does not odr-use [fn], so the instantiation is speculative: it can be
+// ill-formed although the program is valid. Thus, suppress the diagnostics,
+// and if an error occurs, undo the changes of the instantiation to the AST,
+// so that the return type of [fn] stays undeduced. A later instantiation
+// that needs a function that this one instantiated, instantiates it again.
+bool ToCoqConsumer::deduceIfValid(FunctionDecl *fn) {
+    Sema &sema = compiler_->getSema();
+    auto &diagnostics = compiler_->getDiagnostics();
+    DiagnosticErrorTrap errors(diagnostics);
+    const bool suppress_diagnostics = diagnostics.getSuppressAllDiagnostics();
+    const bool invalid = fn->isInvalidDecl();
+    const bool will_have_body = fn->willHaveBody();
+
+    Speculation speculation;
+    speculation_ = &speculation;
+    diagnostics.setSuppressAllDiagnostics(true);
+    {
+        // Also instantiate the definitions that the body of [fn] needs, so
+        // that their errors are errors of this speculation.
+#if CLANG_VERSION_MAJOR >= 21
+        Sema::GlobalEagerInstantiationScope eager_instantiations(sema, true,
+                                                                 true);
+#else
+        Sema::GlobalEagerInstantiationScope eager_instantiations(sema, true);
+#endif
+        sema.DeduceReturnType(fn, fn->getLocation(), /*Diagnose=*/false);
+        eager_instantiations.perform();
+    }
+    diagnostics.setSuppressAllDiagnostics(suppress_diagnostics);
+    speculation_ = nullptr;
+
+    if (!errors.hasErrorOccurred() && !fn->isInvalidDecl() &&
+        !fn->getReturnType()->isUndeducedType()) {
+        return true;
+    }
+
+    forgetInstantiation(fn);
+    fn->setInvalidDecl(invalid);
+    fn->setWillHaveBody(will_have_body);
+    for (auto *instance : speculation.instantiated)
+        forgetInstantiation(instance);
+    for (auto *implicit : speculation.implicit_definitions)
+        implicit->setBody(nullptr);
+    // In reverse order, so that each function gets its first saved type.
+    for (auto it = speculation.old_types.rbegin();
+         it != speculation.old_types.rend(); ++it)
+        it->first->setType(it->second);
+    // Deduction changes the types of all the redeclarations. Restore the
+    // types of the functions that [deduceReturnTypes] found undeduced, among
+    // them [fn].
+    for (auto &[decl, type] : undeduced_types_)
+        if (not decl->getReturnType()->isUndeducedType() and
+            not decl->isDefined())
+            decl->setType(type);
+    return false;
+}
+
+// Deduce the return types that clang did not deduce, so that cpp2v can print
+// the declarations of these functions with their types. A translation unit
+// that does not call such a function (for example the translation unit of a
+// header) then has the same declaration as a unit that calls it. At this
+// point, clang has already done the instantiations that the program needs,
+// with all diagnostics.
+void ToCoqConsumer::deduceReturnTypes(TranslationUnitDecl *tu) {
+    llvm::SaveAndRestore<Scope *> tu_scope(compiler_->getSema().TUScope,
+                                           tu_scope_);
+    UndeducedFunctions undeduced;
+    undeduced.TraverseDecl(tu);
+    for (auto *fn : undeduced.found)
+        for (auto *redecl : fn->redecls())
+            undeduced_types_.try_emplace(redecl, redecl->getType());
+    for (auto *fn : undeduced.found)
+        // An earlier instantiation can deduce [fn].
+        if (fn->getReturnType()->isUndeducedType() and not fn->isInvalidDecl())
+            deduceIfValid(fn);
+    undeduced_types_.clear();
 }
