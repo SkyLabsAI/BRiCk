@@ -673,6 +673,8 @@ public:
             unsupported_expr(expr, "cast to a variably modified type");
         } else if (expr->isPRValue() && !expr->getType().isNull() &&
                    !expr->getType()->isScalarType() &&
+                   !(expr->getType()->isVectorType() &&
+                     !expr->getType()->isExtVectorType()) &&
                    underAligned(expr->getType())) {
             // Clang initializes a class or array prvalue of an under-aligned
             // type in a slot allocated at that type's alignment when the

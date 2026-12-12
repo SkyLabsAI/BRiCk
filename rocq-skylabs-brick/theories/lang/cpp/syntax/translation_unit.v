@@ -558,6 +558,7 @@ Module template_alias.
     | Tresult_param _ | Tauto | Tnum _ _ | Tchar_ _ | Tvoid
     | Tbool | Tfloat_ _ | Tnullptr | Tarch _ _ | Tunsupported _ => t
     | Tattributed attrs t => Tattributed attrs (subst_type xs t)
+    | Tvector t n => Tvector (subst_type xs t) n
     | Tresult_global n => Tresult_global (subst_name xs n)
     | Tresult_unop o t => Tresult_unop o (subst_type xs t)
     | Tresult_binop o l r =>
@@ -698,6 +699,7 @@ Fixpoint is_trivially_destructible (tu : translation_unit) (ty : type) {struct t
                | Tenum _
                | Tmember_pointer _ _
                | Tfloat_ _
+               | Tvector _ _
                | Tnullptr => true
                | Tnamed nm =>
                    match tu.(types) !! nm with
@@ -724,6 +726,20 @@ Fixpoint ref_to_type (t : type) : option type :=
 
 (* Not a reference type *)
 Notation not_ref_type t := (ref_to_type t = None).
+
+Definition vector_elem_size (t : type) : option N :=
+  match t with
+  | Tnum sz _ => Some (int_rank.bytesN sz)
+  | Tchar_ ct => Some (char_type.bytesN ct)
+  | Tfloat_ sz => Some (float_type.bytesN sz)
+  | _ => None
+  end.
+
+Definition is_vector_elem_type (t : type) : bool :=
+  match vector_elem_size t with
+  | Some _ => true
+  | None => false
+  end.
 
 Section with_type_table.
   Variable te : type_table.
@@ -775,6 +791,7 @@ Section with_type_table.
   (* Basic types. This excludes references (as checked by [complete_basic_type_not_ref]). *)
   with complete_basic_type : type -> Prop :=
   | complete_float sz : complete_basic_type (Tfloat_ sz)
+  | complete_vector elem n : is_vector_elem_type elem = true -> (n <> 0)%N -> complete_basic_type (Tvector elem n)
   | complete_int sgn sz : complete_basic_type (Tnum sgn sz)
   | complete_bool : complete_basic_type Tbool
   | complete_nullptr : complete_basic_type Tnullptr

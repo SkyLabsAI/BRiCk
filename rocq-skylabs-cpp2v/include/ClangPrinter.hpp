@@ -100,8 +100,8 @@ bool is_dependent(const clang::Expr *);
 // An array has the alignment of its element type, an enumeration that of its
 // underlying type, a reference is a pointer-sized cell, and integers,
 // characters and pointers are aligned to their size. An aligned typedef of a
-// scalar type has the alignment of the typedef. BRiCk has no access rules
-// for a [Trealigned] object of another type, so an aligned typedef of
+// scalar or vector type has the alignment of the typedef. BRiCk has no access
+// rules for a [Trealigned] object of another type, so an aligned typedef of
 // another type has the alignment of its underlying type here: the checks
 // that compare Clang's alignment with this one then report the uses of such
 // an object that are not safe.

@@ -134,3 +134,20 @@ Succeed Example _1 :
 Succeed Example _1 :
   let tu := empty_tu abi.abi_default in
   trace.runO (resolveValue tu "test(volatile int, const int&)") = Some ("test(int, const int&)"%cpp_name) := eq_refl.
+
+Succeed Example _vec_alias_canon :
+  let tu0 := empty_tu abi.abi_default in
+  let tu :=
+    {| types := <[ Nglobal (Nid "v4di_u") := Gtypedef (Trealigned 1 (Tvector Tlonglong 4)) ]> tu0.(types)
+     ; symbols := tu0.(symbols)
+     ; namespace_aliases := tu0.(namespace_aliases)
+     ; initializer := tu0.(initializer)
+     ; asserts := tu0.(asserts)
+     ; abi := tu0.(abi)
+     ; msymbols := tu0.(msymbols)
+     ; mtypes := tu0.(mtypes)
+     ; maliases := tu0.(maliases)
+     ; minstances := tu0.(minstances)
+     ; dropped_symbols := tu0.(dropped_symbols) |} in
+  trace.runO (resolveValue tu (Nglobal (Nfunction function_qualifiers.N "f" [Tptr (Tconst (Tnamed (Nglobal (Nid "v4di_u"))))]))) =
+    Some (Nglobal (Nfunction function_qualifiers.N "f" [Tptr (Tconst (Tvector Tlonglong 4))])) := eq_refl.

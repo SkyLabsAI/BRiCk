@@ -128,6 +128,7 @@ Section with_cpp.
       | Trv_ref _
       | Tenum _
       | Tmember_pointer _ _
+      | Tvector _ _
       | Tarch _ _
       | Trealigned _ _ => R q t
       | Tnamed nm =>

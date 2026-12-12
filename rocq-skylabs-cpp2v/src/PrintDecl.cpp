@@ -539,7 +539,8 @@ static const char *unsupportedUnderAligned(const UnderAlignedField &f);
 static const char *unsupportedUnderAligned(const UnderAlignedField &f) {
     if (f.elem->isReferenceType())
         return "under-aligned reference members are not supported";
-    if (f.elem->isScalarType())
+    if (f.elem->isScalarType() ||
+        (f.elem->isVectorType() && !f.elem->isExtVectorType()))
         return nullptr;
     if (f.elem->isRecordType())
         return "under-aligned fields of class type are not supported";
