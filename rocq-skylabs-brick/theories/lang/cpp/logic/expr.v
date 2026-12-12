@@ -637,11 +637,13 @@ Module Type EXPR_DEFS
     Lemma well_typed_zero_init_val (MOD : tu ⊧ resolve) : forall ty v,
         zero_init_val ty = Some v -> has_type_prop v ty.
     Proof.
+      (* The definition under proof mentions [genv_abi]. *)
+      have HAbi := GenvAbi_refl resolve.
       rewrite /zero_init_val/representation_type. intros.
       eapply has_type_prop_drop_qualifiers; revert H.
       destruct (drop_qualifiers ty) eqn:Heq; simpl; try inversion 1; subst.
       - apply has_nullptr_type.
-      - apply has_int_type. rewrite /bitsize.bound.
+      - apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)). rewrite /bitsize.bound.
         destruct sz, sgn; simpl; try destruct (abi.long_size (genv_abi resolve)); compute; intuition congruence.
       - apply has_type_prop_char_0.
       - eapply has_type_prop_enum.
@@ -1694,6 +1696,19 @@ Module Type EXPR_RULES
         | _ , _ => False
         end
         |-- wp_operand (Ecast (Cptr2int ty) e) Q.
+    (** [wp_operand_ptr2int_abi] is the axiom [wp_operand_ptr2int] with the ABI from [GenvAbi]. *)
+    Lemma wp_operand_ptr2int_abi {info} {HA : GenvAbi resolve info} : forall e ty Q,
+        match drop_qualifiers (type_of e) , ty with
+        | Tptr _ , Tnum sz sgn =>
+          wp_operand e (fun v free => Exists p, [| v = Vptr p |] **
+            (Forall va, pinned_ptr va p -* Q (Vint (match sgn with
+                                                    | Signed => to_signed (int_rank.bitsize info sz)
+                                                    | Unsigned => trim (int_rank.bitsN info sz)
+                                                    end (Z.of_N va))) free))
+        | _ , _ => False
+        end
+        |-- wp_operand (Ecast (Cptr2int ty) e) Q.
+    Proof. destruct HA as [<-]. exact: wp_operand_ptr2int. Qed.
 
     (** [Cint2ptr] uses "angelic non-determinism" to allow the developer to
         pick any pointer that was previously exposed as the given integer.
@@ -1938,6 +1953,14 @@ Module Type EXPR_RULES
           [| has_type_prop sz (abi.size_t_type (genv_abi resolve)) |] **
           Q (Vn sz) FreeTemps.id
         |-- wp_operand (Esizeof ety ty) Q.
+    (** [wp_operand_sizeof_abi] is the axiom [wp_operand_sizeof] with the ABI from [GenvAbi]. *)
+    Lemma wp_operand_sizeof_abi {info} {HA : GenvAbi resolve info} : forall ety ty Q,
+        Exists sz,
+          [| size_of (drop_reference $ get_type ety) = Some sz |] **
+          [| has_type_prop sz (abi.size_t_type info) |] **
+          Q (Vn sz) FreeTemps.id
+        |-- wp_operand (Esizeof ety ty) Q.
+    Proof. destruct HA as [<-]. exact: wp_operand_sizeof. Qed.
 
     (** `alignof(e)`
         https://eel.is/c++draft/expr.alignof
@@ -1951,6 +1974,14 @@ Module Type EXPR_RULES
           [| has_type_prop align (abi.size_t_type (genv_abi resolve)) |] **
           Q (Vn align) FreeTemps.id
         |-- wp_operand (Ealignof ety ty) Q.
+    (** [wp_operand_alignof_abi] is the axiom [wp_operand_alignof] with the ABI from [GenvAbi]. *)
+    Lemma wp_operand_alignof_abi {info} {HA : GenvAbi resolve info} : forall ety ty Q,
+        Exists align,
+          [| align_of (drop_reference $ get_type ety) = Some align |] **
+          [| has_type_prop align (abi.size_t_type info) |] **
+          Q (Vn align) FreeTemps.id
+        |-- wp_operand (Ealignof ety ty) Q.
+    Proof. destruct HA as [<-]. exact: wp_operand_alignof. Qed.
 
     (** * Function calls
 
@@ -2464,6 +2495,22 @@ Module Type EXPR_RULES
                                       sz 0)
       |-- wp_init tu ρ (Tarray ety sz) trg
                     (Earrayloop_init oname src level sz init ty) Q.
+    (** [wp_init_arrayloop_init_abi] is the axiom [wp_init_arrayloop_init] with the ABI from [GenvAbi]. *)
+    Lemma wp_init_arrayloop_init_abi {info} {HA : GenvAbi σ info} : forall oname level sz ρ (trg : ptr) src init ety ty Q,
+          has_type_prop (Vn sz) (abi.size_t_type info) ->
+          is_array_of ty ety ->
+          wp_glval tu ρ src
+                   (fun p free =>
+                      Forall idxp,
+                      trg |-> validR -*
+                      _arrayloop_init (Rbind (localname.opaque oname) p
+                                             (Rbind (localname.arrayloop_index level) idxp ρ))
+                                      level trg init ety
+                                      (trg |-> type_ptrR (Tarray ety sz) -* Q free)
+                                      sz 0)
+      |-- wp_init tu ρ (Tarray ety sz) trg
+                    (Earrayloop_init oname src level sz init ty) Q.
+    Proof. destruct HA as [<-]. exact: wp_init_arrayloop_init. Qed.
 
     Axiom wp_lval_condition2 : Reduce (wp_cond2 wp_lval).
     Axiom wp_xval_condition2 : Reduce (wp_cond2 wp_xval).
