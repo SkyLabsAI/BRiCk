@@ -1051,6 +1051,23 @@ i.e. suppose specifications such as [\post Q].
 With the trivial instantiation, this becomes unprovable because [Q -*
 emp] is not provable unless [Q] is affine.
 *)
+(**
+[FreeTemps.delete_arg ty addr] destroys a by-value argument whose
+destructor is not trivial. The callee can declare the parameter
+[const] and then returns it at [1$c] (see [wp_make_mutables]); the
+function type, and thus [ty], does not show this ([to_arg_type]). The
+caller thus destroys the object either from [1$m] or after it makes
+the object mutable from [1$c].
+
+Soundness. The conversion from [1$c] to [1$m] requires the full
+ownership of the object (except its [mutable] members, which stay at
+[1$m]), so nobody else holds a part of it. No program step occurs
+between the conversion and the start of the destruction, and the
+[const] semantics stop when the destructor starts ([class.dtor]/5).
+The destruction consumes the object and its storage ([wp_destructor]
+takes its [tblockR]). If the prover makes the wrong choice, the
+destruction lacks the ownership that it requires.
+*)
 (* BEGIN interp *)
 #[local] Definition interp_body `{Σ : cpp_logic, σ : genv}
     (interp : translation_unit -> FreeTemps -> epred -> mpred)
@@ -1060,6 +1077,8 @@ emp] is not provable unless [Q] is affine.
   | FreeTemps.seq f g => interp tu f $ interp tu g Q
   | FreeTemps.par f g => |={top}=> Exists Qf Qg, interp tu f Qf ** interp tu g Qg ** (Qf -* Qg -* |={top}=> Q)
   | FreeTemps.delete _ ty addr => destroy_val tu ty addr Q
+  | FreeTemps.delete_arg ty addr =>
+    |={top}=> (destroy_val tu ty addr Q \\// wp_make_mutable tu addr ty (destroy_val tu ty addr Q))
   | FreeTemps.delete_va va addr => |={top}=> addr |-> varargsR va ** Q
   | FreeTemps.release ty addr q => |={top}=> addr |-> anyR ty (cQp.c q) ** Q
   end.
@@ -1099,6 +1118,8 @@ Section temps.
     | FreeTemps.seq f g => interp tu f (interp tu g Q)
     | FreeTemps.par f g => Exists Qf Qg, interp tu f Qf ** interp tu g Qg ** (Qf -* Qg -* Q)
     | FreeTemps.delete _ ty addr => destroy_val tu ty addr Q
+    | FreeTemps.delete_arg ty addr =>
+      destroy_val tu ty addr Q \\// wp_make_mutable tu addr ty (destroy_val tu ty addr Q)
     | FreeTemps.delete_va va addr => addr |-> varargsR va ** Q
     | FreeTemps.release ty addr q => addr |-> anyR ty (cQp.c q) ** Q
     end
@@ -1126,6 +1147,16 @@ Section temps.
     destroy_val tu ty addr Q
     |-- interp tu (FreeTemps.delete x ty addr) Q.
   Proof. by rewrite -interp_intro. Qed.
+
+  Lemma interp_intro_delete_arg_mut tu ty addr Q :
+    destroy_val tu ty addr Q
+    |-- interp tu (FreeTemps.delete_arg ty addr) Q.
+  Proof. rewrite -interp_intro. iIntros "$". Qed.
+
+  Lemma interp_intro_delete_arg_const tu ty addr Q :
+    wp_make_mutable tu addr ty (destroy_val tu ty addr Q)
+    |-- interp tu (FreeTemps.delete_arg ty addr) Q.
+  Proof. rewrite -interp_intro. iIntros "$". Qed.
 
   Lemma interp_intro_delete_va tu va (addr : ptr) Q :
     addr |-> varargsR va ** Q
@@ -1160,6 +1191,11 @@ Section temps.
     |-- destroy_val tu ty addr Q.
   Proof. apply interp_elim. Qed.
 
+  Lemma interp_elim_delete_arg tu ty addr Q :
+    interp tu (FreeTemps.delete_arg ty addr) Q
+    |-- |={top}=> (destroy_val tu ty addr Q \\// wp_make_mutable tu addr ty (destroy_val tu ty addr Q)).
+  Proof. apply interp_elim. Qed.
+
   Lemma interp_elim_delete_va tu va addr Q :
     interp tu (FreeTemps.delete_va va addr) Q
     |-- |={top}=> addr |-> varargsR va ** Q.
@@ -1179,6 +1215,10 @@ Section temps.
     intros. move: Q Q'. induction free=>Q Q'; interp_unfold; iIntros "HQ".
     - iIntros ">Q". by iApply "HQ".
     - by iApply destroy_val_frame.
+    - iIntros ">[D|D] !>"; [iLeft|iRight].
+      + by iApply (destroy_val_frame with "HQ").
+      + iApply (wp_const_frame with "[HQ] D"); first by apply types_compat.
+        by iApply destroy_val_frame.
     - iIntros ">($ & Q)". by iApply "HQ".
     - iIntros ">($ & Q)". by iApply "HQ".
     - iApply IHfree1. by iApply IHfree2.
@@ -1204,6 +1244,10 @@ Section temps.
     move: Q. induction free=>Q; interp_unfold.
     - by iIntros ">>>Q".
     - iApply destroy_val_shift.
+    - iIntros ">>[D|D] !>"; [iLeft|iRight].
+      + iApply destroy_val_shift. by iModIntro.
+      + iApply (wp_const_frame with "[] D"); first reflexivity.
+        iIntros "D". iApply destroy_val_shift. by iModIntro.
     - iIntros ">>($ & $)".
     - iIntros ">>($ & $)".
     - iIntros "HQ". iApply (IHfree1 with "[HQ]"). iApply (interp_wand with "HQ").

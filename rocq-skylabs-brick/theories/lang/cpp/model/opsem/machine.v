@@ -903,9 +903,10 @@ Section with_mem.
       unqualified class [cls] whose destructor is not trivial in the running
       unit [tu]. Then the class is not trivially destructible in each unit
       that [tu] contains ([is_trivially_destructible]): there [cls] is
-      unknown, incomplete, or the same <<struct>>. Thus the argument object
-      is destroyed at the end of the full expression, as [wp_args] says for
-      each smaller unit. The trivially destructible classes are not
+      unknown, incomplete, or the same <<struct>>. Thus [wp_args] destroys
+      the argument object at the end of the full expression
+      ([FreeTemps.delete_arg]) for each smaller unit. The machine loops at
+      that destruction ([plan_free]). The trivially destructible classes are not
       supported: a smaller unit that does not know the class destroys their
       argument objects at the end of the full expression, the running unit
       immediately after the call. *)
@@ -1170,8 +1171,9 @@ Section with_mem.
 
   (** The immediate destructions of the arguments ([early_destroy]): the
       scalar parameters and the reference parameters are trivially
-      destructible. The argument objects of class type ([class_param]) are
-      destroyed at the end of the full expression. *)
+      destructible. The logic destroys the argument objects of class type
+      ([class_param]) at the end of the full expression
+      ([FreeTemps.delete_arg]), where the machine loops ([plan_free]). *)
   Definition call_ifree (ts : list type) (ps : list ptr) : FreeTemps.t :=
     FreeTemps.seqs_rev (omap (fun '(t, p) =>
       if param_ok t then Some (FreeTemps.delete None t p) else None) (zip ts ps)).
@@ -2452,6 +2454,10 @@ Section with_mem.
               | _ => plan_destroy tu qty p K
               end
           end
+      (* A by-value argument ([wp_arg], [KFargcls]): the logic can make the
+         object mutable before its destruction, and the machine does not
+         support this for a class type ([plan_const]). *)
+      | FreeTemps.delete_arg _ _ => Aloop
       | FreeTemps.delete_va _ _ => Aloop
       | FreeTemps.release _ _ _ => Aloop
       end.
@@ -2948,7 +2954,7 @@ Section with_mem.
       | KFfunptr , Rval (Vptr fp) free => Atau (Fret (Rloc fp free), K)
       | KFargobj p , Rtemps free => Atau (Fret (Rloc p free), K)
       | KFargcls ty p , Rtemps free =>
-          Atau (Fret (Rloc p (FreeTemps.delete None ty p >*> free)), K)
+          Atau (Fret (Rloc p (FreeTemps.delete_arg ty p >*> free)), K)
       | KFargs eo tu ρ pending acc n fin , Rloc p free =>
           Atau (Fargs eo tu ρ pending ((n, p, free) :: acc) fin, K)
       | KFcall_ret tu vc rty ifree free , Robj r =>

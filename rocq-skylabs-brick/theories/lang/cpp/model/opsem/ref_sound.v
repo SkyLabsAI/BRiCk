@@ -168,7 +168,7 @@ Section with_cpp.
     denoteModule tu' -∗
     (Forall p, wp_initialize tu ρ ty p e (fun free =>
        Q p (if is_trivially_destructible tu ty then free
-            else (FreeTemps.delete None ty p >*> free)))) -∗
+            else (FreeTemps.delete_arg ty p >*> free)))) -∗
     (∀ p free, Q p free -∗ WPm (Fret (Rloc p free), K) Φ) -∗
     WPm (Farg tu' ρ (CIarg ty e), K) Φ.
   Proof.
