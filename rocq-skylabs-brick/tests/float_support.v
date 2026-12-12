@@ -428,6 +428,6 @@ Example float_to_bits_has_unsigned_type {σ : genv} :
   has_type_prop (Vint (float_value.to_bits f32_one))
     (Tnum int_rank.Iint Unsigned).
 Proof.
-  apply float_to_bits_has_type_unsigned.
+  apply (float_to_bits_has_type_unsigned int_rank.Iint).
   split; reflexivity.
 Qed.
