@@ -10,6 +10,16 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.12: New-expressions accept a pointer to the storage that is not the
+pointer that owns the storage. `same_storage storage_ptr p` holds if `p` is
+`storage_ptr` or if `provides_storage storage_ptr p ty` holds. The axioms of
+`Expr__newdelete` are now `wp_operand_new_storage` and
+`wp_operand_non_allocating_new_storage`; `wp_operand_new` and
+`wp_operand_non_allocating_new` have the same statements as before and are
+lemmas. The new axiom `end_destroyed_storage` gives back the storage of an
+object from `new` after an explicit destructor call. A module of type
+`Expr__newdelete` must supply the three axioms. See SkyLabsAI/BRiCk#675.
+
 2026.12.10: `CPP_LOGIC` has the `Rep`s `func_atR`, `method_atR`, `ctor_atR`
 and `dtor_atR` in place of the `mpred`s `code_at`, `method_at`, `ctor_at` and
 `dtor_at`. Write `p |-> func_atR f` where `code_at f p` was. The laws are on
