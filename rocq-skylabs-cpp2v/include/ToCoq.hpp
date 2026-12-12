@@ -9,9 +9,11 @@
 #include <clang/AST/ASTConsumer.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/ASTMutationListener.h>
+#include <llvm/ADT/DenseMap.h>
 #include <llvm/ADT/SetVector.h>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace clang {
@@ -107,6 +109,8 @@ private:
     void elab(clang::Decl *, bool rec = false);
     bool defineIfValid(clang::FunctionDecl *);
     void defineDeferredDefaults();
+    bool deduceIfValid(clang::FunctionDecl *);
+    void deduceReturnTypes(clang::TranslationUnitDecl *);
 
     void writeTemplates(const char *name, Cache &cache, fmt::Formatter &fmt,
                         clang::ASTContext &ctxt, ::Module &mod,
@@ -133,7 +137,8 @@ private:
     // The scope of the translation unit, for [defineDeferredDefaults].
     clang::Scope *tu_scope_ = nullptr;
     // The changes that clang makes to other functions while [defineIfValid]
-    // runs.  If the definition fails, [defineIfValid] undoes them.
+    // or [deduceIfValid] runs.  If the definition or the deduction fails, the
+    // function undoes them.
     struct Speculation {
         // The function definitions that clang instantiates.
         std::vector<clang::FunctionDecl *> instantiated;
@@ -146,4 +151,7 @@ private:
             old_types;
     };
     Speculation *speculation_ = nullptr;
+    // The types, before deduction, of the functions that [deduceReturnTypes]
+    // tries to deduce.
+    llvm::DenseMap<clang::FunctionDecl *, clang::QualType> undeduced_types_;
 };

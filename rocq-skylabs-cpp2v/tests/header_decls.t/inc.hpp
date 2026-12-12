@@ -34,6 +34,13 @@ template <class T> struct Box {
   decltype(auto) ref() const { return (v); }
   operator auto() const { return v; }
   friend auto peek(const Box &b) { return b.v; }
+  // Valid only for a [T] with [size()]. cpp2v instantiates them for
+  // [Box<int>] to deduce their return types, the instantiation fails, and
+  // cpp2v undoes it.
+  auto inner() const { (void)v.size(); return 1; }
+  auto outer() const { return inner(); }
+  // Its instantiation deduces the return type of [get].
+  auto get2() const { return get(); }
 };
 struct Holder { Box<int> b; };
 
