@@ -61,7 +61,14 @@ Axiom decode_int_anyR : ∀ `{Σ : cpp_logic, σ : genv} q sz sgn,
   anyR (Tarray Tuchar (int_rank.bytesN (genv_abi σ) sz)) q ** type_ptrR (Tnum sz sgn).
 (* ^^ should be proven *)
 
-Lemma decode_uint_anyR : ∀ `{Σ : cpp_logic, σ : genv} q sz,
+(** [decode_int_anyR_abi] is the axiom [decode_int_anyR] with the ABI from
+    [GenvAbiFor]. *)
+Lemma decode_int_anyR_abi `{Σ : cpp_logic, σ : genv} q sz {info} {HA : GenvAbiFor σ sz info} sgn :
+  anyR (Tnum sz sgn) q -|-
+  anyR (Tarray Tuchar (int_rank.bytesN info sz)) q ** type_ptrR (Tnum sz sgn).
+Proof. destruct HA as [[<-]]. apply decode_int_anyR. Qed.
+
+Lemma decode_uint_anyR `{Σ : cpp_logic, σ : genv} q sz {info} {HA : GenvAbiFor σ sz info} :
   anyR (Tnum sz Unsigned) q -|-
   anyR (Tarray Tuchar (int_rank.bytesN info sz)) q ** type_ptrR (Tnum sz Unsigned).
 Proof. apply: decode_int_anyR_abi. Qed.
@@ -70,6 +77,12 @@ Proof. apply: decode_int_anyR_abi. Qed.
 Axiom raw_byte_of_uint_eq : ∀ {σ : genv} sz x rs,
   raw_bytes_of_val σ (Tnum sz Unsigned) (Vint x) rs <->
   ∃ l, decodes_uint l x /\ raw_int_byte <$> l = rs /\ length l = N.to_nat (int_rank.bytesN (genv_abi σ) sz).
+(** [raw_byte_of_uint_eq_abi] is the axiom [raw_byte_of_uint_eq] with the
+    ABI from [GenvAbiFor]. *)
+Lemma raw_byte_of_uint_eq_abi {σ : genv} sz {info} {HA : GenvAbiFor σ sz info} x rs :
+  raw_bytes_of_val σ (Tnum sz Unsigned) (Vint x) rs <->
+  ∃ l, decodes_uint l x /\ raw_int_byte <$> l = rs /\ length l = N.to_nat (int_rank.bytesN info sz).
+Proof. destruct HA as [[<-]]. exact: raw_byte_of_uint_eq. Qed.
 
 (** C++20 [basic.fundamental]/3: for each value [z] of a signed integer
     type, the congruent value of the corresponding unsigned type modulo 2^N
@@ -78,8 +91,15 @@ Axiom raw_bytes_of_val_signed_unsigned : ∀ {σ : genv} sz z rs,
   raw_bytes_of_val σ (Tnum sz Signed) (Vint z) rs <->
   int_rank.bound (genv_abi σ) sz Signed z /\
   raw_bytes_of_val σ (Tnum sz Unsigned) (Vint (to_unsigned_bits (int_rank.bitsN (genv_abi σ) sz) z)) rs.
+(** [raw_bytes_of_val_signed_unsigned_abi] is the axiom
+    [raw_bytes_of_val_signed_unsigned] with the ABI from [GenvAbiFor]. *)
+Lemma raw_bytes_of_val_signed_unsigned_abi {σ : genv} sz {info} {HA : GenvAbiFor σ sz info} z rs :
+  raw_bytes_of_val σ (Tnum sz Signed) (Vint z) rs <->
+  int_rank.bound info sz Signed z /\
+  raw_bytes_of_val σ (Tnum sz Unsigned) (Vint (to_unsigned_bits (int_rank.bitsN info sz) z)) rs.
+Proof. destruct HA as [[<-]]. exact: raw_bytes_of_val_signed_unsigned. Qed.
 
-Lemma raw_byte_of_int_eq {σ : genv} sz sgn x rs :
+Lemma raw_byte_of_int_eq {σ : genv} sz {info} {HA : GenvAbiFor σ sz info} sgn x rs :
   raw_bytes_of_val σ (Tnum sz sgn) (Vint x) rs <->
   ∃ l, decodes_int sgn l x /\ raw_int_byte <$> l = rs /\ length l = N.to_nat (int_rank.bytesN info sz).
 Proof.
@@ -100,7 +120,7 @@ Proof.
     have Hbound : int_rank.bound info sz Signed x.
     { have HlenN : lengthN l = int_rank.bytesN info sz by rewrite /lengthN Hlen N2Nat.id.
       have H := _Z_from_bytes_has_type_prop (genv_byte_order σ) sz Signed l HlenN.
-      apply (proj2 (has_int_type sz Signed x)). by rewrite -Hdecode. }
+      apply (iffRL (has_int_type sz Signed x)). rewrite -Hdecode. exact: H. }
     split; first done. exists l. split; last by auto.
     split; first done.
     rewrite _Z_from_bytes_signed Hlen N2Nat.id Hbits in Hdecode.
@@ -110,7 +130,7 @@ Proof.
     rewrite Hlen in H. destruct sz; simpl in *; try destruct (abi.long_size info); simpl in *; lia.
 Qed.
 
-Lemma raw_bytes_of_val_int_zeros {σ : genv} sz sgn :
+Lemma raw_bytes_of_val_int_zeros {σ : genv} sz {info} {HA : GenvAbiFor σ sz info} sgn :
   raw_bytes_of_val σ (Tnum sz sgn) (Vint 0)
     (replicate (N.to_nat (int_rank.bytesN info sz)) (raw_int_byte 0)).
 Proof.
@@ -165,6 +185,7 @@ Lemma float_to_bits_has_type_unsigned {σ : genv} sz {info} {HA : GenvAbiFor σ 
   float_bits_compatible info sz ft ->
   has_type_prop (Vint (float_value.to_bits f)) (Tnum sz Unsigned).
 Proof.
+  have HA' := genv_abi_for (GenvAbiFor:=HA).
   intros [Hbits Hwidth].
   rewrite -has_int_type.
   rewrite Hbits.
@@ -183,6 +204,14 @@ Axiom raw_bytes_of_val_unsigned_bits_to_float : forall {σ : genv} sz ft z rs,
   float_bits_compatible (genv_abi σ) sz ft ->
   raw_bytes_of_val σ (Tnum sz Unsigned) (Vint z) rs ->
   raw_bytes_of_val σ (Tfloat_ ft) (Vfloat ft (float_value.of_bits ft z)) rs.
+(** [raw_bytes_of_val_unsigned_bits_to_float_abi] is the axiom
+    [raw_bytes_of_val_unsigned_bits_to_float] with the ABI from
+    [GenvAbiFor]. *)
+Lemma raw_bytes_of_val_unsigned_bits_to_float_abi {σ : genv} sz {info} {HA : GenvAbiFor σ sz info} ft z rs :
+  float_bits_compatible info sz ft ->
+  raw_bytes_of_val σ (Tnum sz Unsigned) (Vint z) rs ->
+  raw_bytes_of_val σ (Tfloat_ ft) (Vfloat ft (float_value.of_bits ft z)) rs.
+Proof. destruct HA as [[<-]]. exact: raw_bytes_of_val_unsigned_bits_to_float. Qed.
 
 Section with_Σ.
   Context `{Σ : cpp_logic} {σ : genv}.
@@ -326,7 +355,7 @@ Section with_Σ.
   Qed.
 
   (** TODO: determine whether this is correct with respect to pointers *)
-  Lemma decode_int_primR q sz sgn (x : Z) :
+  Lemma decode_int_primR q sz {info} {HA : GenvAbiFor σ sz info} sgn (x : Z) :
     primR (Tnum sz sgn) q (Vint x) -|-
       Exists (rs : list raw_byte) (l : list N),
       (**
@@ -347,7 +376,7 @@ Section with_Σ.
       by rewrite arrayR_fmap -(rawsR_int_bytes q l (proj1 Hdec)).
   Qed.
 
-  Lemma decode_uint_primR q sz (x : Z) :
+  Lemma decode_uint_primR q sz {info} {HA : GenvAbiFor σ sz info} (x : Z) :
     primR (Tnum sz Unsigned) q (Vint x) -|-
       Exists (rs : list raw_byte) (l : list N),
       [| decodes_uint l x |] **
@@ -355,7 +384,7 @@ Section with_Σ.
       [| length l = N.to_nat (int_rank.bytesN info sz) |] **
       type_ptrR (Tnum sz Unsigned) **
       arrayR Tbyte (fun c => primR Tbyte q (Vint c)) (Z.of_N <$> l).
-  Proof. apply decode_int_primR. Qed.
+  Proof. apply: decode_int_primR. Qed.
 
   #[global] Instance rawR_live_rep q r : LiveRep (rawR q r).
   Proof. rewrite rawR.unlock. apply _. Qed.
@@ -392,6 +421,7 @@ Module Endian.
         has_type_prop z (Tnum sz Unsigned) ->
         decodes endianness Unsigned (_Z_to_bytes n endianness Unsigned z) z.
     Proof.
+      have HA' := genv_abi_for (GenvAbiFor:=HA).
       intros * Hsz Hty; subst.
       rewrite /decodes.
       split.
@@ -406,11 +436,12 @@ Module Endian.
       exact: _Z_to_bytes_has_type_prop.
     Qed.
 
-    Lemma raw_bytes_of_val_to_end_raw_int_byte (endianness : endian) sz (z : Z) :
+    Lemma raw_bytes_of_val_to_end_raw_int_byte (endianness : endian) sz {info} {HA : GenvAbiFor σ sz info} (z : Z) :
       has_type_prop z (Tnum sz Unsigned) ->
       raw_bytes_of_val σ (Tnum sz Unsigned) (to_end endianness (int_rank.bitsize info sz) z)
         (map raw_int_byte (_Z_to_bytes (int_rank.bytesNat info sz) endianness Unsigned z)).
     Proof.
+      have HA' := genv_abi_for (GenvAbiFor:=HA).
       rewrite raw_byte_of_int_eq.
       exists (_Z_to_bytes (N.to_nat $ int_rank.bytesN info sz) endianness Unsigned z).
       intuition.
@@ -421,21 +452,21 @@ Module Endian.
       by destruct sz.
     Qed.
 
-    Lemma raw_bytes_of_val_to_big_end_raw_int_byte sz (z : Z) :
+    Lemma raw_bytes_of_val_to_big_end_raw_int_byte sz {info} {HA : GenvAbiFor σ sz info} (z : Z) :
       has_type_prop z (Tnum sz Unsigned) ->
       raw_bytes_of_val σ (Tnum sz Unsigned) (to_big_end (int_rank.bitsize info sz) z)
         (map raw_int_byte (_Z_to_bytes (int_rank.bytesNat info sz) Big Unsigned z)).
     Proof.
-      intros H; apply (raw_bytes_of_val_to_end_raw_int_byte Big) in H.
+      intros H; apply (raw_bytes_of_val_to_end_raw_int_byte Big sz) in H.
       by rewrite /to_end/= in H.
     Qed.
 
-    Lemma raw_bytes_of_val_to_little_end_raw_int_byte sz (z : Z) :
+    Lemma raw_bytes_of_val_to_little_end_raw_int_byte sz {info} {HA : GenvAbiFor σ sz info} (z : Z) :
       has_type_prop z (Tnum sz Unsigned) ->
       raw_bytes_of_val σ (Tnum sz Unsigned) (to_little_end (int_rank.bitsize info sz) z)
         (map raw_int_byte (_Z_to_bytes (int_rank.bytesNat info sz) Little Unsigned z)).
     Proof.
-      intros H; apply (raw_bytes_of_val_to_end_raw_int_byte Little) in H.
+      intros H; apply (raw_bytes_of_val_to_end_raw_int_byte Little sz) in H.
       rewrite /to_end/= in H.
       by destruct sz.
     Qed.

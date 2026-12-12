@@ -187,6 +187,15 @@ Module Type Expr__bitfield
           (letI* base, free := read_arrow arrow a in
            Q (base, Some (Build_bf_designator cls f info)) free)
       |-- wp_bitfield_glval (Ebitfield arrow a f ty) Q.
+    (** [wp_bitfield_glval_member_abi] is the axiom [wp_bitfield_glval_member] with the ABI from [GenvAbi]. *)
+    Lemma wp_bitfield_glval_member_abi {target} {HA : GenvAbi resolve target} : forall arrow a f ty vc cv cls info Q,
+        arrow_aggregate_type arrow (decltype_of_expr a) = Some (vc, cv, cls) ->
+        bitfield_lookup tu cls f = Some info ->
+        bitfield_expr.info_ok target info ty = true ->
+          (letI* base, free := read_arrow arrow a in
+           Q (base, Some (Build_bf_designator cls f info)) free)
+      |-- wp_bitfield_glval (Ebitfield arrow a f ty) Q.
+    Proof. destruct HA as [<-]. exact: wp_bitfield_glval_member. Qed.
 
     (** An ordinary glvalue as an arm of a bit-field conditional: it denotes
         an ordinary object. *)
