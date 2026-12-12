@@ -575,7 +575,7 @@ program because, in part, C++ has no type for references to members.
 the bit-field <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a></span> of declared type <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#alias_table.t"><span class="id" title="definition">t</span></a></span>. cpp2v emits it, rather than
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Emember"><span class="id" title="constructor">Emember</span></a></span>, for every bit-field access. Static typing treats it like
 <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Emember"><span class="id" title="constructor">Emember</span></a></span> <span class="inlinecode"><span class="id" title="var">arrow</span></span> <span class="inlinecode"><span class="id" title="var">obj</span></span> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Nid"><span class="id" title="constructor">Nid</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>)</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#alias_table.t"><span class="id" title="definition">t</span></a></span>, but no rule gives it a pointer: see
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_bitfield_glval"><span class="id" title="section">wp_bitfield_glval</span></a></span> in ../logic/wp.v.
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_bitfield_glval"><span class="id" title="section">wp_bitfield_glval</span></a></span> in ../logic/wp.v.
 
 </div>
 <div class="code">
@@ -585,7 +585,7 @@ the bit-field <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.s
 <div class="doc">
 Bit-field glvalues and their consumers have their own nodes, so that the
 semantics can tell them apart by their head constructor (see
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_bitfield_glval"><span class="id" title="section">wp_bitfield_glval</span></a></span> in ../logic/wp.v). cpp2v emits them following Clang
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_bitfield_glval"><span class="id" title="section">wp_bitfield_glval</span></a></span> in ../logic/wp.v). cpp2v emits them following Clang
 (<code>Expr::refersToBitField()</code>), which follows when C++ says that the result
 of an expression is a bit-field (&lt;https://eel.is/c++draft/expr.cond5>,
 <https://eel.is/c++draft/expr.comma1&gt;, &lt;https://eel.is/c++draft/expr.ass1>,
@@ -599,12 +599,12 @@ of an expression is a bit-field (&lt;https://eel.is/c++draft/expr.cond5>,
   <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Epredec"><span class="id" title="constructor">Epredec</span></a></span> when their result is a bit-field glvalue;
 
 </li>
-<li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_glvalue"><span class="id" title="constructor">Ebf_glvalue</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> is an arm <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> of an <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_if"><span class="id" title="constructor">Ebf_if</span></a></span> that is an ordinary glvalue;
+<li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_glvalue"><span class="id" title="constructor">Ebf_glvalue</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> is an arm <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> of an <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_if"><span class="id" title="constructor">Ebf_if</span></a></span> that is an ordinary glvalue;
   it occurs nowhere else;
 
 </li>
-<li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_andclean"><span class="id" title="constructor">Ebf_andclean</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> is <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Eandclean"><span class="id" title="constructor">Eandclean</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span>, the cleanup of the temporaries of a
-  full-expression, when <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> is a bit-field glvalue;
+<li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_andclean"><span class="id" title="constructor">Ebf_andclean</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> is <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Eandclean"><span class="id" title="constructor">Eandclean</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span>, the cleanup of the temporaries of a
+  full-expression, when <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> is a bit-field glvalue;
 
 </li>
 <li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_postinc"><span class="id" title="constructor">Ebf_postinc</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_postdec"><span class="id" title="constructor">Ebf_postdec</span></a></span> are <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Epostinc"><span class="id" title="constructor">Epostinc</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Epostdec"><span class="id" title="constructor">Epostdec</span></a></span> on a
@@ -616,7 +616,7 @@ of an expression is a bit-field (&lt;https://eel.is/c++draft/expr.cond5>,
 <div class="paragraph"> </div>
 
 Static typing treats each node like the standard node it mirrors, and
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_glvalue"><span class="id" title="constructor">Ebf_glvalue</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> like <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span>.
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebf_glvalue"><span class="id" title="constructor">Ebf_glvalue</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> like <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span>.
 
 </div>
 <div class="code">
@@ -645,14 +645,14 @@ result, the lvalue <code>const std::type_info</code>.
 <div class="paragraph"> </div>
 
 <ul class="doclist">
-<li> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#inl"><span class="id" title="constructor">inl</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_init.ty"><span class="id" title="variable">ty</span></a></span> is a type operand, or an expression operand that is not
+<li> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#inl"><span class="id" title="constructor">inl</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init.ty"><span class="id" title="variable">ty</span></a></span> is a type operand, or an expression operand that is not
   potentially evaluated. For the latter, cpp2v prints the static type of the
   expression instead. In both cases, cpp2v prints the canonical type with
   references and top-level cv-qualifiers removed (<span class="inlinecode"><span class="id" title="var">expr.typeid</span></span>/5–7), so
   that two <code>typeid</code>s of the same type carry syntactically equal types.
 
 </li>
-<li> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#inr"><span class="id" title="constructor">inr</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> is only used for a potentially-evaluated operand, i.e. a glvalue
+<li> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#inr"><span class="id" title="constructor">inr</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_xval.e"><span class="id" title="variable">e</span></a></span> is only used for a potentially-evaluated operand, i.e. a glvalue
   of polymorphic class type (<span class="inlinecode"><span class="id" title="var">expr.typeid</span></span>/4).
 
 </li>

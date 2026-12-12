@@ -133,10 +133,10 @@
 <h2><a href="skylabs.lang.cpp.logic.builtins.html">skylabs.lang.cpp.logic.builtins</a></h2>
 <ul class="doclist">
 <li><ul class="doclist">
-<li><a href="skylabs.lang.cpp.logic.builtins.html#lab24">Wp Semantics for builtins</a>
+<li><a href="skylabs.lang.cpp.logic.builtins.html#lab24">Endianness</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.builtins.html#lab25">Endianness</a>
+<li><a href="skylabs.lang.cpp.logic.builtins.html#lab25">Wp Semantics for builtins</a>
 
 </li>
 <li><a href="skylabs.lang.cpp.logic.builtins.html#lab26">Builtin functions</a>
@@ -207,43 +207,43 @@
 <li><a href="skylabs.lang.cpp.logic.expr.html#lab38">(expressed in weakest pre-condition style)</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab39">Weakest pre-condition for expressions</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab39">of the "then" and "else" expressions (which must be the same).</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab40">String Literals</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab40">We express this with 4 rules, one for each of <span class="inlinecode"><span class="id" title="var">wp_lval</span></span>,</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab42">Unary Operators</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab41"><span class="inlinecode"><span class="id" title="var">wp_operand</span></span>, <span class="inlinecode"><span class="id" title="var">wp_xval</span></span>, and <span class="inlinecode"><span class="id" title="var">wp_init</span></span>.</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab43">Binary Operators</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab42">Operator Calls</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab44">Casts</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab43">Weakest pre-condition for expressions</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab45"><span class="inlinecode"><span class="id" title="var">Cderived2base</span></span></a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab44">String Literals</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab46"><span class="inlinecode"><span class="id" title="var">Cdynamic</span></span>: <code>dynamic_cast</code> (<span class="inlinecode"><span class="id" title="var">expr.dynamic.cast</span></span>)</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab46">Unary Operators</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab47">of the "then" and "else" expressions (which must be the same).</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab47">Binary Operators</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab48">We express this with 4 rules, one for each of <span class="inlinecode"><span class="id" title="var">wp_lval</span></span>,</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab48">Casts</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab49"><span class="inlinecode"><span class="id" title="var">wp_operand</span></span>, <span class="inlinecode"><span class="id" title="var">wp_xval</span></span>, and <span class="inlinecode"><span class="id" title="var">wp_init</span></span>.</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab49"><span class="inlinecode"><span class="id" title="var">Cderived2base</span></span></a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab50">Function calls</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab50"><span class="inlinecode"><span class="id" title="var">Cdynamic</span></span>: <code>dynamic_cast</code> (<span class="inlinecode"><span class="id" title="var">expr.dynamic.cast</span></span>)</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab51">Member calls</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab51">Function calls</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.expr.html#lab52">Operator Calls</a>
+<li><a href="skylabs.lang.cpp.logic.expr.html#lab52">Member calls</a>
 <ul class="doclist">
 <li><a href="skylabs.lang.cpp.logic.expr.html#lab53"><code>std::initializer_list</code></a>
 
@@ -448,51 +448,53 @@
 </ul>
 <h2><a href="skylabs.lang.cpp.logic.stmt.html">skylabs.lang.cpp.logic.stmt</a></h2>
 <ul class="doclist">
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab102">Attribute Evaluation</a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab102">Declarations</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab103">Expression Evaluation</a>
-
-</li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab104">Declarations</a>
-
-</li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab105">Blocks</a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab103">Blocks</a>
 <ul class="doclist">
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab106">Labels and <code>goto</code></a>
-
-</li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab107">Derived rules for a labeled statement heading a block</a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab104">Labels and <code>goto</code></a>
 
 </li>
 </ul>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab108"><code>if</code></a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab105"><code>while</code></a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab109"><code>while</code></a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab106"><code>for</code></a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab110"><code>for</code></a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab107"><code>do</code></a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab111"><code>do</code></a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab108"><code>switch</code></a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab112"><code>return</code></a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab109">Attribute Evaluation</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab113"><code>break</code></a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab110">Expression Evaluation</a>
+<ul class="doclist">
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab111">Derived rules for a labeled statement heading a block</a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab114"><code>continue</code></a>
+</ul>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab115"><code>goto</code> and labels</a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab112"><code>if</code></a>
 
 </li>
-<li><a href="skylabs.lang.cpp.logic.stmt.html#lab116"><code>switch</code></a>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab113"><code>return</code></a>
+
+</li>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab114"><code>break</code></a>
+
+</li>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab115"><code>continue</code></a>
+
+</li>
+<li><a href="skylabs.lang.cpp.logic.stmt.html#lab116"><code>goto</code> and labels</a>
 
 </li>
 </ul>
@@ -540,17 +542,17 @@
 
 </li>
 <li><a href="skylabs.lang.cpp.logic.wp.html#lab130">prvalue</a>
+
+</li>
+<li><a href="skylabs.lang.cpp.logic.wp.html#lab131">xvalues</a>
+
+</li>
+<li><a href="skylabs.lang.cpp.logic.wp.html#lab132">Statements</a>
 <ul class="doclist">
-<li><a href="skylabs.lang.cpp.logic.wp.html#lab131">boolean operands</a>
+<li><a href="skylabs.lang.cpp.logic.wp.html#lab133">boolean operands</a>
 
 </li>
 </ul>
-
-</li>
-<li><a href="skylabs.lang.cpp.logic.wp.html#lab132">xvalues</a>
-
-</li>
-<li><a href="skylabs.lang.cpp.logic.wp.html#lab133">Statements</a>
 
 </li>
 </ul>
