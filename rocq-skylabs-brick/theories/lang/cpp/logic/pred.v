@@ -56,7 +56,7 @@ Definition pred_ns : namespace := nroot .@@ "skylabs" .@@ "lang" .@@ "cpp_logic"
 (* Used by [has_type_prop_has_type_noptr]. No theory. *)
 Definition nonptr_prim_type (ty : type) : bool :=
   match drop_qualifiers ty with
-  | Tfloat_ _ | Tchar_ _ | Tvoid | Tbool | Tenum _ | Tnum _ _ => true
+  | Tfloat_ _ | Tvector _ _ | Tchar_ _ | Tvoid | Tbool | Tenum _ | Tnum _ _ => true
   | Tnullptr | Tptr _ | Tref _ | Trv_ref _ | _ => false
   end.
 
@@ -998,6 +998,20 @@ Module Type VALID_PTR_AXIOMS
     Axiom type_ptr_o_sub : forall p (m n : N) ty,
       (m < n)%N ->
       type_ptr (Tarray ty n) p ⊢ type_ptr ty (p ,, _sub ty m).
+
+    (** Lane element typing for a naturally-aligned GNU vector: an element
+        within bounds inherits [type_ptr] at the lane's type when the vector
+        alignment is a multiple of the lane's alignment. *)
+    Axiom type_ptr_vector_elem : forall p (m n val_al eal : N) ty `{!RealignOk ty},
+      (m < n)%N ->
+      @align_of σ (Tvector ty n) = Some val_al ->
+      @align_of σ ty = Some eal ->
+      (eal | val_al)%N ->
+      type_ptr (Tvector ty n) p ⊢ type_ptr ty (p ,, _sub ty m).
+
+    (** Past-the-end element pointer validity for a vector. *)
+    Axiom type_ptr_vector_elem_end : forall p (n : N) ty,
+      type_ptr (Tvector ty n) p ⊢ valid_ptr (p ,, _sub ty n).
   End with_cpp.
 End VALID_PTR_AXIOMS.
 

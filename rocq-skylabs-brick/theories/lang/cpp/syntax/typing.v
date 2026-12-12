@@ -140,6 +140,7 @@ Module decltype.
         | Cfloat2int t
         | Cint2float t
         | Cfloat t
+        | Cvector_splat t
         | Cnull2ptr t
         | Cnull2memberptr t
         | Cbuiltin2fun t
@@ -237,9 +238,20 @@ Module decltype.
         (* An aligned typedef of an array type gives an array object a
            [Trealigned] type. *)
         let array_type t := array_type (unrealign_head t) in
+        let subscript_elem (ty : type) : M type :=
+          match array_type ty with
+          | Some ety => mret ety
+          | None =>
+              qual_norm (fun cv ty =>
+                match ty with
+                | Tvector ety _ => Some $ tqualified cv ety
+                | _ => None
+                end) ty
+          end
+        in
         match drop_qualifiers t1 , drop_qualifiers t2 with
-        | Tref aty , other => const (tref QM) <$> arithmetic other <*> array_type aty
-        | Trv_ref aty , other => const (trv_ref QM) <$> arithmetic other <*> array_type aty
+        | Tref aty , other => const (tref QM) <$> arithmetic other <*> subscript_elem aty
+        | Trv_ref aty , other => const (trv_ref QM) <$> arithmetic other <*> subscript_elem aty
         | Tptr ety , other => const (Tref ety) <$> arithmetic other
         | other , Tref aty => const (tref QM) <$> arithmetic other <*> array_type aty
         | other , Trv_ref aty => const (trv_ref QM) <$> arithmetic other <*> array_type aty

@@ -314,6 +314,7 @@ with type : Set :=
 | Tbool
 | Tmember_pointer (gn : (* classname *)type) (t : type)
 | Tfloat_ (_ : float_type.t)
+| Tvector (elem : type) (num_elems : N)
 | Tqualified (q : type_qualifiers) (t : type)
 | Trealigned (align : N) (t : type)
   (* ^^ an object of type [t] whose address is only known to be [align]-byte
@@ -628,6 +629,7 @@ with Cast : Set :=
 | Cfloat2int (_ : type)
 | Cint2float (_ : type)
 | Cfloat (_ : type) (* conversion between floating point types *)
+| Cvector_splat (_ : type) (* scalar-to-vector splat (GCC/Clang vector extensions) *)
 | Cnull2ptr (_ : type)
 | Cnull2memberptr (_ : type)
 | Cbuiltin2fun (_ : type) (* OPTIMIZABLE? *)
@@ -872,6 +874,7 @@ Module Cast.
     | Cfloat2int t
     | Cint2float t
     | Cfloat t
+    | Cvector_splat t
     | Cnull2ptr t
     | Cnull2memberptr t
     | Cbuiltin2fun t
@@ -1097,6 +1100,7 @@ with is_dependentT (t : type) : bool :=
   | Tbool => false
   | Tmember_pointer gn t => is_dependentT gn || is_dependentT t
   | Tfloat_ _ => false
+  | Tvector t _ => is_dependentT t
   | Tqualified _ t => is_dependentT t
   | Trealigned _ t => is_dependentT t
   | Tnullptr
@@ -1295,6 +1299,7 @@ with has_unsupportedT (t : type) : bool :=
   | Tbool => false
   | Tmember_pointer gn t => has_unsupportedT gn || has_unsupportedT t
   | Tfloat_ _ => false
+  | Tvector t _ => has_unsupportedT t
   | Tqualified _ t => has_unsupportedT t
   | Trealigned _ t => has_unsupportedT t
   | Tattributed _ t => has_unsupportedT t

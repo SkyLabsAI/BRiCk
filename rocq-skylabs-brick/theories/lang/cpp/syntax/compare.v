@@ -919,6 +919,7 @@ Module Cast.
       | Cfloat2int _ => 13
       | Cint2float _ => 25
       | Cfloat _ => 24
+      | Cvector_splat _ => 29
       | Cnull2ptr _ => 14
       | Cnull2memberptr _ => 15
       | Cbuiltin2fun _ => 16
@@ -944,7 +945,7 @@ Module Cast.
       | 19 => unit
       | 20 => type
       | 21 | 22 => list type * type
-      | 23 | 24 | 25 => type
+      | 23 | 24 | 25 | 29 => type
       | 26 => bs * type
       | _ => unit
       end.
@@ -968,6 +969,7 @@ Module Cast.
       | Cfloat2int t
       | Cint2float t
       | Cfloat t
+      | Cvector_splat t
       | Cnull2ptr t
       | Cnull2memberptr t
       | Cbuiltin2fun t
@@ -992,7 +994,7 @@ Module Cast.
       | 20 => compareT
       | 21 => _compare | 22 => _compare
       | 23 => _compare | 24 => _compare
-      | 25 => _compare
+      | 25 | 29 => _compare
       | 26 => _compare
       | _ => compare_unit
       end.
@@ -1024,6 +1026,7 @@ Module Cast.
       | Cfloat2int t => COMP (Cfloat2int t : Cast)
       | Cint2float t => COMP (Cint2float t : Cast)
       | Cfloat t => COMP (Cfloat t : Cast)
+      | Cvector_splat t => COMP (Cvector_splat t : Cast)
       | Cnull2ptr t => COMP (Cnull2ptr t : Cast)
       | Cnull2memberptr t => COMP (Cnull2memberptr t : Cast)
       | Cbuiltin2fun t => COMP (Cbuiltin2fun t : Cast)
@@ -1233,6 +1236,14 @@ Module type.
       compare_lex (option.compare bitsize.compare b1.(box_Tarch_0) b2.(box_Tarch_0)) $ fun _ =>
       PrimString.compare b1.(box_Tarch_1) b2.(box_Tarch_1).
 
+    Record box_Tvector : Set := Box_Tvector {
+      box_Tvector_0 : type;
+      box_Tvector_1 : N;
+    }.
+    Definition box_Tvector_compare (b1 b2 : box_Tvector) : comparison :=
+      compare_lex (compareT b1.(box_Tvector_0) b2.(box_Tvector_0)) $ fun _ =>
+      N.compare b1.(box_Tvector_1) b2.(box_Tvector_1).
+
     Import PrimInt63.
 
     Definition prim_tagFT (ft : float_type.t) : PrimInt63.int :=
@@ -1280,6 +1291,7 @@ Module type.
       | 23 => box_Tresult_member
       | 25 => box_Trealigned
       | 26 => box_Tattributed
+      | 27 => box_Tvector
       | _ => PrimString.string
       end.
 
@@ -1358,6 +1370,7 @@ Module type.
       | Tunsupported msg => kp 24 msg
       | Trealigned n t => kp 25 $ Box_Trealigned n t
       | Tattributed a t => kp 26 $ Box_Tattributed a t
+      | Tvector t n => kp 27 $ Box_Tvector t n
       end.
 
     Definition compare_data (p : positive) : car p -> car p -> comparison :=
@@ -1382,6 +1395,7 @@ Module type.
       | 23 => box_Tresult_member_compare
       | 25 => box_Trealigned_compare
       | 26 => box_Tattributed_compare
+      | 27 => box_Tvector_compare
       | _ => PrimString.compare
       end.
 

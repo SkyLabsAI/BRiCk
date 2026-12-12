@@ -202,6 +202,7 @@ Module WithAlignment.
       | Tbool => mret Tbool
       | Tmember_pointer gn t => Tmember_pointer <$> traverseT gn <*> traverseT t
       | Tfloat_ t => mret $ Tfloat_ t
+      | Tvector t n => (fun t' => Tvector t' n) <$> traverseT t
       | Tnullptr => mret Tnullptr
       | Tarch sz t => mret $ Tarch sz t
       | Trealigned n t => realign n (traverseT t)
@@ -389,6 +390,7 @@ Module WithAlignment.
       | Cfloat2int t => Cfloat2int <$> traverseT t
       | Cint2float t => Cint2float <$> traverseT t
       | Cfloat t => Cfloat <$> traverseT t
+      | Cvector_splat t => Cvector_splat <$> traverseT t
       | Cnull2ptr t => Cnull2ptr <$> traverseT t
       | Cnull2memberptr t => Cnull2memberptr <$> traverseT t
       | Cbuiltin2fun t => Cbuiltin2fun <$> traverseT t

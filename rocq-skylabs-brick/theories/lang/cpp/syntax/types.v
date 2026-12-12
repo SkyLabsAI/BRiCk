@@ -438,6 +438,7 @@ Fixpoint erase_qualifiers (t : type) : type :=
   | Tbool
   | Tvoid
   | Tfloat_ _
+  | Tvector _ _
   | Tnamed _
   | Tenum _ => t
   | Tarray t sz => Tarray (erase_qualifiers t) sz
@@ -538,6 +539,9 @@ Lemma drop_qualifiers_Tmember_pointer : forall [ty cls ty'],
 Proof. induction ty; simpl; intros; try congruence; eauto. Qed.
 Lemma drop_qualifiers_Tfloat : forall [ty sz],
     drop_qualifiers ty = Tfloat_ sz -> erase_qualifiers ty = Tfloat_ sz.
+Proof. induction ty; simpl; intros; try congruence; eauto. Qed.
+Lemma drop_qualifiers_Tvector : forall [ty elem n],
+    drop_qualifiers ty = Tvector elem n -> erase_qualifiers ty = Tvector elem n.
 Proof. induction ty; simpl; intros; try congruence; eauto. Qed.
 (* Omit Tqualified on purpose *)
 Lemma drop_qualifiers_Tnullptr : forall [ty],
@@ -832,6 +836,7 @@ Fixpoint normalize_type' (cv : type_qualifiers) (t : type) : type :=
   | Tenum _
   | Tnullptr
   | Tfloat_ _
+  | Tvector _ _
   | Tarch _ _ => tqualified cv t
   | Tattributed _ _ => tqualified cv t (* opaque, like [Tunsupported] *)
   | Tunsupported _ => tqualified cv t
@@ -953,6 +958,12 @@ Definition is_pointer (ty : type) : bool :=
   | _ => false
   end.
 
+Definition is_vector (ty : type) : bool :=
+  match drop_qualifiers ty with
+  | Tvector _ _ => true
+  | _ => false
+  end.
+
 Lemma is_pointer_not_arithmetic : forall ty, is_pointer ty = true -> is_arithmetic ty = false.
 Proof. induction ty; simpl; intros; eauto. Qed.
 Lemma is_arithmetic_not_pointer : forall ty, is_arithmetic ty = true -> is_pointer ty = false.
@@ -966,6 +977,7 @@ Definition is_scalar_type (ty : type) : bool :=
   | Tnullptr | Tptr _
   | Tmember_pointer _ _
   | Tfloat_ _
+  | Tvector _ _
   | Tchar_ _
   | Tbool
   | Tnum _ _ | Tenum _ => true
@@ -994,7 +1006,7 @@ Definition is_value_type (t : type) : bool :=
       (** An under-aligned object holds a value of its underlying type. *)
       match drop_qualifiers t with
       | Tnum _ _ | Tchar_ _ | Tbool | Tptr _ | Tnullptr | Tfloat_ _
-      | Tmember_pointer _ _ | Tenum _ => true
+      | Tmember_pointer _ _ | Tenum _ | Tvector _ _ => true
       | _ => false
       end
   | Tnum _ _
@@ -1003,6 +1015,7 @@ Definition is_value_type (t : type) : bool :=
   | Tptr _
   | Tnullptr
   | Tfloat_ _
+  | Tvector _ _
   | Tmember_pointer _ _
   (**
   NOTE: In C++ the the underlying type of an enumeration must be an

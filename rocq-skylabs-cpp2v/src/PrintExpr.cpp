@@ -673,6 +673,8 @@ public:
             unsupported_expr(expr, "cast to a variably modified type");
         } else if (expr->isPRValue() && !expr->getType().isNull() &&
                    !expr->getType()->isScalarType() &&
+                   !(expr->getType()->isVectorType() &&
+                     !expr->getType()->isExtVectorType()) &&
                    underAligned(expr->getType())) {
             // Clang initializes a class or array prvalue of an under-aligned
             // type in a slot allocated at that type's alignment when the
@@ -1253,6 +1255,12 @@ public:
             print.end_ctor(); // no type information
             return;
         case BinaryOperatorKind::BO_LAnd:
+            if (expr->getType()->isVectorType() ||
+                expr->getLHS()->getType()->isVectorType() ||
+                expr->getRHS()->getType()->isVectorType()) {
+                unsupported_expr(expr, "vector logical &&");
+                return;
+            }
             print.ctor("Eseqand");
             cprint.printExpr(print, expr->getLHS());
             print.output() << fmt::nbsp;
@@ -1260,6 +1268,12 @@ public:
             print.end_ctor(); // no type information
             return;
         case BinaryOperatorKind::BO_LOr:
+            if (expr->getType()->isVectorType() ||
+                expr->getLHS()->getType()->isVectorType() ||
+                expr->getRHS()->getType()->isVectorType()) {
+                unsupported_expr(expr, "vector logical ||");
+                return;
+            }
             print.ctor("Eseqor");
             cprint.printExpr(print, expr->getLHS());
             print.output() << fmt::nbsp;
@@ -1289,11 +1303,19 @@ public:
         cprint.printExpr(print, expr->getLHS(), names);
         print.output() << fmt::nbsp;
         // An assignment stores its right operand in its left one.
+        auto saved_shift_rhs = cprint.gnuVectorShiftRhs;
+        if ((expr->isShiftOp() || expr->isShiftAssignOp()) &&
+            !expr->isTypeDependent() &&
+            expr->getLHS()->getType()->isVectorType() &&
+            !expr->getLHS()->getType()->isExtVectorType()) {
+            cprint.gnuVectorShiftRhs = expr->getRHS()->IgnoreParens();
+        }
         if (expr->getOpcode() == BinaryOperatorKind::BO_Assign)
             cprint.printExprAt(print, expr->getRHS(), expr->getLHS()->getType(),
                                names);
         else
             cprint.printExpr(print, expr->getRHS(), names);
+        cprint.gnuVectorShiftRhs = saved_shift_rhs;
         // In templates, the bit-field nodes are not wrapped by the
         // [mparser], so they carry their type like outside templates.
         done(expr, print.templates() && !lhs_bitfield ? Done::O : Done::T);
@@ -1751,6 +1773,42 @@ public:
             CASE_WITH_TYPE(Dependent, Cdependent)
 #undef CASE_NO_TYPE
 #undef CASE_WITH_TYPE
+
+        case CastKind::CK_VectorSplat: {
+            // Clang Sema synthesizes an ExtVectorType when splatting a scalar
+            // shift count for a GNU vector (e.g. [u64x4 << 1]). Emit an
+            // unpadded, naturally-aligned ExtVectorType target as [Tvector]
+            // here (a prvalue expression cast, never a function overload
+            // parameter) while preserving [PrintType.cpp]'s overload-identity
+            // separation between GNU vectors and ExtVectorType declarations.
+            guard::ctor _(print, "Cvector_splat", false);
+            const auto &ctxt = cprint.getContext();
+            QualType qt = ce->getType();
+            if (isa<ImplicitCastExpr>(ce) && cprint.gnuVectorShiftRhs == ce)
+            if (const auto *vt = qt->getAs<ExtVectorType>();
+                vt && !vt->isDependentType() && vt->getNumElements() > 0) {
+                QualType elem = vt->getElementType().getCanonicalType();
+                if (!elem->isDependentType() && !elem->isIncompleteType()) {
+                    uint64_t elem_bytes =
+                        ctxt.getTypeSizeInChars(elem).getQuantity();
+                    uint64_t size_bytes =
+                        ctxt.getTypeSizeInChars(vt).getQuantity();
+                    uint64_t align_bytes =
+                        ctxt.getTypeAlignInChars(vt).getQuantity();
+                    if (elem_bytes > 0 &&
+                        size_bytes == vt->getNumElements() * elem_bytes &&
+                        align_bytes == size_bytes) {
+                        print.ctor("Tvector", false);
+                        cprint.printQualType(print, elem, loc::of(ce));
+                        print.output() << fmt::nbsp << vt->getNumElements();
+                        print.end_ctor();
+                        break;
+                    }
+                }
+            }
+            cprint.printDeclType(print, ce);
+            break;
+        }
 
         case CastKind::CK_DerivedToBase:
         case CastKind::CK_UncheckedDerivedToBase: {
@@ -2402,6 +2460,11 @@ public:
     }
 
     void VisitConditionalOperator(const ConditionalOperator *expr) {
+        if (!expr->getCond()->getType().isNull() &&
+            expr->getCond()->getType()->isVectorType()) {
+            unsupported_expr(expr, "vector conditional ?:");
+            return;
+        }
         // A conditional whose result is a bit-field glvalue has its own node
         // (see [Ebf_if] in syntax/core.v). Such a conditional is a bit-field
         // as soon as one arm is ([expr.cond]/5), so each arm that is not one
@@ -2435,6 +2498,11 @@ public:
     }
 
     void VisitBinaryConditionalOperator(const BinaryConditionalOperator *expr) {
+        if (!expr->getCond()->getType().isNull() &&
+            expr->getCond()->getType()->isVectorType()) {
+            unsupported_expr(expr, "vector conditional ?:");
+            return;
+        }
         print.ctor("Eif2");
         auto index = names.fresh(expr->getOpaqueValue());
         print.output() << index << fmt::nbsp;
