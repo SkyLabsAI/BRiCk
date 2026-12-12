@@ -149,8 +149,8 @@ Section types.
 
   Lemma has_type_prop_Vint_arith ty sz sgn :
     drop_qualifiers ty = Tnum sz sgn ->
-    forall z, has_type_prop (Vint z) ty <-> bitsize.bound (int_rank.bitsize sz) sgn z.
-  Proof. intros Hd z. by rewrite has_type_prop_drop_qualifiers Hd -has_int_type. Qed.
+    forall z, has_type_prop (Vint z) ty <-> bitsize.bound (int_rank.bitsize (genv_abi σ) sz) sgn z.
+  Proof. intros Hd z. by rewrite has_type_prop_drop_qualifiers Hd -(has_int_type _ (HA:=GenvAbiFor_refl _ _)). Qed.
 
   Lemma has_type_rem ty a b :
     supports_arith ty -> b <> 0 ->
@@ -266,7 +266,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
     destruct ty; simpl in H; try contradiction; repeat case_match; try contradiction;
       first
         [ apply has_type_prop_bool; by eexists
-        | apply has_int_type; destruct b; split; vm_compute; intros Hc; discriminate Hc ].
+        | apply/(has_int_type _ (HA:=GenvAbiFor_refl _ _)); destruct b; split; vm_compute; intros Hc; discriminate Hc ].
   Qed.
 
   (** *** Unary operators *)
@@ -279,7 +279,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
   | uo_bnot w (sgn : signed) (a b : Z) :
       b = match sgn with
           | Signed => -1 - a
-          | Unsigned => bitFlipZU (int_rank.bitsN w) a
+          | Unsigned => bitFlipZU (int_rank.bitsN (genv_abi σ) w) a
           end ->
       has_type_prop (Vint a) (Tnum w sgn) ->
       has_type_prop (Vint b) (Tnum w sgn) ->
@@ -294,7 +294,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
       has_type_prop (Vint a) ty ->
       match arith_as ty with
       | Some (_, Signed) => c = 0 - a
-      | Some (w, Unsigned) => c = trim (int_rank.bitsN w) (0 - a)
+      | Some (w, Unsigned) => c = trim (int_rank.bitsN (genv_abi σ) w) (0 - a)
       | None => False
       end ->
       has_type_prop (Vint c) ty ->
@@ -330,7 +330,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
       has_type_prop (Vint b) ty ->
       match arith_as ty with
       | Some (_, Signed) => c = o a b
-      | Some (sz, Unsigned) => c = trim (int_rank.bitsN sz) (o a b)
+      | Some (sz, Unsigned) => c = trim (int_rank.bitsN (genv_abi σ) sz) (o a b)
       | None => False
       end ->
       has_type_prop (Vint c) ty ->
@@ -366,7 +366,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
   | bo_shl ty ty_by w sgn (a b c : Z) :
       supports_arith ty_by ->
       arith_as ty = Some (w, sgn) ->
-      (0 <= b < int_rank.bitsN w)%Z ->
+      (0 <= b < int_rank.bitsN (genv_abi σ) w)%Z ->
       (if lang_version.le lang_version.Cpp20 lv then True
        else match sgn with
             | Signed => (0 <= a)%Z /\
@@ -376,22 +376,22 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
       has_type_prop (Vint a) ty ->
       has_type_prop (Vint b) ty_by ->
       c = match sgn with
-          | Signed => to_signed (int_rank.bitsize w) (Z.shiftl a b)
-          | Unsigned => trim (int_rank.bitsN w) (Z.shiftl a b)
+          | Signed => to_signed (int_rank.bitsize (genv_abi σ) w) (Z.shiftl a b)
+          | Unsigned => trim (int_rank.bitsN (genv_abi σ) w) (Z.shiftl a b)
           end ->
       has_type_prop (Vint c) ty ->
       binop_ok lv Bshl ty ty_by ty (Vint a) (Vint b) (Vint c)
   | bo_shr ty ty_by w sgn (a b c : Z) :
       supports_arith ty_by ->
       arith_as ty = Some (w, sgn) ->
-      (0 <= b < int_rank.bitsN w)%Z ->
+      (0 <= b < int_rank.bitsN (genv_abi σ) w)%Z ->
       (if lang_version.le lang_version.Cpp20 lv then True
        else (0 <= a)%Z) ->
       has_type_prop (Vint a) ty ->
       has_type_prop (Vint b) ty_by ->
       c = match sgn with
           | Signed => Z.shiftr a b
-          | Unsigned => trim (int_rank.bitsN w) (Z.shiftr a b)
+          | Unsigned => trim (int_rank.bitsN (genv_abi σ) w) (Z.shiftr a b)
           end ->
       has_type_prop (Vint c) ty ->
       binop_ok lv Bshr ty ty_by ty (Vint a) (Vint b) (Vint c)
@@ -526,13 +526,23 @@ Proof. intros. apply uo_not_float. Qed.
 Lemma eval_unop_not : forall w (sgn : signed) (a : Z),
     let b := match sgn with
              | Signed => -1 - a
-             | Unsigned => bitFlipZU (int_rank.bitsN w) a
+             | Unsigned => bitFlipZU (int_rank.bitsN (genv_abi σ) w) a
              end in
     has_type_prop (Vint a) (Tnum w sgn) ->
     has_type_prop (Vint b) (Tnum w sgn) ->
     eval_unop Ubnot (Tnum w sgn) (Tnum w sgn)
               (Vint a) (Vint b).
 Proof. cbv zeta. intros. by eapply uo_bnot. Qed.
+Lemma eval_unop_not_abi w {info} {HA : GenvAbiFor σ w info} (sgn : signed) (a : Z) :
+    let b := match sgn with
+             | Signed => -1 - a
+             | Unsigned => bitFlipZU (int_rank.bitsN info w) a
+             end in
+    has_type_prop (Vint a) (Tnum w sgn) ->
+    has_type_prop (Vint b) (Tnum w sgn) ->
+    eval_unop Ubnot (Tnum w sgn) (Tnum w sgn)
+              (Vint a) (Vint b).
+Proof. destruct HA as [[<-]]. exact: eval_unop_not. Qed.
 
 Lemma eval_plus_int : forall `{supports_arith ty} a,
     has_type_prop (Vint a) ty ->
@@ -546,12 +556,22 @@ Lemma eval_minus_int : forall ty a c,
     has_type_prop (Vint a) ty ->
     match arith_as ty with
     | Some (_, Signed) => c = 0 - a
-    | Some (w, Unsigned) => c = trim (int_rank.bitsN w) (0 - a)
+    | Some (w, Unsigned) => c = trim (int_rank.bitsN (genv_abi σ) w) (0 - a)
     | None => False
     end ->
     has_type_prop (Vint c) ty ->
     eval_unop Uminus ty ty (Vint a) (Vint c).
 Proof. intros. by apply uo_minus_int. Qed.
+Lemma eval_minus_int_abi {info} {HA : GenvAbi σ info} : forall ty a c,
+    has_type_prop (Vint a) ty ->
+    match arith_as ty with
+    | Some (_, Signed) => c = 0 - a
+    | Some (w, Unsigned) => c = trim (int_rank.bitsN info w) (0 - a)
+    | None => False
+    end ->
+    has_type_prop (Vint c) ty ->
+    eval_unop Uminus ty ty (Vint a) (Vint c).
+Proof. destruct HA as [<-]. exact: eval_minus_int. Qed.
 Lemma eval_minus_float : forall f a,
     eval_unop Uminus (Tfloat_ f) (Tfloat_ f)
       (Vfloat f a) (Vfloat f (float_value.opp a)).
@@ -559,13 +579,13 @@ Proof. intros. apply uo_minus_float. Qed.
 
 (** * Binary Operators *)
 
-Let eval_int_op (bo : BinOp) (o : Z -> Z -> Z) : Prop :=
+Let eval_int_op (info : abi.t) (bo : BinOp) (o : Z -> Z -> Z) : Prop :=
   forall ty (a b c : Z),
     has_type_prop (Vint a) ty ->
     has_type_prop (Vint b) ty ->
     match arith_as ty with
     | Some (_, Signed) => c = o a b
-    | Some (sz, Unsigned) => c = trim (int_rank.bitsN sz) (o a b)
+    | Some (sz, Unsigned) => c = trim (int_rank.bitsN info sz) (o a b)
     | None => False
     end ->
     has_type_prop (Vint c) ty ->
@@ -577,12 +597,18 @@ Let eval_int_op (bo : BinOp) (o : Z -> Z -> Z) : Prop :=
   [ done | by apply ht_erase | by apply ht_erase
   | by rewrite arith_as_erase | by apply ht_erase ].
 
-Lemma eval_add : Hnf (eval_int_op Badd Z.add).
+Lemma eval_add : Hnf (eval_int_op (genv_abi σ) Badd Z.add).
 Proof. int_op_tac Z.add. Qed.
-Lemma eval_sub : Hnf (eval_int_op Bsub Z.sub).
+Lemma eval_sub : Hnf (eval_int_op (genv_abi σ) Bsub Z.sub).
 Proof. int_op_tac Z.sub. Qed.
-Lemma eval_mul : Hnf (eval_int_op Bmul Z.mul).
+Lemma eval_mul : Hnf (eval_int_op (genv_abi σ) Bmul Z.mul).
 Proof. int_op_tac Z.mul. Qed.
+Lemma eval_add_abi {info} {HA : GenvAbi σ info} : Hnf (eval_int_op info Badd Z.add).
+Proof. destruct HA as [<-]. exact: eval_add. Qed.
+Lemma eval_sub_abi {info} {HA : GenvAbi σ info} : Hnf (eval_int_op info Bsub Z.sub).
+Proof. destruct HA as [<-]. exact: eval_sub. Qed.
+Lemma eval_mul_abi {info} {HA : GenvAbi σ info} : Hnf (eval_int_op info Bmul Z.mul).
+Proof. destruct HA as [<-]. exact: eval_mul. Qed.
 
 Let eval_float_op (bo : BinOp)
     (o : forall f, float_type.car f -> float_type.car f -> float_type.car f) : Prop :=
@@ -665,7 +691,7 @@ Arguments eval_xor _ {_} _ _ _ _.
 
 Lemma eval_shl : forall ty `{supports_arith ty_by} w sgn (a b : Z),
     arith_as ty = Some (w, sgn) ->
-    (0 <= b < int_rank.bitsN w)%Z ->
+    (0 <= b < int_rank.bitsN (genv_abi σ) w)%Z ->
     (if lang_version.le lang_version.Cpp20 (language_version tu) then True
      else match sgn with
           | Signed => (0 <= a)%Z /\
@@ -675,8 +701,8 @@ Lemma eval_shl : forall ty `{supports_arith ty_by} w sgn (a b : Z),
     has_type_prop (Vint a) ty ->
     has_type_prop (Vint b) ty_by ->
     let c := match sgn with
-             | Signed => to_signed (int_rank.bitsize w) (Z.shiftl a b)
-             | Unsigned => trim (int_rank.bitsN w) (Z.shiftl a b)
+             | Signed => to_signed (int_rank.bitsize (genv_abi σ) w) (Z.shiftl a b)
+             | Unsigned => trim (int_rank.bitsN (genv_abi σ) w) (Z.shiftl a b)
              end in
     has_type_prop (Vint c) ty ->
     eval_binop_pure Bshl ty ty_by ty (Vint a) (Vint b) (Vint c).
@@ -692,17 +718,35 @@ Proof.
   - reflexivity.
   - by apply ht_erase.
 Qed.
+Lemma eval_shl_abi ty `{supports_arith ty_by} w {info} {HA : GenvAbiFor σ w info} sgn (a b : Z) :
+    arith_as ty = Some (w, sgn) ->
+    (0 <= b < int_rank.bitsN info w)%Z ->
+    (if lang_version.le lang_version.Cpp20 (language_version tu) then True
+     else match sgn with
+          | Signed => (0 <= a)%Z /\
+              has_type_prop (Vint (Z.shiftl a b)) (Tnum w Unsigned)
+          | Unsigned => True
+          end) ->
+    has_type_prop (Vint a) ty ->
+    has_type_prop (Vint b) ty_by ->
+    let c := match sgn with
+             | Signed => to_signed (int_rank.bitsize info w) (Z.shiftl a b)
+             | Unsigned => trim (int_rank.bitsN info w) (Z.shiftl a b)
+             end in
+    has_type_prop (Vint c) ty ->
+    eval_binop_pure Bshl ty ty_by ty (Vint a) (Vint b) (Vint c).
+Proof. destruct HA as [[<-]]. exact: eval_shl. Qed.
 
 Lemma eval_shr : forall ty `{supports_arith ty_by} w sgn (a b : Z),
     arith_as ty = Some (w, sgn) ->
-    (0 <= b < int_rank.bitsN w)%Z ->
+    (0 <= b < int_rank.bitsN (genv_abi σ) w)%Z ->
     (if lang_version.le lang_version.Cpp20 (language_version tu) then True
      else (0 <= a)%Z) ->
     has_type_prop (Vint a) ty ->
     has_type_prop (Vint b) ty_by ->
     let c := match sgn with
              | Signed => Z.shiftr a b
-             | Unsigned => trim (int_rank.bitsN w) (Z.shiftr a b)
+             | Unsigned => trim (int_rank.bitsN (genv_abi σ) w) (Z.shiftr a b)
              end in
     has_type_prop (Vint c) ty ->
     eval_binop_pure Bshr ty ty_by ty (Vint a) (Vint b) (Vint c).
@@ -718,6 +762,20 @@ Proof.
   - reflexivity.
   - by apply ht_erase.
 Qed.
+Lemma eval_shr_abi ty `{supports_arith ty_by} w {info} {HA : GenvAbiFor σ w info} sgn (a b : Z) :
+    arith_as ty = Some (w, sgn) ->
+    (0 <= b < int_rank.bitsN info w)%Z ->
+    (if lang_version.le lang_version.Cpp20 (language_version tu) then True
+     else (0 <= a)%Z) ->
+    has_type_prop (Vint a) ty ->
+    has_type_prop (Vint b) ty_by ->
+    let c := match sgn with
+             | Signed => Z.shiftr a b
+             | Unsigned => trim (int_rank.bitsN info w) (Z.shiftr a b)
+             end in
+    has_type_prop (Vint c) ty ->
+    eval_binop_pure Bshr ty ty_by ty (Vint a) (Vint b) (Vint c).
+Proof. destruct HA as [[<-]]. exact: eval_shr. Qed.
 
 Class supports_rel (ty : type) : Prop :=
 { _ : supports_arith ty \/

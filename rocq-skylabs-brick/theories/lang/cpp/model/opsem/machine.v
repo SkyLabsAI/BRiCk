@@ -734,7 +734,6 @@ Section with_mem.
     | VCl , Ecast (Cdynamic (Tref t)) _ | VCx , Ecast (Cdynamic (Trv_ref t)) _ =>
         ty_eq (type_of e) t
     | VCl , Etypeid _ t => ty_eq (type_of e) t
-    | VCo , Esizeof _ _ | VCo , Ealignof _ _ => ty_eq (type_of e) Tsize_t
     | VCo , Ethis t => ty_eq (type_of e) t
     | VCl , Eassign l _ _ => ty_eq (type_of e) (type_of l)
     | VCl , Eassign_op _ l _ _ => ty_eq (type_of e) (type_of l)
@@ -862,10 +861,10 @@ Section with_mem.
     if ao_is ao "__atomic_store_n" then Tvoid else ty.
 
   (** The arithmetic of the atomic operations ([atomic_eval]). *)
-  Definition atom_eval (sz : int_rank) (sgn : signed) (f : Z -> Z -> Z) (n1 n2 : Z) : Z :=
+  Definition atom_eval (info : abi.t) (sz : int_rank) (sgn : signed) (f : Z -> Z -> Z) (n1 n2 : Z) : Z :=
     let r := f n1 n2 in
-    if sgn is Signed then to_signed (int_rank.bitsize sz) r
-    else to_unsigned (int_rank.bitsize sz) r.
+    if sgn is Signed then to_signed (int_rank.bitsize info sz) r
+    else to_unsigned (int_rank.bitsize info sz) r.
 
   (** One atomic step on the memory [m] with the access type [ty]: the new
       memory [m'] and the result [w]. The step uses only [mem_load] and
@@ -877,8 +876,8 @@ Section with_mem.
     | AOxchg p v => mem_load σ m ty p w /\ mem_store σ m ty false p v m'
     | AOfetch post sz sgn f p n =>
         exists n0, mem_load σ m ty p (Vint n0) /\
-          mem_store σ m ty false p (Vint (atom_eval sz sgn f n0 n)) m' /\
-          w = Vint (if post then atom_eval sz sgn f n0 n else n0)
+          mem_store σ m ty false p (Vint (atom_eval (genv_abi σ) sz sgn f n0 n)) m' /\
+          w = Vint (if post then atom_eval (genv_abi σ) sz sgn f n0 n else n0)
     end.
 
   (** The reference types that the machine supports: [Tref t] gives
@@ -1505,7 +1504,7 @@ Section with_mem.
     bool_decide (d.(bfd_info).(bf_width) <> 0)%N.
 
   (** The glvalues that can be bit-fields ([wp_bitfield_glval]). *)
-  Definition plan_bf (tu : translation_unit) (ρ : region) (e : Expr)
+  Definition plan_bf (σ : genv) (tu : translation_unit) (ρ : region) (e : Expr)
       (K : list frame) : action :=
     match e with
     | Ebitfield arrow a f ty =>
@@ -1513,7 +1512,7 @@ Section with_mem.
         | Some (_, _, cls) =>
             match bitfield_lookup tu cls f with
             | Some info =>
-                if bitfield_expr.info_ok info ty then
+                if bitfield_expr.info_ok (genv_abi σ) info ty then
                   let ot := if arrow then erase_qualifiers <$> unptr (drop_qualifiers (type_of a))
                             else None in
                   plan_arrow arrow tu ρ a (KFbf_field ot (Build_bf_designator cls f info)) K
@@ -1788,7 +1787,7 @@ Section with_mem.
           | Some ft =>
               match ft.(ft_arity) with
               | Ar_Definite =>
-                  let es' := new_implicits pa sz al ++ es in
+                  let es' := new_implicits tu.(abi) pa sz al ++ es in
                   if bool_decide (length ft.(ft_params) = length es') &&
                      forallb (param_ok_in tu) ft.(ft_params)
                   then
@@ -1908,18 +1907,26 @@ Section with_mem.
           | _ => Aloop
           end
       | Esizeof ety _ =>
-          match size_of σ (drop_reference (match ety with inl t => t | inr e => type_of e end)) with
-          | Some n =>
-              (* A size that is not a value of <<size_t>> is undefined behavior. *)
-              Apure (fun c' => has_type_prop (Vn n) Tsize_t /\ c' = (Fret (Rval (Vn n) 1), K))
-          | None => Aloop
-          end
+          (* The static check of [static_ok] for this expression is here,
+             because <<size_t>> comes from the ABI. *)
+          if ty_eq (type_of e) (abi.size_t_type (genv_abi σ)) then
+            match size_of σ (drop_reference (match ety with inl t => t | inr e => type_of e end)) with
+            | Some n =>
+                (* A size that is not a value of <<size_t>> is undefined behavior. *)
+                Apure (fun c' => has_type_prop (Vn n) (abi.size_t_type (genv_abi σ)) /\
+                                 c' = (Fret (Rval (Vn n) 1), K))
+            | None => Aloop
+            end
+          else Aloop
       | Ealignof ety _ =>
-          match align_of (σ:=σ) (drop_reference (match ety with inl t => t | inr e => type_of e end)) with
-          | Some n =>
-              Apure (fun c' => has_type_prop (Vn n) Tsize_t /\ c' = (Fret (Rval (Vn n) 1), K))
-          | None => Aloop
-          end
+          if ty_eq (type_of e) (abi.size_t_type (genv_abi σ)) then
+            match align_of (σ:=σ) (drop_reference (match ety with inl t => t | inr e => type_of e end)) with
+            | Some n =>
+                Apure (fun c' => has_type_prop (Vn n) (abi.size_t_type (genv_abi σ)) /\
+                                 c' = (Fret (Rval (Vn n) 1), K))
+            | None => Aloop
+            end
+          else Aloop
       | Ecall f es => plan_ecall VCo tu ρ f es (type_of (Ecall f es)) K
       | Epostinc e ty => plan_incdec tu ρ Badd e false K
       | Epostdec e ty => plan_incdec tu ρ Bsub e false K
@@ -2688,7 +2695,7 @@ Section with_mem.
       | KFbf_l2r ty , Rbf p (Some d) free =>
           (* The read of an indeterminate bit-field is undefined behavior
              (no step). *)
-          if bf_ok σ d && bitfield_expr.info_ok d.(bfd_info) ty then
+          if bf_ok σ d && bitfield_expr.info_ok (genv_abi σ) d.(bfd_info) ty then
             Amem (fun m c' => exists z,
               mem_bf_load σ m p d.(bfd_cls) d.(bfd_info).(bf_run) d.(bfd_field) z /\
               c' = (Fret (Rval (Vint z) free), K))
@@ -3238,7 +3245,7 @@ Section with_mem.
             end
           else Aloop
       | Fdiscard tu ρ e => plan_discard tu ρ e K
-      | Fbf tu ρ e => plan_bf tu ρ e K
+      | Fbf tu ρ e => plan_bf σ tu ρ e K
       | Finitialize tu ρ qty p e => plan_initialize tu ρ qty p e K
       | Finit tu ρ ty p e => plan_init tu ρ ty p e K
       | Finitlist tu ρ ety p es idx free => plan_initlist tu ρ ety p es idx free K

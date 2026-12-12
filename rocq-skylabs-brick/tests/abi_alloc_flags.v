@@ -29,15 +29,15 @@ struct B { virtual ~B(); };
 }}.
 
 Example sized_abi :
-  sized.(abi) = abi.mkT int_rank.Ilong Signed Signed Little lang_version.Cpp23 true true 16.
+  sized.(abi) = abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong Signed Signed Little lang_version.Cpp23 true true 16.
 Proof. vm_compute. reflexivity. Qed.
 
 Example unsized_abi :
-  unsized.(abi) = abi.mkT int_rank.Ilong Signed Signed Little lang_version.Cpp23 false true 16.
+  unsized.(abi) = abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong Signed Signed Little lang_version.Cpp23 false true 16.
 Proof. vm_compute. reflexivity. Qed.
 
 Example overaligned_abi :
-  overaligned.(abi) = abi.mkT int_rank.Ilong Signed Signed Little lang_version.Cpp23 true false 8.
+  overaligned.(abi) = abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong Signed Signed Little lang_version.Cpp23 true false 8.
 Proof. vm_compute. reflexivity. Qed.
 
 (** The two units select different functions for [B]... *)

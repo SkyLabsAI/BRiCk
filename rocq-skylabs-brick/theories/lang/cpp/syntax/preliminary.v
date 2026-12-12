@@ -9,6 +9,8 @@ Require Import stdpp.strings.
 Require Export skylabs.prelude.pstring.
 Require Import skylabs.lang.cpp.syntax.prelude.
 Require Export skylabs.prelude.arith.types.
+Require Import skylabs.prelude.lens.
+Require Import skylabs.prelude.elpi.derive.lens.
 
 Require Import Flocq.IEEE754.Binary.
 Require Import Flocq.IEEE754.Bits.
@@ -285,7 +287,7 @@ Notation char_type := char_type.t.
 (** ** Integer types
     See <https://en.cppreference.com/w/cpp/language/types>
  *)
-Module int_rank.
+NES.Begin int_rank.
   (* the rank <https://eel.is/c++draft/conv.rank> *)
   Variant t : Set :=
   | Ichar
@@ -317,47 +319,120 @@ Module int_rank.
   (* all of the ranks ordered from smallest to largest *)
   Definition ranks :=
     [Ichar; Ishort; Iint; Ilong; Ilonglong; I128].
+NES.End int_rank.
+Notation int_rank := int_rank.t.
 
-  Definition bitsize (ir : t) : bitsize :=
+(** ** The ABI
+
+    This record contains implementation-defined information about a
+    translation unit that is chosen by our clang.
+    https://eel.is/c++draft/defns.impl.defined#def:behavior,implementation-defined
+
+    The definitions that need [type] are in [abi.v].
+ *)
+NES.Begin abi.
+  (** The size of [long]. All other ranks have the same size on all
+      supported targets. *)
+  Variant long_bits : Set := Long32 | Long64.
+  #[only(inhabited,eq_dec)] derive long_bits.
+
+  Definition long_bitsize (l : long_bits) : bitsize :=
+    match l with
+    | Long32 => bitsize.W32
+    | Long64 => bitsize.W64
+    end.
+
+  (** The size of [long] in bytes and in bits. These functions have names so
+      that [simpl] and [cbn] keep [long_bitsN l] for a size [l] that is not a
+      constructor. A [match] in its place has no name that a hint can find. *)
+  Definition long_bytesN (l : long_bits) : N :=
+    match l with
+    | Long32 => Evaluate (bitsize.bytesN $ long_bitsize Long32)
+    | Long64 => Evaluate (bitsize.bytesN $ long_bitsize Long64)
+    end.
+  Definition long_bitsN (l : long_bits) : N :=
+    match l with
+    | Long32 => Evaluate (8 * long_bytesN Long32)
+    | Long64 => Evaluate (8 * long_bytesN Long64)
+    end.
+
+  Record t : Set := mkT
+  { long_size : long_bits
+    (* ^ the size of [long] *)
+  ; uintptr_t_rank : int_rank.t
+    (* ^ the size of a pointer *)
+  ; size_t_rank : int_rank.t
+    (* ^ [size_t] is the unsigned type of this rank *)
+  ; ptrdiff_t_rank : int_rank.t
+    (* ^ [ptrdiff_t] is the signed type of this rank *)
+  ; char_signed : signed
+    (* ^ whether or not `char` is signed or unsigned *)
+  ; wchar_signed : signed
+  ; byte_order : endian
+  ; lang_version : lang_version.t
+    (* ^ the C++ language version used to compile the translation unit *)
+  ; sized_deallocation : bool
+    (* ^ whether the usual deallocation functions with a size parameter are
+       used (<<-fsized-deallocation>>). This changes the <<operator delete>>
+       that a <<delete>> expression or a virtual destructor selects
+       (<https://eel.is/c++draft/expr.delete#9>), so the translation units of a
+       program must agree on it. *)
+  ; aligned_allocation : bool
+    (* ^ whether the allocation and deallocation functions with an
+       <<std::align_val_t>> parameter are used (<<-faligned-allocation>>). *)
+  ; new_alignment : N
+    (* ^ <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>> in bytes (<<-fnew-alignment>>):
+       a type with a greater alignment is over-aligned
+       (<https://eel.is/c++draft/basic.align#3>), and its allocation and
+       deallocation use the aligned functions. *)
+  }.
+  #[only(lens,eq_dec)] derive t.
+NES.End abi.
+#[global] Arguments abi.long_bitsize !_ /.
+#[global] Arguments abi.long_bytesN !_ /.
+#[global] Arguments abi.long_bitsN !_ /.
+
+NES.Begin int_rank.
+  Definition bitsize (info : abi.t) (ir : t) : bitsize :=
     match ir with
     | Ichar => bitsize.W8
     | Ishort => bitsize.W16
     | Iint => bitsize.W32
-    | Ilong => bitsize.W64 (* NOTE *)
+    | Ilong => abi.long_bitsize info.(abi.long_size)
     | Ilonglong => bitsize.W64
     | I128 => bitsize.W128
     end.
 
   (* Having this definition not contain multiplication is helpful *)
-  Definition bytesN (ir : t) : N :=
+  Definition bytesN (info : abi.t) (ir : t) : N :=
     match ir with
-    | Ichar => Evaluate (bitsize.bytesN $ bitsize Ichar)
-    | Ishort  => Evaluate (bitsize.bytesN $ bitsize Ishort)
-    | Iint  => Evaluate (bitsize.bytesN $ bitsize Iint)
-    | Ilong  => Evaluate (bitsize.bytesN $ bitsize Ilong)
-    | Ilonglong  => Evaluate (bitsize.bytesN $ bitsize Ilonglong)
-    | I128  => Evaluate (bitsize.bytesN $ bitsize I128)
+    | Ichar => Evaluate (bitsize.bytesN $ bitsize info Ichar)
+    | Ishort  => Evaluate (bitsize.bytesN $ bitsize info Ishort)
+    | Iint  => Evaluate (bitsize.bytesN $ bitsize info Iint)
+    | Ilong  => abi.long_bytesN info.(abi.long_size)
+    | Ilonglong  => Evaluate (bitsize.bytesN $ bitsize info Ilonglong)
+    | I128  => Evaluate (bitsize.bytesN $ bitsize info I128)
     end.
-  Lemma bytesN_ok (ir : t) :
-    bytesN ir = bitsize.bytesN (bitsize ir).
-  Proof. by destruct ir. Qed.
+  Lemma bytesN_ok info (ir : t) :
+    bytesN info ir = bitsize.bytesN (bitsize info ir).
+  Proof. destruct ir; try done. by rewrite /=; case: (abi.long_size info). Qed.
 
-  Notation bytesNat t := (N.to_nat (bytesN t)) (only parsing).
-  Lemma bytesNat_ok (ir : t) :
-    bytesNat ir = bitsize.bytesNat (bitsize ir).
-  Proof. by destruct ir. Qed.
+  Notation bytesNat info t := (N.to_nat (bytesN info t)) (only parsing).
+  Lemma bytesNat_ok info (ir : t) :
+    bytesNat info ir = bitsize.bytesNat (bitsize info ir).
+  Proof. destruct ir; try done. by rewrite /=; case: (abi.long_size info). Qed.
 
-  Definition bitsN (ir : t) : N :=
+  Definition bitsN (info : abi.t) (ir : t) : N :=
     match ir with
-    | Ichar => Evaluate (8 * bytesN Ichar)
-    | Ishort => Evaluate (8 * bytesN Ishort)
-    | Iint => Evaluate (8 * bytesN Iint)
-    | Ilong => Evaluate (8 * bytesN Ilong)
-    | Ilonglong => Evaluate (8 * bytesN Ilonglong)
-    | I128 => Evaluate (8 * bytesN I128)
+    | Ichar => Evaluate (8 * bytesN info Ichar)
+    | Ishort => Evaluate (8 * bytesN info Ishort)
+    | Iint => Evaluate (8 * bytesN info Iint)
+    | Ilong => abi.long_bitsN info.(abi.long_size)
+    | Ilonglong => Evaluate (8 * bytesN info Ilonglong)
+    | I128 => Evaluate (8 * bytesN info I128)
     end.
 
-  #[global] Notation bitsZ t := (Z.of_N (bitsN t)).
+  #[global] Notation bitsZ info t := (Z.of_N (bitsN info t)).
 
   Definition t_leb (a b : t) : bool :=
     match a , b with
@@ -383,24 +458,23 @@ Module int_rank.
   Definition t_max (a b : t) : t :=
     if bool_decide (t_le a b) then b else a.
 
-  Lemma  bitsize_bitsN_of_int_rank rnk :
-    bitsize.bitsN (int_rank.bitsize rnk) = int_rank.bitsN rnk.
-  Proof. by case rnk. Qed.
+  Lemma  bitsize_bitsN_of_int_rank info rnk :
+    bitsize.bitsN (int_rank.bitsize info rnk) = int_rank.bitsN info rnk.
+  Proof. case: rnk => //=. by case: (abi.long_size info). Qed.
 
-  Lemma  bitsize_bitsZ_of_int_rank rnk :
-    bitsize.bitsZ (int_rank.bitsize rnk) = int_rank.bitsZ rnk.
-  Proof. by case rnk. Qed.
+  Lemma  bitsize_bitsZ_of_int_rank info rnk :
+    bitsize.bitsZ (int_rank.bitsize info rnk) = int_rank.bitsZ info rnk.
+  Proof. case: rnk => //=. by case: (abi.long_size info). Qed.
 
-  #[global] Notation max_val sz := (bitsize.max_val (bitsize sz)) (only parsing).
-  #[global] Notation min_val sz := (bitsize.min_val (bitsize sz)) (only parsing).
-  #[global] Notation bound sz  := (bitsize.bound (bitsize sz))   (only parsing).
+  #[global] Notation max_val info sz := (bitsize.max_val (bitsize info sz)) (only parsing).
+  #[global] Notation min_val info sz := (bitsize.min_val (bitsize info sz)) (only parsing).
+  #[global] Notation bound info sz  := (bitsize.bound (bitsize info sz))   (only parsing).
 
-End int_rank.
-Notation int_rank := int_rank.t.
+NES.End int_rank.
 #[deprecated(since="2024-06-22",note="use [int_rank].")]
 Notation int_type := int_rank.t (only parsing).
-#[global] Arguments int_rank.bytesN !_ /.
-#[global] Arguments int_rank.bitsN !_ /.
+#[global] Arguments int_rank.bytesN _ !_ /.
+#[global] Arguments int_rank.bitsN _ !_ /.
 (* #[global] Arguments int_rank.bitsize !_ /. TODO: do I want this? *)
 
 Module integral_type.

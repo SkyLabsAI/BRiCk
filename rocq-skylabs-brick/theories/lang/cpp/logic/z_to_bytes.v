@@ -27,43 +27,46 @@ Section with_σ.
     lia.
   Qed.
 
-  Lemma _Z_from_bytes_unsigned_le_has_type_prop (sz : int_rank.t) :
+  Lemma _Z_from_bytes_unsigned_le_has_type_prop (sz : int_rank.t) {info} {HA : GenvAbiFor σ sz info} :
     forall (bytes : list N),
-      lengthN bytes = int_rank.bytesN sz ->
+      lengthN bytes = int_rank.bytesN info sz ->
       has_type_prop (_Z_from_bytes_unsigned_le bytes) (Tnum sz Unsigned).
   Proof.
+    have HA' := genv_abi_for (GenvAbiFor:=HA).
     intros * Hlength; rewrite -has_int_type/bitsize.bound/=.
     rewrite /lengthN/int_rank.bytesN in Hlength.
     apply N_of_nat_to_nat in Hlength.
     eapply _Z_from_bytes_unsigned_le_bound; rewrite Hlength.
-    destruct sz=> /=; lia.
+    destruct sz=> /=; try case: (abi.long_size info) => /=; lia.
   Qed.
 
-  Lemma _Z_from_bytes_le_has_type_prop (bytes : list N) (sz : int_rank.t) (sgn : signed) :
-    lengthN bytes = int_rank.bytesN sz ->
+  Lemma _Z_from_bytes_le_has_type_prop (bytes : list N) (sz : int_rank.t) {info} {HA : GenvAbiFor σ sz info} (sgn : signed) :
+    lengthN bytes = int_rank.bytesN info sz ->
     has_type_prop (_Z_from_bytes_le sgn bytes) (Tnum sz sgn).
   Proof.
+    have HA' := genv_abi_for (GenvAbiFor:=HA).
     move => Hlength. rewrite /_Z_from_bytes_le.
-    case_match; subst; last by apply _Z_from_bytes_unsigned_le_has_type_prop.
+    case_match; subst; last by apply: _Z_from_bytes_unsigned_le_has_type_prop.
     rewrite /lengthN /int_rank.bytesN in Hlength. apply N_of_nat_to_nat in Hlength; rewrite Hlength.
     unfold operator.to_signed_bits.
-    rewrite bool_decide_false; last by destruct sz.
-    destruct sz => /=.
+    rewrite bool_decide_false; last by destruct sz; try case: (abi.long_size info).
+    destruct sz => /=. 4: case E: (abi.long_size info) => /=.
     all: repeat (destruct bytes as [|? bytes]; simpl in Hlength; try lia; clear Hlength).
-    all: case_bool_decide; rewrite -has_int_type /bitsize.bound/=;
+    all: case_bool_decide; rewrite -has_int_type /bitsize.bound/= ?E /=;
       try match goal with
       | |- context[Z.modulo ?a ?b] => pose proof (Z.mod_pos_bound a b ltac:(lia)); lia
       end.
   Qed.
 
-  Lemma _Z_from_bytes_has_type_prop :
-    forall (endianness : endian) (sz : int_rank.t) (sgn : signed) (bytes : list N),
-      lengthN bytes = int_rank.bytesN sz ->
+  Lemma _Z_from_bytes_has_type_prop (endianness : endian) (sz : int_rank.t) {info} {HA : GenvAbiFor σ sz info} :
+    forall (sgn : signed) (bytes : list N),
+      lengthN bytes = int_rank.bytesN info sz ->
       has_type_prop (Vint (_Z_from_bytes endianness sgn bytes)) (Tnum sz sgn).
   Proof.
+    have HA' := genv_abi_for (GenvAbiFor:=HA).
     intros * Hlength.
     rewrite _Z_from_bytes_eq/_Z_from_bytes_def.
-    eapply _Z_from_bytes_le_has_type_prop.
+    apply: _Z_from_bytes_le_has_type_prop.
     case_match; auto; unfold lengthN in *; by rewrite length_rev.
   Qed.
 End with_σ.

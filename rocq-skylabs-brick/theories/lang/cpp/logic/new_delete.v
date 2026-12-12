@@ -72,13 +72,13 @@ Module delete_operator.
   (** The encoding of <<operator delete(void* )>> *)
   Definition default : t := mk None false false.
 
-  (** The type of the delete operator. *)
-  Definition type_for (d : t) : type :=
+  (** The type of the delete operator in the ABI [info]. *)
+  Definition type_for (info : abi.t) (d : t) : type :=
     let args :=
       if d.(align_arg) is false then [] else [Talign_val_t]
     in
     let args :=
-      if d.(size_arg) is false then args else Tsize_t :: args
+      if d.(size_arg) is false then args else abi.size_t_type info :: args
     in
     let args :=
       if d.(destroying) is Some type_name then Tptr (Tnamed type_name) :: args
@@ -98,10 +98,10 @@ Module delete_operator.
     | _ => None
     end.
   #[local]
-  Definition get_size_t {T} (k : list type -> option T) (args : list type) : option (bool * T) :=
+  Definition get_size_t (info : abi.t) {T} (k : list type -> option T) (args : list type) : option (bool * T) :=
     match args with
     | t :: rest =>
-        let is_size_t t := bool_decide (t = Tsize_t) in
+        let is_size_t t := bool_decide (t = abi.size_t_type info) in
         if is_size_t t then pair true <$> k rest
         else pair false <$> k args
     | _ => pair false <$> k args
@@ -117,12 +117,12 @@ Module delete_operator.
     end.
 
   (** Given the type of an <<operator delete>> (or <<operator delete[]>>) type,
-      determine the information that it needs to be invoked with *)
-  Definition classify (ty : type) : option delete_operator.t :=
+      determine the information that it needs to be invoked with in the ABI [info] *)
+  Definition classify (info : abi.t) (ty : type) : option delete_operator.t :=
     match ty with
     | Tfunction ft =>
         if bool_decide (ft.(ft_return) = "void"%cpp_type) then
-          match get_destroying (get_size_t (get_align_t Some)) ft.(ft_params) with
+          match get_destroying (get_size_t info (get_align_t Some)) ft.(ft_params) with
           | Some (destroy, (sz, (al, []))) => Some $ mk destroy sz al
           | _ => None
           end
@@ -132,7 +132,7 @@ Module delete_operator.
 
   #[local] Definition with_delete (tu : translation_unit) (nm : obj_name)
     : option (obj_name * delete_operator.t) :=
-    pair nm <$> (tu.(symbols) !! nm >>= fun del_fn => delete_operator.classify (type_of_value del_fn)).
+    pair nm <$> (tu.(symbols) !! nm >>= fun del_fn => delete_operator.classify tu.(abi) (type_of_value del_fn)).
 
   (** For a class with a <<virtual>> destructor, [s_delete] is the
       deallocation function selected at the definition of the destructor
@@ -179,7 +179,7 @@ Module delete_operator.
     rewrite /with_delete; intros.
     destruct (symbols tu1 !! nm) eqn:Heq; simpl in *; try congruence.
     destruct H0. edestruct syms_compat. eassumption.
-    destruct H0 as [HH Hle]. rewrite HH /=.
+    destruct H0 as [HH Hle]. rewrite HH -abi_compat /=.
     destruct (type_of_value_ObjValue_ler _ _ Hle) as [<-|(? & ? & Ha & _)]; first done.
     by rewrite Ha in H.
   Qed.
@@ -214,12 +214,12 @@ End delete_operator.
 (* END: refactor this *)
 
 
-Definition new_implicits (pass_align : bool) (sz al : N) : list Expr :=
+Definition new_implicits (info : abi.t) (pass_align : bool) (sz al : N) : list Expr :=
   (* the evaluation of these expressions implicitly check that the
      values are representable in their respective types *)
-  [Eint sz Tsize_t] ++
+  [Eint sz (abi.size_t_type info)] ++
     if pass_align
-    then [Ecast (Cintegral Talign_val_t) (Eint al Tsize_t)]
+    then [Ecast (Cintegral Talign_val_t) (Eint al (abi.size_t_type info))]
     else [].
 
 (** The token of a new-expression. It does not use the weakest preconditions.
@@ -498,7 +498,7 @@ Ltac do_frame :=
             (_ : (args_for <$> as_function nfty) = Some targs)
             (alloc_sz alloc_al : N)
             (_ : size_of aty = Some alloc_sz) (_ : align_of aty = Some alloc_al),
-            (let implicit_args := new_implicits pass_align alloc_sz alloc_al in
+            (let implicit_args := new_implicits tu.(abi) pass_align alloc_sz alloc_al in
              letI* _, vs, ifree, free :=
                wp_args evaluation_order.nd [] targs (implicit_args ++ new_args) in
              |> letI* res := wp_fptr nfty (_global new_fn.1) vs in
@@ -541,13 +541,13 @@ Ltac do_frame :=
           forall (oinit : option Expr)
             new_fn storage_expr aty Q
             (nfty := normalize_type new_fn.2)
-            (_ : args_for <$> as_function nfty = Some ([Tsize_t; Tptr Tvoid], Ar_Definite)),
+            (_ : args_for <$> as_function nfty = Some ([abi.size_t_type tu.(abi); Tptr Tvoid], Ar_Definite)),
             (Exists alloc_sz alloc_al,
                [| size_of aty = Some alloc_sz |] **
                [| align_of aty = Some alloc_al |] ** (** <-- TODO FM-975 *)
              letI* _, vs, ifree, free :=
-               wp_args evaluation_order.nd [] ([Tsize_t;Tptr Tvoid], Ar_Definite)
-                 [Eint alloc_sz Tsize_t; storage_expr] in
+               wp_args evaluation_order.nd [] ([abi.size_t_type tu.(abi);Tptr Tvoid], Ar_Definite)
+                 [Eint alloc_sz (abi.size_t_type tu.(abi)); storage_expr] in
              Exists storage_ptr,
                (Exists size_loc storage_loc,
                  [| vs = [size_loc; storage_loc] |] **
@@ -622,13 +622,13 @@ Ltac do_frame :=
                           support exceptions).
                           See <https://eel.is/c++draft/expr.new#8.6>.
                   *)
-                [| has_type_prop alloc_sz Tsize_t |] **
+                [| has_type_prop alloc_sz (abi.size_t_type (genv_abi σ)) |] **
                 (([| (SIZE_MAX < alloc_sz)%N |] -* Q (Vptr nullptr) free) //\\
                  (* ^^ handles when the overhead exceeds the size *)
                 Forall overhead_sz : N,
-                  [| has_type_prop (overhead_sz + alloc_sz)%N Tsize_t |] -*
+                  [| has_type_prop (overhead_sz + alloc_sz)%N (abi.size_t_type (genv_abi σ)) |] -*
                   let implicit_args :=
-                      new_implicits pass_align (overhead_sz + alloc_sz) alloc_al in
+                      new_implicits tu.(abi) pass_align (overhead_sz + alloc_sz) alloc_al in
                   letI* _, vs, ifree, free' :=
                       wp_args evaluation_order.nd [] targs (implicit_args ++ new_args) in
                   |> letI* res := wp_fptr nfty (_global new_fn.1) vs in
@@ -658,6 +658,47 @@ Ltac do_frame :=
                            obj_ptr |-> new_token.R 1 (new_token.mkBase array_ty storage_base overhead_sz) -*
                            Q (Vptr obj_ptr) (free'' >*> (free' >*> free)))))
         |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty (Some array_size) oinit) Q.
+        (** [wp_operand_array_new_abi] is the axiom [wp_operand_array_new] with the ABI from [GenvAbi]. *)
+        Lemma wp_operand_array_new_abi {info} {HA : GenvAbi σ info} : forall (array_size : Expr) (oinit : option Expr)
+            new_fn (pass_align : bool) new_args aty Q targs
+            (nfty := normalize_type new_fn.2)
+            (_ : args_for <$> as_function nfty = Some targs),
+            (letI* v, free := wp_operand array_size in
+              Exists array_sizeN, [| v = Vn array_sizeN |] **
+                [| 0 <= array_sizeN |]%N **
+                Exists alloc_sz alloc_al,
+                let array_ty := Tarray aty array_sizeN in
+                [| size_of array_ty = Some alloc_sz |] **
+                [| align_of aty = Some alloc_al |] **
+                [| has_type_prop alloc_sz (abi.size_t_type info) |] **
+                (([| (SIZE_MAX < alloc_sz)%N |] -* Q (Vptr nullptr) free) //\\
+                Forall overhead_sz : N,
+                  [| has_type_prop (overhead_sz + alloc_sz)%N (abi.size_t_type info) |] -*
+                  let implicit_args :=
+                      new_implicits tu.(abi) pass_align (overhead_sz + alloc_sz) alloc_al in
+                  letI* _, vs, ifree, free' :=
+                      wp_args evaluation_order.nd [] targs (implicit_args ++ new_args) in
+                  |> letI* res := wp_fptr nfty (_global new_fn.1) vs in
+                     letI* := interp tu ifree in
+                     letI* storage_val := operand_receive "void*" res in
+                     Exists (storage_base : ptr),
+                       [| storage_val = Vptr storage_base |] **
+                       if bool_decide (storage_base = nullptr) then
+                         [| can_throw <$> tu.(symbols) !! new_fn.1 = Some exception_spec.NoThrow |] **
+                         Q (Vptr storage_base) (free' >*> free)
+                       else
+                         storage_base |-> blockR (overhead_sz + alloc_sz) 1$m **
+                         storage_base |-> alignedR (new_storage_alignment tu new_fn.1 alloc_al) **
+                         (Forall (obj_ptr : ptr),
+                           storage_base .[Tbyte ! overhead_sz] |-> alignedR alloc_al -*
+                           provides_storage
+                             (storage_base .[Tbyte ! overhead_sz])
+                             obj_ptr array_ty -*
+                           letI* free'' := wp_opt_initialize oinit array_ty obj_ptr in
+                           obj_ptr |-> new_token.R 1 (new_token.mkBase array_ty storage_base overhead_sz) -*
+                           Q (Vptr obj_ptr) (free'' >*> (free' >*> free)))))
+        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty (Some array_size) oinit) Q.
+        Proof. destruct HA as [<-]. exact: wp_operand_array_new. Qed.
 
         (* We deliberately avoid giving a reasoning principle for array-placement <<new>> since
            it is generally not used and compilers differ in the semantics.
@@ -789,7 +830,7 @@ Ltac do_frame :=
     letI* args , free := fun (Q : list ptr -> FreeTemps.t -> mpred) =>
       (* Add the size, if required *)
       if del_op.2.(delete_operator.size_arg) then
-         let ty := Tsize_t in
+         let ty := abi.size_t_type (genv_abi σ) in
          Forall pp : ptr, pp |-> primR ty (cQp.m 1) (Vn allocation_size) -*
          Q (pp :: args) (free >*> FreeTemps.delete None ty pp)
       else Q args free
@@ -818,7 +859,7 @@ Ltac do_frame :=
         Q (pp :: args) (free >*> FreeTemps.delete None ty pp)
     in
     |> letI* p :=
-      let del_ty := delete_operator.type_for del_op.2 in
+      let del_ty := delete_operator.type_for (genv_abi σ) del_op.2 in
       wp_fptr del_ty (_global del_op.1) args in
     letI* := interp (genv_tu σ) free in
     letI* _ := operand_receive "void" p in

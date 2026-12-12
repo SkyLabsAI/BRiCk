@@ -67,13 +67,13 @@ Definition conv_int {σ : genv} (tu : translation_unit) (from to : type) (v v' :
       end
   | Tnum _ _ , Tnum sz Unsigned =>
       match v with
-      | Vint v => v' = Vint (to_unsigned (int_rank.bitsize sz) v)
+      | Vint v => v' = Vint (to_unsigned (int_rank.bitsize (genv_abi σ) sz) v)
       | _ => False
       end
   | Tnum _ _ , Tnum sz Signed =>
       if lang_version.le lang_version.Cpp20 (language_version tu) then
         match v with
-        | Vint v => v' = Vint (to_signed (int_rank.bitsize sz) v)
+        | Vint v => v' = Vint (to_signed (int_rank.bitsize (genv_abi σ) sz) v)
         | _ => False
         end
       else
@@ -89,12 +89,12 @@ Definition conv_int {σ : genv} (tu : translation_unit) (from to : type) (v v' :
   | Tnum sz sgn , Tchar_ ct =>
       match v with
       | Vint v =>
-          v' = Vchar (to_char (int_rank.bitsN sz) sgn (char_type.bitsN ct) v)
+          v' = Vchar (to_char (int_rank.bitsN (genv_abi σ) sz) sgn (char_type.bitsN ct) v)
       | _ => False
       end
   | Tchar_ ct , Tnum sz sgn =>
       match v with
-      | Vchar v => v' = Vint (of_char (char_type.bitsN ct) (signedness_of_char σ ct) (int_rank.bitsN sz) sgn v)
+      | Vchar v => v' = Vint (of_char (char_type.bitsN ct) (signedness_of_char σ ct) (int_rank.bitsN (genv_abi σ) sz) sgn v)
       | _ => False
       end
   | Tchar_ ct , Tchar_ ct' =>
@@ -191,6 +191,8 @@ Section conv_int.
        conv_int tu ty ty' v v' ->
        has_type_prop v ty /\ has_type_prop v' ty'.
   Proof using Hmod.
+    (* The definition under proof mentions [genv_abi]. *)
+    have HAbi := GenvAbi_refl σ.
     rewrite /conv_int.
     destruct (representation_type tu ty) eqn:src_ty; rewrite /=; try tauto;
     destruct (representation_type tu ty') eqn:dst_ty; rewrite /=; try tauto;
@@ -205,32 +207,32 @@ Section conv_int.
         | H : representation_type _ ?ty = ?ty2 |- has_type_prop _ ?ty =>
             eapply has_type_prop_representation_type_not_raw => /=; try congruence; try rewrite H
         end; subst; eauto.
-    { eapply has_int_type. apply to_signed_bounded. }
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)). apply to_signed_bounded. }
     { destruct v; simpl; try tauto.
       eapply has_int_type' in H2.
       destruct H2 as [[?[??]] | [?[??]]]; congruence. }
-    { eapply has_int_type.
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)).
       red; rewrite /=/bitsize.max_val/trim.
-      generalize (Z_mod_lt z (2 ^ int_rank.bitsN sz0) ltac:(lia)).
-      destruct sz0 => /=; lia. }
+      generalize (Z_mod_lt z (2 ^ int_rank.bitsN (genv_abi σ) sz0) ltac:(lia)).
+      destruct sz0 => /=; try case: (abi.long_size (genv_abi σ)) => /=; lia. }
     { eapply has_type_prop_char.
       eexists; split; eauto.
       rewrite to_char.unlock.
       generalize (Z_mod_lt z (2 ^ char_type.bitsN t) ltac:(lia)).
       destruct t; try lia. }
     { eapply has_bool_type. case_match; lia. }
-    { eapply has_int_type.
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)).
       eapply has_type_prop_char' in H0.
       red.
-      generalize (of_char_bounded (char_type.bitsN t) (signedness_of_char σ t) (int_rank.bitsN sz) sgn n
-                    ltac:(destruct sz; simpl; lia)
+      generalize (of_char_bounded (char_type.bitsN t) (signedness_of_char σ t) (int_rank.bitsN (genv_abi σ) sz) sgn n
+                    ltac:(destruct sz; simpl; try case: (abi.long_size (genv_abi σ)) => /=; lia)
                     ltac:(destruct t; simpl; lia)).
       rewrite /bitsize.min_val/bitsize.max_val.
-      destruct sgn, sz; simpl; lia. }
+      destruct sgn, sz; simpl; try case: (abi.long_size (genv_abi σ)) => /=; lia. }
     { apply has_type_prop_char'.
       split; first apply N.le_0_l. apply char_to_char_bounded. }
     { eapply has_bool_type; case_match; lia. }
-    { eapply has_int_type. red; destruct sz, sgn, b => /=; lia. }
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)). red; destruct sz, sgn, b => /=; try case: (abi.long_size (genv_abi σ)) => /=; lia. }
     { eapply has_type_prop_char'. destruct t => /=; lia. }
     { eapply has_type_prop_char; eexists; split; eauto. destruct t => /=; lia. }
     { eapply has_type_prop_bool in H0.
@@ -260,7 +262,7 @@ Section conv_int.
       destruct Hty as [(? & -> & Hty) | (? & -> & ?)]; last done.
       move: Hty. rewrite /bitsize.bound/bitsize.min_val/bitsize.max_val. intros.
       rewrite to_unsigned_id//.
-      destruct sz; simpl in *; lia. }
+      destruct sz; simpl in *; try destruct (abi.long_size (genv_abi σ)); simpl in *; lia. }
   Qed.
 
   (* conversion is deterministic *)

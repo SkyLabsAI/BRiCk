@@ -101,8 +101,8 @@ Definition fully_representable (info : abi.t) (a b : type) : bool :=
     | _ => None
     end
   in
-  let min ty := (fun '(integral_type.mk sz sgn) => int_rank.min_val sz sgn) <$> to_equiv ty in
-  let max ty := (fun '(integral_type.mk sz sgn) => int_rank.max_val sz sgn) <$> to_equiv ty in
+  let min ty := (fun '(integral_type.mk sz sgn) => int_rank.min_val info sz sgn) <$> to_equiv ty in
+  let max ty := (fun '(integral_type.mk sz sgn) => int_rank.max_val info sz sgn) <$> to_equiv ty in
   match min a , min b , max a , max b with
   | Some an , Some bn , Some ax , Some bx =>
       bool_decide (bn <= an /\ ax <= bx)%Z
@@ -266,7 +266,7 @@ Succeed Example promote_schar : forall {σ : genv} tu,
   - (1.5.3.1) compares ranks, with "greater than or equal": [t_le ssz usz].
   - (1.5.3.2) is about values, not ranks. S has one sign bit. Thus S can
     represent all of the values of U if and only if U has strictly fewer
-    bits than S: [bitsN usz < bitsN ssz].
+    bits than S: [bitsN info usz < bitsN info ssz].
 
   A smaller rank does not imply fewer bits. For example, [unsigned long] has
   a smaller rank than [long long], and both have 64 bits. Thus [long long]
@@ -274,7 +274,7 @@ Succeed Example promote_schar : forall {σ : genv} tu,
   [unsigned long long] (1.5.3.3). A comparison of ranks in (1.5.3.2) is
   always true after (1.5.3.1) fails; then (1.5.3.3) is dead.
   *)
-Definition promote_arith (ty1 ty2 : type) : option type :=
+Definition promote_arith (info : abi.t) (ty1 ty2 : type) : option type :=
   match ty1 , ty2 with
   | Tnum sz1 sgn1 , Tnum sz2 sgn2 =>
       if bool_decide (sgn1 = sgn2) then
@@ -288,7 +288,7 @@ Definition promote_arith (ty1 ty2 : type) : option type :=
         if bool_decide (int_rank.t_le ssz usz) then
           (* (1.5.3.1) *)
           Some $ Tnum usz Unsigned
-        else if bool_decide (int_rank.bitsN usz < int_rank.bitsN ssz)%N then
+        else if bool_decide (int_rank.bitsN info usz < int_rank.bitsN info ssz)%N then
           (* (1.5.3.2) *)
           Some $ Tnum ssz Signed
         else
@@ -298,11 +298,14 @@ Definition promote_arith (ty1 ty2 : type) : option type :=
   end.
 
 (* Test cases *)
-Succeed Example promote_int_long : promote_arith Tint Tlong = Some Tlong := eq_refl.
-Succeed Example promote_int_ulong : promote_arith Tint Tulong = Some Tulong := eq_refl.
-Succeed Example promote_uint_long : promote_arith Tuint Tlong = Some Tlong := eq_refl.
-Succeed Example promote_long_uint : promote_arith Tlong Tuint = Some Tlong := eq_refl.
-Succeed Example promote_uint_longlong : promote_arith Tuint Tlonglong = Some Tlonglong := eq_refl.
-Succeed Example promote_longlong_ulong : promote_arith Tlonglong Tulong = Some Tulonglong := eq_refl.
-Succeed Example promote_ulong_longlong : promote_arith Tulong Tlonglong = Some Tulonglong := eq_refl.
-Succeed Example promote_ulonglong_long : promote_arith Tulonglong Tlong = Some Tulonglong := eq_refl.
+Succeed Example promote_int_long : promote_arith abi.x64_linux Tint Tlong = Some Tlong := eq_refl.
+Succeed Example promote_int_ulong : promote_arith abi.x64_linux Tint Tulong = Some Tulong := eq_refl.
+Succeed Example promote_uint_long : promote_arith abi.x64_linux Tuint Tlong = Some Tlong := eq_refl.
+Succeed Example promote_long_uint : promote_arith abi.x64_linux Tlong Tuint = Some Tlong := eq_refl.
+Succeed Example promote_uint_longlong : promote_arith abi.x64_linux Tuint Tlonglong = Some Tlonglong := eq_refl.
+Succeed Example promote_longlong_ulong : promote_arith abi.x64_linux Tlonglong Tulong = Some Tulonglong := eq_refl.
+Succeed Example promote_ulong_longlong : promote_arith abi.x64_linux Tulong Tlonglong = Some Tulonglong := eq_refl.
+(* On arm32, [long] has 32 bits: [long long] can represent [unsigned long]. *)
+Succeed Example promote_ulong_longlong_arm32 :
+  promote_arith abi.arm32_linux Tulong Tlonglong = Some Tlonglong := eq_refl.
+Succeed Example promote_ulonglong_long : promote_arith abi.x64_linux Tulonglong Tlong = Some Tulonglong := eq_refl.

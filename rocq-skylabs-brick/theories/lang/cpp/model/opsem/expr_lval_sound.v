@@ -369,11 +369,12 @@ Section with_cpp.
   Proof.
     intros tu ρ ety ty Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    destruct (static_ok VCo (Esizeof ety ty)) eqn:Hok; last by iApply mwp_loop; rewrite /= Hok.
-    have Hty : ty_eq (type_of (Esizeof ety ty)) Tsize_t by apply Is_true_true.
+    destruct (ty_eq (type_of (Esizeof ety ty)) (abi.size_t_type (genv_abi σ))) eqn:Hok;
+      last by iApply mwp_loop; rewrite /= /static_ok /= Hok.
+    have Hty : ty_eq (type_of (Esizeof ety ty)) (abi.size_t_type (genv_abi σ)) by apply Is_true_true.
     iDestruct "H" as (sz) "(%Hsz & %Hsz_ty & Q)".
     iApply (mwp_pure_det _ _ (Fret (Rval (Vn sz) 1), K)).
-    { rewrite /= Hok. destruct ety; rewrite /= in Hsz; by rewrite Hsz. }
+    { rewrite /= /static_ok /= Hok. destruct ety; rewrite /= in Hsz; by rewrite Hsz. }
     { done. }
     { by move=> c' [_ ->]. }
     iNext. iApply ("HK" with "[] Q"); last done.
@@ -381,21 +382,30 @@ Section with_cpp.
     by iApply has_type_prop_has_type_noptr.
   Qed.
 
+  (** The derived rule [wp_operand_sizeof_abi] of [EXPR_RULES]. *)
+  Lemma wp_operand_sizeof_abi : RULE (@E_rules.wp_operand_sizeof_abi).
+  Proof. intros tu ρ info HA. destruct HA as [<-]. exact: wp_operand_sizeof. Qed.
+
   Lemma wp_operand_alignof : RULE (@E_rules.wp_operand_alignof).
   Proof.
     intros tu ρ ety ty Q. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    destruct (static_ok VCo (Ealignof ety ty)) eqn:Hok; last by iApply mwp_loop; rewrite /= Hok.
-    have Hty : ty_eq (type_of (Ealignof ety ty)) Tsize_t by apply Is_true_true.
+    destruct (ty_eq (type_of (Ealignof ety ty)) (abi.size_t_type (genv_abi σ))) eqn:Hok;
+      last by iApply mwp_loop; rewrite /= /static_ok /= Hok.
+    have Hty : ty_eq (type_of (Ealignof ety ty)) (abi.size_t_type (genv_abi σ)) by apply Is_true_true.
     iDestruct "H" as (al) "(%Hal & %Hal_ty & Q)".
     iApply (mwp_pure_det _ _ (Fret (Rval (Vn al) 1), K)).
-    { rewrite /= Hok. destruct ety; rewrite /= in Hal; by rewrite Hal. }
+    { rewrite /= /static_ok /= Hok. destruct ety; rewrite /= in Hal; by rewrite Hal. }
     { done. }
     { by move=> c' [_ ->]. }
     iNext. iApply ("HK" with "[] Q"); last done.
     iApply (has_type_ty_eq _ _ _ Hty).
     by iApply has_type_prop_has_type_noptr.
   Qed.
+
+  (** The derived rule [wp_operand_alignof_abi] of [EXPR_RULES]. *)
+  Lemma wp_operand_alignof_abi : RULE (@E_rules.wp_operand_alignof_abi).
+  Proof. intros tu ρ info HA. destruct HA as [<-]. exact: wp_operand_alignof. Qed.
 End with_cpp.
 
 End expr_lval_sound_F.

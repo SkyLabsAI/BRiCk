@@ -69,7 +69,7 @@ Proof. vm_compute. reflexivity. Qed.
 (** An enclosing record is an ordinary struct, laid out around the opaque
     member. *)
 Example opaque_member_enclosing_size :
-  (source.(types) !! "HasBits"%cpp_name) ≫= GlobDecl_size_of = Some 16%N.
+  (source.(types) !! "HasBits"%cpp_name) ≫= GlobDecl_size_of source.(abi) = Some 16%N.
 Proof. vm_compute. reflexivity. Qed.
 
 Section with_Sigma.
