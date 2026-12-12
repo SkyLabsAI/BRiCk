@@ -5,8 +5,9 @@ differs from that of the type without its alignment attributes, cpp2v prints
 Clang's constant instead of an alignof expression; this also covers reference
 types and GNU alignof of a variable.
 
-  $ check_cpp2v test.cpp
-  cpp2v -v -check-types -o test_17_cpp.v test.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+Check the exact constructor sequences without source annotations.
+  $ CRAM_CPP2VFLAGS=--loc-info=none check_cpp2v test.cpp
+  cpp2v -v -check-types -o test_17_cpp.v test.cpp --loc-info=none -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   $TESTCASE_ROOT/test.cpp:14:32: warning: 'alignof' applied to an expression is a GNU extension
   unsigned long a_var() { return alignof(v); } // GNU extension
                                  ^
@@ -94,8 +95,8 @@ set_free) has none, so the mparser keeps it unresolved, and the other (in
 set_float) stores at the Trealigned type, as outside templates; so does a
 read (in get). The instantiations come first, then the templates.
 
-  $ check_cpp2v templ.cpp
-  cpp2v -v -check-types -o templ_17_cpp.v templ.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $ CRAM_CPP2VFLAGS=--loc-info=none check_cpp2v templ.cpp
+  cpp2v -v -check-types -o templ_17_cpp.v templ.cpp --loc-info=none -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix templ_17_cpp.v
   $ tr -s ' \n' ' ' < templ_17_cpp.v | sed -E 's/ t[0-9]+\)/ t_)/g' | grep -o -E '"v"\) false \(Trealigned 1 Tfloat\)\)\) (\(Ecast Cl2r \(Evar "[rf]" [^()]+\)\)|\(Evar "r" \(Tref \(Qconst \(Tparam "T"\)\)\)\)) (None|\(Some \(Trealigned 1 Tfloat\)\)|\(Trealigned 1 Tfloat\))|Ecast \(Cnoop Tfloat\) \(Ecast Cl2r \(Emember true \(Ethis'
   "v") false (Trealigned 1 Tfloat))) (Ecast Cl2r (Evar "r" t_)) (Trealigned 1 Tfloat)
@@ -291,8 +292,8 @@ converting it (to void* or char* here, also in the implicit assignment
 operators' memcpy) checks the target type's alignment instead, and otherwise a
 no-op cast to the pointer type does.
 
-  $ check_cpp2v updates.cpp
-  cpp2v -v -check-types -o updates_17_cpp.v updates.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $ CRAM_CPP2VFLAGS=--loc-info=none check_cpp2v updates.cpp
+  cpp2v -v -check-types -o updates_17_cpp.v updates.cpp --loc-info=none -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   $TESTCASE_ROOT/updates.cpp:25:36: warning: taking address of packed member 'len' of class or structure 'H' may result in an unaligned pointer value
   unsigned int *addr(H *h) { return &h->len; }
                                      ^~~~~~
@@ -324,7 +325,7 @@ field. The declarations of record_ptr and array_ptr, the variable and the
 fields share the types of the parameters. A function name erases the
 alignment.
 
-  $ cpp2v -o uses.v uses.cpp -- -std=c++17 2>&1 | grep -o 'error: .*'
+  $ cpp2v --loc-info=none -o uses.v uses.cpp -- -std=c++17 2>&1 | grep -o 'error: .*'
   [1]
   $ grep -o -E 'type := \(Tptr .*Trealigned.*' uses.v
   type := (Tptr (Qconst (Trealigned 1 (Tnamed (Nglobal (Nid "Record")))))).
@@ -349,8 +350,8 @@ record with such a field of class type is unsupported, and so is a function
 with a by-value parameter of an over-aligned class typedef, which the ABI can
 pass at a lower alignment.
 
-  $ check_cpp2v limits.cpp
-  cpp2v -v -check-types -o limits_17_cpp.v limits.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $ CRAM_CPP2VFLAGS=--loc-info=none check_cpp2v limits.cpp
+  cpp2v -v -check-types -o limits_17_cpp.v limits.cpp --loc-info=none -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   $TESTCASE_ROOT/limits.cpp:15:44: warning: 'alignof' applied to an expression is a GNU extension
   unsigned long a_scalar(Packed *p) { return alignof(p->n); } // GNU extension
                                              ^
