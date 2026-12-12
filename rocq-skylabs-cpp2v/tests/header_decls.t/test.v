@@ -14,7 +14,11 @@ Definition mismatches (hdr src : translation_unit) : list obj_name :=
                | None => true
                end) (map_to_list hdr.(symbols)).
 
-(** The symbols that [src] has and [hdr] does not have. *)
+(** The symbols that [src] has and [hdr] does not have. The header has no
+    declaration of the functions with a deduced return type. [src] has no
+    entry for [Box<int>::operator auto] either: the name of a conversion
+    function keeps the placeholder after deduction, and cpp2v prints it as
+    [Tunsupported]. *)
 Definition only_in (src hdr : translation_unit) : list obj_name :=
   (fun kv => kv.1) <$> List.filter
     (fun kv => bool_decide (hdr.(symbols) !! kv.1 = None))

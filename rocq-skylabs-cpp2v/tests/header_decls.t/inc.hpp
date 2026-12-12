@@ -26,3 +26,19 @@ template <> int S2<int>::x;
 // A variable template that only [sizeof] uses.
 template <class T> T vt = T(1);
 inline unsigned long size_vt() { return sizeof(vt<int>); }
+
+// Functions with return types that src.cpp deduces.
+template <class T> struct Box {
+  T v;
+  auto get() const { return v; }
+  decltype(auto) ref() const { return (v); }
+  operator auto() const { return v; }
+  friend auto peek(const Box &b) { return b.v; }
+};
+struct Holder { Box<int> b; };
+
+template <class T> auto twice(T x) { return x + x; }
+template <> auto twice<int>(int x);
+
+auto later();
+auto never();
