@@ -6,7 +6,7 @@ function with a deduced return type that the other unit defines.
 
   $ make
   $ ls *.v | wc -l | sed -e 's/ //g'
-  5
+  7
 
   $ dune build test.vo
        = []
@@ -104,6 +104,23 @@ function with a deduced return type that the other unit defines.
                    (Eexplicit_cast cast_style.functional "int"
                       (Ecast (Cnoop "int") (Eint 1 "int"))))))]
        : list (obj_name * option ObjValue * option ObjValue)
+       = ["use(const Holder&)"%cpp_name; "npos()"%cpp_name; "later()"%cpp_name;
+          "twice<int>(int)"%cpp_name]
+       : list obj_name
+       = [("Box<int>::get() const"%cpp_name, Some ("int"%cpp_type, true),
+           Some ("int"%cpp_type, true));
+          ("Box<int>::ref() const"%cpp_name,
+           Some ("const int&"%cpp_type, true),
+           Some ("const int&"%cpp_type, true));
+          ("Box<int>::get2() const"%cpp_name, Some ("int"%cpp_type, true),
+           Some ("int"%cpp_type, true));
+          ("Box<int>::inner() const"%cpp_name, None, None);
+          ("Box<int>::outer() const"%cpp_name, None, None);
+          ("peek(const Box<int>&)"%cpp_name, Some ("int"%cpp_type, true),
+           Some ("int"%cpp_type, true))]
+       : list (obj_name * option (type * bool) * option (type * bool))
+       = []
+       : list obj_name
        = ["use(const Holder&)"%cpp_name; "npos()"%cpp_name; "later()"%cpp_name;
           "twice<int>(int)"%cpp_name]
        : list obj_name

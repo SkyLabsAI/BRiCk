@@ -5,6 +5,8 @@ Require test.inc_hpp.
 Require test.src_cpp.
 Require test.inc_14_hpp.
 Require test.src_14_cpp.
+Require test.inc_20_hpp.
+Require test.src_20_cpp.
 
 (** The symbols of [hdr] that are not below the symbol in [src]. *)
 Definition mismatches (hdr src : translation_unit) : list obj_name :=
@@ -62,4 +64,11 @@ Eval vm_compute in entries inc_14_hpp.source src_14_cpp.source.
 Eval vm_compute in only_in src_14_cpp.source inc_14_hpp.source.
 Eval vm_compute in signatures inc_14_hpp.source src_14_cpp.source.
 Example sub_module_14 : bool_decide (sub_module inc_14_hpp.source src_14_cpp.source) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** C++20 *)
+Eval vm_compute in mismatches inc_20_hpp.source src_20_cpp.source.
+Eval vm_compute in only_in src_20_cpp.source inc_20_hpp.source.
+Eval vm_compute in signatures inc_20_hpp.source src_20_cpp.source.
+Example sub_module_20 : bool_decide (sub_module inc_20_hpp.source src_20_cpp.source) = true.
 Proof. vm_compute. reflexivity. Qed.

@@ -106,7 +106,8 @@ void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     if (Context.getDiagnostics().getClient()->getNumErrors() == 0) {
         defineDeferredDefaults();
         if (elaborate_) {
-            deduceReturnTypes(Context.getTranslationUnitDecl());
+            if (not deduceReturnTypes(Context.getTranslationUnitDecl()))
+                return;
             // The deductions can instantiate classes and defer their members.
             defineDeferredDefaults();
         }
