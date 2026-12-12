@@ -134,6 +134,9 @@ static cl::opt<std::string>
     Attributes("attributes", cl::desc("Attributes to pass to the [cpp.prog]"),
                cl::value_desc("attrs"), cl::Optional, cl::cat(Cpp2V));
 
+// The plan to deduce return types in the source file that cpp2v parses.
+static DeductionPlan deduction_plan;
+
 class ToCoqAction : public clang::ASTFrontendAction {
 public:
     virtual std::unique_ptr<clang::ASTConsumer>
@@ -166,7 +169,7 @@ public:
                               Trace::fromBits(TraceBits.getBits()), Comment,
                               !NoSharing, CheckTypes, !NoTemplates,
                               should_elaborate, !NoAliases, to_opt(Interactive),
-                              to_opt(Attributes));
+                              to_opt(Attributes), &deduction_plan);
         return std::unique_ptr<clang::ASTConsumer>(result);
     }
 
@@ -254,32 +257,66 @@ int main(int argc, const char **argv) {
     }
 
     auto DiagOptions = new DiagnosticOptions();
-    ClangTool Tool(OptionsParser.getCompilations(),
-                   OptionsParser.getSourcePathList());
+#if CLANG_VERSION_MAJOR > 20
+    auto *diagnostics =
+        new clang::TextDiagnosticPrinter(llvm::errs(), *DiagOptions, false);
+#else
+    auto *diagnostics =
+        new clang::TextDiagnosticPrinter(llvm::errs(), DiagOptions, false);
+#endif
+    auto factory = newFrontendActionFactory<ToCoqAction>();
 
+    std::optional<std::string> resource_dir, sysroot;
+    bool darwin = false;
     if (!NoSystem.getValue()) {
-        addOpt(Tool, "-resource-dir=", getClangResourceDir(),
-               "the system resource directory");
-
+        resource_dir = getClangResourceDir();
+        darwin = isDarwin();
         logging::log(logging::Level::VERBOSER)
-            << "Is this a Darwin platform (Mac/iOS)? " << isDarwin() << "\n";
-
-        if (isDarwin()) {
-            // XXX: On Mac, this lets us find the C++ stdlib that comes
-            // with the _system_ SDK (say, clang 16), not the C++
-            // stdlib that comes with the _user_ compiler.
-            addOpt(Tool, "-isysroot", getMacSysRoot(),
-                   "the Mac sysroot directory");
-        }
+            << "Is this a Darwin platform (Mac/iOS)? " << darwin << "\n";
+        if (darwin)
+            sysroot = getMacSysRoot();
     }
 
-#if CLANG_VERSION_MAJOR > 20
-    Tool.setDiagnosticConsumer(
-        new clang::TextDiagnosticPrinter(llvm::errs(), *DiagOptions, false));
-#else
-    Tool.setDiagnosticConsumer(
-        new clang::TextDiagnosticPrinter(llvm::errs(), DiagOptions, false));
-#endif
+    // Parse each file separately, so that cpp2v can parse a file again with
+    // a new [deduction_plan].
+    int result = 0;
+    for (const auto &file : OptionsParser.getSourcePathList()) {
+        deduction_plan = DeductionPlan();
+        // The maximum number of parses of one file. The last parse deduces
+        // no return type, thus no deduction fails in it.
+        const int max_parses = 4;
+        for (int parse = 1;; ++parse) {
+            ClangTool Tool(OptionsParser.getCompilations(), {file});
 
-    return Tool.run(newFrontendActionFactory<ToCoqAction>().get());
+            if (!NoSystem.getValue()) {
+                addOpt(Tool, "-resource-dir=", resource_dir,
+                       "the system resource directory");
+                if (darwin)
+                    // XXX: On Mac, this lets us find the C++ stdlib that comes
+                    // with the _system_ SDK (say, clang 16), not the C++
+                    // stdlib that comes with the _user_ compiler.
+                    addOpt(Tool, "-isysroot", sysroot,
+                           "the Mac sysroot directory");
+            }
+            if (parse > 1) {
+                // The first parse showed the warnings.
+                Tool.appendArgumentsAdjuster(getInsertArgumentAdjuster(
+                    "-w", ArgumentInsertPosition::END));
+                if (parse == max_parses)
+                    deduction_plan.deduce.assign(deduction_plan.deduce.size(),
+                                                 false);
+                logging::log(logging::Level::VERBOSER)
+                    << "Parsing " << file << " again (parse " << parse
+                    << "), because a speculative instantiation failed.\n";
+            }
+            Tool.setDiagnosticConsumer(diagnostics);
+
+            deduction_plan.parse_again = false;
+            if (int r = Tool.run(factory.get()); r != 0)
+                result = r;
+            if (not deduction_plan.parse_again)
+                break;
+        }
+    }
+    return result;
 }

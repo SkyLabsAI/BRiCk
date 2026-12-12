@@ -9,8 +9,12 @@
 #include <clang/AST/ASTConsumer.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/ASTMutationListener.h>
+#include <llvm/ADT/DenseMap.h>
+#include <cstddef>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace clang {
 class TranslationUnitDecl;
@@ -22,7 +26,23 @@ class Module;
 
 namespace clang {
 class CompilerInstance;
+class Scope;
 }
+
+// The plan of [ToCoqConsumer] to deduce return types in one source file.
+// A failed speculative instantiation can leave changes in the AST that cpp2v
+// cannot undo. Thus cpp2v prints a translation unit only from a parse in
+// which no speculative instantiation failed. If one failed, cpp2v parses the
+// file again and deduces only the functions whose deduction succeeded.
+struct DeductionPlan {
+    // The number of candidate functions in the first parse.
+    std::optional<std::size_t> candidates;
+    // After the first parse: the candidates to deduce, by position.
+    std::vector<bool> deduce;
+    // The consumer sets it when a speculative instantiation failed. Then it
+    // did not print the translation unit.
+    bool parse_again = false;
+};
 
 class ToCoqConsumer : public clang::ASTConsumer, clang::ASTMutationListener {
 public:
@@ -33,14 +53,15 @@ public:
         bool comment, bool sharing, bool type_check, bool output_templates,
         bool elaborate = true, bool typedefs = false,
         std::optional<std::string> &&interactive = std::optional<std::string>(),
-        std::optional<std::string> &&attributes = std::optional<std::string>())
+        std::optional<std::string> &&attributes = std::optional<std::string>(),
+        DeductionPlan *deduction_plan = nullptr)
         : compiler_(compiler), output_file_(output_file),
           templates_file_(templates_file), name_test_file_(name_test_file),
           trace_(trace), comment_{comment}, sharing_{sharing},
           elaborate_(elaborate), check_types_{type_check},
           output_templates_{output_templates}, typedefs_{typedefs},
           interactive_{std::move(interactive)},
-          attributes_{std::move(attributes)} {}
+          attributes_{std::move(attributes)}, deduction_plan_{deduction_plan} {}
 
 public:
     // Implementation of `clang::ASTConsumer`
@@ -70,9 +91,38 @@ public:
         elab(const_cast<clang::ClassTemplateSpecializationDecl *>(D), true);
     }
 
+    // Clang calls this after it instantiates the definition of [D].
+    virtual void
+    FunctionDefinitionInstantiated(const clang::FunctionDecl *D) override {
+        if (speculation_)
+            speculation_->instantiated.push_back(
+                const_cast<clang::FunctionDecl *>(D));
+    }
+
+    // Clang calls this after it defines the implicit or defaulted member
+    // [D].
+    virtual void
+    CompletedImplicitDefinition(const clang::FunctionDecl *D) override {
+        if (speculation_)
+            speculation_->implicit_definitions.push_back(
+                const_cast<clang::FunctionDecl *>(D));
+    }
+
+    // Clang calls this before it changes the type of [D] and of its
+    // redeclarations.
+    virtual void ResolvedExceptionSpec(const clang::FunctionDecl *D) override {
+        if (speculation_)
+            for (auto *redecl : D->redecls())
+                speculation_->old_types.emplace_back(
+                    const_cast<clang::FunctionDecl *>(redecl),
+                    redecl->getType());
+    }
+
 private:
     void toCoqModule(clang::ASTContext *ctxt, clang::TranslationUnitDecl *decl);
     void elab(clang::Decl *, bool rec = false);
+    bool deduceIfValid(clang::FunctionDecl *);
+    bool deduceReturnTypes(clang::TranslationUnitDecl *);
 
     void writeTemplates(const char *name, Cache &cache, fmt::Formatter &fmt,
                         clang::ASTContext &ctxt, ::Module &mod,
@@ -95,4 +145,26 @@ private:
     const bool typedefs_;
     const std::optional<std::string> interactive_;
     const std::optional<std::string> attributes_;
+    DeductionPlan *const deduction_plan_;
+    // The scope of the translation unit. Clang sets [Sema::TUScope] to null at
+    // the end of the translation unit, but instantiations use it, for example
+    // to look up builtins.
+    clang::Scope *tu_scope_ = nullptr;
+    // The changes that clang makes to the AST while [deduceIfValid] runs. If
+    // the deduction fails, [deduceIfValid] undoes them.
+    struct Speculation {
+        // The function definitions that clang instantiates.
+        std::vector<clang::FunctionDecl *> instantiated;
+        // The implicit definitions that clang makes, for example of the
+        // copy constructor of a member.
+        std::vector<clang::FunctionDecl *> implicit_definitions;
+        // The types of the functions whose exception specification clang
+        // resolves, before the resolution.
+        std::vector<std::pair<clang::FunctionDecl *, clang::QualType>>
+            old_types;
+    };
+    Speculation *speculation_ = nullptr;
+    // The types, before deduction, of the functions that [deduceReturnTypes]
+    // tries to deduce.
+    llvm::DenseMap<clang::FunctionDecl *, clang::QualType> undeduced_types_;
 };
