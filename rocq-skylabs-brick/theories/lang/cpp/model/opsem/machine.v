@@ -100,9 +100,11 @@ has no step.
 - [mem_bf_store σ m p cls run f z m']: [m'] is [m] after the store of [z] to
   that bit-field.
 - [mem_new_obj σ m ty ps pobj m']: [m'] is [m] after a new-expression
-  creates an uninitialized object of type [ty] at [pobj] in the storage at
-  [ps] that the allocation function gave ([wp_operand_new]). The memory
-  records the new object, its type and its storage ([new_token]).
+  creates an uninitialized object of type [ty] at [pobj]. The allocation
+  function gave [ps] ([wp_operand_new_storage]): the pointer to the storage,
+  or a pointer to an object that was in that storage before
+  ([same_storage]). The memory records the new object, its type and its
+  storage ([new_token]).
 *)
 
 (** An identity change of an object ([mem_identity]). *)
@@ -1770,8 +1772,8 @@ Section with_mem.
       end.
 
     (** A new-expression for an object of the scalar type [aty] with the
-        allocation function [new_fn] ([wp_operand_new] and
-        [wp_operand_non_allocating_new]; the latter has [pa = false]): the
+        allocation function [new_fn] ([wp_operand_new_storage] and
+        [wp_operand_non_allocating_new_storage]; the latter has [pa = false]): the
         arguments in the order [nd] ([wp_args]), the call, then [KFnew].
         The implicit arguments are the size and the alignment of [aty]
         ([new_implicits]). The machine supports the allocation functions of
@@ -2810,7 +2812,7 @@ Section with_mem.
                  end)
       | KFinit_store ty c p , Rval w free =>
           Astore ty c p w (Fret (Rtemps free), K)
-      (* This follows [wp_operand_new]: a null pointer is not supported
+      (* This follows [wp_operand_new_storage]: a null pointer is not supported
          (the machine loops); else the object, then its initialization.
          Without an initializer, the default initialization of a scalar has
          no effect. *)
