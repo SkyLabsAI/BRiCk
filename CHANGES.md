@@ -87,9 +87,36 @@ affine logic, the two forms are equivalent.
 them. The new class `LiveRep R` (`logic/heap_pred/live.v`) gives
 `<absorb> live_ptr p` from `p |-> R`, with instances for the core `Rep`s.
 
+2026.12.01: `VStruct` has two new last fields. `vs_nonpublic_vbases` lists
+the virtual bases that are not public bases of the class (no path to them has
+only public steps). `vs_mixed_access_vbases` lists the virtual bases that a
+public path and a non-public path both reach. Code that builds a `VStruct`
+needs the new fields. `dyncast_in` and
+`dyncast` now give a `dyncast_result`, not an `offset`: `DcOffset off` is the
+result at the static offset `off` from the operand, as before, and
+`DcPhase phase src tgt` is a result that is located through a virtual base.
+The three `dynamic_cast` rules continue with `dyncast_at`, which asks the client
+for the `vbase_ptr` facts and the `[phase]` path in the `DcPhase` case.
+A cast whose result depends on the access of a virtual base in
+`vs_mixed_access_vbases` is undetermined (`None`).
+`public_path` and `base_paths` also accept classes with virtual bases.
+
 2026.11.25: cpp2v keeps `[[clang::trivial_abi]]` classes with bit-fields
 `Dunsupported`, instead of exposing them as opaque records. Their argument
 lifetime is unsupported even when their field layout is hidden.
+
+2026.11.24: `Cast` has a new constructor `Cderived2vbase (END : type)`, a
+derived-to-base conversion to a virtual base class (see `syntax/core.v`). cpp2v
+prints it for conversions to a virtual base, which were `Cunsupported`; a
+conversion to a base of a virtual base is a `Cderived2base` of a
+`Cderived2vbase`, and conversions to non-virtual bases of a class with virtual
+bases are now `Cderived2base`/`Cbase2derived`. Exhaustive matches
+on `Cast` need a new case. The rules for `Cderived2vbase` read the vtable
+pointer, owned through the new `vptrR cls q`: a constructor of a class with
+virtual bases gets `this |-> vptrR cls 1` after initializing its non-virtual
+bases, and its destructor gives it back, so such specifications return it in
+their postcondition (destructors: take it in their precondition), as part of
+the `Rep` of the non-virtual part.
 
 2026.11.24: `global_ptr_nonnull`, `global_ptr_nonnull_aid` and
 `global_ptr_nonnull_addr` (and `_global_nonnull`) now require
@@ -176,6 +203,29 @@ is now a disjunction: the existing copy (`anyR` of the destination plus
 self-assignment (`wp_union_self_copy` in `logic/func.v`), which takes full
 ownership of the union's active member as raw bytes (`unionR`, `rawsR`) and
 gives it back unchanged. Proofs of such copies now pick a disjunct first.
+
+2026.11.17: Classes with virtual base classes are no longer `Gunsupported`.
+- `GlobDecl` has a new constructor `Gvstruct (_ : VStruct)`; cpp2v emits
+  `Dvstruct` for a complete, non-dependent class with a (direct or indirect)
+  virtual base. Exhaustive matches on `GlobDecl` need a new case.
+- `wp_init_constructor` and `wp_init_inherited_constructor` now match on
+  `glob_def σ cls`: the existing premise applies to `Gstruct`, `Gunion` and
+  `Gopaque`, a `Gvstruct` goes through `wp_init_complete_vstruct`, and
+  anything else is an `ERROR`. Previously, constructing an object of a class without a size
+  (e.g. `Gunsupported`) was vacuously provable. Clients of these axioms must
+  show which kind of class they construct: `wp_init_constructor_plain` and
+  `wp_init_inherited_constructor_plain` take the old premise for a class that
+  `is_plain_class` in the translation unit.
+- New: `vbase_ptr`, `vbaseR`, `nv_tblockR`, and the `Gvstruct` cases of
+  `wp_ctor`, `wp_dtor`, and `wp_destroy_named`.
+- `nv_tblockR`, the storage of the non-virtual part, is abstract like
+  `tblockR` at class types, so the logic does not need the size of the
+  non-virtual part; `VStruct` records only its alignment.
+- Complete objects of such classes are constructed and destroyed only when
+  `vstruct_layout_ok` accepts their layout: the data of the virtual bases
+  and of the non-virtual part must be pairwise disjoint, but each may
+  overlap the tail padding of another (e.g. empty virtual bases, or a
+  virtual base in the tail padding of a base class).
 
 2026.11.05: Add Clang 23 support for the `cpp2v` binary.
 

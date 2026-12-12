@@ -185,6 +185,7 @@ Section with_cpp.
       (Q : ptr -> FreeTemps.t -> epred) K Φ :
     sub_module tu tu' ->
     arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vk, cv, nm) ->
+    receiver_shape_of ct obj = RPlain ->
     denoteModule tu' -∗
     wp_mcall tu ρ arrow (dispatch ct fty fn (tqualified cv (Tnamed nm)))
       (evaluation_order.order_of (language_version tu) OOCall) obj fty es Q -∗
@@ -193,7 +194,7 @@ Section with_cpp.
             KFrecv vc (type_of (Emember_call arrow (inl (fn, ct, fty)) obj es)) free :: K) Φ) -∗
     WPm (Feval vc tu' ρ (Emember_call arrow (inl (fn, ct, fty)) obj es), K) Φ.
   Proof.
-    iIntros (Hsub Hagg) "#M H HK". destruct ct.
+    iIntros (Hsub Hagg Hrs) "#M H HK". destruct ct.
     - by iApply (wp_emcall_virtual_sound with "M H HK").
     - iApply (wp_mcall_direct_sound with "M H HK"); [done|exact: plan_emcall_direct].
     - by iApply (wp_emcall_static_sound with "M H HK").
@@ -201,9 +202,9 @@ Section with_cpp.
 
   Lemma wp_lval_member_call : RULE (@E_rules.wp_lval_member_call).
   Proof.
-    intros tu ρ arrow ct fty f obj es vc cv nm Q Hagg _. rewrite wp_lval_unseal.
+    intros tu ρ arrow ct fty f obj es vc cv nm Q Hagg _ Hrs. rewrite wp_lval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|].
+    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|exact: Hrs|].
     iIntros (r free) "H". iDestruct "H" as (p) "[R Q]".
     iApply (glval_receive_sound with "R"); first by left.
     iIntros "Ref". iApply ("HK" with "Ref Q").
@@ -211,9 +212,9 @@ Section with_cpp.
 
   Lemma wp_xval_member_call : RULE (@E_rules.wp_xval_member_call).
   Proof.
-    intros tu ρ arrow ct fty f obj es vc cv nm Q Hagg _. rewrite wp_xval_unseal.
+    intros tu ρ arrow ct fty f obj es vc cv nm Q Hagg _ Hrs. rewrite wp_xval_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|].
+    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|exact: Hrs|].
     iIntros (r free) "H". iDestruct "H" as (p) "[R Q]".
     iApply (glval_receive_sound with "R"); first by right.
     iIntros "Ref". iApply ("HK" with "Ref Q").
@@ -224,14 +225,15 @@ Section with_cpp.
   Lemma wp_operand_member_call_typed_sound tu ρ arrow ct fty f obj es vc cv nm Q
       (ty := type_of (Emember_call arrow (inl (f, ct, fty)) obj es)) :
     arrow_aggregate_type arrow (decltype_of_expr obj) = Some (vc, cv, nm) ->
+    receiver_shape_of ct obj = RPlain ->
     wp_mcall tu ρ arrow (dispatch ct fty f (tqualified cv (Tnamed nm)))
       (evaluation_order.order_of (language_version tu) OOCall) obj fty es
       (fun res free => operand_receive ty res (fun v => has_type v ty ** Q v free))
     ⊢ wp_operand tu ρ (Emember_call arrow (inl (f, ct, fty)) obj es) Q.
   Proof.
-    move=> Hagg. rewrite wp_operand_unseal.
+    move=> Hagg Hrs. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
-    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|].
+    iApply (wp_emcall_sound with "M H"); [done|exact: Hagg|exact: Hrs|].
     iIntros (r free) "H".
     iApply (operand_receive_sound with "H"). iIntros (v) "T Q". iApply ("HK" with "T Q").
   Qed.
@@ -245,6 +247,40 @@ Section with_cpp.
   [wp_operand_member_call_typed_sound] proves the rule with this fix.
   *)
   Lemma wp_operand_member_call : RULE (@E_rules.wp_operand_member_call).
+  Proof.
+  Admitted.
+
+  (** The machine loops on the calls of [wp_lval_member_call_vbase],
+      [wp_xval_member_call_vbase] and [wp_operand_member_call_vbase]
+      ([wp_emcall_vbase_loop]). *)
+  Lemma wp_lval_member_call_vbase : RULE (@E_rules.wp_lval_member_call_vbase).
+  Proof.
+    intros * Hagg _ Hrs. rewrite wp_lval_unseal.
+    iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_".
+    by iApply wp_emcall_vbase_loop.
+  Qed.
+
+  Lemma wp_xval_member_call_vbase : RULE (@E_rules.wp_xval_member_call_vbase).
+  Proof.
+    intros * Hagg _ Hrs. rewrite wp_xval_unseal.
+    iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_".
+    by iApply wp_emcall_vbase_loop.
+  Qed.
+
+  Lemma wp_operand_member_call_vbase : RULE (@E_rules.wp_operand_member_call_vbase).
+  Proof.
+    intros * Hagg _ Hrs. rewrite wp_operand_unseal.
+    iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_".
+    by iApply wp_emcall_vbase_loop.
+  Qed.
+
+  (**
+  TODO(discrepancy): the machine does not model classes with virtual bases.
+  [wp_operand_member_call_dtor_complete] destroys the complete object of
+  such a class ([wp_destroy_vstruct]), but the machine calls the destructor
+  as for [wp_operand_member_call], whose soundness is also admitted.
+  *)
+  Lemma wp_operand_member_call_dtor_complete : RULE (@E_rules.wp_operand_member_call_dtor_complete).
   Proof.
   Admitted.
 
@@ -294,7 +330,9 @@ Section with_cpp.
       all: iApply (interp_sound with "M H"); first done.
       all: iIntros "Q"; wp_tau; by iApply "HK".
     - destruct es as [|eobj es]; first by iDestruct "H" as "[]".
-      by iApply (wp_opcall_virtual_sound with "M H").
+      destruct (receiver_shape_of Virtual eobj) eqn:Hrs;
+        [|by iApply mwp_loop; rewrite Hp..].
+      by iApply (wp_opcall_virtual_sound with "M H"); rewrite ?Hp ?Hrs.
     - destruct es as [|eobj es]; first by iDestruct "H" as "[]".
       by iApply (wp_mcall_direct_sound with "M H").
     - by iApply mwp_loop; rewrite Hp.

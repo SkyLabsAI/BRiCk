@@ -30,6 +30,7 @@ Section concrete_model.
     iIntros "B". iRight. iExists 0%Z, 2%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
+    apply path_valid_raw; first solve_path_uniform.
     change (raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 2
       ([] ++ [(o_field_ f, 1%Z)])).
     apply (raw_path_valid_snoc _ _ _ _ _ _ 1%Z 9%N); try done.
@@ -48,6 +49,7 @@ Section concrete_model.
     iIntros "B". iRight. iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
+    apply path_valid_raw; first solve_path_uniform.
     change (raw_path_valid pred.Relaxed (alloc_ptr_ aid 8) 0 1
       ([] ++ [(o_field_ f, 1%Z)])).
     apply (raw_path_valid_snoc _ _ _ _ _ _ 1%Z 9%N); try done.
@@ -65,6 +67,7 @@ Section concrete_model.
     iIntros "B". iRight. iExists 0%Z, 3%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf Hg /=.
+    apply path_valid_raw; first solve_path_uniform.
     change (raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 3
       ([(o_field_ f, 1%Z)] ++ [(o_field_ g, 1%Z)])).
     apply (raw_path_valid_snoc _ _ _ _ _ _ 2%Z 10%N); try done.

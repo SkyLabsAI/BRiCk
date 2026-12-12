@@ -20,3 +20,9 @@
 - Avoid explicit qualifications when possible. For example,
   - use `length` rather than `Datatypes.length`.
   - AGENT: When editing code that is meant to be simple, semantics-preserving refactoring, the need for additional qualification should be called out explicitly.
+
+- Name a fact that two predicates about the same object agree `foo_agree`, not
+  `foo_functional` or `foo_unique`. For example, `derivationR_agree` and
+  `vbase_ptr_agree` are `Observe2` instances that give the equality of two
+  parameters. The name `foo_agree` already tells that the fact is an `Observe2`
+  instance: do not add `_observe`.

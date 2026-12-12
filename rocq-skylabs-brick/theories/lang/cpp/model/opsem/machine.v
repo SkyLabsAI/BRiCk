@@ -1630,6 +1630,13 @@ Section with_mem.
         end
     end.
 
+  (** [is_vstruct σ cls]: [cls] is a class with virtual bases. *)
+  Definition is_vstruct (σ : genv) (cls : globname) : bool :=
+    match glob_def σ cls with
+    | Some (Gvstruct _) => true
+    | _ => false
+    end.
+
   Section plan.
     Context (σ : genv).
 
@@ -1697,7 +1704,9 @@ Section with_mem.
     (** This follows the rules for [Emember_call] with a virtual or a static
         dispatch ([dispatch]). A virtual call dispatches on the dynamic type
         of the object after the evaluation of the arguments ([Fvcall]). A
-        static member function does not get the object. *)
+        static member function does not get the object. The machine loops on
+        a virtual call whose object expression is a conversion to a virtual
+        base ([receiver_shape_of]): it does not model virtual bases. *)
     Definition plan_emcall_vs (vc : vcat) (tu : translation_unit) (ρ : region)
         (arrow : bool) (ct : dispatch_type) (fn : obj_name) (fty0 : type) (obj : Expr)
         (es : list Expr) (rty : type) (K : list frame) : action :=
@@ -1705,12 +1714,12 @@ Section with_mem.
       | Some (_, cv, nm) =>
           match ct with
           | Virtual =>
-              match decompose_type (tqualified cv (Tnamed nm)) with
-              | (tq, Tnamed cls) =>
+              match receiver_shape_of Virtual obj, decompose_type (tqualified cv (Tnamed nm)) with
+              | RPlain, (tq, Tnamed cls) =>
                   plan_mcall_fin tu ρ (evaluation_order.order_of (language_version tu) OOCall)
                     arrow obj (normalize_type fty0) es
                     (CallVFin vc tq cls fn (normalize_type fty0) rty) K
-              | _ => Aloop
+              | _, _ => Aloop
               end
           | Static =>
               plan_mcall_fin tu ρ (evaluation_order.order_of (language_version tu) OOCall)
@@ -1758,11 +1767,11 @@ Section with_mem.
       | operator_impl.MFunc fn Virtual fty0 =>
           match es with
           | eobj :: es =>
-              match decompose_type (type_of eobj) with
-              | (tq, Tnamed cls) =>
+              match receiver_shape_of Virtual eobj, decompose_type (type_of eobj) with
+              | RPlain, (tq, Tnamed cls) =>
                   plan_mcall_fin tu ρ eo false eobj (normalize_type fty0) es
                     (CallVFin vc tq cls fn (normalize_type fty0) rty) K
-              | _ => Aloop
+              | _, _ => Aloop
               end
           | nil => Aloop
           end
@@ -1998,14 +2007,25 @@ Section with_mem.
         operand ([with_mdc]): [dyncast] for a cast to the class [target]
         ([Some target]); for a cast to <<void>> ([None]) the most-derived
         object ([wp_operand_cast_dynamic_void]). [Some None]: the cast fails.
-        [None]: the result is not determined, and the machine loops. *)
+        [None]: the result is not determined, and the machine loops. The
+        machine does not model virtual bases: it loops on a result that is
+        not at a static offset ([DcPhase], [VbPath]). *)
     Definition dyncast_res (mdc : list globname) (target : option globname)
         : option (option offset) :=
       match target with
-      | Some target => dyncast (σ:=σ) mdc target
+      | Some target =>
+          match dyncast (σ:=σ) mdc target with
+          | Some (Some (DcOffset off)) => Some (Some off)
+          | Some None => Some None
+          | _ => None
+          end
       | None =>
           match mdc with
-          | most_derived :: path => Some (Some (base_to_derived (σ:=σ) most_derived path))
+          | most_derived :: path =>
+              match path_shape_of (genv_tu σ) most_derived path with
+              | Some NvPath => Some (Some (base_to_derived (σ:=σ) most_derived path))
+              | _ => None
+              end
           | nil => None
           end
       end.
@@ -2262,11 +2282,14 @@ Section with_mem.
          the program ([Aclaim_obj]), then evaluates the arguments in the
          order [nd] and calls the constructor ([CallCFin]). The machine
          supports constructors of definite arity with the parameters of
-         [param_ok_in] (scalar types, reference types, some class types). *)
+         [param_ok_in] (scalar types, reference types, some class types).
+         The machine loops on a class with virtual bases ([Gvstruct]): it
+         does not construct virtual bases ([wp_init_complete_vstruct]). *)
       | Econstructor cnd es _ =>
           match decompose_type ty with
           | (cv, Tnamed cls) =>
               if q_const cv then Aloop else
+              if is_vstruct σ cls then Aloop else
               match tu.(symbols) !! cnd with
               | Some (Oconstructor c) =>
                   let fty := type_of_value (Oconstructor c) in
@@ -2336,10 +2359,10 @@ Section with_mem.
                     (CallMIFin (Tmember_func (tqualified cv (Tnamed nm)) fty)
                        (_global (resolve:=σ) fn) p) K
               | Virtual =>
-                  match decompose_type (tqualified cv (Tnamed nm)) with
-                  | (tq, Tnamed cls) =>
+                  match receiver_shape_of Virtual obj, decompose_type (tqualified cv (Tnamed nm)) with
+                  | RPlain, (tq, Tnamed cls) =>
                       plan_mcall_fin tu ρ eo arrow obj fty es (CallVIFin tq cls fn fty p) K
-                  | _ => Aloop
+                  | _, _ => Aloop
                   end
               | Static =>
                   plan_mcall_fin tu ρ eo arrow obj fty es
@@ -2378,11 +2401,11 @@ Section with_mem.
           | operator_impl.MFunc fn Virtual fty0 =>
               match es with
               | eobj :: es =>
-                  match decompose_type (type_of eobj) with
-                  | (tq, Tnamed cls) =>
+                  match receiver_shape_of Virtual eobj, decompose_type (type_of eobj) with
+                  | RPlain, (tq, Tnamed cls) =>
                       plan_mcall_fin tu ρ eo false eobj (normalize_type fty0) es
                         (CallVIFin tq cls fn (normalize_type fty0) p) K
-                  | _ => Aloop
+                  | _, _ => Aloop
                   end
               | nil => Aloop
               end
@@ -2792,7 +2815,7 @@ Section with_mem.
       | KFdyncast_loc src target , Rloc p free =>
           Amem (fun m c' => exists mdc,
             mdc <> nil /\ mem_derivation σ m p src mdc /\
-            c' = match dyncast (σ:=σ) mdc target with
+            c' = match dyncast_res mdc (Some target) with
                  | Some (Some off) => (Fret (Rloc (p ,, off) free), K)
                  | _ => (Floop, K)
                  end)
@@ -3192,7 +3215,9 @@ Section with_mem.
         type of a method of [impl]. No step if the memory has no derivation
         for [this] (for example, an object whose construction is not
         complete, or not an object of class [cls]), or if the overrider is
-        pure virtual or absent: this is undefined behavior. *)
+        pure virtual or absent: this is undefined behavior. The machine loops
+        on an overrider that only [vdispatch] finds (through virtual
+        bases). *)
     Definition plan_vcall (tq : type_qualifiers) (cls : globname) (fn : obj_name)
         (fty : type) (this : ptr) (args : list ptr) (K : list frame) : action :=
       Amem (fun m c' => exists path,
@@ -3201,7 +3226,13 @@ Section with_mem.
         | Some (fa, impl, off) =>
             c' = (Fcall (Tmember_func (tqualified tq (Tnamed impl)) fty) fa
                     (_offset_ptr this off :: args), K)
-        | None => False
+        | None =>
+            (* the machine does not model the dispatch through virtual
+               bases ([vdispatch]): it loops *)
+            match dispatch.vdispatch σ cls path fn with
+            | Some _ => c' = (Floop, K)
+            | None => False
+            end
         end).
 
     (** The change of the constness of the object of type [ty] at [p]

@@ -108,6 +108,7 @@ Section with_cpp.
 
   Lemma plan_init_ctor tu ρ ty p cnd es ety K cv cls c :
     decompose_type ty = (cv, Tnamed cls) -> q_const cv = false ->
+    is_vstruct σ cls = false ->
     tu.(symbols) !! cnd = Some (Oconstructor c) ->
     plan σ (Finit tu ρ ty p (Econstructor cnd es ety), K) =
     match marg_types (type_of_value (Oconstructor c)) with
@@ -120,7 +121,7 @@ Section with_cpp.
         else Aloop
     | _ => Aloop
     end.
-  Proof using. move=> Hd Hc Hs. by rewrite /= Hd Hc Hs. Qed.
+  Proof using. move=> Hd Hc Hv Hs. by rewrite /= Hd Hc Hv Hs. Qed.
 
   (** The result object of a constructor ([KFrecv] of type <<void>>, then
       [KFdiscard]): the machine reads it and frees it. *)
@@ -139,12 +140,34 @@ Section with_cpp.
       iIntros "!>". wp_tau. done.
   Qed.
 
+  (** The three cases of the class [cls] in [wp_init_constructor]: a class
+      with virtual bases, a class with a body, and the other cases. *)
+  Lemma ctor_class_cases cls :
+    is_vstruct σ cls = true \/
+    (is_vstruct σ cls = false /\ forall A (f : VStruct -> A) (b e : A),
+      match glob_def σ cls with
+      | Some (Gvstruct vs) => f vs
+      | Some (Gstruct _ | Gunion _ | Gopaque _) => b
+      | _ => e
+      end = b) \/
+    (is_vstruct σ cls = false /\ forall A (f : VStruct -> A) (b e : A),
+      match glob_def σ cls with
+      | Some (Gvstruct vs) => f vs
+      | Some (Gstruct _ | Gunion _ | Gopaque _) => b
+      | _ => e
+      end = e).
+  Proof using. rewrite /is_vstruct. destruct (glob_def σ cls) as [[]|]; naive_solver. Qed.
+
   Lemma wp_init_constructor : RULE (@E_rules.wp_init_constructor).
   Proof.
     intros tu ρ cls ty cv this cnd es Q Hd. rewrite wp_init_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
     have Hd' := decompose_type_named_equiv _ _ _ _ Hty Hd.
     destruct (q_const cv) eqn:Hc; first by iApply mwp_loop; rewrite /= Hd' Hc.
+    destruct (ctor_class_cases cls) as [Hv|[[Hv Hcm]|[Hv Hcm]]].
+    { iApply mwp_loop. by rewrite /= Hd' Hc Hv. }
+    2:{ iRevert "H". rewrite Hcm. iIntros "H". by iDestruct (ERROR_elim with "H") as "[]". }
+    iRevert "H". rewrite Hcm. iIntros "H".
     rewrite /type_of_ctor.
     destruct (symbols tu !! cnd) as [o|] eqn:Hsym;
       last by iDestruct (ERROR_elim with "H") as "[]".
@@ -156,10 +179,12 @@ Section with_cpp.
     iRevert "H". rewrite Hty_eq. iIntros "H".
     destruct (marg_types (type_of_value (Oconstructor c'))) as [[ts ar]|] eqn:Hm;
       last by iDestruct "H" as %[].
-    have Hp := plan_init_ctor tu' ρ ty' this cnd es ty K _ _ _ Hd' Hc Hsym'.
+    have Hp := plan_init_ctor tu' ρ ty' this cnd es ty K _ _ _ Hd' Hc Hv Hsym'.
     rewrite Hm in Hp.
     destruct ar; last by iApply mwp_loop; rewrite Hp.
-    move: Hp. case_match eqn:Hg => Hp; last by iApply mwp_loop; rewrite Hp.
+    move: Hp.
+    destruct (bool_decide (length ts = length es) && forallb (param_ok_in tu') ts) eqn:Hg => Hp;
+      last by iApply mwp_loop; rewrite Hp.
     move: Hg => /andb_prop [/bool_decide_eq_true Hlen Hsc].
     iApply mwp_claim_obj; first by rewrite Hp.
     iIntros "!> #T B".
@@ -262,6 +287,9 @@ Section with_cpp.
     destruct (types tu !! d_class d) as [g|] eqn:Hcls;
       last by iDestruct (ERROR_elim with "W") as "[]".
     destruct g; try by iDestruct (ERROR_elim with "W") as "[]".
+    (* A class with virtual bases: the machine loops. *)
+    all: try by rewrite (sub_module_preserves_gvstruct _ _ _ _ Hsub Hcls);
+      iIntros "!> _"; iApply mwp_loop.
     { (* A union: the machine loops. *)
       rewrite (sub_module_preserves_gunion _ _ _ _ Hsub Hcls).
       iIntros "!> _". by iApply mwp_loop. }
@@ -436,6 +464,9 @@ Section with_cpp.
     destruct (types tu !! c_class c) as [g|] eqn:Hcls;
       last by iDestruct (ERROR_elim with "W") as "[]".
     destruct g; try by iDestruct (ERROR_elim with "W") as "[]".
+    (* A class with virtual bases: the machine loops. *)
+    all: try by rewrite (sub_module_preserves_gvstruct _ _ _ _ Hsub Hcls);
+      iIntros "!> _"; iApply mwp_loop.
     { (* A union: the machine loops. *)
       rewrite (sub_module_preserves_gunion _ _ _ _ Hsub Hcls).
       iIntros "!> _". by iApply mwp_loop. }
@@ -509,7 +540,7 @@ Section with_cpp.
     { destruct ty => //. all: by simpl in Hd. }
     destruct (q_const cv) eqn:Hc; first by iApply mwp_loop; rewrite /= Hel Hd' Hc.
     destruct (types tu !! cls) as [g|] eqn:Hcls; last by iDestruct "H" as %[].
-    destruct g as [|?|st|???|??|?|?|?]; try by iDestruct "H" as %[].
+    destruct g as [|?|st|???|??|?|?|?|?]; try by iDestruct "H" as %[].
     have Hcls' := sub_module_preserves_gstruct _ _ _ _ Hsub Hcls.
     iDestruct (observe [| tu' ⊧ σ |] with "M") as %Hmod.
     have Hσ := sub_module_preserves_gstruct _ _ _ _ (genv_compat_submodule _ _ Hmod) Hcls'.
