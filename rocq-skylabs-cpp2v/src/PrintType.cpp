@@ -98,7 +98,31 @@ public:
 
     IGNORE(BlockPointerType)
     IGNORE(PackExpansionType)
-    IGNORE(VectorType)
+    void VisitVectorType(const VectorType *type, CoqPrinter &print,
+                         ClangPrinter &cprint) {
+        const auto &ctxt = cprint.getContext();
+        // A vector lane has the canonical element type. An alignment
+        // attribute on a scalar typedef does not realign individual lanes.
+        const QualType elem = type->getElementType().getCanonicalType();
+        // Tvector describes an unpadded GNU vector aligned to its size.
+        // Clang extended vectors have a different overload identity.
+        if (type->getTypeClass() != Type::Vector ||
+            type->getVectorKind() != VectorKind::Generic ||
+            type->isDependentType() || elem->isIncompleteType()) {
+            unsupported_type(print, cprint, type, /*well_known*/ true);
+            return;
+        }
+        const auto size = ctxt.getTypeSize(type);
+        if (!size || size != ctxt.getTypeSize(elem) * type->getNumElements() ||
+            size != ctxt.getTypeAlign(type)) {
+            unsupported_type(print, cprint, type, /*well_known*/ true);
+            return;
+        }
+        print.ctor("Tvector", false);
+        cprint.printQualType(print, elem, loc::of(type));
+        print.output() << fmt::nbsp << type->getNumElements();
+        print.end_ctor();
+    }
 
     /// Type attributes are preserved as `Tattributed`, as are the
     /// attributes of a typedef at each use of the typedef (cpp2v prints the
@@ -928,7 +952,9 @@ static uint64_t typeAlign(const ASTContext &ctxt, const QualType &qt,
         if (auto tt = dyn_cast<TypedefType>(t.getTypePtr())) {
             auto under = tt->getDecl()->getCanonicalDecl()->getUnderlyingType();
             if (auto align = typedefAlign(ctxt, tt);
-                align && (printed || under.getCanonicalType()->isScalarType()))
+                align && (printed || under.getCanonicalType()->isScalarType() ||
+                          (under.getCanonicalType()->isVectorType() &&
+                           !under.getCanonicalType()->isExtVectorType())))
                 return *align;
             t = tt->getDecl()->getCanonicalDecl()->getUnderlyingType();
             continue;
@@ -1008,7 +1034,9 @@ fmt::Formatter &ClangPrinter::printVarType(CoqPrinter &print,
             align = std::min<uint64_t>(align, ctxt.toBits(ctxt.getDeclAlign(rd)));
         if (!elem->isIncompleteType() && align < modelTypeAlign(ctxt, ty)) {
             // [printRealignedQualType] handles scalars and constant arrays.
-            if (elem->isScalarType() && !canon->isIncompleteType() &&
+            if ((elem->isScalarType() ||
+                 (elem->isVectorType() && !elem->isExtVectorType())) &&
+                !canon->isIncompleteType() &&
                 !canon->isVariablyModifiedType())
                 return printRealignedQualType(
                     print, ty, ctxt.toCharUnitsFromBits(align).getQuantity(),
