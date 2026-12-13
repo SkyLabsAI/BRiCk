@@ -1,0 +1,103 @@
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 25, characters 74-75:
+The command has indeed failed with message:
+Cannot infer this placeholder of type "LiveRep (anyR "int[0]" q)" (no type
+class instance found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+q : cQp.t
+
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 26, characters 85-86:
+The command has indeed failed with message:
+Cannot infer this placeholder of type "LiveRep (anyR "int[2][0]" q)" (no type
+class instance found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+q : cQp.t
+
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 29, characters 62-63:
+The command has indeed failed with message:
+Cannot infer this placeholder of type "LiveRep (blockR 0 q)" (no type class
+instance found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+q : cQp.t
+
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 33, characters 78-79:
+The command has indeed failed with message:
+Cannot infer this placeholder of type "LiveRep (tblockR (Tnamed cls) q)" (no
+type class instance found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+cls : name
+q : cQp.t
+
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 42, characters 67-68:
+The command has indeed failed with message:
+Cannot infer this placeholder of type "LiveRep (pureR P)" (no type class
+instance found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+P : mpred
+
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 43, characters 41-42:
+The command has indeed failed with message:
+Cannot infer this placeholder of type "LiveRep validR" (no type class
+instance found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 48, characters 84-85:
+The command has indeed failed with message:
+Cannot infer this placeholder of type
+"LiveRep (arrayR "int" (primR "int" q) xs)" (no type class instance found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+q : cQp.t
+xs : list val
+
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 69, characters 28-29:
+The command has indeed failed with message:
+Cannot infer this placeholder of type
+"BorrowStructR cls (o_base σ cls b |-> structR b q)" (no type class instance
+found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+cls : globname
+b : name
+q : cQp.t
+
+File "./fmdeps/BRiCk/rocq-skylabs-brick/tests/live_rep.v", line 71, characters 28-29:
+The command has indeed failed with message:
+Cannot infer this placeholder of type "BorrowStructR "C" (structR "D" q)" (no
+type class instance found) in
+environment:
+thread_info : biIndex
+_Σ : gFunctors
+Σ : cpp_logic thread_info _Σ
+σ : genv
+q : cQp.t
+
