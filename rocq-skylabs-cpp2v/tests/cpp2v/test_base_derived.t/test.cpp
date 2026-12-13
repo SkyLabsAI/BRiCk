@@ -22,6 +22,10 @@ void test_derived_to_base() {
   (void) (const C*)&e;
   (void) (const B*)&e;
   (void) (const A*)(B*)&e;
+
+  // Clang casts the xvalue to an lvalue of the base class.
+  const C& c = static_cast<F&&>(e);
+  (void) c;
 }
 
 void test_base_to_derived(B& a) {
