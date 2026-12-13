@@ -759,6 +759,11 @@ fmt::Formatter &ClangPrinter::printCallingConv(CoqPrinter &print,
     return print.output();
 }
 
+bool ClangPrinter::isDefinableDefault(const clang::FunctionDecl &decl) const {
+    return definableDefaults_ &&
+           definableDefaults_->contains(decl.getCanonicalDecl());
+}
+
 ClangPrinter ClangPrinter::withDecl(const clang::Decl *decl) const {
     return {*this, decl};
 }
