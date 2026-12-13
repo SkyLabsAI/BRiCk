@@ -28,16 +28,17 @@ C++20 defaulted comparison.
   rocq c -w -notation-overridden -w -notation-incompatible-prefix defaulted_eq_20_cpp.v
 
 In a non-template class, elaboration defines the unused defaulted members, which
-needs their exception specifications. So, by default, cpp2v still fails on
-these; elaboration is out of scope here. Without elaboration, they succeed.
+needs their exception specifications. So, with [--elaborate], cpp2v still fails
+on these; elaboration is out of scope here. By default (without elaboration),
+they succeed.
 
-  $ for f in default_member_init_nontemplate implicit_copy_ctor; do cpp2v_command -o $f.v $f.cpp -- -std=c++17 > /dev/null 2>&1 && echo "$f: succeeded"; done
+  $ for f in default_member_init_nontemplate implicit_copy_ctor; do cpp2v_command --elaborate -o $f.v $f.cpp -- -std=c++17 > /dev/null 2>&1 && echo "$f: succeeded"; done
   [1]
-  $ CRAM_CPP2VFLAGS=--no-elaborate check_cpp2v default_member_init_nontemplate.cpp
-  cpp2v -v -check-types -o default_member_init_nontemplate_17_cpp.v default_member_init_nontemplate.cpp --no-elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $ check_cpp2v default_member_init_nontemplate.cpp
+  cpp2v -v -check-types -o default_member_init_nontemplate_17_cpp.v default_member_init_nontemplate.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix default_member_init_nontemplate_17_cpp.v
-  $ CRAM_CPP2VFLAGS=--no-elaborate check_cpp2v implicit_copy_ctor.cpp
-  cpp2v -v -check-types -o implicit_copy_ctor_17_cpp.v implicit_copy_ctor.cpp --no-elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $ check_cpp2v implicit_copy_ctor.cpp
+  cpp2v -v -check-types -o implicit_copy_ctor_17_cpp.v implicit_copy_ctor.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   rocq c -w -notation-overridden -w -notation-incompatible-prefix implicit_copy_ctor_17_cpp.v
 
 libstdc++. Only cpp2v is checked: the generated files are large, and `rocq c`

@@ -5,8 +5,11 @@ differs from that of the type without its alignment attributes, cpp2v prints
 Clang's constant instead of an alignof expression; this also covers reference
 types and GNU alignof of a variable.
 
-  $ check_cpp2v test.cpp
-  cpp2v -v -check-types -o test_17_cpp.v test.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+The checks of test.cpp and updates.cpp use [--elaborate], so that the output
+also contains the implicit members (copy loops, assignment operators).
+
+  $ CRAM_CPP2VFLAGS=--elaborate check_cpp2v test.cpp
+  cpp2v -v -check-types -o test_17_cpp.v test.cpp --elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   $TESTCASE_ROOT/test.cpp:14:32: warning: 'alignof' applied to an expression is a GNU extension
   unsigned long a_var() { return alignof(v); } // GNU extension
                                  ^
@@ -291,8 +294,8 @@ converting it (to void* or char* here, also in the implicit assignment
 operators' memcpy) checks the target type's alignment instead, and otherwise a
 no-op cast to the pointer type does.
 
-  $ check_cpp2v updates.cpp
-  cpp2v -v -check-types -o updates_17_cpp.v updates.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $ CRAM_CPP2VFLAGS=--elaborate check_cpp2v updates.cpp
+  cpp2v -v -check-types -o updates_17_cpp.v updates.cpp --elaborate -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
   $TESTCASE_ROOT/updates.cpp:25:36: warning: taking address of packed member 'len' of class or structure 'H' may result in an unaligned pointer value
   unsigned int *addr(H *h) { return &h->len; }
                                      ^~~~~~

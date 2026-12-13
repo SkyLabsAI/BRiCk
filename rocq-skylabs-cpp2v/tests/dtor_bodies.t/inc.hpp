@@ -1,5 +1,5 @@
-// Destructors the header never uses. With elaboration, cpp2v defines them and
-// prints them as [Some Defaulted]. Without elaboration ([--no-elaborate]),
+// Destructors the header never uses. With elaboration ([--elaborate]), cpp2v defines them and
+// prints them as [Some Defaulted]. Without elaboration (the default),
 // clang does not define them, so cpp2v prints no body for the non-trivial
 // ones (nothing checked their definitions) and [Some Defaulted] for the
 // trivial one (clang never defines a trivial destructor).

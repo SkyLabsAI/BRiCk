@@ -9,11 +9,11 @@ Compiling the generated Coq files.
           ("U::operator=(const U&)"%cpp_name, "Defaulted");
           ("U::U(U&&)"%cpp_name, "Defaulted");
           ("U::U(const U&)"%cpp_name, "Defaulted");
-          ("U::U()"%cpp_name, "CompilerProvided")]
+          ("U::U()"%cpp_name, "Defaulted")]
        : list (obj_name * string)
        = [("N::operator=(N&&)"%cpp_name, "none");
           ("N::operator=(const N&)"%cpp_name, "none");
           ("N::N(N&&)"%cpp_name, "none"); ("N::N(const N&)"%cpp_name, "none");
-          ("N::N()"%cpp_name, "CompilerProvided")]
+          ("N::N()"%cpp_name, "Defaulted")]
        : list (obj_name * string)
   Success!

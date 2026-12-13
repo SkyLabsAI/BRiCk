@@ -17,25 +17,7 @@
   
       (* CXXRecord container::(anonymous struct at $TESTCASE_ROOT/test.cpp:19:5) at $TESTCASE_ROOT/test.cpp:19:5 *) (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")) ::
   
-      (* CXXConstructor container::(anonymous struct)::(anonymous struct at $TESTCASE_ROOT/test.cpp:19:5)() at $TESTCASE_ROOT/test.cpp:19:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")) (Nctor nil)) ::
-  
-      (* CXXConstructor container::(anonymous struct)::(anonymous struct at $TESTCASE_ROOT/test.cpp:19:5)(const (anonymous struct at $TESTCASE_ROOT/test.cpp:19:5) &) at $TESTCASE_ROOT/test.cpp:19:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")) (Nctor ((Tref (Qconst (Tnamed (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s"))))) :: nil))) ::
-  
-      (* CXXMethod container::(anonymous struct)::operator=(const (anonymous struct at $TESTCASE_ROOT/test.cpp:19:5) &) at $TESTCASE_ROOT/test.cpp:19:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")) (Nop function_qualifiers.N OOEqual ((Tref (Qconst (Tnamed (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s"))))) :: nil))) ::
-  
-      (* CXXConstructor container::(anonymous struct)::(anonymous struct at $TESTCASE_ROOT/test.cpp:19:5)((anonymous struct at $TESTCASE_ROOT/test.cpp:19:5) &&) at $TESTCASE_ROOT/test.cpp:19:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")) (Nctor ((Trv_ref (Tnamed (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")))) :: nil))) ::
-  
-      (* CXXMethod container::(anonymous struct)::operator=((anonymous struct at $TESTCASE_ROOT/test.cpp:19:5) &&) at $TESTCASE_ROOT/test.cpp:19:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")) (Nop function_qualifiers.N OOEqual ((Trv_ref (Tnamed (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")))) :: nil))) ::
-  
-      (* CXXDestructor container::(anonymous struct)::~(anonymous struct at $TESTCASE_ROOT/test.cpp:19:5)() at $TESTCASE_ROOT/test.cpp:19:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_s")) Ndtor) ::
-  
       (* CXXRecord container::(anonymous union at $TESTCASE_ROOT/test.cpp:23:5) at $TESTCASE_ROOT/test.cpp:23:5 *) (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_u")) ::
-  
-      (* CXXConstructor container::(anonymous union)::(anonymous union at $TESTCASE_ROOT/test.cpp:23:5)(const (anonymous union at $TESTCASE_ROOT/test.cpp:23:5) &) at $TESTCASE_ROOT/test.cpp:23:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_u")) (Nctor ((Tref (Qconst (Tnamed (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_u"))))) :: nil))) ::
-  
-      (* CXXConstructor container::(anonymous union)::(anonymous union at $TESTCASE_ROOT/test.cpp:23:5)((anonymous union at $TESTCASE_ROOT/test.cpp:23:5) &&) at $TESTCASE_ROOT/test.cpp:23:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_u")) (Nctor ((Trv_ref (Tnamed (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_u")))) :: nil))) ::
-  
-      (* CXXDestructor container::(anonymous union)::~(anonymous union at $TESTCASE_ROOT/test.cpp:23:5)() at $TESTCASE_ROOT/test.cpp:23:5 *) (Nscoped (Nscoped (Nglobal (Nid "container")) (Nrecord_by_field "inhabit_u")) Ndtor) ::
   
       (* Enum (unnamed enum at $TESTCASE_ROOT/test.cpp:27:1) at $TESTCASE_ROOT/test.cpp:27:1 *) (Nglobal (Nenum_by_enumerator "inhabit_e")) ::
   

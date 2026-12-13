@@ -62,12 +62,15 @@ static cl::opt<bool> Comment("comment", cl::desc("include name comments"),
 
 static cl::opt<bool> NoElaborate(
     "no-elaborate",
-    cl::desc("Do not force generation of implicit member functions."),
+    cl::desc("Do not declare the implicit member functions or define the "
+             "unused defaulted ones (the default)."),
     cl::Optional, cl::cat(Cpp2V));
 
 static cl::opt<bool> Elaborate(
     "elaborate",
-    cl::desc("Elaborate templates and un-forced definitions. This is unsafe in general and can cause segfaults."),
+    cl::desc("Declare the implicit member functions and define the unused "
+             "defaulted ones. cpp2v fails if one of these definitions is "
+             "ill-formed, also when the program does not use the member."),
     cl::Optional, cl::cat(Cpp2V));
 
 static cl::opt<bool> Version("cpp2v-version",
@@ -153,7 +156,9 @@ public:
         if (Compiler.getDiagnostics().getNumErrors() > 0) {
             return nullptr;
         }
-        bool should_elaborate = true; // TODO: change the default to false!
+        // Elaboration defines unused defaulted members, and fails on valid
+        // programs where such a definition is ill-formed (#436, #632).
+        bool should_elaborate = false;
         if (Elaborate) {
             should_elaborate = true;
         }

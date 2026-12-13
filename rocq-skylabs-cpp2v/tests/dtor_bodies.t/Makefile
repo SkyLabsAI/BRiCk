@@ -14,6 +14,6 @@ inc_noelab_hpp.v: inc.hpp
 	$(Q)cpp2v -v --no-elaborate -o $@ $< -- $(CPPFLAGS)
 
 %_cpp.v: %.cpp
-	$(Q)cpp2v -v -o $@ $< -- $(CPPFLAGS)
+	$(Q)cpp2v -v --elaborate -o $@ $< -- $(CPPFLAGS)
 %_hpp.v: %.hpp
-	$(Q)cpp2v -v -o $@ $< -- $(CPPFLAGS)
+	$(Q)cpp2v -v --elaborate -o $@ $< -- $(CPPFLAGS)
