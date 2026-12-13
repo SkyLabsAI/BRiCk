@@ -7,7 +7,7 @@
                c_cc := CC_C;
                c_arity := Ar_Definite;
                c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_body := None
              |}))
      : name * option ObjValue
      = ("S::S(const S&)"%cpp_name,
@@ -440,7 +440,7 @@
                c_cc := CC_C;
                c_arity := Ar_Definite;
                c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_body := None
              |}))
      : name * option ObjValue
      = ("W<int>::W(const W<int>&)"%cpp_name,
@@ -552,6 +552,6 @@
                c_cc := CC_C;
                c_arity := Ar_Definite;
                c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_body := None
              |}))
      : name * option ObjValue

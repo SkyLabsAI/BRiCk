@@ -9,7 +9,7 @@ Q = @
 
 all: $(GEN_FILES) inc_noelab_hpp.v
 
-# Without elaboration, unused implicit members stay [Some Defaulted].
+# Without elaboration, unused non-trivial destructors have no body.
 inc_noelab_hpp.v: inc.hpp
 	$(Q)cpp2v -v --no-elaborate -o $@ $< -- $(CPPFLAGS)
 

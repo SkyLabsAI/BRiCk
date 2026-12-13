@@ -142,11 +142,11 @@
         ("B::B()"%pstring, "blocked"%pstring);
         ("D::D()"%pstring, "supported"%pstring);
         ("M::M()"%pstring, "blocked"%pstring);
-        ("NS::NS()"%pstring, "partial"%pstring);
-        ("O::O()"%pstring, "partial"%pstring);
+        ("NS::NS()"%pstring, "supported"%pstring);
+        ("O::O()"%pstring, "supported"%pstring);
         ("P::P()"%pstring, "supported"%pstring);
-        ("S::S()"%pstring, "partial"%pstring);
-        ("VB::VB()"%pstring, "partial"%pstring);
+        ("S::S()"%pstring, "supported"%pstring);
+        ("VB::VB()"%pstring, "supported"%pstring);
         ("B::B(const B&)"%pstring, "blocked"%pstring);
         ("D::D(const D&)"%pstring, "partial"%pstring);
         ("M::M(const M&)"%pstring, "blocked"%pstring);

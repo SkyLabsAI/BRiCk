@@ -19,8 +19,9 @@ Eval vm_compute in dtor_bodies inc_hpp.source.
 Eval vm_compute in dtor_bodies inc_noelab_hpp.source.
 Eval vm_compute in dtor_bodies src_cpp.source.
 
-(** [sub_module] relates the unelaborated header's [Defaulted] destructors to
-    the source file's, which cpp2v also prints as [Defaulted]. *)
+(** [sub_module] relates the header's destructors to the source file's, which
+    cpp2v prints as [Defaulted]: a destructor with no body in the
+    unelaborated header is a declaration, below any body. *)
 Example _inc_in_src : bool_decide (sub_module inc_hpp.source src_cpp.source) = true :=
   ltac:(check).
 Example _inc_noelab_in_src :

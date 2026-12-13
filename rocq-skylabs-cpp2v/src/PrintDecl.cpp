@@ -1124,10 +1124,30 @@ static bool hasPotentiallyOverlappingField(const CXXMethodDecl &decl) {
     return false;
 }
 
+/// Print the body of a defaulted or implicit special member that clang did
+/// not define.  `Defaulted` means the definition that clang makes when the
+/// program odr-uses the member (`denoteSymbol` gives it `ctor_at`, and
+/// `OrDefault_le` puts it below every `CompilerProvided` body).  Nothing
+/// checked that this definition is well-formed, so print no body: a
+/// declaration makes no claim.  Two exceptions:
+/// - A trivial member always has a well-formed definition, and clang never
+///   defines a trivial default constructor or destructor, even when the
+///   program uses it.  The semantics needs the `Defaulted` body of a
+///   destructor to destroy an object.
+/// - In a template, `Defaulted` only says that the member is defaulted.
+static fmt::Formatter &printUndefinedDefault(CoqPrinter &print,
+                                             const FunctionDecl &decl) {
+    if (decl.isTrivial() || decl.isDependentContext())
+        return print.output() << "(Some Defaulted)";
+    return print.none();
+}
+
 /// Print the body of a union's defaulted copy/move operation.
 static fmt::Formatter &printDefaultedUnionCopyOrMove(CoqPrinter &print,
                                                      const CXXMethodDecl &decl,
                                                      ClangPrinter &cprint) {
+    if (!decl.hasBody())
+        return printUndefinedDefault(print, decl);
     if (hasPotentiallyOverlappingField(decl)) {
         unsupported(cprint, loc::of(decl),
                     "copy/move of a union with a [[no_unique_address]] member");
@@ -1193,7 +1213,7 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
         guard::ctor _(print, orDefaultBodyCtorName(decl));
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
@@ -1332,7 +1352,7 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
         printInitializerList(print, decl, cprint) << fmt::tuple_sep;
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
@@ -1373,7 +1393,7 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
         guard::ctor _(print, "UserDefined");
         return cprint.printStmt(print, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
@@ -1802,14 +1822,17 @@ public:
             nextImplicit();
             guard::ctor _{print, "Oimplicit_copy_ctor"};
             cprint.printName(print, decl) << fmt::nbsp;
-            print.boolean(decl.hasCopyConstructorWithConstParam());
+            print.boolean(decl.hasCopyConstructorWithConstParam())
+                << fmt::nbsp;
+            print.boolean(decl.hasTrivialCopyConstructor());
         }
         if (!move_ctor && decl.needsImplicitMoveConstructor() &&
             !decl.defaultedMoveConstructorIsDeleted()) {
             nextImplicit();
             guard::ctor _{print, "Oimplicit_move_ctor"};
             cprint.printName(print, decl) << fmt::nbsp;
-            print.boolean(false);
+            print.boolean(false) << fmt::nbsp;
+            print.boolean(decl.hasTrivialMoveConstructor());
         }
         if (!copy_assign && decl.needsImplicitCopyAssignment() &&
             !decl.hasUserDeclaredCopyConstructor() &&
@@ -1817,19 +1840,23 @@ public:
             nextImplicit();
             guard::ctor _{print, "Oimplicit_copy_assign"};
             cprint.printName(print, decl) << fmt::nbsp;
-            print.boolean(decl.hasCopyAssignmentWithConstParam());
+            print.boolean(decl.hasCopyAssignmentWithConstParam())
+                << fmt::nbsp;
+            print.boolean(decl.hasTrivialCopyAssignment());
         }
         if (!move_assign && decl.needsImplicitMoveAssignment() &&
             decl.hasSimpleMoveAssignment()) {
             nextImplicit();
             guard::ctor _{print, "Oimplicit_move_assign"};
-            cprint.printName(print, decl);
+            cprint.printName(print, decl) << fmt::nbsp;
+            print.boolean(decl.hasTrivialMoveAssignment());
         }
         if (!dtor && decl.needsImplicitDestructor() &&
             !decl.defaultedDestructorIsDeleted()) {
             nextImplicit();
             guard::ctor _{print, "Oimplicit_dtor"};
-            cprint.printName(print, decl);
+            cprint.printName(print, decl) << fmt::nbsp;
+            print.boolean(decl.hasTrivialDestructor());
         }
         return printed;
     }
