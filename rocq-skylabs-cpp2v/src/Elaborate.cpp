@@ -30,6 +30,17 @@ static raw_ostream &warning(loc::loc loc, const ASTContext &context,
     return os;
 }
 
+// Clang 19 to 21 spell this getter [getDefalutedOrDeletedInfo].  Clang 22
+// corrects the spelling.
+static FunctionDecl::DefaultedOrDeletedFunctionInfo *
+getDefaultedOrDeletedInfo(const FunctionDecl *decl) {
+#if CLANG_VERSION_MAJOR >= 22
+    return decl->getDefaultedOrDeletedInfo();
+#else
+    return decl->getDefalutedOrDeletedInfo();
+#endif
+}
+
 using Flags = ::Module::Flags;
 
 class Elaborate : public DeclVisitorArgs<Elaborate, void, Flags> {
@@ -50,7 +61,7 @@ private:
         DiagnosticErrorTrap errors(diagnostics);
         const bool suppress_diagnostics =
             diagnostics.getSuppressAllDiagnostics();
-        auto *const defaulted_info = decl->getDefaultedOrDeletedInfo();
+        auto *const defaulted_info = getDefaultedOrDeletedInfo(decl);
         const QualType type = decl->getType();
         const bool invalid = decl->isInvalidDecl();
         const bool referenced = decl->isThisDeclarationReferenced();
