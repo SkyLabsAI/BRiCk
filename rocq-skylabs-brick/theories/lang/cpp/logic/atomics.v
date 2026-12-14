@@ -389,7 +389,19 @@ Section with_Σ.
   Definition atomic_eval (sz : int_rank) (sgn : signed)
       (op : Z -> Z -> Z) (n1 n2 : Z) : Z :=
     let r := op n1 n2 in
-    if sgn is Signed then to_signed (int_rank.bitsize sz) r else to_unsigned (int_rank.bitsize sz) r.
+    if sgn is Signed then to_signed (int_rank.bitsize (genv_abi resolve) sz) r
+    else to_unsigned (int_rank.bitsize (genv_abi resolve) sz) r.
+
+  (** [atomic_eval_abi] is [atomic_eval] with the size of [sz] in the ABI
+  [info]. *)
+  Definition atomic_eval_abi (info : abi.t) (sz : int_rank) (sgn : signed)
+      (op : Z -> Z -> Z) (n1 n2 : Z) : Z :=
+    let r := op n1 n2 in
+    if sgn is Signed then to_signed (int_rank.bitsize info sz) r
+    else to_unsigned (int_rank.bitsize info sz) r.
+
+  #[local] Notation at_eval_abi info sz sgn op n1 n2 :=
+    (Unfold atomic_eval_abi (atomic_eval_abi info sz sgn op n1 n2)) (only parsing).
 
   #[local] Notation at_eval sz sgn op n1 n2 :=
     (Unfold atomic_eval (atomic_eval sz sgn op n1 n2)) (only parsing).
@@ -419,6 +431,35 @@ Section with_Σ.
   Axiom wp_atom_fetch_or_cst   : fetch_xxx "__atomic_fetch_or"   Z.lor.
   Axiom wp_atom_fetch_nand_cst : fetch_xxx "__atomic_fetch_nand" nand.
 
+  (** The rules above with the ABI from [GenvAbiFor]. *)
+  Definition wp_fetch_xxx_cst_abi (ao : AtomicOp) (op : Z -> Z -> Z) : Prop :=
+    forall p arg memorder Q sz sgn info (HA : GenvAbiFor resolve sz info),
+      let acc_type := Tnum sz sgn in
+      [| memorder = _SEQ_CST |] **
+      [| has_type_prop (Vint arg) acc_type |] **
+      wrap_shift (fun Q =>
+                    Exists n,
+                    _eqv p |-> primR acc_type 1$m (Vint n) **
+                    (let n' := at_eval_abi info sz sgn op n arg in
+                      _eqv p |-> primR acc_type 1$m (Vint n') -* Q (Vint n))) Q
+      |-- wp_atom' ao acc_type [p; memorder; Vint arg] Q.
+
+  #[local] Notation fetch_xxx_abi ao op :=
+    (Unfold wp_fetch_xxx_cst_abi (wp_fetch_xxx_cst_abi ao op)) (only parsing).
+
+  Lemma wp_atom_fetch_add_cst_abi : fetch_xxx_abi "__atomic_fetch_add" Z.add.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_fetch_add_cst. Qed.
+  Lemma wp_atom_fetch_sub_cst_abi : fetch_xxx_abi "__atomic_fetch_sub" Z.sub.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_fetch_sub_cst. Qed.
+  Lemma wp_atom_fetch_and_cst_abi : fetch_xxx_abi "__atomic_fetch_and" Z.land.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_fetch_and_cst. Qed.
+  Lemma wp_atom_fetch_xor_cst_abi : fetch_xxx_abi "__atomic_fetch_xor" Z.lxor.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_fetch_xor_cst. Qed.
+  Lemma wp_atom_fetch_or_cst_abi : fetch_xxx_abi "__atomic_fetch_or" Z.lor.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_fetch_or_cst. Qed.
+  Lemma wp_atom_fetch_nand_cst_abi : fetch_xxx_abi "__atomic_fetch_nand" nand.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_fetch_nand_cst. Qed.
+
   (* atomic xxx and fetch rule *)
   Definition wp_xxx_fetch_cst (ao : AtomicOp) (op : Z -> Z -> Z) : Prop :=
     forall p arg memorder Q sz sgn,
@@ -441,6 +482,35 @@ Section with_Σ.
   Axiom wp_atom_xor_fetch_cst  : xxx_fetch "__atomic_xor_fetch"  Z.lxor.
   Axiom wp_atom_or_fetch_cst   : xxx_fetch "__atomic_or_fetch"   Z.lor.
   Axiom wp_atom_nand_fetch_cst : xxx_fetch "__atomic_nand_fetch" nand.
+
+  (** The rules above with the ABI from [GenvAbiFor]. *)
+  Definition wp_xxx_fetch_cst_abi (ao : AtomicOp) (op : Z -> Z -> Z) : Prop :=
+    forall p arg memorder Q sz sgn info (HA : GenvAbiFor resolve sz info),
+      let acc_type := Tnum sz sgn in
+      [| memorder = _SEQ_CST |] **
+      [| has_type_prop (Vint arg) acc_type |] **
+      wrap_shift (fun Q =>
+                    Exists n,
+                    _eqv p |-> primR acc_type 1$m (Vint n) **
+                    (let n' := at_eval_abi info sz sgn op n arg in
+                      _eqv p |-> primR acc_type 1$m (Vint n') -* Q (Vint n'))) Q
+      |-- wp_atom' ao acc_type [p; memorder; Vint arg] Q.
+
+  #[local] Notation xxx_fetch_abi ao op :=
+    (Unfold wp_xxx_fetch_cst_abi (wp_xxx_fetch_cst_abi ao op)) (only parsing).
+
+  Lemma wp_atom_add_fetch_cst_abi : xxx_fetch_abi "__atomic_add_fetch" Z.add.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_add_fetch_cst. Qed.
+  Lemma wp_atom_sub_fetch_cst_abi : xxx_fetch_abi "__atomic_sub_fetch" Z.sub.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_sub_fetch_cst. Qed.
+  Lemma wp_atom_and_fetch_cst_abi : xxx_fetch_abi "__atomic_and_fetch" Z.land.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_and_fetch_cst. Qed.
+  Lemma wp_atom_xor_fetch_cst_abi : xxx_fetch_abi "__atomic_xor_fetch" Z.lxor.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_xor_fetch_cst. Qed.
+  Lemma wp_atom_or_fetch_cst_abi : xxx_fetch_abi "__atomic_or_fetch" Z.lor.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_or_fetch_cst. Qed.
+  Lemma wp_atom_nand_fetch_cst_abi : xxx_fetch_abi "__atomic_nand_fetch" nand.
+  Proof. intros * HA. destruct HA as [[<-]]. exact: wp_atom_nand_fetch_cst. Qed.
 
   (** Derived AU1 specs *)
 

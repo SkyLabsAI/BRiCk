@@ -213,26 +213,26 @@ Section wp_builtin.
       |-- wp_builtin "__builtin_clzll" (Tfunction Tint (Tulonglong :: nil)) (Vint c :: nil) Q.
   Proof. intros. exact: wp_builtin_m_intro. Qed.
 
-  Lemma wp_bswap16 : forall sz (_ : int_rank.bitsize sz = bitsize.W16) x Q,
+  Lemma wp_bswap16 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W16) x Q,
           [| has_type_prop (Vint x) $ Tnum sz Unsigned |] ** Q (Vint (bswap bitsize.W16 x))
       |-- wp_builtin "__builtin_bswap16" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
   Proof. intros. exact: wp_builtin_m_intro. Qed.
 
-  Lemma wp_bswap32 : forall sz (_ : int_rank.bitsize sz = bitsize.W32) x Q,
+  Lemma wp_bswap32 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W32) x Q,
           [| has_type_prop (Vint x) $ Tnum sz Unsigned |] ** Q (Vint (bswap bitsize.W32 x))
       |-- wp_builtin "__builtin_bswap32" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
   Proof. intros. exact: wp_builtin_m_intro. Qed.
 
-  Lemma wp_bswap64 : forall sz (_ : int_rank.bitsize sz = bitsize.W64) x Q,
+  Lemma wp_bswap64 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W64) x Q,
           [| has_type_prop (Vint x) (Tnum sz Unsigned) |] ** Q (Vint (bswap bitsize.W64 x))
       |-- wp_builtin "__builtin_bswap64" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
   Proof. intros. exact: wp_builtin_m_intro. Qed.
 
   Lemma wp_bswap128 : forall sz x Q,
-      int_rank.bitsize sz = bitsize.W128 ->
+      int_rank.bitsize (genv_abi σ) sz = bitsize.W128 ->
           [| has_type_prop (Vint x) (Tnum sz Unsigned) |] ** Q (Vint (bswap bitsize.W128 x))
       |-- wp_builtin "__builtin_bswap128" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
         (Vint x :: nil) Q.

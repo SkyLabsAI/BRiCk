@@ -948,13 +948,8 @@ static uint64_t typeAlign(const ASTContext &ctxt, const QualType &qt,
     // [UNSAFE_align_is_size_int], [align_is_size_char] and
     // [align_is_size_ptr] equate the alignment of integers, characters
     // and pointers with their size, which some targets (e.g. i386 for
-    // <<long long>>) do not.
-    if (auto bt = ty->getAs<BuiltinType>()) {
-        // BRiCk sizes [Tlong] by its rank, as 64 bits, whatever the target.
-        if (bt->getKind() == BuiltinType::Long ||
-            bt->getKind() == BuiltinType::ULong)
-            return 64;
-    }
+    // <<long long>>) do not. BRiCk sizes [Tlong] with the size of <<long>> on
+    // the target, so [getTypeSize] is right for it.
     // Only types BRiCk prints as [Tnum], [Tchar_] or [Tptr] (not, e.g.,
     // [_BitInt], which it does not support).
     if ((ty->isBuiltinType() && ty->isIntegerType()) || ty->isPointerType())

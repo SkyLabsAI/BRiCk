@@ -53,14 +53,14 @@ Section specs.
   Context `{Σ : cpp_logic, σ : genv}.
 
   Definition ffs_spec sz (n : Z) (Q : val -> epred) : mpred :=
-    [| has_type_prop (Vint n) (Tnum sz Signed) |] ** Q (Vint (first_set (int_rank.bitsize sz) n)).
+    [| has_type_prop (Vint n) (Tnum sz Signed) |] ** Q (Vint (first_set (int_rank.bitsize (genv_abi σ) sz) n)).
 
   Definition ctz_spec sz (n : Z) (Q : val -> epred) : mpred :=
-    [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] ** Q (Vint (trailing_zeros (int_rank.bitsize sz) n)).
+    [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] ** Q (Vint (trailing_zeros (int_rank.bitsize (genv_abi σ) sz) n)).
 
   Definition clz_spec sz (n : Z) (Q : val -> epred) : mpred :=
     [| has_type_prop (Vint n) (Tnum sz Unsigned) |] ** [| n <> 0 |] **
-    Q (Vint (leading_zeros (int_rank.bitsize sz) n)).
+    Q (Vint (leading_zeros (int_rank.bitsize (genv_abi σ) sz) n)).
 End specs.
 
 Module Type BUILTINS_BASE.
@@ -150,23 +150,23 @@ Section wp_builtin.
 
   (* Returns x with the order of the bytes reversed; for example, 0xaabb becomes
      0xbbaa. Byte here always means exactly 8 bits. *)
-  Axiom wp_bswap16 : forall sz (_ : int_rank.bitsize sz = bitsize.W16) x Q,
+  Axiom wp_bswap16 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W16) x Q,
           [| has_type_prop (Vint x) $ Tnum sz Unsigned |] ** Q (Vint (bswap bitsize.W16 x))
       |-- wp_builtin "__builtin_bswap16" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
 
-  Axiom wp_bswap32 : forall sz (_ : int_rank.bitsize sz = bitsize.W32) x Q,
+  Axiom wp_bswap32 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W32) x Q,
           [| has_type_prop (Vint x) $ Tnum sz Unsigned |] ** Q (Vint (bswap bitsize.W32 x))
       |-- wp_builtin "__builtin_bswap32" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
 
-  Axiom wp_bswap64 : forall sz (_ : int_rank.bitsize sz = bitsize.W64) x Q,
+  Axiom wp_bswap64 : forall sz (_ : int_rank.bitsize (genv_abi σ) sz = bitsize.W64) x Q,
           [| has_type_prop (Vint x) (Tnum sz Unsigned) |] ** Q (Vint (bswap bitsize.W64 x))
       |-- wp_builtin "__builtin_bswap64" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
           (Vint x :: nil) Q.
 
   Axiom wp_bswap128 : forall sz x Q,
-      int_rank.bitsize sz = bitsize.W128 ->
+      int_rank.bitsize (genv_abi σ) sz = bitsize.W128 ->
           [| has_type_prop (Vint x) (Tnum sz Unsigned) |] ** Q (Vint (bswap bitsize.W128 x))
       |-- wp_builtin "__builtin_bswap128" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
         (Vint x :: nil) Q.
@@ -210,6 +210,63 @@ Section wp_builtin.
   Lemma wp_unreachable : forall Q,
       False |-- wp_builtin "__builtin_unreachable" (Tfunction Tvoid nil) nil Q.
   Proof. intros. iIntros "[]". Qed.
+
+  (** [wp_ffsl_abi] is the axiom [wp_ffsl] with the ABI from [GenvAbi]. *)
+  Lemma wp_ffsl_abi {info} {HA : GenvAbi σ info} c Q :
+          [| has_type_prop (Vint c) Tlong |] **
+          Q (Vint (first_set (int_rank.bitsize info int_rank.Ilong) c))
+      |-- wp_builtin "__builtin_ffsl" (Tfunction Tint (Tlong :: nil)) (Vint c :: nil) Q.
+  Proof. destruct HA as [<-]. exact: wp_ffsl. Qed.
+
+  (** [wp_ctzl_abi] is the axiom [wp_ctzl] with the ABI from [GenvAbi]. *)
+  Lemma wp_ctzl_abi {info} {HA : GenvAbi σ info} c Q :
+          [| has_type_prop (Vint c) Tulong |] ** [| c <> 0 |] **
+          Q (Vint (trailing_zeros (int_rank.bitsize info int_rank.Ilong) c))
+      |-- wp_builtin "__builtin_ctzl" (Tfunction Tint (Tulong :: nil)) (Vint c :: nil) Q.
+  Proof. destruct HA as [<-]. exact: wp_ctzl. Qed.
+
+  (** [wp_clzl_abi] is the axiom [wp_clzl] with the ABI from [GenvAbi]. *)
+  Lemma wp_clzl_abi {info} {HA : GenvAbi σ info} c Q :
+          [| has_type_prop (Vint c) Tulong |] ** [| c <> 0 |] **
+          Q (Vint (leading_zeros (int_rank.bitsize info int_rank.Ilong) c))
+      |-- wp_builtin "__builtin_clzl" (Tfunction Tint (Tulong :: nil)) (Vint c :: nil) Q.
+  Proof. destruct HA as [<-]. exact: wp_clzl. Qed.
+
+  (** [wp_bswap16_abi] is the axiom [wp_bswap16] with the ABI from
+      [GenvAbiFor]. *)
+  Lemma wp_bswap16_abi sz {info} {HA : GenvAbiFor σ sz info}
+      (_ : int_rank.bitsize info sz = bitsize.W16) x Q :
+          [| has_type_prop (Vint x) $ Tnum sz Unsigned |] ** Q (Vint (bswap bitsize.W16 x))
+      |-- wp_builtin "__builtin_bswap16" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
+          (Vint x :: nil) Q.
+  Proof. destruct HA as [[<-]]. exact: wp_bswap16. Qed.
+
+  (** [wp_bswap32_abi] is the axiom [wp_bswap32] with the ABI from
+      [GenvAbiFor]. *)
+  Lemma wp_bswap32_abi sz {info} {HA : GenvAbiFor σ sz info}
+      (_ : int_rank.bitsize info sz = bitsize.W32) x Q :
+          [| has_type_prop (Vint x) $ Tnum sz Unsigned |] ** Q (Vint (bswap bitsize.W32 x))
+      |-- wp_builtin "__builtin_bswap32" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
+          (Vint x :: nil) Q.
+  Proof. destruct HA as [[<-]]. exact: wp_bswap32. Qed.
+
+  (** [wp_bswap64_abi] is the axiom [wp_bswap64] with the ABI from
+      [GenvAbiFor]. *)
+  Lemma wp_bswap64_abi sz {info} {HA : GenvAbiFor σ sz info}
+      (_ : int_rank.bitsize info sz = bitsize.W64) x Q :
+          [| has_type_prop (Vint x) (Tnum sz Unsigned) |] ** Q (Vint (bswap bitsize.W64 x))
+      |-- wp_builtin "__builtin_bswap64" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
+          (Vint x :: nil) Q.
+  Proof. destruct HA as [[<-]]. exact: wp_bswap64. Qed.
+
+  (** [wp_bswap128_abi] is the axiom [wp_bswap128] with the ABI from
+      [GenvAbiFor]. *)
+  Lemma wp_bswap128_abi sz {info} {HA : GenvAbiFor σ sz info} x Q :
+      int_rank.bitsize info sz = bitsize.W128 ->
+          [| has_type_prop (Vint x) (Tnum sz Unsigned) |] ** Q (Vint (bswap bitsize.W128 x))
+      |-- wp_builtin "__builtin_bswap128" (Tfunction (Tnum sz Unsigned) (Tnum sz Unsigned :: nil))
+        (Vint x :: nil) Q.
+  Proof. destruct HA as [[<-]]. exact: wp_bswap128. Qed.
 
   Lemma wp_trap : forall Q,
       False |-- wp_builtin "__builtin_trap" (Tfunction Tvoid nil) nil Q.

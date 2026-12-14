@@ -64,8 +64,8 @@ End with_env.
 
 (* The reverse integer/float reinterpretation rule already excludes this
    format at every integer rank, so it cannot bypass the new support guard. *)
-Lemma longdouble_not_bits_compatible sz :
-  ~ float_bits_compatible sz float_type.Flongdouble.
+Lemma longdouble_not_bits_compatible info sz :
+  ~ float_bits_compatible info sz float_type.Flongdouble.
 Proof. intros [_ Hwidth]. vm_compute in Hwidth. discriminate. Qed.
 
 Set Printing Width 4611686018427387903.

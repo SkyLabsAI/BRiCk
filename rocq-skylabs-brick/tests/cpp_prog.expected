@@ -36,7 +36,10 @@ module =
   asserts := [];
   abi :=
     {|
+      abi.long_size := abi.Long64;
       abi.uintptr_t_rank := int_rank.Ilong;
+      abi.size_t_rank := int_rank.Ilong;
+      abi.ptrdiff_t_rank := int_rank.Ilong;
       abi.char_signed := Signed;
       abi.wchar_signed := Signed;
       abi.byte_order := Little;

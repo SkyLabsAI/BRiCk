@@ -26,7 +26,6 @@ for terms of these forms and compares the (possibly inferred) type of
 #define UNRESOLVED_NEW(e) ((void)(e), 4)
 #define UNRESOLVED_DELETE(e) ((void)(e), 5)
 
-using ptrdiff_t = long;
 enum class Count : int { One, Two };
 
 template<typename T>
@@ -129,7 +128,9 @@ void test() {
         T* p1; T* p2;
         UNRESOLVED_BINOP(t - 1);
         RESOLVED(1 - 1, int);
-        RESOLVED(p1 - p2, ptrdiff_t);
+        // The type ptrdiff_t comes from the ABI. The template parser does
+        // not have the ABI, so it does not resolve this type.
+        SKIP(p1 - p2);
     }
 
     // Other binary arithmetic operators

@@ -203,8 +203,8 @@ Proof. vm_compute. reflexivity. Qed.
 
 (** An over-aligned field only raises the record's alignment. *)
 Example over_aligned_field_layout :
-  (source.(types) !! "Over"%cpp_name ≫= GlobDecl_size_of,
-   source.(types) !! "Over"%cpp_name ≫= GlobDecl_align_of) =
+  (source.(types) !! "Over"%cpp_name ≫= GlobDecl_size_of source.(abi),
+   source.(types) !! "Over"%cpp_name ≫= GlobDecl_align_of source.(abi)) =
   (Some 32%N, Some 16%N).
 Proof. vm_compute. reflexivity. Qed.
 

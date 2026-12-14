@@ -37,6 +37,10 @@ Section with_cpp.
   Lemma wp_operand_ptr2int : RULE (@E_rules.wp_operand_ptr2int).
   Proof. intros; rewrite wp_operand_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 
+  (** The derived rule [wp_operand_ptr2int_abi] of [EXPR_RULES]. *)
+  Lemma wp_operand_ptr2int_abi : RULE (@E_rules.wp_operand_ptr2int_abi).
+  Proof. intros tu ρ info HA. destruct HA as [<-]. exact: wp_operand_ptr2int. Qed.
+
   Lemma wp_operand_global_member : RULE (@E_rules.wp_operand_global_member).
   Proof. intros; rewrite wp_operand_unseal. iIntros "_" (tu' Hsub) "#M". iIntros (K Φ) "HK". iApply mwp_loop. done. Qed.
 

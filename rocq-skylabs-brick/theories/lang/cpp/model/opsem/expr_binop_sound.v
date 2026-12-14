@@ -84,7 +84,7 @@ Section arith.
     convert_type_op tu' o t1 t2 = convert_type_op tu o t1 t2.
   Proof.
     move=> Hsub H1 H2. rewrite /convert_type_op /usual_float_arith.
-    by rewrite !(promote_integral_sub_module tu tu').
+    by rewrite ?(abi_compat _ _ Hsub) !(promote_integral_sub_module tu tu').
   Qed.
 
   Lemma convert_type_op_ptr_sub_module tu tu' o t1 t2 :
