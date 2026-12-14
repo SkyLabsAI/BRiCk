@@ -412,7 +412,14 @@ void ToCoqConsumer::defineDeferredDefaults() {
         if (decl->doesThisDeclarationHaveABody() || decl->willHaveBody() ||
             decl->isDeleted() || decl->isInvalidDecl())
             continue;
-        defineIfValid(decl);
+        // A failed definition is not an error: the program does not use
+        // [decl].  cpp2v prints [decl] without a body.
+        if (!defineIfValid(decl) && (trace_ & Trace::Elaborate)) {
+            auto loc = loc::of(decl);
+            if (loc::can_trace(loc))
+                llvm::errs() << "[Elaborate] discarded ill-formed definition of "
+                             << loc::trace(loc, decl->getASTContext()) << "\n";
+        }
     }
     deferred_defaults_.clear();
 }
