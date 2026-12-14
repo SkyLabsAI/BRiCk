@@ -10,6 +10,9 @@ union U { int a; char b; };
 struct T { T() = default; int a; private: char b; };
 union N { [[no_unique_address]] T t; int i; };
 struct S { [[no_unique_address]] N n; char c; };
+// [N2] is like [N], but the program does not use its copy/move operations.
+// They also get no body.
+union N2 { [[no_unique_address]] T t; int i; };
 
 static_assert(sizeof(N) == 8 && __builtin_offsetof(S, c) == 5);
 

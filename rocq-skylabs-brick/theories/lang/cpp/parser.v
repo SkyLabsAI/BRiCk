@@ -335,6 +335,15 @@ Definition Dglobal_using_namespace (alias : name) : K :=
 Definition Dstatic_assert (msg : option PrimString.string) (e : Expr) : K :=
   _static_assert msg e.
 
+(** The [Oimplicit_*] placeholders declare an implicit special member that
+    clang did not declare.  cpp2v did not check that the definition of such a
+    member is well-formed, so a placeholder has no body: [Defaulted] would
+    have the meaning of the definition.  The exception is a trivial member,
+    which cpp2v marks with [trivial]: its definition is always well-formed,
+    so it has a [Defaulted] body.  [Oimplicit_default_ctor] has no [trivial]
+    flag: clang decides whether a default constructor is deleted only when
+    it declares the constructor, so cpp2v declares the implicit default
+    constructors and does not print them as placeholders. *)
 Definition Oimplicit_default_ctor (n : globname) : K :=
   let ctor := Oconstructor
                 {| c_class := n
@@ -342,10 +351,10 @@ Definition Oimplicit_default_ctor (n : globname) : K :=
                 ; c_cc := CC_C
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
-                ; c_body := Some Defaulted |} in
+                ; c_body := None |} in
   _symbols (Nscoped n $ Nctor []) ctor.
 
-Definition Oimplicit_copy_ctor (n : globname) (is_const : bool) : K :=
+Definition Oimplicit_copy_ctor (n : globname) (is_const trivial : bool) : K :=
   let arg := Tref $ if is_const then (Tconst (Tnamed n)) else Tnamed n in
   let ctor := Oconstructor
                 {| c_class := n
@@ -353,14 +362,14 @@ Definition Oimplicit_copy_ctor (n : globname) (is_const : bool) : K :=
                 ; c_cc := CC_C
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
-                ; c_body := Some Defaulted |} in
+                ; c_body := if trivial then Some Defaulted else None |} in
   _symbols (Nscoped n $ Nctor [arg]) ctor.
 
 (** The form is always <<X::X(X&&)>>, in every standard from C++17 (N4659) on
     (https://eel.is/c++draft/class.copy.ctor#9).  The [bool] is accepted only
     so that existing cpp2v output, which always passes [false], still parses.
  *)
-Definition Oimplicit_move_ctor (n : globname) (_ : bool) : K :=
+Definition Oimplicit_move_ctor (n : globname) (_ trivial : bool) : K :=
   let arg := Trv_ref $ Tnamed n in
   let ctor := Oconstructor
                 {| c_class := n
@@ -368,7 +377,7 @@ Definition Oimplicit_move_ctor (n : globname) (_ : bool) : K :=
                 ; c_cc := CC_C
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
-                ; c_body := Some Defaulted |} in
+                ; c_body := if trivial then Some Defaulted else None |} in
   _symbols (Nscoped n $ Nctor [arg]) ctor.
 
 (** [is_const] picks the parameter, <<const X&>> or <<X&>>
@@ -376,7 +385,7 @@ Definition Oimplicit_move_ctor (n : globname) (_ : bool) : K :=
     either way (https://eel.is/c++draft/class.copy.assign#6).  Both are the
     same in every standard from C++17 (N4659) on.
  *)
-Definition Oimplicit_copy_assign (n : globname) (is_const : bool) : K :=
+Definition Oimplicit_copy_assign (n : globname) (is_const trivial : bool) : K :=
   let arg := Tref $ if is_const then (Tconst (Tnamed n)) else Tnamed n in
   let ctor := Omethod
                 {| m_class := n
@@ -387,10 +396,10 @@ Definition Oimplicit_copy_assign (n : globname) (is_const : bool) : K :=
                 ; m_arity := Ar_Definite
                 ; m_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; m_attrs := []
-                ; m_body := Some Defaulted |} in
+                ; m_body := if trivial then Some Defaulted else None |} in
   _symbols (Nscoped n $ Nop function_qualifiers.N OOEqual [arg]) ctor.
 
-Definition Oimplicit_move_assign (n : globname) : K :=
+Definition Oimplicit_move_assign (n : globname) (trivial : bool) : K :=
   let arg := Tnamed n in
   let ctor := Omethod
                 {| m_class := n
@@ -401,15 +410,15 @@ Definition Oimplicit_move_assign (n : globname) : K :=
                 ; m_arity := Ar_Definite
                 ; m_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; m_attrs := []
-                ; m_body := Some Defaulted |} in
+                ; m_body := if trivial then Some Defaulted else None |} in
   _symbols (Nscoped n $ Nop function_qualifiers.N OOEqual [Trv_ref arg]) ctor.
 
-Definition Oimplicit_dtor (n : globname) : K :=
+Definition Oimplicit_dtor (n : globname) (trivial : bool) : K :=
   let dtor := Odestructor
                 {| d_class := n
                 ; d_cc := CC_C
                 ; d_exception := exception_spec.Unknown (* TODO: problematic? *)
-                ; d_body := Some Defaulted |} in
+                ; d_body := if trivial then Some Defaulted else None |} in
   _symbols (Nscoped n $ Ndtor) dtor.
 
 Definition Qconst_volatile : type -> type := tqualified QCV.
