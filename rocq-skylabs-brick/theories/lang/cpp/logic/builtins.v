@@ -27,6 +27,15 @@ Parameter wp_builtin : ∀ `{Σ : cpp_logic, σ : genv}
     (b : BuiltinFn) (fty : functype) (** the type of the builtin *)
     (args : list val) (Q : val -> epred), mpred.
 
+(** Abstract-machine CPU feature predicate queried by
+    [__builtin_cpu_supports(feature)]. Fixed for a given execution
+    ([cpp_logic] + [genv]), so repeated queries for the same feature name
+    return the same boolean and ISA-gated intrinsic or target-compiled
+    function specifications can require [cpu_supports_feature s = true] in
+    their preconditions. *)
+Parameter cpu_supports_feature : ∀ `{Σ : cpp_logic, σ : genv},
+    literal_string.t -> bool.
+
 Section wp_builtin.
   Context `{Σ : cpp_logic, σ : genv}.
   Implicit Types (Q : val -> epred).
@@ -177,14 +186,17 @@ Section wp_builtin.
       ownership precondition matching the emitted [Estring] argument and
       precluding null-pointer calls if instantiated directly.
 
-      The nondeterministic [Forall b : bool] postcondition is a conservative
-      abstraction for verifying both dispatch branches; a [true] result does
-      not itself assert an ISA execution capability (clients justifying target-
-      specific instructions must supply an explicit capability assumption). *)
+      The result is tied to the abstract-machine predicate
+      [cpu_supports_feature s], ensuring determinism across repeated calls and
+      allowing ISA-gated intrinsics or target-compiled functions (e.g.,
+      [-mavx512f] kernels) to require [cpu_supports_feature s = true] in their
+      preconditions. Note that BRiCk does not itself axiomatize implications
+      between feature strings (e.g., ["avx512vl"] implying ["avx512f"]) or
+      automatically attach feature preconditions to target-compiled TUs. *)
   Axiom wp_cpu_supports : forall (p : ptr) (q : cQp.t) (s : literal_string.t) Q,
       p |-> string_bytesR char_type.Cchar q s **
-      (Forall b : bool,
-         p |-> string_bytesR char_type.Cchar q s -* Q (Vbool b))
+      (p |-> string_bytesR char_type.Cchar q s -*
+         Q (Vbool (cpu_supports_feature s)))
       |-- wp_builtin "__builtin_cpu_supports"
             (Tfunction Tbool (Tptr (Tconst Tchar) :: nil))
             (Vptr p :: nil) Q.
@@ -195,15 +207,15 @@ Section wp_builtin.
       □ (Forall t : Qp,
            (p |-> string_bytesR char_type.Cchar (cQp.const t) s ={top}=∗ emp)) **
       p |-> string_bytesR char_type.Cchar (cQp.const q) s **
-      (Forall b : bool, Q (Vbool b))
+      Q (Vbool (cpu_supports_feature s))
       |-- wp_builtin "__builtin_cpu_supports"
             (Tfunction Tbool (Tptr (Tconst Tchar) :: nil))
             (Vptr p :: nil) Q.
   Proof.
     iIntros "(#Hret & Hs & HQ)".
     iApply wp_builtin_shift. iModIntro.
-    iApply wp_cpu_supports. iFrame "Hs". iIntros (b) "Hs".
-    iMod ("Hret" with "Hs") as "_". iModIntro. iApply "HQ".
+    iApply wp_cpu_supports. iFrame "Hs". iIntros "Hs".
+    iMod ("Hret" with "Hs") as "_". iModIntro. iExact "HQ".
   Qed.
 
 End wp_builtin.

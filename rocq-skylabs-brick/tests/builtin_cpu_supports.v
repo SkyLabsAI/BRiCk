@@ -53,15 +53,59 @@ Section tests.
     □ (Forall t : Qp,
          (p |-> string_bytesR char_type.Cchar (cQp.const t) s ={top}=∗ emp)) **
     p |-> string_bytesR char_type.Cchar (cQp.const q) s **
-    (Forall b : bool, Q (Vbool b))
+    Q (Vbool (cpu_supports_feature s))
     |-- wp_builtin "__builtin_cpu_supports" "bool(const char*)"%cpp_type
           [Vptr p] Q.
   Proof.
     exact: wp_cpu_supports_literal.
   Qed.
 
+  (** Repeated queries of the same feature string return the exact same
+      boolean because [wp_cpu_supports] is tied to [cpu_supports_feature s]. *)
+  Example cpu_supports_deterministic (p : ptr) (q : cQp.t) (s : literal_string.t)
+      (Q : bool -> bool -> epred) :
+    p |-> string_bytesR char_type.Cchar q s **
+    (Forall b : bool,
+       p |-> string_bytesR char_type.Cchar q s -* Q b b)
+    |-- wp_builtin "__builtin_cpu_supports" "bool(const char*)"%cpp_type
+          [Vptr p] (fun v1 =>
+            wp_builtin "__builtin_cpu_supports" "bool(const char*)"%cpp_type
+              [Vptr p] (fun v2 =>
+                Exists b1 b2 : bool,
+                  [| v1 = Vbool b1 /\ v2 = Vbool b2 |] ** Q b1 b2)).
+  Proof.
+    iIntros "(Hs & HQ)".
+    iApply wp_cpu_supports. iFrame "Hs". iIntros "Hs".
+    iApply wp_cpu_supports. iFrame "Hs". iIntros "Hs".
+    iExists (cpu_supports_feature s), (cpu_supports_feature s).
+    iSplit; [done|].
+    iApply ("HQ" with "Hs").
+  Qed.
+
+  (** A branch guarded by [__builtin_cpu_supports(s)] discharges an ISA-gated
+      callee precondition [cpu_supports_feature s = true] on the [true] arm. *)
+  Example cpu_supports_gates_isa_dispatch (p : ptr) (q : cQp.t)
+      (s : literal_string.t) (P Q : epred) :
+    p |-> string_bytesR char_type.Cchar q s **
+    ([| cpu_supports_feature s = true |] -*
+       p |-> string_bytesR char_type.Cchar q s -* P) **
+    ([| cpu_supports_feature s = false |] -*
+       p |-> string_bytesR char_type.Cchar q s -* Q)
+    |-- wp_builtin "__builtin_cpu_supports" "bool(const char*)"%cpp_type
+          [Vptr p] (fun v =>
+            Exists b : bool, [| v = Vbool b |] ** if b then P else Q).
+  Proof.
+    iIntros "(Hs & HP & HQ)".
+    iApply wp_cpu_supports. iFrame "Hs". iIntros "Hs".
+    iExists (cpu_supports_feature s). iSplit; [done|].
+    destruct (cpu_supports_feature s) eqn:Hf.
+    - iApply ("HP" with "[//] Hs").
+    - iApply ("HQ" with "[//] Hs").
+  Qed.
+
   (** Verify the translated [__builtin_cpu_supports] builtin symbol from [source]
-      at the [wp_func] level via [wp_cpu_supports_literal]. *)
+      at the [wp_func] level via [wp_cpu_supports_literal], exposing
+      [cpu_supports_feature s]. *)
   Example cpu_supports_wp_func_from_source (arg p : ptr) (qa : cQp.t) (q : Qp)
       (s : literal_string.t) (Q : ptr -> epred) :
     exists f,
@@ -70,9 +114,9 @@ Section tests.
        □ (Forall t : Qp,
             (p |-> string_bytesR char_type.Cchar (cQp.const t) s ={top}=∗ emp)) **
        p |-> string_bytesR char_type.Cchar (cQp.const q) s **
-       (Forall (b : bool) (res : ptr),
+       (Forall res : ptr,
           arg |-> primR (Tptr Tchar) qa (Vptr p) -*
-          res |-> primR Tbool 1$m (Vbool b) -* Q res)
+          res |-> primR Tbool 1$m (Vbool (cpu_supports_feature s)) -* Q res)
        |-- wp_func source f [arg] Q).
   Proof.
     destruct cpu_supports_decl_matches as (f & Hsym & Hret & Hparams & Hcc & Har & Hbody).
@@ -84,6 +128,6 @@ Section tests.
     iExists (Vptr p). iSplit.
     - iExists qa. rewrite /to_heap_type /=. iSplitL "Harg"; [iExact "Harg" | done].
     - iApply wp_cpu_supports_literal. iFrame "Hret Hs".
-      iIntros (b res) "Hres !>". rewrite /to_heap_type /=. iApply ("HQ" $! b res with "Harg Hres").
+      iIntros (res) "Hres !>". rewrite /to_heap_type /=. iApply ("HQ" $! res with "Harg Hres").
   Qed.
 End tests.
