@@ -37,6 +37,8 @@ Eval vm_compute in union_member_bodies src_cpp.source "R".
     constructors have no body. *)
 Eval vm_compute in union_member_bodies src_cpp.source "A".
 Eval vm_compute in union_member_bodies src_cpp.source "Q".
+(** [N2]'s have no body, also when the program does not use them. *)
+Eval vm_compute in union_member_bodies src_cpp.source "N2".
 
 Goal True.
 Proof.

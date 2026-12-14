@@ -81,7 +81,9 @@ Require Export skylabs.lang.cpp.semantics.sub_module.
       headers give some of them asm labels.) So is a weak definition that a
       library replaces.
     - [Lmissing_definition] does not distinguish the declarations that no unit
-      uses.
+      uses. These include the implicit special members that are not trivial
+      and that no unit uses: without elaboration, cpp2v prints them without a
+      body.
     - cpp2v records the link name of each variable and function it prints,
       but not of the special member functions that the parser adds
       ([Oimplicit_default_ctor] and others), so their link names are not
