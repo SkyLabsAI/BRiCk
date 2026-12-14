@@ -13,6 +13,7 @@ Require Import skylabs.prelude.arith.builtins.
 Require Import skylabs.lang.cpp.logic.pred.
 Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.heap_pred.
+Require Import skylabs.lang.cpp.logic.core_string.
 Require Import skylabs.lang.cpp.logic.wp.
 
 (** ** Endianness *)
@@ -73,6 +74,15 @@ as if they were all evaluated using [wp_operand].
 Parameter wp_builtin : ∀ `{Σ : cpp_logic, σ : genv}
     (b : BuiltinFn) (fty : functype) (** the type of the builtin *)
     (args : list val) (Q : val -> epred), mpred.
+
+(** Abstract-machine CPU feature predicate queried by
+    [__builtin_cpu_supports(feature)]. Fixed for a given execution
+    ([cpp_logic] + [genv]), so repeated queries for the same feature name
+    return the same boolean and ISA-gated intrinsic or target-compiled
+    function specifications can require [cpu_supports_feature s = true] in
+    their preconditions. *)
+Parameter cpu_supports_feature : ∀ `{Σ : cpp_logic, σ : genv},
+    literal_string.t -> bool.
 
 Section wp_builtin.
   Context `{Σ : cpp_logic, σ : genv}.
@@ -176,6 +186,51 @@ Section wp_builtin.
       provides_storage res newp ty ** (provides_storage res newp ty -* Q (Vptr newp))
       |-- wp_builtin "__builtin_launder" (Tfunction (Tptr Tvoid) (Tptr Tvoid :: nil))
           (Vptr res :: nil) Q.
+
+  (** [__builtin_cpu_supports(feature)] queries whether the runtime CPU
+      supports the named feature (Clang [BuiltinsX86.def] declares it with
+      type [bool(const char * )]).
+
+      Frontend validation vs. logical precondition: Clang validates at compile
+      time that the argument is a string literal (rejecting non-literal
+      [const char *] expressions and [nullptr], and warning on unrecognized
+      feature names) and lowers the call to a runtime feature-flag check rather
+      than reading the string dynamically. This rule applies to
+      frontend-accepted calls; the [string_bytesR] premise is a conservative
+      ownership precondition matching the emitted [Estring] argument and
+      precluding null-pointer calls if instantiated directly.
+
+      The result is tied to the abstract-machine predicate
+      [cpu_supports_feature s], ensuring determinism across repeated calls and
+      allowing ISA-gated intrinsics or target-compiled functions (e.g.,
+      [-mavx512f] kernels) to require [cpu_supports_feature s = true] in their
+      preconditions. Note that BRiCk does not itself axiomatize implications
+      between feature strings (e.g., ["avx512vl"] implying ["avx512f"]) or
+      automatically attach feature preconditions to target-compiled TUs. *)
+  Axiom wp_cpu_supports : forall (p : ptr) (q : cQp.t) (s : literal_string.t) Q,
+      p |-> string_bytesR char_type.Cchar q s **
+      (p |-> string_bytesR char_type.Cchar q s -*
+         Q (Vbool (cpu_supports_feature s)))
+      |-- wp_builtin "__builtin_cpu_supports"
+            (Tfunction Tbool (Tptr (Tconst Tchar) :: nil))
+            (Vptr p :: nil) Q.
+
+  (** Convenience wrapper for string-literal call sites where the literal's
+      read-only storage is returned to the abstract machine after the call. *)
+  Lemma wp_cpu_supports_literal (p : ptr) (q : Qp) (s : literal_string.t) Q :
+      □ (Forall t : Qp,
+           (p |-> string_bytesR char_type.Cchar (cQp.const t) s ={top}=∗ emp)) **
+      p |-> string_bytesR char_type.Cchar (cQp.const q) s **
+      Q (Vbool (cpu_supports_feature s))
+      |-- wp_builtin "__builtin_cpu_supports"
+            (Tfunction Tbool (Tptr (Tconst Tchar) :: nil))
+            (Vptr p :: nil) Q.
+  Proof.
+    iIntros "(#Hret & Hs & HQ)".
+    iApply wp_builtin_shift. iModIntro.
+    iApply wp_cpu_supports. iFrame "Hs". iIntros "Hs".
+    iMod ("Hret" with "Hs") as "_". iModIntro. iExact "HQ".
+  Qed.
 
 End wp_builtin.
 End BUILTINS_BASE.
