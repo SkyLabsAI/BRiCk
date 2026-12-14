@@ -28,11 +28,6 @@ Section aggregate.
   #[global] Instance union_as_fractional : AsCFractional1 (unionR cls).
   Proof. solve_as_cfrac. Qed.
 
-  #[global] Instance structR_type_ptr_observe : forall q cls, Observe (type_ptrR (Tnamed cls)) (structR cls q).
-  Proof.
-    intros; eapply observe_at; intros.
-    rewrite _at_type_ptrR. apply _at_structR_type_ptr_observe.
-  Qed.
   #[global] Instance structR_strict_valid_observe q : Observe svalidR (structR cls q).
   Proof. rewrite -type_ptrR_svalidR; apply _. Qed.
   #[global] Instance structR_valid_observe q : Observe validR (structR cls q).
@@ -46,11 +41,6 @@ Section aggregate.
   Qed.
 
 
-  #[global] Instance unionR_type_ptr_observe : forall q i, Observe (type_ptrR (Tnamed cls)) (unionR cls q i).
-  Proof.
-    intros; eapply observe_at; intros.
-    rewrite _at_type_ptrR. apply _at_unionR_type_ptr_observe.
-  Qed.
   #[global] Instance unionR_strict_valid_observe q i : Observe svalidR (unionR cls q i).
   Proof. rewrite -type_ptrR_svalidR; apply _. Qed.
   #[global] Instance unionR_valid_observe q i : Observe validR (unionR cls q i).

@@ -87,12 +87,6 @@ Section with_cpp.
     AsCFractional0 (derivationR cls mdc).
   Proof. solve_as_cfrac. Qed.
 
-  #[global] Instance derivationR_strict_valid cls mdc q : Observe svalidR (derivationR cls mdc q).
-  Proof.
-    red. eapply Rep_entails_at. intros.
-    rewrite _at_pers svalidR_eq _at_as_Rep.
-    apply _at_derivationR_strict_valid.
-  Qed.
   #[global] Instance derivationR_not_null p cls path q
     : Observe [| p <> nullptr |] (p |-> derivationR cls path q).
   Proof.
