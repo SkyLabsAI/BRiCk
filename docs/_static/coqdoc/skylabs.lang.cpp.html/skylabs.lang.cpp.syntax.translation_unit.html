@@ -145,7 +145,7 @@ An <i>opaque</i> record: a complete C++ class or union whose body BRiCk does
 </div>
 
 <div class="doc">
-<a id="lab441"></a><h2 class="section">Type Declarations</h2>
+<a id="lab443"></a><h2 class="section">Type Declarations</h2>
 
 <div class="paragraph"> </div>
 
@@ -221,7 +221,7 @@ An <i>opaque</i> record: a complete C++ class or union whose body BRiCk does
 </div>
 
 <div class="doc">
-<a id="lab442"></a><h3 class="section">The Type Table</h3>
+<a id="lab444"></a><h3 class="section">The Type Table</h3>
 
 </div>
 <div class="code">
@@ -231,7 +231,7 @@ An <i>opaque</i> record: a complete C++ class or union whose body BRiCk does
 </div>
 
 <div class="doc">
-<a id="lab443"></a><h2 class="section">Value Declarations</h2>
+<a id="lab445"></a><h2 class="section">Value Declarations</h2>
 
 </div>
 <div class="code">
@@ -349,7 +349,7 @@ TODO: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.ty
 </div>
 
 <div class="doc">
-<a id="lab444"></a><h3 class="section">The Value Declaration Table</h3>
+<a id="lab446"></a><h3 class="section">The Value Declaration Table</h3>
 
 </div>
 <div class="code">
@@ -361,7 +361,7 @@ TODO: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.ty
 </div>
 
 <div class="doc">
-<a id="lab445"></a><h2 class="section">Initializers</h2>
+<a id="lab447"></a><h2 class="section">Initializers</h2>
 
 </div>
 <div class="code">
@@ -432,7 +432,7 @@ An initialization block is a sequence of variable initializers
 </div>
 
 <div class="doc">
-<a id="lab446"></a><h2 class="section">Static assertions</h2>
+<a id="lab448"></a><h2 class="section">Static assertions</h2>
 
 </div>
 <div class="code">
@@ -449,7 +449,7 @@ An initialization block is a sequence of variable initializers
 </div>
 
 <div class="doc">
-<a id="lab447"></a><h2 class="section">Aliases</h2>
+<a id="lab449"></a><h2 class="section">Aliases</h2>
 
 <div class="paragraph"> </div>
 
@@ -563,7 +563,7 @@ The template AST
 </div>
 
 <div class="doc">
-<a id="lab448"></a><h2 class="section">Template Information</h2>
+<a id="lab450"></a><h2 class="section">Template Information</h2>
 
 
 <div class="paragraph"> </div>
@@ -583,7 +583,7 @@ template and its arguments.
 </div>
 
 <div class="doc">
-<a id="lab449"></a><h2 class="section">Translation units</h2>
+<a id="lab451"></a><h2 class="section">Translation units</h2>
 
 <div class="paragraph"> </div>
 
@@ -614,7 +614,7 @@ Is then a translation unit a "singleton" value in this monoid?
 &nbsp;&nbsp;<a id="namespace_aliases" class="idref" href="#namespace_aliases"><span class="id" title="projection">namespace_aliases</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#t"><span class="id" title="definition">alias_table.t</span></a>;<br/>
 &nbsp;&nbsp;<a id="initializer" class="idref" href="#initializer"><span class="id" title="projection">initializer</span></a>       : <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#InitializerBlock"><span class="id" title="definition">InitializerBlock</span></a>;<br/>
 &nbsp;&nbsp;<a id="asserts" class="idref" href="#asserts"><span class="id" title="projection">asserts</span></a>           : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#StaticAssert"><span class="id" title="record">StaticAssert</span></a>;<br/>
-&nbsp;&nbsp;<a id="abi" class="idref" href="#abi"><span class="id" title="projection">abi</span></a>               : <a class="idref" href="skylabs.lang.cpp.syntax.abi.html#abi_aux_1.abi.t"><span class="id" title="record">abi.t</span></a>;<br/>
+&nbsp;&nbsp;<a id="abi" class="idref" href="#abi"><span class="id" title="projection">abi</span></a>               : <a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#abi_aux_3.abi.t"><span class="id" title="record">abi.t</span></a>;<br/>
 <br/>
 &nbsp;&nbsp;<a id="msymbols" class="idref" href="#msymbols"><span class="id" title="projection">msymbols</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#Msymbol_table"><span class="id" title="definition">Msymbol_table</span></a>;<br/>
 &nbsp;&nbsp;<a id="mtypes" class="idref" href="#mtypes"><span class="id" title="projection">mtypes</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#Mtype_table"><span class="id" title="definition">Mtype_table</span></a>;<br/>
@@ -652,11 +652,11 @@ The symbols that <span class="inlinecode"><span class="id" title="var">cpp.prog<
 
 <br/>
 <span class="id" title="keyword">Definition</span> <a id="byte_order" class="idref" href="#byte_order"><span class="id" title="definition">byte_order</span></a> (<a id="tu:83" class="idref" href="#tu:83"><span class="id" title="binder">tu</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#translation_unit"><span class="id" title="record">translation_unit</span></a>) : <span class="id" title="inductive">endian</span> :=<br/>
-&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#tu:83"><span class="id" title="variable">tu</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#abi"><span class="id" title="projection">abi</span></a>).(<a class="idref" href="skylabs.lang.cpp.syntax.abi.html#abi_aux_1.abi.byte_order"><span class="id" title="projection">abi.byte_order</span></a>).<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#tu:83"><span class="id" title="variable">tu</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#abi"><span class="id" title="projection">abi</span></a>).(<a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#abi_aux_3.abi.byte_order"><span class="id" title="projection">abi.byte_order</span></a>).<br/>
 
 <br/>
 <span class="id" title="keyword">Definition</span> <a id="language_version" class="idref" href="#language_version"><span class="id" title="definition">language_version</span></a> (<a id="tu:84" class="idref" href="#tu:84"><span class="id" title="binder">tu</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#translation_unit"><span class="id" title="record">translation_unit</span></a>) : <a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#lang_version_aux_1.lang_version.t"><span class="id" title="inductive">lang_version.t</span></a> :=<br/>
-&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#tu:84"><span class="id" title="variable">tu</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#abi"><span class="id" title="projection">abi</span></a>).(<a class="idref" href="skylabs.lang.cpp.syntax.abi.html#abi_aux_1.abi.lang_version"><span class="id" title="projection">abi.lang_version</span></a>).<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#tu:84"><span class="id" title="variable">tu</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#abi"><span class="id" title="projection">abi</span></a>).(<a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#abi_aux_3.abi.lang_version"><span class="id" title="projection">abi.lang_version</span></a>).<br/>
 
 <br/>
 </div>
@@ -694,7 +694,7 @@ Whether <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.
 Just for testing 
 </div>
 <div class="code">
-<span class="id" title="keyword">Definition</span> <a id="empty_tu" class="idref" href="#empty_tu"><span class="id" title="definition">empty_tu</span></a> (<a id="info:89" class="idref" href="#info:89"><span class="id" title="binder">info</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.abi.html#abi_aux_1.abi.t"><span class="id" title="record">abi.t</span></a>) : <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#translation_unit"><span class="id" title="record">translation_unit</span></a> :=<br/>
+<span class="id" title="keyword">Definition</span> <a id="empty_tu" class="idref" href="#empty_tu"><span class="id" title="definition">empty_tu</span></a> (<a id="info:89" class="idref" href="#info:89"><span class="id" title="binder">info</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#abi_aux_3.abi.t"><span class="id" title="record">abi.t</span></a>) : <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#translation_unit"><span class="id" title="record">translation_unit</span></a> :=<br/>
 &nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#makeTranslationUnit"><span class="id" title="constructor">makeTranslationUnit</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#c25a9c7b1a4bc0f91edca9e331dd7eee"><span class="id" title="notation">∅</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#c25a9c7b1a4bc0f91edca9e331dd7eee"><span class="id" title="notation">∅</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#c25a9c7b1a4bc0f91edca9e331dd7eee"><span class="id" title="notation">∅</span></a> <span class="id" title="notation">[]</span> <span class="id" title="notation">[]</span> <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#info:89"><span class="id" title="variable">info</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#c25a9c7b1a4bc0f91edca9e331dd7eee"><span class="id" title="notation">∅</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#c25a9c7b1a4bc0f91edca9e331dd7eee"><span class="id" title="notation">∅</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#c25a9c7b1a4bc0f91edca9e331dd7eee"><span class="id" title="notation">∅</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#c25a9c7b1a4bc0f91edca9e331dd7eee"><span class="id" title="notation">∅</span></a> <span class="id" title="notation">[]</span>.<br/>
 #[<span class="id" title="var">global</span>] <span class="id" title="keyword">Instance</span> : <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#Empty"><span class="id" title="class">Empty</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#translation_unit"><span class="id" title="record">translation_unit</span></a> :=<br/>
 &nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#empty_tu"><span class="id" title="definition">empty_tu</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.abi.html#abi_aux_1.abi.abi_default"><span class="id" title="definition">abi.abi_default</span></a>.<br/>
@@ -1294,7 +1294,7 @@ Goal:&nbsp;enable&nbsp;recursion&nbsp;on&nbsp;proofs&nbsp;of&nbsp;<span class="i
 </div>
 
 <div class="doc">
-<a id="lab450"></a><h2 class="section">Defaulted copy and move constructors of structs</h2>
+<a id="lab452"></a><h2 class="section">Defaulted copy and move constructors of structs</h2>
 
 
 <div class="paragraph"> </div>
