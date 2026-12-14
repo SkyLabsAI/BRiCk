@@ -14,7 +14,7 @@
             {|
               d_class := "C";
               d_cc := CC_C;
-              d_exception := exception_spec.Unknown;
+              d_exception := exception_spec.NoThrow;
               d_body := Some Defaulted
             |})
      : option ObjValue

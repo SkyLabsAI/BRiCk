@@ -7,19 +7,17 @@ Definition copy_ctor (n : name) : obj_name :=
 Definition X1 : name := Nglobal (Nid "X1").
 Definition X2 : name := Nglobal (Nid "X2").
 
-Definition has_ctor_body (tu : translation_unit) (n : obj_name) : bool :=
+(** [n] is a constructor with no body. [Some Defaulted] is not accepted:
+    it claims the definition that clang makes. *)
+Definition no_ctor_body (tu : translation_unit) (n : obj_name) : bool :=
   match tu.(symbols) !! n with
-  | Some (Oconstructor c) =>
-    match c.(c_body) with
-    | Some (CompilerProvided _ | UserDefined _) => true
-    | _ => false
-    end
+  | Some (Oconstructor c) => if c.(c_body) is None then true else false
   | _ => false
   end.
 
 Example X1_copy_has_no_body :
-  has_ctor_body spec_resolution_17_cpp.source (copy_ctor X1) = false :=
+  no_ctor_body spec_resolution_17_cpp.source (copy_ctor X1) = true :=
   ltac:(vm_compute; reflexivity).
 Example X2_copy_has_no_body :
-  has_ctor_body spec_resolution_17_cpp.source (copy_ctor X2) = false :=
+  no_ctor_body spec_resolution_17_cpp.source (copy_ctor X2) = true :=
   ltac:(vm_compute; reflexivity).

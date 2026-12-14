@@ -29,6 +29,8 @@ Definition union_member_bodies (tu : translation_unit) (cls : globname) :
 Eval vm_compute in union_member_bodies src_cpp.source "U".
 (** [N]'s have no body. *)
 Eval vm_compute in union_member_bodies src_cpp.source "N".
+(** [N2]'s have no body, also when the program does not use them. *)
+Eval vm_compute in union_member_bodies src_cpp.source "N2".
 
 Goal True.
 Proof.
