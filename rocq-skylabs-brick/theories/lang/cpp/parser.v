@@ -95,7 +95,8 @@ Module Import translation_unit.
   Variant acc_entry : Set :=
   | Adup (_ : GlobDecl + ObjValue)  (** a duplicate, as in [dup_info] *)
   | Adropped  (** a symbol that [_symbols] dropped *)
-  | Alink (_ : link_info)  (** the [link_info] of the symbol *).
+  | Alink (_ : link_info)  (** the [link_info] of the symbol *)
+  | Atype_link (_ : PrimString.string)  (** the mangled name of the type *).
   (** The accumulator of [t]. Sharing one accumulator keeps [t] as cheap as
       before when there are no duplicates, dropped symbols or link targets. *)
   Definition dup_acc := list (name * acc_entry).
@@ -175,6 +176,14 @@ Module Import translation_unit.
   Definition _link (n : name) (li : link_info) : t :=
     fun s t ga a asserts dups k => k s t ga a asserts ((n, Alink li) :: dups).
 
+  (** Records the Itanium mangled name [key] of the type [n]. *)
+  (** Records the mangled name [key] of type [n]. A name with
+      [has_unsupportedN] is already [unsupported_name], so it needs no key. *)
+  Definition _type_link (n : name) (key : PrimString.string) : t :=
+    fun s t ga a asserts dups k =>
+      if has_unsupportedN n then k s t ga a asserts dups
+      else k s t ga a asserts ((n, Atype_link key) :: dups).
+
   Definition _static_assert (msg : option PrimString.string) (e : Expr) : t :=
     let msg := match msg with
                | Some msg => msg
@@ -237,14 +246,27 @@ Module Import translation_unit.
               | None => (<[n:=li]> r, cs)
               end
             else (r, cs)) (∅ : raw_link_table, []) acc in
+        (* In the same way, a type name with two different mangled names
+           denotes two types: the type becomes unsupported, even if the two
+           definitions are equal. *)
+        let type_clashes :=
+          (List.fold_right (fun '(n, d) '(r, cs) =>
+            if d is Atype_link key then
+              match r !! n with
+              | Some key' => if bool_decide (key = key') then (r, cs) else (r, n :: cs)
+              | None => (<[n:=key]> r, cs)
+              end
+            else (r, cs)) (∅ : NM.Raw.t PrimString.string, []) acc).2 in
         pair {|
             (* Discard the accumulated AVL insertion proofs before VM
                reification; canonicalization preserves the underlying tree. *)
             symbols := NM.map_canon $
               List.fold_left (fun t n => delete n t) clashes $
               List.fold_left (fun t '(n, _) => <[n:=conflict n]> t) dups (NM.from_raw s);
-            types := List.fold_left (fun t '(n, d) =>
-                       if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
+            types :=
+              List.fold_left (fun t n => <[n:=type_conflict n]> t) type_clashes $
+              List.fold_left (fun t '(n, d) =>
+                if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
             namespace_aliases := (Listset (sort.sort ga), NM.from_raw $ NM.Raw.map (fun x => Listset $ sort.sort x) a);
             initializer := nil;	(** TODO *)
             asserts := sort_static_assert.sort asserts;
@@ -356,6 +378,10 @@ Definition Dglobal_using_namespace (alias : name) : K :=
 Definition Dlink (n : obj_name) (sym : PrimString.string) (mangled internal weak : bool)
     (target : option link_target) : K :=
   _link n (Build_link_info sym mangled internal weak target).
+
+(** The Itanium mangled name [key] of the record or enum type [n]. *)
+Definition Dtype_link (n : globname) (key : PrimString.string) : K :=
+  _type_link n key.
 
 Definition Dstatic_assert (msg : option PrimString.string) (e : Expr) : K :=
   _static_assert msg e.
