@@ -129,6 +129,7 @@ Section defs.
   Definition wp_const_frame {σ : genv} := wp_const_m_frame (σ:=σ).
   Definition wp_const_shift {σ : genv} := wp_const_m_shift (σ:=σ).
   Definition wp_const_intro {σ : genv} := wp_const_m_intro (σ:=σ).
+  Definition wp_const_atomic_intro {σ : genv} := wp_const_m_atomic_intro (σ:=σ).
 End defs.
 
   Include CONST_DERIVED.
