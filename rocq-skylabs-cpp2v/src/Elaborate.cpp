@@ -383,18 +383,61 @@ bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
     return valid;
 }
 
+// Add to [deferred_defaults_] the defaulted special members of the classes
+// that [fd] declares: closure types of lambda expressions
+// ([expr.prim.lambda.closure]) and local classes, in its body and in its
+// default arguments. Clang adds these classes to the function, not to a
+// namespace.
+void ToCoqConsumer::collectLocalDefaults(FunctionDecl *fd) {
+    if (fd->isDependentContext() || fd->isInvalidDecl())
+        return;
+    for (auto *d : fd->decls())
+        if (auto *rd = dyn_cast<CXXRecordDecl>(d))
+            collectDefaults(rd);
+}
+
+// The same, for each specialization of [ftd]. A definition can add
+// specializations, so copy the list first.
+void ToCoqConsumer::collectLocalDefaults(FunctionTemplateDecl *ftd) {
+    SmallVector<FunctionDecl *, 8> specs(ftd->specializations().begin(),
+                                         ftd->specializations().end());
+    for (auto *spec : specs)
+        collectLocalDefaults(spec);
+}
+
+// The same, for a function that a friend declaration defines.
+void ToCoqConsumer::collectLocalDefaults(FriendDecl *fr) {
+    if (auto *nd = fr->getFriendDecl()) {
+        if (auto *ftd = dyn_cast<FunctionTemplateDecl>(nd))
+            collectLocalDefaults(ftd);
+        else if (auto *fd = dyn_cast<FunctionDecl>(nd))
+            collectLocalDefaults(fd);
+    }
+}
+
 // Add to [deferred_defaults_] the defaulted special members of the class
-// [rd] and of its member classes that have no body.
+// [rd], of its member classes and of the local classes of its member
+// functions, that have no body.
 void ToCoqConsumer::collectDefaults(CXXRecordDecl *rd) {
     if (!rd->isCompleteDefinition() || rd->isDependentContext() ||
         rd->isInvalidDecl())
         return;
+    // The elaborator does not visit closure types and local classes, so
+    // declare their implicit special members here: a by-value copy of a
+    // closure ([class.temporary]/3) calls its move constructor.
+    if (rd->isLambda() || rd->isLocalClass())
+        GenerateUndeprecatedImplicitMembers(rd, compiler_->getSema());
     for (auto *d : rd->decls()) {
         if (auto *nested = dyn_cast<CXXRecordDecl>(d)) {
             collectDefaults(nested);
         } else if (auto *ctd = dyn_cast<ClassTemplateDecl>(d)) {
             collectDefaults(ctd);
+        } else if (auto *ftd = dyn_cast<FunctionTemplateDecl>(d)) {
+            collectLocalDefaults(ftd);
+        } else if (auto *fr = dyn_cast<FriendDecl>(d)) {
+            collectLocalDefaults(fr);
         } else if (auto *md = dyn_cast<CXXMethodDecl>(d)) {
+            collectLocalDefaults(md);
             if (!md->isDefaulted() || md->isDeleted() ||
                 md->doesThisDeclarationHaveABody() || md->willHaveBody() ||
                 md->isInvalidDecl())
@@ -425,6 +468,10 @@ void ToCoqConsumer::collectDefaults(DeclContext *dc) {
             collectDefaults(ctd);
         else if (isa<NamespaceDecl, LinkageSpecDecl, ExportDecl>(d))
             collectDefaults(cast<DeclContext>(d));
+        else if (auto *ftd = dyn_cast<FunctionTemplateDecl>(d))
+            collectLocalDefaults(ftd);
+        else if (auto *fd = dyn_cast<FunctionDecl>(d))
+            collectLocalDefaults(fd);
     }
 }
 
