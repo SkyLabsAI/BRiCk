@@ -354,6 +354,14 @@ bool ToCoqConsumer::defineIfValid(FunctionDecl *decl) {
 
     if (!errors.hasErrorOccurred() && !decl->isInvalidDecl() &&
         decl->doesThisDeclarationHaveABody()) {
+        // Keep the definitions, so that clang does not instantiate the same
+        // functions again for other members.  cpp2v can print [Defaulted]
+        // for these members (see [ClangPrinter::isCheckedDefault]).
+        if (!keep_checked_bodies_) {
+            checked_defaults_.insert(decl);
+            for (auto *fn : speculation.implicit_definitions)
+                checked_defaults_.insert(fn);
+        }
         return true;
     }
 
@@ -407,7 +415,9 @@ void ToCoqConsumer::collectDefaults(CXXRecordDecl *rd) {
                 continue;
             // Without elaboration, do not define a trivial member: it prints
             // as [Defaulted] without a definition (see [printUndefinedDefault]
-            // in <<PrintDecl.cpp>>).
+            // in <<PrintDecl.cpp>>).  With elaboration, define it: BRiCk gives
+            // no meaning to [Defaulted] for some trivial members, for example
+            // a default constructor or an assignment.
             if (!elaborate_ && md->isTrivial())
                 continue;
             auto *ctor = dyn_cast<CXXConstructorDecl>(md);

@@ -20,6 +20,7 @@ type attrs = {
   elaborate : bool;
   check_types : bool;
   with_templates : bool;
+  keep_checked_bodies : bool;
 }
 
 let attributes =
@@ -34,17 +35,19 @@ let attributes =
     ]
   in
   let bool_attr name = map (fun v -> v = Some true) (bool_attribute ~name) in
-  let make ((args, with_templates), no_templates) =
+  let make (((args, with_templates), no_templates), keep_checked_bodies) =
     let ((check_duplicates, elaborate), check_types) = args in
     let with_templates = with_templates || not no_templates in
-    {check_duplicates; elaborate; check_types; with_templates}
+    {check_duplicates; elaborate; check_types; with_templates;
+     keep_checked_bodies}
   in
   let attrs =
     duplicates ++
     bool_attr "elaborate" ++
     bool_attr "check_types" ++
     bool_attr "with_templates" ++
-    bool_attr "no_templates"
+    bool_attr "no_templates" ++
+    bool_attr "keep_checked_bodies"
   in
   map make attrs
 
@@ -290,7 +293,8 @@ let duplicate_arguments check_duplicates =
   | Some Ignore -> ["-attributes"; "duplicates(ignore)"]
 
 let cpp2v_arguments (attrs : attrs) name cpp_file v_file flags =
-  let {check_duplicates; elaborate; check_types; with_templates} = attrs in
+  let {check_duplicates; elaborate; check_types; with_templates;
+       keep_checked_bodies} = attrs in
   let name = Names.Id.to_string name in
   let argv =
     ["cpp2v"; "-for-interactive"; name; "--no-sharing"] @
@@ -298,6 +302,7 @@ let cpp2v_arguments (attrs : attrs) name cpp_file v_file flags =
     (if with_templates then [] else ["--no-templates"]) @
     (if elaborate then ["--elaborate"] else ["--no-elaborate"]) @
     (if check_types then ["--check-types"] else []) @
+    (if keep_checked_bodies then ["--keep-checked-bodies"] else []) @
     duplicate_arguments check_duplicates @
     ("--" :: parse_flags flags)
   in

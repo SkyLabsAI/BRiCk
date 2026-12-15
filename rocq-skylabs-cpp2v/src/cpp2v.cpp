@@ -74,6 +74,15 @@ static cl::opt<bool> Elaborate(
              "definition is valid."),
     cl::Optional, cl::cat(Cpp2V));
 
+static cl::opt<bool> KeepCheckedBodies(
+    "keep-checked-bodies",
+    cl::desc("Print the body that clang makes for every defaulted special "
+             "member that cpp2v defines. Without this option, cpp2v prints "
+             "no body for a copy or move constructor that the program does "
+             "not use, if BRiCk computes the same initializer list. Tests "
+             "use this option to compare the two."),
+    cl::Optional, cl::cat(Cpp2V));
+
 static cl::opt<bool> Version("cpp2v-version",
                              cl::desc("print version and exit"), cl::Optional,
                              cl::ValueOptional, cl::cat(Cpp2V));
@@ -174,7 +183,7 @@ public:
             &Compiler, to_opt(VFileOutput), to_opt(Templates), to_opt(NameTest),
             Trace::fromBits(TraceBits.getBits()), Comment, !NoSharing,
             CheckTypes, !NoTemplates, !NoPruning, should_elaborate, !NoAliases,
-            to_opt(Interactive), to_opt(Attributes));
+            to_opt(Interactive), to_opt(Attributes), KeepCheckedBodies);
         return std::unique_ptr<clang::ASTConsumer>(result);
     }
 
