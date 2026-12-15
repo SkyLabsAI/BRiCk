@@ -178,10 +178,15 @@
 ; <a id="s_trivially_destructible" class="idref" href="#s_trivially_destructible"><span class="id" title="projection">s_trivially_destructible</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#bool"><span class="id" title="inductive">bool</span></a><br/>
 &nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;this&nbsp;is&nbsp;actually&nbsp;computable,&nbsp;and&nbsp;we&nbsp;could&nbsp;compute&nbsp;it&nbsp;*)</span><br/>
 ; <a id="s_delete" class="idref" href="#s_delete"><span class="id" title="projection">s_delete</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.core.html#obj_name"><span class="id" title="definition">obj_name</span></a><br/>
-&nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;the&nbsp;name&nbsp;of&nbsp;an&nbsp;class-specific&nbsp;&lt;&lt;operator&nbsp;delete&gt;&gt;&nbsp;that&nbsp;is&nbsp;used&nbsp;to&nbsp;delete<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;the&nbsp;object.&nbsp;Note,&nbsp;we&nbsp;do&nbsp;not&nbsp;need&nbsp;an&nbsp;&lt;&lt;operator&nbsp;delete<span class="inlinecode"></span>&gt;&gt;&nbsp;because&nbsp;these<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;are&nbsp;statically&nbsp;resolved&nbsp;at&nbsp;the&nbsp;call&nbsp;site&nbsp;&lt;&lt;delete<span class="inlinecode"></span>&gt;&gt;&nbsp;does&nbsp;not&nbsp;involve<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;&lt;virtual&gt;&gt;&nbsp;dispatch.&nbsp;*)</span><br/>
+&nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;for&nbsp;a&nbsp;class&nbsp;with&nbsp;a&nbsp;&lt;&lt;virtual&gt;&gt;&nbsp;destructor&nbsp;that&nbsp;is&nbsp;not&nbsp;deleted,&nbsp;the<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;deallocation&nbsp;function&nbsp;that&nbsp;the&nbsp;destructor&nbsp;selects<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(&lt;https://eel.is/c++draft/class.dtor15>): a class-specific
+     <<operator delete>> or a global one. A plain <<delete>> of an object of
+     this dynamic type calls it. [None] for other classes, and if the lookup
+     fails. cpp2v finds it from the declaration of the destructor, so it is the
+     same in each translation unit. Note, we do not need an
+     <<operator delete[]>> because these are statically resolved at the call
+     site <<delete[]>> does not involve <<virtual>> dispatch. *)</span><br/>
 ; <a id="s_layout" class="idref" href="#s_layout"><span class="id" title="projection">s_layout</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#LayoutType"><span class="id" title="inductive">LayoutType</span></a><br/>
 &nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;the&nbsp;type&nbsp;of&nbsp;layout&nbsp;semantics&nbsp;*)</span><br/>
 <span class="comment">(*&nbsp;The&nbsp;remaining&nbsp;fields&nbsp;are&nbsp;implementation-dependent.&nbsp;They&nbsp;might&nbsp;be&nbsp;mandated&nbsp;by&nbsp;the&nbsp;per-platform&nbsp;ABI.&nbsp;*)</span><br/>

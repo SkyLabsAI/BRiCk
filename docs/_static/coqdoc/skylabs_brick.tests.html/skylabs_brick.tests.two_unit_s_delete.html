@@ -1,0 +1,268 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.two_unit_s_delete</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+</div>
+
+<div class="doc">
+Regression test: two translation units that include the same class
+    definition give the same <span class="inlinecode"><span class="id" title="abbreviation">GlobDecl</span></span>, also when only one of them defines
+    the <code>virtual</code> destructor.
+
+<div class="paragraph"> </div>
+
+    <span class="inlinecode"><span class="id" title="projection">s_delete</span></span> (and <span class="inlinecode"><span class="id" title="projection">o_delete</span></span>) is the deallocation function that the
+    definition of a <code>virtual</code> destructor selects
+    (&lt;https://eel.is/c++draft/class.dtor15>). Clang selects it only in a
+    translation unit that defines the destructor. cpp2v now does the same
+    lookup in each translation unit. Before, [unit1] had [s_delete = None],
+    and [unit1 ⊧ σ] and [unit2 ⊧ σ] gave [False], because [GlobDecl_le]
+    compares class definitions with equality (brick-lean reproducer bk53,
+    "Side finding"). 
+</div>
+<div class="code">
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.semantics</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.logic.new_delete</span>.<br/>
+
+<br/>
+<span class="comment">(*&nbsp;Both&nbsp;units&nbsp;have&nbsp;the&nbsp;same&nbsp;class&nbsp;definitions,&nbsp;as&nbsp;from&nbsp;one&nbsp;header.&nbsp;<span class="inlinecode"><span class="id" title="var">O</span></span>&nbsp;and<br/>
+&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">PO</span></span>&nbsp;have&nbsp;a&nbsp;bit-field,&nbsp;so&nbsp;cpp2v&nbsp;prints&nbsp;them&nbsp;as&nbsp;opaque&nbsp;records.&nbsp;<span class="inlinecode"><span class="id" title="var">PB</span></span>,&nbsp;<span class="inlinecode"><span class="id" title="var">PA</span></span><br/>
+&nbsp;&nbsp;&nbsp;(and&nbsp;<span class="inlinecode"><span class="id" title="var">PD</span></span>,&nbsp;which&nbsp;inherits&nbsp;it),&nbsp;<span class="inlinecode"><span class="id" title="var">FR</span></span>&nbsp;and&nbsp;<span class="inlinecode"><span class="id" title="var">PO</span></span>&nbsp;have&nbsp;a&nbsp;private&nbsp;or&nbsp;protected<br/>
+&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">operator</span></span> <span class="inlinecode"><span class="id" title="var">delete</span></span>;&nbsp;<span class="inlinecode"><span class="id" title="var">AL</span></span>&nbsp;is&nbsp;over-aligned.&nbsp;*)</span><br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unit1</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">B</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">B</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">D</span> : <span class="id" title="var">B</span> { };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">I</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">I</span>() {} };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">P</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Q</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; ~<span class="id" title="var">Q</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">M</span> { <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">virtual</span> ~<span class="id" title="var">M</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">T</span> { <span class="id" title="var">virtual</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>(); <span class="id" title="var">virtual</span> ~<span class="id" title="var">T</span>() = <span class="id" title="var">default</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">K</span> { <span class="id" title="var">virtual</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">O</span> { <span class="id" title="var">int</span> <span class="id" title="var">b</span> : 3; <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">virtual</span> ~<span class="id" title="var">O</span>(); };<br/>
+<span class="id" title="var">class</span> <span class="id" title="var">PB</span> { <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">public</span>: <span class="id" title="var">virtual</span> ~<span class="id" title="var">PB</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">PA</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">PA</span>(); <span class="id" title="var">protected</span>: <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">PD</span> : <span class="id" title="var">PA</span> { ~<span class="id" title="var">PD</span>(); };<br/>
+<span class="id" title="var">class</span> <span class="id" title="var">FR</span> { <span class="id" title="var">friend</span> <span class="id" title="var">void</span> <span class="id" title="var">g</span>(); <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">public</span>: <span class="id" title="var">virtual</span> ~<span class="id" title="var">FR</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">PO</span> { <span class="id" title="var">int</span> <span class="id" title="var">b</span> : 3; <span class="id" title="var">virtual</span> ~<span class="id" title="var">PO</span>(); <span class="id" title="var">private</span>: <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(64) <span class="id" title="var">AL</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">AL</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">DL</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">DL</span>() = <span class="id" title="var">delete</span>; };<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">TT</span> { <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">virtual</span> ~<span class="id" title="var">TT</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">UT</span> { <span class="id" title="var">TT</span>&lt;<span class="id" title="var">int</span>&gt; <span class="id" title="var">m</span>; };<br/>
+<span class="id" title="var">namespace</span> <span class="id" title="var">ns</span> { <span class="id" title="keyword">struct</span> <span class="id" title="var">NB</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">NB</span>(); }; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">test</span>() {}<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">destructors</span> <span class="id" title="keyword">of</span> <span class="id" title="var">B</span> <span class="id" title="var">and</span> <span class="id" title="var">M</span> <span class="id" title="var">are</span> <span class="id" title="var">not</span> <span class="id" title="var">defined</span> <span class="id" title="tactic">in</span> <span class="id" title="var">this</span> <span class="id" title="var">unit</span>.<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">delete_b</span>(<span class="id" title="var">B</span>* <span class="id" title="var">b</span>) { <span class="id" title="var">delete</span> <span class="id" title="var">b</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">delete_m</span>(<span class="id" title="var">M</span>* <span class="id" title="var">m</span>) { <span class="id" title="var">delete</span> <span class="id" title="var">m</span>; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unit2</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">B</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">B</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">D</span> : <span class="id" title="var">B</span> { };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">I</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">I</span>() {} };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">P</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Q</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; ~<span class="id" title="var">Q</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">M</span> { <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">virtual</span> ~<span class="id" title="var">M</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">T</span> { <span class="id" title="var">virtual</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>(); <span class="id" title="var">virtual</span> ~<span class="id" title="var">T</span>() = <span class="id" title="var">default</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">K</span> { <span class="id" title="var">virtual</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">O</span> { <span class="id" title="var">int</span> <span class="id" title="var">b</span> : 3; <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">virtual</span> ~<span class="id" title="var">O</span>(); };<br/>
+<span class="id" title="var">class</span> <span class="id" title="var">PB</span> { <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">public</span>: <span class="id" title="var">virtual</span> ~<span class="id" title="var">PB</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">PA</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">PA</span>(); <span class="id" title="var">protected</span>: <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">PD</span> : <span class="id" title="var">PA</span> { ~<span class="id" title="var">PD</span>(); };<br/>
+<span class="id" title="var">class</span> <span class="id" title="var">FR</span> { <span class="id" title="var">friend</span> <span class="id" title="var">void</span> <span class="id" title="var">g</span>(); <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">public</span>: <span class="id" title="var">virtual</span> ~<span class="id" title="var">FR</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">PO</span> { <span class="id" title="var">int</span> <span class="id" title="var">b</span> : 3; <span class="id" title="var">virtual</span> ~<span class="id" title="var">PO</span>(); <span class="id" title="var">private</span>: <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(64) <span class="id" title="var">AL</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">AL</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">DL</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">DL</span>() = <span class="id" title="var">delete</span>; };<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">TT</span> { <span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>*); <span class="id" title="var">virtual</span> ~<span class="id" title="var">TT</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">UT</span> { <span class="id" title="var">TT</span>&lt;<span class="id" title="var">int</span>&gt; <span class="id" title="var">m</span>; };<br/>
+<span class="id" title="var">namespace</span> <span class="id" title="var">ns</span> { <span class="id" title="keyword">struct</span> <span class="id" title="var">NB</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">NB</span>(); }; }<br/>
+<span class="id" title="var">B</span>::~<span class="id" title="var">B</span>() {}<br/>
+<span class="id" title="var">Q</span>::~<span class="id" title="var">Q</span>() {}<br/>
+<span class="id" title="var">M</span>::~<span class="id" title="var">M</span>() {}<br/>
+<span class="id" title="var">O</span>::~<span class="id" title="var">O</span>() {}<br/>
+<span class="id" title="var">PB</span>::~<span class="id" title="var">PB</span>() {}<br/>
+<span class="id" title="var">PA</span>::~<span class="id" title="var">PA</span>() {}<br/>
+<span class="id" title="var">PD</span>::~<span class="id" title="var">PD</span>() {}<br/>
+<span class="id" title="var">FR</span>::~<span class="id" title="var">FR</span>() {}<br/>
+<span class="id" title="var">PO</span>::~<span class="id" title="var">PO</span>() {}<br/>
+<span class="id" title="var">AL</span>::~<span class="id" title="var">AL</span>() {}<br/>
+<span class="id" title="var">template</span> &lt;&gt; <span class="id" title="var">TT</span>&lt;<span class="id" title="var">int</span>&gt;::~<span class="id" title="var">TT</span>() {}<br/>
+<span class="id" title="var">ns</span>::<span class="id" title="var">NB</span>::~<span class="id" title="var">NB</span>() {}<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">local</span>() { <span class="id" title="keyword">struct</span> <span class="id" title="var">LC</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">LC</span>() {} }; <span class="id" title="var">LC</span> <span class="id" title="var">l</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">K</span>::<span class="id" title="var">f</span>() {}<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">use</span>() { <span class="id" title="var">D</span> <span class="id" title="var">d</span>; <span class="id" title="var">P</span> <span class="id" title="var">p</span>; <span class="id" title="var">P</span> <span class="id" title="var">p2</span> = <span class="id" title="var">p</span>; <span class="id" title="var">p2</span> = <span class="id" title="var">p</span>; <span class="id" title="var">T</span> <span class="id" title="var">t</span>; <span class="id" title="var">K</span> <span class="id" title="var">k</span>; <span class="id" title="var">K</span> <span class="id" title="var">k2</span> = <span class="id" title="var">k</span>; <span class="id" title="var">delete</span> <span class="id" title="var">new</span> <span class="id" title="var">D</span>; <span class="id" title="var">delete</span> <span class="id" title="var">new</span> <span class="id" title="var">T</span>; }<br/>
+}}.<br/>
+
+<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="classes" class="idref" href="#classes"><span class="id" title="definition">classes</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <span class="id" title="definition">globname</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="notation">[</span>"B"<span class="id" title="notation">;</span> "D"<span class="id" title="notation">;</span> "I"<span class="id" title="notation">;</span> "P"<span class="id" title="notation">;</span> "Q"<span class="id" title="notation">;</span> "M"<span class="id" title="notation">;</span> "T"<span class="id" title="notation">;</span> "K"<span class="id" title="notation">;</span> "O"<span class="id" title="notation">;</span> "PB"<span class="id" title="notation">;</span> "PA"<span class="id" title="notation">;</span> "PD"<span class="id" title="notation">;</span> "FR"<span class="id" title="notation">;</span> "PO"<span class="id" title="notation">;</span> "AL"<span class="id" title="notation">;</span> "DL"<span class="id" title="notation">;</span> "TT&lt;int&gt;"<span class="id" title="notation">;</span> "ns::NB"<span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Each class has the same <span class="inlinecode"><span class="id" title="abbreviation">GlobDecl</span></span> in the two units. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="same_classes" class="idref" href="#same_classes"><span class="id" title="definition">same_classes</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Lists.ListDef.html#map"><span class="id" title="definition">map</span></a> (<span class="id" title="keyword">fun</span> <a id="n:1" class="idref" href="#n:1"><span class="id" title="binder">n</span></a> =&gt; <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit1"><span class="id" title="definition">unit1</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#n:1"><span class="id" title="variable">n</span></a>) <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#classes"><span class="id" title="definition">classes</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Lists.ListDef.html#map"><span class="id" title="definition">map</span></a> (<span class="id" title="keyword">fun</span> <a id="n:2" class="idref" href="#n:2"><span class="id" title="binder">n</span></a> =&gt; <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit2"><span class="id" title="definition">unit2</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#n:2"><span class="id" title="variable">n</span></a>) <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#classes"><span class="id" title="definition">classes</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+So the type table of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit1"><span class="id" title="definition">unit1</span></a></span> is in the type table of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit2"><span class="id" title="definition">unit2</span></a></span>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="unit1_types_le_unit2" class="idref" href="#unit1_types_le_unit2"><span class="id" title="definition">unit1_types_le_unit2</span></a> :<br/>
+&nbsp;&nbsp;(<span class="id" title="definition">sub_module_mismatch.compute</span> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit1"><span class="id" title="definition">unit1</span></a> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit2"><span class="id" title="definition">unit2</span></a>).(<span class="id" title="projection">sub_module_mismatch.type_mismatches</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="delete_of" class="idref" href="#delete_of"><span class="id" title="definition">delete_of</span></a> (<a id="tu:3" class="idref" href="#tu:3"><span class="id" title="binder">tu</span></a> : <span class="id" title="record">translation_unit</span>) (<a id="n:4" class="idref" href="#n:4"><span class="id" title="binder">n</span></a> : <span class="id" title="definition">globname</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="definition">obj_name</span>) :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#tu:3"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#n:4"><span class="id" title="variable">n</span></a> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Gstruct</span> <span class="id" title="var">s</span>) =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">s</span>.(<span class="id" title="projection">s_delete</span>)<br/>
+&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Gopaque</span> <span class="id" title="var">o</span>) =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">o</span>.(<span class="id" title="projection">o_delete</span>)<br/>
+&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<span class="inlinecode"><a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit1"><span class="id" title="definition">unit1</span></a></span> knows the deallocation functions of the destructors that it does
+    not define. A class without a <code>virtual</code> destructor has none. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="delete_in_unit1" class="idref" href="#delete_in_unit1"><span class="id" title="definition">delete_in_unit1</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Lists.ListDef.html#map"><span class="id" title="definition">map</span></a> (<a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#delete_of"><span class="id" title="definition">delete_of</span></a> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit1"><span class="id" title="definition">unit1</span></a>) <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#classes"><span class="id" title="definition">classes</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">[</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "operator delete(void*, unsigned long)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "operator delete(void*, unsigned long)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "operator delete(void*, unsigned long)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "M::operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "operator delete(void*, unsigned long)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "O::operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<span class="comment">(*&nbsp;A&nbsp;private&nbsp;or&nbsp;protected&nbsp;<span class="inlinecode"><span class="id" title="var">operator</span></span> <span class="inlinecode"><span class="id" title="var">delete</span></span>&nbsp;is&nbsp;accessible&nbsp;in&nbsp;the&nbsp;destructor.&nbsp;*)</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "PB::operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "PA::operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "PA::operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "FR::operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "PO::operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "operator delete(void*, unsigned long, enum std::align_val_t)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<span class="comment">(*&nbsp;A&nbsp;deleted&nbsp;destructor&nbsp;has&nbsp;no&nbsp;deallocation&nbsp;function.&nbsp;*)</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<span class="comment">(*&nbsp;A&nbsp;class&nbsp;template&nbsp;specialization,&nbsp;and&nbsp;a&nbsp;class&nbsp;in&nbsp;a&nbsp;namespace.&nbsp;*)</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "TT&lt;int&gt;::operator delete(void*)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "operator delete(void*, unsigned long)"%<span class="id" title="var">cpp_name</span>)<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<code>delete m</code> in <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit1"><span class="id" title="definition">unit1</span></a></span> calls <code>M::operator delete</code>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="delete_for_unit1" class="idref" href="#delete_for_unit1"><span class="id" title="definition">delete_for_unit1</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">delete_operator.delete_for</span> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit1"><span class="id" title="definition">unit1</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> "operator delete(void*, unsigned long)" "M" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"M::operator delete(void*)"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="constructor">delete_operator.mk</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="comment">(*&nbsp;<span class="inlinecode"><span class="id" title="var">unit0</span></span>&nbsp;has&nbsp;no&nbsp;&lt;&lt;new&gt;&gt;&nbsp;or&nbsp;&lt;&lt;delete&gt;&gt;&nbsp;expression.&nbsp;The&nbsp;lookup&nbsp;for&nbsp;<span class="inlinecode"><span class="id" title="var">B</span></span>&nbsp;and&nbsp;<span class="inlinecode"><span class="id" title="var">AL</span></span><br/>
+&nbsp;&nbsp;&nbsp;declares&nbsp;the&nbsp;global&nbsp;deallocation&nbsp;functions,&nbsp;so&nbsp;cpp2v&nbsp;prints&nbsp;them,&nbsp;and<br/>
+&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">delete_for</span></span>&nbsp;finds&nbsp;them&nbsp;in&nbsp;<span class="inlinecode"><span class="id" title="var">unit0</span></span>.&nbsp;*)</span><br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unit0</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">B</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">B</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(64) <span class="id" title="var">AL</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">AL</span>(); };<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">test</span>() {}<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="delete_for_unit0" class="idref" href="#delete_for_unit0"><span class="id" title="definition">delete_for_unit0</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">delete_operator.delete_for</span> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit0"><span class="id" title="definition">unit0</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> "operator delete(void*, unsigned long)" "B" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"operator delete(void*, unsigned long)"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="constructor">delete_operator.mk</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="delete_for_unit0_aligned" class="idref" href="#delete_for_unit0_aligned"><span class="id" title="definition">delete_for_unit0_aligned</span></a> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#__cpp_prog"><span class="id" title="section">:</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#is_Some"><span class="id" title="definition">is_Some</span></a> (<span class="id" title="definition">delete_operator.delete_for</span> <a class="idref" href="skylabs_brick.tests.two_unit_s_delete.html#unit0"><span class="id" title="definition">unit0</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> "operator delete(void*, unsigned long)" "AL").<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">eexists</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="comment">(*&nbsp;cpp2v&nbsp;refuses&nbsp;a&nbsp;unit&nbsp;where&nbsp;its&nbsp;own&nbsp;lookup&nbsp;selects&nbsp;a&nbsp;type-aware<br/>
+&nbsp;&nbsp;&nbsp;&lt;&lt;operator&nbsp;delete&gt;&gt;&nbsp;(Clang's&nbsp;implementation&nbsp;of&nbsp;P2719):&nbsp;such&nbsp;a&nbsp;declaration&nbsp;can&nbsp;come&nbsp;after<br/>
+&nbsp;&nbsp;&nbsp;the&nbsp;definition&nbsp;of&nbsp;the&nbsp;destructor&nbsp;in&nbsp;another&nbsp;unit,&nbsp;where&nbsp;Clang&nbsp;selects&nbsp;a<br/>
+&nbsp;&nbsp;&nbsp;different&nbsp;function,&nbsp;so&nbsp;cpp2v&nbsp;cannot&nbsp;know&nbsp;which&nbsp;function&nbsp;the&nbsp;program&nbsp;calls.&nbsp;*)</span><br/>
+<span class="id" title="var">Fail</span> <span class="id" title="var">cpp.prog</span> <span class="id" title="var">type_aware</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu -Wno-ext-cxx-type-aware-allocators" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+#<span class="id" title="var">include</span> &lt;<span class="id" title="var">new</span>&gt;<br/>
+#<span class="id" title="var">include</span> &lt;<span class="id" title="var">type_traits</span>&gt;<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">TA</span> { <span class="id" title="var">virtual</span> ~<span class="id" title="var">TA</span>(); };<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">type_identity</span>&lt;<span class="id" title="var">T</span>&gt;, <span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span>);<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">std</span>::<span class="id" title="var">type_identity</span>&lt;<span class="id" title="var">T</span>&gt;, <span class="id" title="var">void</span> *, <span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span>) <span class="id" title="var">noexcept</span>;<br/>
+}}.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>
