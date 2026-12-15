@@ -46,7 +46,8 @@
               s_overrides := [("B::~B()"%cpp_name, "D::~D()"%cpp_name)];
               s_dtor := "D::~D()";
               s_trivially_destructible := false;
-              s_delete := None;
+              s_delete :=
+                Some "operator delete(void*, unsigned long)"%cpp_name;
               s_layout := Unspecified;
               s_size := 16;
               s_alignment := 8;

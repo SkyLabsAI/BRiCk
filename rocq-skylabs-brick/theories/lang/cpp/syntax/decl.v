@@ -120,10 +120,15 @@ Record Struct' : Set := Build_Struct
 ; s_trivially_destructible : bool
   (* ^ this is actually computable, and we could compute it *)
 ; s_delete : option obj_name
-  (* ^ the name of an class-specific <<operator delete>> that is used to delete
-     the object. Note, we do not need an <<operator delete[]>> because these
-     are statically resolved at the call site <<delete[]>> does not involve
-     <<virtual>> dispatch. *)
+  (* ^ for a class with a <<virtual>> destructor that is not deleted, the
+     deallocation function that the destructor selects
+     (<https://eel.is/c++draft/class.dtor#15>): a class-specific
+     <<operator delete>> or a global one. A plain <<delete>> of an object of
+     this dynamic type calls it. [None] for other classes, and if the lookup
+     fails. cpp2v finds it from the declaration of the destructor, so it is the
+     same in each translation unit. Note, we do not need an
+     <<operator delete[]>> because these are statically resolved at the call
+     site <<delete[]>> does not involve <<virtual>> dispatch. *)
 ; s_layout : LayoutType
   (* ^ the type of layout semantics *)
 (* The remaining fields are implementation-dependent. They might be mandated by the per-platform ABI. *)
