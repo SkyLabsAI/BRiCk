@@ -51,14 +51,14 @@
 </div>
 
 <div class="doc">
-<a id="lab6"></a><h1 class="section">Syntax of <code>dynamic_cast</code> and <code>typeid</code></h1>
+<a id="lab7"></a><h1 class="section">Syntax of <code>dynamic_cast</code> and <code>typeid</code></h1>
 
 
 <div class="paragraph"> </div>
 
     The AST cpp2v prints for <code>dynamic_cast</code> (to a pointer, a reference,
     <code>void*</code>, and an upcast), for <code>typeid</code> (<span class="inlinecode"><span class="id" title="constructor">Etypeid</span></span>), and the
-    <span class="inlinecode"><span class="id" title="var">s_nonpublic_bases</span></span> of classes with non-public bases. The
+    <span class="inlinecode"><span class="id" title="projection">s_nonpublic_bases</span></span> of classes with non-public bases. The
     <code>std::type_info</code> declaration stands in for <code>typeinfo</code>. 
 </div>
 <div class="code">
@@ -112,7 +112,7 @@
 </div>
 
 <div class="doc">
-<a id="lab7"></a><h2 class="section"><code>dynamic_cast</code></h2>
+<a id="lab8"></a><h2 class="section"><code>dynamic_cast</code></h2>
 
 </div>
 <div class="code">
@@ -125,7 +125,7 @@
 </div>
 
 <div class="doc">
-<a id="lab8"></a><h2 class="section"><code>typeid</code></h2>
+<a id="lab9"></a><h2 class="section"><code>typeid</code></h2>
 
 </div>
 <div class="code">
@@ -155,7 +155,7 @@ The type operands of <code>typeid(int)</code>, <code>typeid(const int&amp;)</cod
 </div>
 
 <div class="doc">
-<a id="lab9"></a><h2 class="section">Base access (<span class="inlinecode"><span class="id" title="var">s_nonpublic_bases</span></span>)</h2>
+<a id="lab10"></a><h2 class="section">Base access (<span class="inlinecode"><span class="id" title="projection">s_nonpublic_bases</span></span>)</h2>
 
 </div>
 <div class="code">

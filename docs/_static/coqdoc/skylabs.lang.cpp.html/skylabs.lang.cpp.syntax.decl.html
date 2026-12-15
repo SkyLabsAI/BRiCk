@@ -108,7 +108,7 @@
 </div>
 
 <div class="doc">
-<a id="lab406"></a><h2 class="section">Type Declarations</h2>
+<a id="lab431"></a><h2 class="section">Type Declarations</h2>
 
 <div class="paragraph"> </div>
 
@@ -193,8 +193,9 @@
 &nbsp;&nbsp;&nbsp;only&nbsp;to&nbsp;keep&nbsp;the&nbsp;fields&nbsp;above&nbsp;in&nbsp;their&nbsp;established&nbsp;order.&nbsp;*)</span><br/>
 ; <a id="s_nonpublic_bases" class="idref" href="#s_nonpublic_bases"><span class="id" title="projection">s_nonpublic_bases</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.core.html#classname"><span class="id" title="abbreviation">classname</span></a><br/>
 &nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;direct&nbsp;bases&nbsp;inherited&nbsp;&lt;&lt;private&gt;&gt;&nbsp;or&nbsp;&lt;&lt;protected&gt;&gt;;&nbsp;any&nbsp;base&nbsp;not<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;listed&nbsp;is&nbsp;public.&nbsp;Bases&nbsp;are&nbsp;non-virtual&nbsp;(cpp2v&nbsp;rejects&nbsp;virtual&nbsp;bases),<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;and&nbsp;a&nbsp;class&nbsp;cannot&nbsp;name&nbsp;the&nbsp;same&nbsp;direct&nbsp;base&nbsp;twice&nbsp;(<span class="inlinecode"><span class="id" title="var">class.mi</span></span>/3).<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;listed&nbsp;is&nbsp;public.&nbsp;Bases&nbsp;are&nbsp;non-virtual:&nbsp;in&nbsp;the&nbsp;<span class="inlinecode"><span class="id" title="var">vs_struct</span></span>&nbsp;of&nbsp;a<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">Gvstruct</span></span>,&nbsp;only&nbsp;its&nbsp;non-virtual&nbsp;bases&nbsp;are&nbsp;listed,&nbsp;like&nbsp;<span class="inlinecode"><span class="id" title="var">s_bases</span></span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;A&nbsp;class&nbsp;cannot&nbsp;name&nbsp;the&nbsp;same&nbsp;direct&nbsp;base&nbsp;twice&nbsp;(<span class="inlinecode"><span class="id" title="var">class.mi</span></span>/3).<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;&lt;dynamic_cast&gt;&gt;&nbsp;needs&nbsp;this&nbsp;to&nbsp;tell&nbsp;public&nbsp;bases&nbsp;apart&nbsp;(<span class="inlinecode"><span class="id" title="var">expr.dynamic.cast</span></span>/9).&nbsp;*)</span><br/>
 }.<br/>
 <span class="id" title="keyword">Notation</span> <a id="Struct" class="idref" href="#Struct"><span class="id" title="abbreviation">Struct</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Struct'"><span class="id" title="record">Struct'</span></a>.<br/>
@@ -232,6 +233,61 @@
 #[<span class="id" title="var">global</span>] <span class="id" title="var">Arguments</span> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#has_virtual_dtor"><span class="id" title="definition">has_virtual_dtor</span></a> <span class="id" title="var">_</span> : <span class="id" title="tactic">assert</span>.<br/>
 
 <br/>
+</div>
+
+<div class="doc">
+A class with <code>virtual</code> base classes (direct or indirect).
+
+<div class="paragraph"> </div>
+
+    Each virtual base class occurs once in a complete object, at an offset
+    that depends on the most-derived class, so such a class has two layouts:
+<ul class="doclist">
+<li> its <i>non-virtual part</i>: its fields and its (direct) non-virtual base
+      classes. This is what a base-class subobject of this type occupies.
+
+</li>
+<li> the <i>complete object</i>: the non-virtual part plus one subobject for each
+      virtual base class.
+
+</li>
+</ul>
+
+<div class="paragraph"> </div>
+
+    <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.decl.html#vs_struct"><span class="id" title="projection">vs_struct</span></a></span> describes the non-virtual part exactly as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Struct"><span class="id" title="abbreviation">Struct</span></a></span> does for
+    an ordinary class, except that <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.decl.html#s_size"><span class="id" title="projection">s_size</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.decl.html#s_alignment"><span class="id" title="projection">s_alignment</span></a></span> are those of a
+    complete object (i.e. <code>sizeof</code> and <code>alignof</code>). 
+</div>
+<div class="code">
+<span class="id" title="keyword">Record</span> <a id="VStruct'" class="idref" href="#VStruct'"><span class="id" title="record">VStruct'</span></a> : <span class="id" title="keyword">Set</span> := <span class="id" title="var">Build_VStruct</span><br/>
+{ <a id="vs_struct" class="idref" href="#vs_struct"><span class="id" title="projection">vs_struct</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Struct"><span class="id" title="abbreviation">Struct</span></a><br/>
+&nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;the&nbsp;non-virtual&nbsp;part.&nbsp;<span class="inlinecode"><span class="id" title="var">s_bases</span></span>&nbsp;lists&nbsp;only&nbsp;the&nbsp;direct&nbsp;_non-virtual_<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;base&nbsp;classes.&nbsp;*)</span><br/>
+; <a id="vs_vbases" class="idref" href="#vs_vbases"><span class="id" title="projection">vs_vbases</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.core.html#classname"><span class="id" title="abbreviation">classname</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#11c698c8685bb8ab1cf725545c085ac4"><span class="id" title="notation">*</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#LayoutInfo"><span class="id" title="record">LayoutInfo</span></a>)<br/>
+&nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;all&nbsp;virtual&nbsp;base&nbsp;classes,&nbsp;direct&nbsp;and&nbsp;indirect,&nbsp;in&nbsp;initialization&nbsp;order<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(depth-first,&nbsp;left-to-right),&nbsp;each&nbsp;with&nbsp;its&nbsp;offset&nbsp;in&nbsp;a&nbsp;complete&nbsp;object<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;of&nbsp;this&nbsp;class.&nbsp;The&nbsp;offsets&nbsp;are&nbsp;implementation-dependent.&nbsp;*)</span><br/>
+; <a id="vs_nv_alignment" class="idref" href="#vs_nv_alignment"><span class="id" title="projection">vs_nv_alignment</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#N"><span class="id" title="inductive">N</span></a><br/>
+&nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;alignment&nbsp;of&nbsp;the&nbsp;non-virtual&nbsp;part&nbsp;*)</span><br/>
+; <a id="vs_nonpublic_vbases" class="idref" href="#vs_nonpublic_vbases"><span class="id" title="projection">vs_nonpublic_vbases</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.core.html#classname"><span class="id" title="abbreviation">classname</span></a><br/>
+&nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;the&nbsp;virtual&nbsp;bases&nbsp;(in&nbsp;<span class="inlinecode"><span class="id" title="var">vs_vbases</span></span>)&nbsp;that&nbsp;are&nbsp;not&nbsp;public&nbsp;bases&nbsp;of&nbsp;this<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;class.&nbsp;A&nbsp;virtual&nbsp;base&nbsp;can&nbsp;be&nbsp;reached&nbsp;along&nbsp;several&nbsp;paths,&nbsp;and&nbsp;it&nbsp;is&nbsp;a<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;public&nbsp;base&nbsp;if&nbsp;one&nbsp;of&nbsp;these&nbsp;paths&nbsp;has&nbsp;only&nbsp;public&nbsp;steps<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(<span class="inlinecode"><span class="id" title="var">class.paths</span></span>/1).&nbsp;&lt;&lt;dynamic_cast&gt;&gt;&nbsp;needs&nbsp;this&nbsp;to&nbsp;tell&nbsp;public&nbsp;bases<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;apart&nbsp;(<span class="inlinecode"><span class="id" title="var">expr.dynamic.cast</span></span>/9).&nbsp;*)</span><br/>
+; <a id="vs_mixed_access_vbases" class="idref" href="#vs_mixed_access_vbases"><span class="id" title="projection">vs_mixed_access_vbases</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.core.html#classname"><span class="id" title="abbreviation">classname</span></a><br/>
+&nbsp;&nbsp;<span class="comment">(*&nbsp;^&nbsp;the&nbsp;virtual&nbsp;bases&nbsp;(in&nbsp;<span class="inlinecode"><span class="id" title="var">vs_vbases</span></span>)&nbsp;that&nbsp;a&nbsp;path&nbsp;with&nbsp;only&nbsp;public&nbsp;steps<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;and&nbsp;a&nbsp;path&nbsp;with&nbsp;a&nbsp;non-public&nbsp;step&nbsp;both&nbsp;reach.&nbsp;They&nbsp;are&nbsp;public&nbsp;bases.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Clang&nbsp;does&nbsp;not&nbsp;compute&nbsp;the&nbsp;hint&nbsp;of&nbsp;a&nbsp;&lt;&lt;dynamic_cast&gt;&gt;&nbsp;correctly&nbsp;through<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;such&nbsp;a&nbsp;base&nbsp;(see&nbsp;<span class="inlinecode"><span class="id" title="var">cast_ok</span></span>&nbsp;in&nbsp;<span class="inlinecode"><span class="id" title="var">logic</span>/<span class="id" title="var">dynamic_cast.v</span></span>).&nbsp;*)</span><br/>
+}.<br/>
+<span class="id" title="keyword">Notation</span> <a id="VStruct" class="idref" href="#VStruct"><span class="id" title="abbreviation">VStruct</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#VStruct'"><span class="id" title="record">VStruct'</span></a>.<br/>
+#[<span class="id" title="var">global</span>] <span class="id" title="var">Arguments</span> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Build_VStruct"><span class="id" title="constructor">Build_VStruct</span></a> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> : <span class="id" title="tactic">assert</span>.<br/>
+#[<span class="id" title="var">global</span>] <span class="id" title="keyword">Instance</span> <a id="VStruct_eq_dec" class="idref" href="#VStruct_eq_dec"><span class="id" title="instance">VStruct_eq_dec</span></a> : <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#EqDecision"><span class="id" title="abbreviation">EqDecision</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#VStruct"><span class="id" title="abbreviation">VStruct</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="var">solve_decision</span>. <span class="id" title="keyword">Defined</span>.<br/>
+
+<br/>
 <span class="id" title="keyword">Variant</span> <a id="Ctor_type" class="idref" href="#Ctor_type"><span class="id" title="inductive">Ctor_type</span></a> : <span class="id" title="keyword">Set</span> := <a id="Ct_Complete" class="idref" href="#Ct_Complete"><span class="id" title="constructor">Ct_Complete</span></a> | <a id="Ct_Base" class="idref" href="#Ct_Base"><span class="id" title="constructor">Ct_Base</span></a> | <a id="Ct_alloc" class="idref" href="#Ct_alloc"><span class="id" title="constructor">Ct_alloc</span></a> | <a id="Ct_Comdat" class="idref" href="#Ct_Comdat"><span class="id" title="constructor">Ct_Comdat</span></a>.<br/>
 #[<span class="id" title="var">global</span>] <span class="id" title="keyword">Instance</span>: <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#EqDecision"><span class="id" title="abbreviation">EqDecision</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Ctor_type"><span class="id" title="inductive">Ctor_type</span></a>.<br/>
 <span class="id" title="keyword">Proof</span>. <span class="id" title="var">solve_decision</span>. <span class="id" title="keyword">Defined</span>.<br/>
@@ -240,7 +296,7 @@
 </div>
 
 <div class="doc">
-<a id="lab407"></a><h2 class="section">Value Declarations</h2>
+<a id="lab432"></a><h2 class="section">Value Declarations</h2>
 
 </div>
 <div class="code">
@@ -311,7 +367,7 @@ Allowed to throw exceptions. </div>
 
 <br/>
 &nbsp;&nbsp;#[<span class="id" title="var">global</span>] <span class="id" title="keyword">Instance</span>: <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#SubsetEq"><span class="id" title="class">SubsetEq</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.t"><span class="id" title="inductive">t</span></a> :=<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">fun</span> <a id="a:56" class="idref" href="#a:56"><span class="id" title="binder">a</span></a> <a id="b:57" class="idref" href="#b:57"><span class="id" title="binder">b</span></a> =&gt; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#a:56"><span class="id" title="variable">a</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.Unknown"><span class="id" title="constructor">Unknown</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#f031fe1957c4a4a8e217aa46af2b4e25"><span class="id" title="notation">\/</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#a:56"><span class="id" title="variable">a</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#b:57"><span class="id" title="variable">b</span></a>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">fun</span> <a id="a:62" class="idref" href="#a:62"><span class="id" title="binder">a</span></a> <a id="b:63" class="idref" href="#b:63"><span class="id" title="binder">b</span></a> =&gt; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#a:62"><span class="id" title="variable">a</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.Unknown"><span class="id" title="constructor">Unknown</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#f031fe1957c4a4a8e217aa46af2b4e25"><span class="id" title="notation">\/</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#a:62"><span class="id" title="variable">a</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#b:63"><span class="id" title="variable">b</span></a>.<br/>
 &nbsp;&nbsp;#[<span class="id" title="var">global</span>] <span class="id" title="keyword">Instance</span>: <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#RelDecision"><span class="id" title="class">RelDecision</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#40b8d1ad8493c44b056a74186806c302"><span class="id" title="notation">(⊆@{</span></a><a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.t"><span class="id" title="inductive">t</span></a><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#40b8d1ad8493c44b056a74186806c302"><span class="id" title="notation">})</span></a>.<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">intros</span> [ | | ]  [ | | ]; <span class="id" title="tactic">compute</span>; <span class="id" title="tactic">intuition</span> <span class="id" title="tactic">congruence</span>. <span class="id" title="keyword">Defined</span>.<br/>
 &nbsp;&nbsp;#[<span class="id" title="var">global</span>] <span class="id" title="keyword">Instance</span>: <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Classes.RelationClasses.html#Reflexive"><span class="id" title="class">Reflexive</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#40b8d1ad8493c44b056a74186806c302"><span class="id" title="notation">(⊆@{</span></a><a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.t"><span class="id" title="inductive">t</span></a><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#40b8d1ad8493c44b056a74186806c302"><span class="id" title="notation">})</span></a>.<br/>
@@ -321,16 +377,16 @@ Allowed to throw exceptions. </div>
 
 <br/>
 &nbsp;&nbsp;<span class="id" title="keyword">Import</span> <span class="id" title="module">PrimInt63</span>.<br/>
-&nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="exception_spec.prim_tag" class="idref" href="#exception_spec.prim_tag"><span class="id" title="definition">prim_tag</span></a> (<a id="r:58" class="idref" href="#r:58"><span class="id" title="binder">r</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.t"><span class="id" title="inductive">exception_spec.t</span></a>) : <span class="id" title="var">PrimInt63.int</span> :=<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#r:58"><span class="id" title="variable">r</span></a> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="exception_spec.prim_tag" class="idref" href="#exception_spec.prim_tag"><span class="id" title="definition">prim_tag</span></a> (<a id="r:64" class="idref" href="#r:64"><span class="id" title="binder">r</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.t"><span class="id" title="inductive">exception_spec.t</span></a>) : <span class="id" title="var">PrimInt63.int</span> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#r:64"><span class="id" title="variable">r</span></a> <span class="id" title="keyword">with</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.Unknown"><span class="id" title="constructor">exception_spec.Unknown</span></a> =&gt; 0<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.NoThrow"><span class="id" title="constructor">exception_spec.NoThrow</span></a> =&gt; 1<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.MayThrow"><span class="id" title="constructor">exception_spec.MayThrow</span></a> =&gt; 2<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span>%<span class="id" title="var">uint63</span>.<br/>
 
 <br/>
-&nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="exception_spec.compare" class="idref" href="#exception_spec.compare"><span class="id" title="definition">compare</span></a> (<a id="x:60" class="idref" href="#x:60"><span class="id" title="binder">x</span></a> <a id="y:61" class="idref" href="#y:61"><span class="id" title="binder">y</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.t"><span class="id" title="inductive">exception_spec.t</span></a>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#comparison"><span class="id" title="inductive">comparison</span></a> :=<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">PrimInt63.compare</span> (<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.prim_tag"><span class="id" title="definition">prim_tag</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#x:60"><span class="id" title="variable">x</span></a>) (<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.prim_tag"><span class="id" title="definition">prim_tag</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#y:61"><span class="id" title="variable">y</span></a>).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="exception_spec.compare" class="idref" href="#exception_spec.compare"><span class="id" title="definition">compare</span></a> (<a id="x:66" class="idref" href="#x:66"><span class="id" title="binder">x</span></a> <a id="y:67" class="idref" href="#y:67"><span class="id" title="binder">y</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.t"><span class="id" title="inductive">exception_spec.t</span></a>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#comparison"><span class="id" title="inductive">comparison</span></a> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">PrimInt63.compare</span> (<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.prim_tag"><span class="id" title="definition">prim_tag</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#x:66"><span class="id" title="variable">x</span></a>) (<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.prim_tag"><span class="id" title="definition">prim_tag</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#y:67"><span class="id" title="variable">y</span></a>).<br/>
 
 <br/>
 &nbsp;&nbsp;#[<span class="id" title="var">global</span>] <span class="id" title="keyword">Instance</span>: <span class="id" title="class">Comparison</span> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#exception_spec.compare"><span class="id" title="definition">compare</span></a>.<br/>
@@ -344,7 +400,7 @@ Allowed to throw exceptions. </div>
 </div>
 
 <div class="doc">
-<a id="lab408"></a><h3 class="section">Functions</h3>
+<a id="lab433"></a><h3 class="section">Functions</h3>
 
 </div>
 <div class="code">
@@ -377,7 +433,7 @@ Allowed to throw exceptions. </div>
 </div>
 
 <div class="doc">
-<a id="lab409"></a><h3 class="section">Methods</h3>
+<a id="lab434"></a><h3 class="section">Methods</h3>
 
 </div>
 <div class="code">
@@ -398,15 +454,15 @@ Allowed to throw exceptions. </div>
 <span class="id" title="keyword">Proof</span>. <span class="id" title="var">solve_decision</span>. <span class="id" title="keyword">Defined</span>.<br/>
 
 <br/>
-<span class="id" title="keyword">Definition</span> <a id="static_method" class="idref" href="#static_method"><span class="id" title="definition">static_method</span></a> (<a id="m:82" class="idref" href="#m:82"><span class="id" title="binder">m</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Method"><span class="id" title="abbreviation">Method</span></a>)<br/>
+<span class="id" title="keyword">Definition</span> <a id="static_method" class="idref" href="#static_method"><span class="id" title="definition">static_method</span></a> (<a id="m:88" class="idref" href="#m:88"><span class="id" title="binder">m</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Method"><span class="id" title="abbreviation">Method</span></a>)<br/>
 &nbsp;&nbsp;: <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Func"><span class="id" title="abbreviation">Func</span></a> :=<br/>
-&nbsp;&nbsp;{| <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_return"><span class="id" title="projection">f_return</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:82"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_return"><span class="id" title="projection">m_return</span></a>)<br/>
-&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_params"><span class="id" title="projection">f_params</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:82"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_params"><span class="id" title="projection">m_params</span></a>)<br/>
-&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_cc"><span class="id" title="projection">f_cc</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:82"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_cc"><span class="id" title="projection">m_cc</span></a>)<br/>
-&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_arity"><span class="id" title="projection">f_arity</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:82"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_arity"><span class="id" title="projection">m_arity</span></a>)<br/>
-&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_exception"><span class="id" title="projection">f_exception</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:82"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_exception"><span class="id" title="projection">m_exception</span></a>)<br/>
-&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_attrs"><span class="id" title="projection">f_attrs</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:82"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_attrs"><span class="id" title="projection">m_attrs</span></a>)<br/>
-&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_body"><span class="id" title="projection">f_body</span></a> := <span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:82"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_body"><span class="id" title="projection">m_body</span></a>) <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;{| <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_return"><span class="id" title="projection">f_return</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:88"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_return"><span class="id" title="projection">m_return</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_params"><span class="id" title="projection">f_params</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:88"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_params"><span class="id" title="projection">m_params</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_cc"><span class="id" title="projection">f_cc</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:88"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_cc"><span class="id" title="projection">m_cc</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_arity"><span class="id" title="projection">f_arity</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:88"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_arity"><span class="id" title="projection">m_arity</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_exception"><span class="id" title="projection">f_exception</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:88"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_exception"><span class="id" title="projection">m_exception</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_attrs"><span class="id" title="projection">f_attrs</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:88"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_attrs"><span class="id" title="projection">m_attrs</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;; <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#f_body"><span class="id" title="projection">f_body</span></a> := <span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m:88"><span class="id" title="variable">m</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#m_body"><span class="id" title="projection">m_body</span></a>) <span class="id" title="keyword">with</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#UserDefined"><span class="id" title="constructor">UserDefined</span></a> <span class="id" title="var">body</span> | <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#CompilerProvided"><span class="id" title="constructor">CompilerProvided</span></a> <span class="id" title="var">body</span>) =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.decl.html#Impl"><span class="id" title="constructor">Impl</span></a> <span class="id" title="var">body</span>)<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span> |}.<br/>
@@ -415,7 +471,7 @@ Allowed to throw exceptions. </div>
 </div>
 
 <div class="doc">
-<a id="lab410"></a><h3 class="section">Constructors</h3>
+<a id="lab435"></a><h3 class="section">Constructors</h3>
 
 </div>
 <div class="code">
@@ -424,7 +480,7 @@ Allowed to throw exceptions. </div>
 <span class="id" title="keyword">Variant</span> <a id="InitPath'" class="idref" href="#InitPath'"><span class="id" title="inductive">InitPath'</span></a> : <span class="id" title="keyword">Set</span> :=<br/>
 | <a id="InitBase" class="idref" href="#InitBase"><span class="id" title="constructor">InitBase</span></a> (<span class="id" title="var">_</span> : <a class="idref" href="skylabs.lang.cpp.syntax.core.html#classname"><span class="id" title="abbreviation">classname</span></a>)<br/>
 | <a id="InitField" class="idref" href="#InitField"><span class="id" title="constructor">InitField</span></a> (<span class="id" title="var">_</span> : <a class="idref" href="skylabs.lang.cpp.syntax.core.html#field_name.t"><span class="id" title="definition">field_name.t</span></a>)<br/>
-| <a id="InitIndirect" class="idref" href="#InitIndirect"><span class="id" title="constructor">InitIndirect</span></a> (<a id="anon_path:85" class="idref" href="#anon_path:85"><span class="id" title="binder">anon_path</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.core.html#field_name.t"><span class="id" title="definition">field_name.t</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#11c698c8685bb8ab1cf725545c085ac4"><span class="id" title="notation">*</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.core.html#classname"><span class="id" title="abbreviation">classname</span></a>)) (<span class="id" title="var">_</span> : <a class="idref" href="skylabs.lang.cpp.syntax.core.html#field_name.t"><span class="id" title="definition">field_name.t</span></a>)<br/>
+| <a id="InitIndirect" class="idref" href="#InitIndirect"><span class="id" title="constructor">InitIndirect</span></a> (<a id="anon_path:91" class="idref" href="#anon_path:91"><span class="id" title="binder">anon_path</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.core.html#field_name.t"><span class="id" title="definition">field_name.t</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#11c698c8685bb8ab1cf725545c085ac4"><span class="id" title="notation">*</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.core.html#classname"><span class="id" title="abbreviation">classname</span></a>)) (<span class="id" title="var">_</span> : <a class="idref" href="skylabs.lang.cpp.syntax.core.html#field_name.t"><span class="id" title="definition">field_name.t</span></a>)<br/>
 | <a id="InitThis" class="idref" href="#InitThis"><span class="id" title="constructor">InitThis</span></a>.<br/>
 #[<span class="id" title="var">global</span>] <span class="id" title="keyword">Notation</span> <a id="InitPath" class="idref" href="#InitPath"><span class="id" title="abbreviation">InitPath</span></a> := <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#InitPath'"><span class="id" title="inductive">InitPath'</span></a>.<br/>
 #[<span class="id" title="var">global</span>] <span class="id" title="keyword">Instance</span>: <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#EqDecision"><span class="id" title="abbreviation">EqDecision</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.decl.html#InitPath"><span class="id" title="abbreviation">InitPath</span></a>.<br/>
@@ -457,7 +513,7 @@ Allowed to throw exceptions. </div>
 </div>
 
 <div class="doc">
-<a id="lab411"></a><h3 class="section">Destructors</h3>
+<a id="lab436"></a><h3 class="section">Destructors</h3>
 
 </div>
 <div class="code">

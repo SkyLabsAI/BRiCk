@@ -75,8 +75,8 @@
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.literal_string.html#Encoded.of_N"><span class="id" title="definition">of_N</span></a></span> <span class="inlinecode"><span class="id" title="var">bpc</span></span> <span class="inlinecode"><span class="id" title="var">n</span></span> produces a primitive string containing exactly one encoded
-      character of <span class="inlinecode"><span class="id" title="var">bpc</span></span> many bytes taken from <span class="inlinecode"><span class="id" title="var">n</span></span>.
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.literal_string.html#Encoded.of_N"><span class="id" title="definition">of_N</span></a></span> <span class="inlinecode"><span class="id" title="var">bpc</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.n"><span class="id" title="variable">n</span></a></span> produces a primitive string containing exactly one encoded
+      character of <span class="inlinecode"><span class="id" title="var">bpc</span></span> many bytes taken from <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.n"><span class="id" title="variable">n</span></a></span>.
       Examples:
 <ul class="doclist">
 <li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.literal_string.html#Encoded.of_N"><span class="id" title="definition">of_N</span></a></span> <span class="inlinecode">1</span> <span class="inlinecode">97%<a class="idref" href="skylabs.lang.cpp.syntax.handler.html#lens.N"><span class="id" title="variable">N</span></a></span> -&gt; "a"
@@ -826,7 +826,7 @@ String literals supporting multi-byte characters.
 </div>
 
 <div class="doc">
-<a id="lab414"></a><h1 class="section">Compact source form of string literals</h1>
+<a id="lab439"></a><h1 class="section">Compact source form of string literals</h1>
 
 
 <div class="paragraph"> </div>
@@ -884,7 +884,7 @@ Base64 (RFC 4648, padded) of bytes that are already encoded with the
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.literal_string.html#literal_string.decoder.build_range"><span class="id" title="definition">build_range</span></a></span> <span class="inlinecode"><span class="id" title="var">fuel</span></span> <span class="inlinecode"><span class="id" title="var">leaf</span></span> <span class="inlinecode"><span class="id" title="var">lo</span></span> <span class="inlinecode"><span class="id" title="var">hi</span></span> is <span class="inlinecode"><span class="id" title="var">leaf</span></span> <span class="inlinecode"><span class="id" title="var">lo</span></span> <span class="inlinecode">++</span> <span class="inlinecode">...</span> <span class="inlinecode">++</span> <span class="inlinecode"><span class="id" title="var">leaf</span></span> <span class="inlinecode">(<span class="id" title="var">hi</span></span> <span class="inlinecode">-</span> <span class="inlinecode">1)</span>,
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.literal_string.html#literal_string.decoder.build_range"><span class="id" title="definition">build_range</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.identity.html#fuel"><span class="id" title="abbreviation">fuel</span></a></span> <span class="inlinecode"><span class="id" title="var">leaf</span></span> <span class="inlinecode"><span class="id" title="var">lo</span></span> <span class="inlinecode"><span class="id" title="var">hi</span></span> is <span class="inlinecode"><span class="id" title="var">leaf</span></span> <span class="inlinecode"><span class="id" title="var">lo</span></span> <span class="inlinecode">++</span> <span class="inlinecode">...</span> <span class="inlinecode">++</span> <span class="inlinecode"><span class="id" title="var">leaf</span></span> <span class="inlinecode">(<span class="id" title="var">hi</span></span> <span class="inlinecode">-</span> <span class="inlinecode">1)</span>,
         concatenated as a balanced tree. 
 </div>
 <div class="code">

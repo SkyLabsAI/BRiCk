@@ -103,7 +103,7 @@ pred.v,&nbsp;and&nbsp;proved&nbsp;in&nbsp;simple_pred.v&nbsp;with&nbsp;the&nbsp;
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.raw.html#decodes_int"><span class="id" title="definition">decodes_int</span></a></span> <span class="inlinecode"><span class="id" title="var">sgn</span></span> <span class="inlinecode"><span class="id" title="var">l</span></span> <span class="inlinecode"><span class="id" title="var">z</span></span>: the bytes <span class="inlinecode"><span class="id" title="var">l</span></span> encode <span class="inlinecode"><span class="id" title="var">z</span></span> as an integer of
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.raw.html#decodes_int"><span class="id" title="definition">decodes_int</span></a></span> <span class="inlinecode"><span class="id" title="var">sgn</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.l"><span class="id" title="variable">l</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.z"><span class="id" title="variable">z</span></a></span>: the bytes <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.l"><span class="id" title="variable">l</span></a></span> encode <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.z"><span class="id" title="variable">z</span></a></span> as an integer of
     signedness <span class="inlinecode"><span class="id" title="var">sgn</span></span> in the byte order of the target. 
 </div>
 <div class="code">
@@ -161,7 +161,7 @@ use&nbsp;it&nbsp;to&nbsp;derive&nbsp;this&nbsp;reasoning&nbsp;principle.<br/>
 </div>
 
 <div class="doc">
-C++20 <span class="inlinecode"><span class="id" title="var">basic.fundamental</span></span>/3: for each value <span class="inlinecode"><span class="id" title="var">z</span></span> of a signed integer
+C++20 <span class="inlinecode"><span class="id" title="var">basic.fundamental</span></span>/3: for each value <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.z"><span class="id" title="variable">z</span></a></span> of a signed integer
     type, the congruent value of the corresponding unsigned type modulo 2^N
     has the same value representation, so every bit pattern is a value. 
 </div>
@@ -507,7 +507,7 @@ TODO: determine whether this is correct with respect to pointers
 
 <div class="doc">
       Reconsider: We may only need one list and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.values.html#RAW_BYTES_VAL.raw_bytes_of_val"><span class="id" title="axiom">raw_bytes_of_val</span></a></span> <span class="inlinecode">σ</span>
-      <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tnum"><span class="id" title="constructor">Tnum</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.object_repr.html#with_rawable.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode"><span class="id" title="var">sgn</span>)</span> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.semantics.values.html#VAL_MIXIN.Vint"><span class="id" title="constructor">Vint</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a>)</span> <span class="inlinecode"><span class="id" title="var">rs</span></span>
+      <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tnum"><span class="id" title="constructor">Tnum</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode"><span class="id" title="var">sgn</span>)</span> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.semantics.values.html#VAL_MIXIN.Vint"><span class="id" title="constructor">Vint</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a>)</span> <span class="inlinecode"><span class="id" title="var">rs</span></span>
       
 </div>
 <div class="code">

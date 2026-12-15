@@ -164,8 +164,18 @@ unsupported declarations.
 <a class="reference external" href="https://github.com/SkyLabsAI/BRiCk/issues/307">BRiCk#307</a></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="code highlight cpp docutils literal highlight-cpp"><span class="k">virtual</span></code> inheritance (virtual base classes)</p></td>
-<td><p>Unsupported declaration</p></td>
-<td><p>This includes standard types built on it, e.g. <code class="code highlight cpp docutils literal highlight-cpp"><span class="n">std</span><span class="o">::</span><span class="n">basic_ostream</span></code>.</p></td>
+<td><p>Partial</p></td>
+<td><p>Such a class is a <code class="docutils literal notranslate"><span class="pre">Gvstruct</span></code>: it has a size, its fields and
+non-virtual bases have offsets, and clients can write <code class="docutils literal notranslate"><span class="pre">Rep</span></code>s for
+it (<code class="docutils literal notranslate"><span class="pre">vbaseR</span></code>). Constructors and destructors can be verified, and
+complete objects created and destroyed, when no class in the
+hierarchy has a <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">virtual</span></code> function and no virtual base
+overlaps the data of another subobject (overlapping padding, as
+empty virtual bases do, is fine). Conversions to or from a
+virtual base, <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">virtual</span></code> dispatch, <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">delete</span></code>,
+<code class="code highlight cpp docutils literal highlight-cpp"><span class="k">const</span></code> objects, and explicit destructor calls are not
+supported. This includes standard types built on it, e.g.
+<code class="code highlight cpp docutils literal highlight-cpp"><span class="n">std</span><span class="o">::</span><span class="n">basic_ostream</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p>Under-aligned fields or base classes (e.g. some <code class="code highlight cpp docutils literal highlight-cpp"><span class="p">[[</span><span class="n">gnu</span><span class="o">::</span><span class="n">packed</span><span class="p">]]</span></code>
 records)</p></td>

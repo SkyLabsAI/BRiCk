@@ -48,7 +48,7 @@
 </div>
 
 <div class="doc">
-<a id="lab302"></a><h1 class="section">The model of the rules of BRiCk</h1>
+<a id="lab323"></a><h1 class="section">The model of the rules of BRiCk</h1>
 
 
 <div class="paragraph"> </div>
@@ -91,7 +91,7 @@ These soundness lemmas are admitted (see the <span class="inlinecode"><span clas
 
 </li>
 <li> in <span class="inlinecode"><span class="id" title="var">mcall_sound.v</span></span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F.wp_operand_this"><span class="id" title="lemma">wp_operand_this</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F.wp_operand_member_call"><span class="id" title="lemma">wp_operand_member_call</span></a></span>,
-  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F.wp_operand_operator_call"><span class="id" title="lemma">wp_operand_operator_call</span></a></span>;
+  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F.wp_operand_operator_call"><span class="id" title="lemma">wp_operand_operator_call</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.mcall_sound.html#mcall_sound_F.wp_operand_member_call_dtor_complete"><span class="id" title="lemma">wp_operand_member_call_dtor_complete</span></a></span>;
 
 </li>
 <li> in <span class="inlinecode"><span class="id" title="var">rtti_sound.v</span></span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.rtti_sound.html#rtti_sound_F.wp_operand_cast_dynamic_ptr"><span class="id" title="lemma">wp_operand_cast_dynamic_ptr</span></a></span>,
@@ -105,6 +105,16 @@ These soundness lemmas are admitted (see the <span class="inlinecode"><span clas
 </li>
 </ul>
 The lemma <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.ref_sound.html#ref_sound_F.reference_to_has_type_ref"><span class="id" title="lemma">reference_to_has_type_ref</span></a></span> of <span class="inlinecode"><span class="id" title="var">ref_sound.v</span></span> is also admitted.
+
+<div class="paragraph"> </div>
+
+The machine does not model classes with virtual bases (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#Gvstruct"><span class="id" title="constructor">Gvstruct</span></a></span>). It
+loops on their construction and destruction, on conversions to a virtual
+base (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Cderived2vbase"><span class="id" title="constructor">Cderived2vbase</span></a></span>), on virtual calls whose object expression is a
+conversion to a virtual base (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.expr.html#receiver_shape_of"><span class="id" title="definition">receiver_shape_of</span></a></span>) or whose final overrider
+only <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#vdispatch"><span class="id" title="definition">vdispatch</span></a></span> finds, and on <code>dynamic_cast</code> results that are not at a
+static offset. Thus the rules for these cases hold in the model only
+because the machine loops.
 Some soundness lemmas use it, for example the rules of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.stmt.html#STMT_RULES"><span class="id" title="module">STMT_RULES</span></a></span> that
 bind a reference.
 

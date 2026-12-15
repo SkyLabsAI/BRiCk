@@ -52,7 +52,7 @@
 </div>
 
 <div class="doc">
-<a id="lab117"></a><h1 class="section"><span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.cstring.html#cstring"><span class="id" title="module">cstring</span></a></span>s and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.zstring.html#zstring"><span class="id" title="module">zstring</span></a></span>s</h1>
+<a id="lab126"></a><h1 class="section"><span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.cstring.html#cstring"><span class="id" title="module">cstring</span></a></span>s and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.zstring.html#zstring"><span class="id" title="module">zstring</span></a></span>s</h1>
 
 
 <div class="paragraph"> </div>
@@ -65,7 +65,7 @@
     should *almost always* use a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.cstring.html#cstring"><span class="id" title="module">cstring</span></a></span> concept instead of a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.zstring.html#zstring"><span class="id" title="module">zstring</span></a></span> concept
     if possible, as the automation has been tuned to work best for the former; there are
     sufficient reasoning principles for converting between the two if necessary.
- <a id="lab118"></a><h2 class="section">Notes</h2>
+ <a id="lab127"></a><h2 class="section">Notes</h2>
 
 <ul class="doclist">
 <li> We omit discussion of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.zstring.html#zstring"><span class="id" title="module">zstring</span></a></span>s from here on out due to their aforementioned
@@ -91,7 +91,7 @@
 
 </li>
 </ul>
- <a id="lab119"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">cstring.t</span></span> and <span class="inlinecode"><span class="id" title="var">cstring.WF</span></span> - Well Formed <span class="inlinecode"><span class="id" title="var">BS.t</span></span>s (bytestrings) as a Carrier Type for C++ Strings</h1>
+ <a id="lab128"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">cstring.t</span></span> and <span class="inlinecode"><span class="id" title="var">cstring.WF</span></span> - Well Formed <span class="inlinecode"><span class="id" title="var">BS.t</span></span>s (bytestrings) as a Carrier Type for C++ Strings</h1>
 
 
 <div class="paragraph"> </div>
@@ -136,7 +136,7 @@
 
 </li>
 </ul>
- <a id="lab120"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">cstring.R</span></span> - Fixed Sized Strings</h1>
+ <a id="lab129"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">cstring.R</span></span> - Fixed Sized Strings</h1>
 
 
 <div class="paragraph"> </div>
@@ -149,14 +149,14 @@
     while it would be reasonably straightforward to add theory for modifying characters
     in a random-access way, the <span class="inlinecode"><span class="id" title="var">BS.t</span></span> theory for this is somewhat lacking and so
     the use-case languishes for now.
- <a id="lab121"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">cstring.bufR</span></span> - Dynamic Sized Strings Backed by Fixed Sized Character Arrays</h1>
+ <a id="lab130"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">cstring.bufR</span></span> - Dynamic Sized Strings Backed by Fixed Sized Character Arrays</h1>
 
 
 <div class="paragraph"> </div>
 
     String constants read into a fixed-sized buffer present a slightly different use
-    case. If the buffer has size <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.object_repr.html#with_rawable.sz"><span class="id" title="variable">sz</span></a></span>, it contains some <span class="inlinecode"><span class="id" title="var">cstring.t</span></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> which is
-    <span class="inlinecode"><span class="id" title="var">cstring.WF</span></span>, and <span class="inlinecode"><span class="id" title="var">cstring.size</span></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> <span class="inlinecode">&lt;=</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.object_repr.html#with_rawable.sz"><span class="id" title="variable">sz</span></a></span> then the "weakest" valid representation
+    case. If the buffer has size <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.sz"><span class="id" title="variable">sz</span></a></span>, it contains some <span class="inlinecode"><span class="id" title="var">cstring.t</span></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> which is
+    <span class="inlinecode"><span class="id" title="var">cstring.WF</span></span>, and <span class="inlinecode"><span class="id" title="var">cstring.size</span></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> <span class="inlinecode">&lt;=</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.sz"><span class="id" title="variable">sz</span></a></span> then the "weakest" valid representation
     is:
 
 <div class="paragraph"> </div>
@@ -165,7 +165,7 @@
        cstring.R q cstr **
        Exists l,
          .<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tuchar"><span class="id" title="abbreviation">Tuchar</span></a></span> <span class="inlinecode">!</span> <span class="inlinecode"><span class="id" title="var">cstring.size</span></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> |-&gt; arrayR Tuchar (fun _ =&gt; anyR q Tuchar) l **
-         <span class="inlinecode">|</span> <span class="inlinecode"><span class="id" title="var">cstring.size</span></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> <span class="inlinecode">+</span> <span class="inlinecode"><span class="id" title="abbreviation">length</span></span> <span class="inlinecode"><span class="id" title="var">l</span></span> <span class="inlinecode">=</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.object_repr.html#with_rawable.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode">|</span>
+         <span class="inlinecode">|</span> <span class="inlinecode"><span class="id" title="var">cstring.size</span></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> <span class="inlinecode">+</span> <span class="inlinecode"><span class="id" title="abbreviation">length</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.l"><span class="id" title="variable">l</span></a></span> <span class="inlinecode">=</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode">|</span>
        ```
 
 <div class="paragraph"> </div>
@@ -175,12 +175,12 @@
     require our string to be null-terminated in memory, it is not obvious how we would
     justify such `push_back`/`pop_back` reasoning principles while avoiding an explicit
     binding and characterization of the tail of the buffer. To address this we we
-    restrict our definition of <span class="inlinecode"><span class="id" title="var">cstring.bufR</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.object_repr.html#with_rawable.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> to use <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#primR"><span class="id" title="abbreviation">primR</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tuchar"><span class="id" title="abbreviation">Tuchar</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> <span class="inlinecode">0</span>
+    restrict our definition of <span class="inlinecode"><span class="id" title="var">cstring.bufR</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> to use <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.prim.html#primR"><span class="id" title="abbreviation">primR</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tuchar"><span class="id" title="abbreviation">Tuchar</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> <span class="inlinecode">0</span>
     instead of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.any.html#anyR"><span class="id" title="abbreviation">anyR</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tuchar"><span class="id" title="abbreviation">Tuchar</span></a></span>.
 
 <div class="paragraph"> </div>
 
-    With this approach, a <span class="inlinecode"><span class="id" title="var">cstring.bufR</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.object_repr.html#with_rawable.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> fact allows you to `push_back` a new
+    With this approach, a <span class="inlinecode"><span class="id" title="var">cstring.bufR</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode"><span class="id" title="var">cstr</span></span> fact allows you to `push_back` a new
     character to the <span class="inlinecode"><span class="id" title="var">cstring.t</span></span> model by writing it to the <span class="inlinecode"><span class="id" title="var">cstring.bufR</span></span>
     at position <span class="inlinecode">.[<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tuchar"><span class="id" title="abbreviation">Tuchar</span></a></span> <span class="inlinecode">!</span> <span class="inlinecode"><span class="id" title="var">cstring.size</span></span> <span class="inlinecode"><span class="id" title="var">cstr</span>]</span>. Furthermore, the tail of the
     <span class="inlinecode"><span class="id" title="var">cstring.t</span></span> model can be removed by zeroing that portion of the <span class="inlinecode"><span class="id" title="var">cstring.bufR</span></span>.

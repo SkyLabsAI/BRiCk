@@ -52,7 +52,7 @@
 </div>
 
 <div class="doc">
-<a id="lab35"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">supported.report</span></span>: false positives and false negatives</h1>
+<a id="lab36"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">supported.report</span></span>: false positives and false negatives</h1>
 
 
 <div class="paragraph"> </div>
@@ -93,6 +93,28 @@
 <span class="id" title="var">B</span> <span class="id" title="var">mk</span>();<br/>
 <span class="id" title="var">void</span> <span class="id" title="var">use</span>(<span class="id" title="var">B</span>);<br/>
 <span class="id" title="var">void</span> <span class="id" title="var">prvalue</span>() { <span class="id" title="var">use</span>(<span class="id" title="var">mk</span>()); }<br/>
+<br/>
+// <span class="id" title="var">a</span> <span class="id" title="var">conversion</span> <span class="id" title="var">to</span> <span class="id" title="var">a</span> <span class="id" title="var">non</span>-<span class="id" title="var">virtual</span> <span class="id" title="var">base</span> <span class="id" title="keyword">of</span> <span class="id" title="var">a</span> <span class="id" title="var">class</span> <span class="id" title="keyword">with</span> <span class="id" title="var">a</span> <span class="id" title="var">virtual</span> <span class="id" title="var">base</span>: <span class="id" title="var">each</span><br/>
+// <span class="id" title="var">step</span> <span class="id" title="var">has</span> <span class="id" title="var">a</span> <span class="id" title="var">static</span> <span class="id" title="var">offset</span> (<span class="id" title="var">SkyLabsAI</span>/<span class="id" title="var">BRiCk</span>#513).<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">NB</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">LN</span> : <span class="id" title="var">virtual</span> <span class="id" title="var">VB</span>, <span class="id" title="var">NB</span> { <span class="id" title="var">int</span> <span class="id" title="var">l</span>; };<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">to_nonvirtual_base</span>(<span class="id" title="var">LN</span> &amp;<span class="id" title="var">x</span>) { <span class="id" title="var">NB</span> &amp;<span class="id" title="var">b</span> = <span class="id" title="var">x</span>; <span class="id" title="keyword">return</span> <span class="id" title="var">b.n</span>; }<br/>
+<br/>
+// <span class="id" title="var">a</span> <span class="id" title="var">call</span> <span class="id" title="var">to</span> <span class="id" title="var">a</span> <span class="id" title="var">member</span> <span class="id" title="keyword">of</span> <span class="id" title="var">a</span> <span class="id" title="var">virtual</span> <span class="id" title="var">base</span> <span class="id" title="var">converts</span> <span class="id" title="var">to</span> <span class="id" title="var">the</span> <span class="id" title="var">virtual</span> <span class="id" title="var">base</span><br/>
+// (<span class="id" title="var">SkyLabsAI</span>/<span class="id" title="var">BRiCk</span>#514).<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">VO</span> { <span class="id" title="var">int</span> <span class="id" title="var">v</span>; <span class="id" title="var">bool</span> <span class="id" title="var">ok</span>() <span class="id" title="var">const</span> { <span class="id" title="keyword">return</span> <span class="id" title="var">v</span> != 0; } };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">LO</span> : <span class="id" title="var">virtual</span> <span class="id" title="var">VO</span> { <span class="id" title="var">int</span> <span class="id" title="var">l</span>; };<br/>
+<span class="id" title="var">bool</span> <span class="id" title="var">to_virtual_base</span>(<span class="id" title="var">LO</span> &amp;<span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">x.ok</span>(); }<br/>
+<br/>
+// <span class="id" title="var">virtual</span> <span class="id" title="var">calls</span> <span class="id" title="var">on</span> <span class="id" title="var">an</span> <span class="id" title="var">implicit</span> <span class="id" title="var">conversion</span> <span class="id" title="var">to</span> <span class="id" title="var">a</span> <span class="id" title="var">virtual</span> <span class="id" title="var">base</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">VF</span> { <span class="id" title="var">virtual</span> <span class="id" title="var">int</span> <span class="id" title="var">f</span>() { <span class="id" title="keyword">return</span> 0; } <span class="id" title="var">virtual</span> <span class="id" title="var">int</span> <span class="id" title="var">g</span>() <span class="id" title="var">const</span> { <span class="id" title="keyword">return</span> 1; } };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">VW</span> : <span class="id" title="var">VF</span> { };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">VA</span> : <span class="id" title="var">virtual</span> <span class="id" title="var">VW</span> { };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">VC</span> : <span class="id" title="var">VA</span> { };<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">vcall_vbase</span>(<span class="id" title="var">VA</span> *<span class="id" title="var">a</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">a</span>-&gt;<span class="id" title="var">f</span>(); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">vcall_vbase_const</span>(<span class="id" title="var">VA</span> *<span class="id" title="var">a</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">a</span>-&gt;<span class="id" title="var">g</span>(); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">vcall_vbase_const_obj</span>(<span class="id" title="var">const</span> <span class="id" title="var">VA</span> *<span class="id" title="var">a</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">a</span>-&gt;<span class="id" title="var">g</span>(); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">vcall_nv_vbase</span>(<span class="id" title="var">VC</span> *<span class="id" title="var">c</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">c</span>-&gt;<span class="id" title="var">f</span>(); }<br/>
 <br/>
 // <span class="id" title="var">declaration</span> <span class="id" title="var">only</span>.<br/>
 <span class="id" title="var">int</span> <span class="id" title="var">ext</span>(<span class="id" title="var">int</span>);<br/>
@@ -195,6 +217,25 @@
 }}.<br/>
 
 <br/>
+</div>
+
+<div class="doc">
+The receiver shapes above are supported. Another chain of implicit
+    conversions through a virtual base is not (<span class="inlinecode"><span class="id" title="definition">receiver_shape_of</span></span>). 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="receiver_noop_over_vbase" class="idref" href="#receiver_noop_over_vbase"><span class="id" title="definition">receiver_noop_over_vbase</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">supported.walk.receiver</span> <span class="id" title="constructor">Virtual</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(<span class="id" title="constructor">Ecast</span> (<span class="id" title="constructor">Cnoop</span> (<span class="id" title="constructor">Tnamed</span> "V")) (<span class="id" title="constructor">Ecast</span> (<span class="id" title="constructor">Cderived2vbase</span> (<span class="id" title="constructor">Tnamed</span> "V")) <span class="id" title="constructor">Enull</span>))<br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">supported.walk.Gap</span> <span class="id" title="constructor">supported.walk.Unsupported</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"virtual call: unsupported chain of implicit conversions through a virtual base"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">by</span> <span class="id" title="keyword">vm_compute</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">Example</span> <a id="receiver_direct_call" class="idref" href="#receiver_direct_call"><span class="id" title="definition">receiver_direct_call</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">supported.walk.receiver</span> <span class="id" title="constructor">Direct</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(<span class="id" title="constructor">Ecast</span> (<span class="id" title="constructor">Cnoop</span> (<span class="id" title="constructor">Tnamed</span> "V")) (<span class="id" title="constructor">Ecast</span> (<span class="id" title="constructor">Cderived2vbase</span> (<span class="id" title="constructor">Tnamed</span> "V")) <span class="id" title="constructor">Enull</span>)) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">by</span> <span class="id" title="keyword">vm_compute</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
 <span class="id" title="keyword">Definition</span> <a id="show" class="idref" href="#show"><span class="id" title="definition">show</span></a> (<a id="e:1" class="idref" href="#e:1"><span class="id" title="binder">e</span></a> : <span class="id" title="record">supported.report.entry</span>) :=<br/>
 &nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="projection">supported.report.resolved</span> <a class="idref" href="skylabs_brick.tests.supported_cases.html#e:1"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="projection">supported.report.status</span> <a class="idref" href="skylabs_brick.tests.supported_cases.html#e:1"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
 &nbsp;&nbsp;&nbsp;<span class="id" title="projection">supported.report.unsupported</span> <a class="idref" href="skylabs_brick.tests.supported_cases.html#e:1"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="projection">supported.report.partial</span> <a class="idref" href="skylabs_brick.tests.supported_cases.html#e:1"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
@@ -206,7 +247,8 @@
 &nbsp;&nbsp;<span class="id" title="notation">[</span> "va(__builtin_va_list)"<span class="id" title="notation">;</span> "get_tls()"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "load_sc(int*)"<span class="id" title="notation">;</span> "load_relaxed(int*)"<span class="id" title="notation">;</span> "load_order(int*, int)"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "test_and_set(bool*)"<span class="id" title="notation">;</span> "fetch_max(int*)"<span class="id" title="notation">;</span> "generic_store(int*, int*)"<br/>
-&nbsp;&nbsp;<span class="id" title="notation">;</span> "dtor_local()"<span class="id" title="notation">;</span> "prvalue()"<span class="id" title="notation">;</span> "ext(int)"<span class="id" title="notation">;</span> "calls_setjmp()"<br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> "dtor_local()"<span class="id" title="notation">;</span> "prvalue()"<span class="id" title="notation">;</span> "to_nonvirtual_base(LN&amp;)"<span class="id" title="notation">;</span> "to_virtual_base(LO&amp;)"<br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> "vcall_vbase(VA*)"<span class="id" title="notation">;</span> "vcall_vbase_const(VA*)"<span class="id" title="notation">;</span> "vcall_vbase_const_obj(const VA*)"<span class="id" title="notation">;</span> "vcall_nv_vbase(VC*)"<span class="id" title="notation">;</span> "ext(int)"<span class="id" title="notation">;</span> "calls_setjmp()"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "dot_member(S&amp;, int S::*)"<span class="id" title="notation">;</span> "arrow_member(S*, int S::*)"<span class="id" title="notation">;</span> "call_member(S&amp;, int (S::*)())"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "stmt_expr()"<span class="id" title="notation">;</span> "off()"<span class="id" title="notation">;</span> "label_only()"<span class="id" title="notation">;</span> "local_label()"<span class="id" title="notation">;</span> "local_label_only()"<span class="id" title="notation">;</span> "local_label_tmpl&lt;int&gt;(int)"<span class="id" title="notation">;</span> "labeled_decl_switch()"<span class="id" title="notation">;</span> "fam(M*)"<span class="id" title="notation">;</span> "braceless(int)"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "lib_memcpy(char*, const char*)"<span class="id" title="notation">;</span> "lib_strlen(const char*)"<span class="id" title="notation">;</span> "direct_memcpy(char*, const char*)"<br/>
