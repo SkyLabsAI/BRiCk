@@ -3,7 +3,12 @@
          sub_module_mismatch.type_mismatches :=
            [("P"%cpp_name, sub_module_mismatch.Incompatible)];
          sub_module_mismatch.symbol_mismatches :=
-           [("only_left()"%cpp_name, sub_module_mismatch.Missing);
+           [("P::operator=(P&&)"%cpp_name, sub_module_mismatch.Incompatible);
+            ("P::operator=(const P&)"%cpp_name,
+             sub_module_mismatch.Incompatible);
+            ("P::P(P&&)"%cpp_name, sub_module_mismatch.Incompatible);
+            ("P::P(const P&)"%cpp_name, sub_module_mismatch.Incompatible);
+            ("only_left()"%cpp_name, sub_module_mismatch.Missing);
             ("f()"%cpp_name, sub_module_mismatch.Incompatible)];
          sub_module_mismatch.assert_mismatches :=
            [{|

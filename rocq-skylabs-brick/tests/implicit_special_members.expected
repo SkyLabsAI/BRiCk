@@ -6,8 +6,8 @@
                c_params := [];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body := Some (CompilerProvided ([], Sseq []))
              |}))
      : name * option ObjValue
      = ("S::S(const S&)"%cpp_name,
@@ -18,8 +18,19 @@
                c_params := [("#0"%pstring, "const S&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "x");
+                          init_init :=
+                            Ecast Cl2r
+                              (core.Emember false 
+                                 (Evar "#0" "const S&") 
+                                 (Nid "x") false "int")
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("S::S(S&&)"%cpp_name,
@@ -30,8 +41,20 @@
                c_params := [("#0"%pstring, "S&&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "x");
+                          init_init :=
+                            Ecast Cl2r
+                              (core.Emember false
+                                 (Eexplicit_cast cast_style.static "S&&"
+                                    (Ecast (Cnoop "S&&") (Evar "#0" "S&&")))
+                                 (Nid "x") false "int")
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("S::operator=(const S&)"%cpp_name,
@@ -44,9 +67,22 @@
                m_params := [("#0"%pstring, "const S&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Eassign
+                               (core.Emember true 
+                                  (Ethis "S*") (Nid "x") false "int")
+                               (Ecast Cl2r
+                                  (core.Emember false 
+                                     (Evar "#0" "const S&") 
+                                     (Nid "x") false "int"))
+                               "int");
+                          Sreturn (Some (Ederef (Ethis "S*") "S"))]))
              |}))
      : name * option ObjValue
      = ("S::operator=(S&&)"%cpp_name,
@@ -59,9 +95,24 @@
                m_params := [("#0"%pstring, "S&&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Eassign
+                               (core.Emember true 
+                                  (Ethis "S*") (Nid "x") false "int")
+                               (Ecast Cl2r
+                                  (core.Emember false
+                                     (Eexplicit_cast cast_style.static "S&&"
+                                        (Ecast (Cnoop "S&&")
+                                           (Evar "#0" "S&&")))
+                                     (Nid "x") false "int"))
+                               "int");
+                          Sreturn (Some (Ederef (Ethis "S*") "S"))]))
              |}))
      : name * option ObjValue
      = ("S::~S()"%cpp_name,
@@ -70,7 +121,7 @@
              {|
                d_class := "S";
                d_cc := CC_C;
-               d_exception := exception_spec.Unknown;
+               d_exception := exception_spec.NoThrow;
                d_body := Some Defaulted
              |}))
      : name * option ObjValue
@@ -110,8 +161,20 @@
                c_params := [("#0"%pstring, "N&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "m");
+                          init_init :=
+                            Econstructor "M::M(M&)"
+                              [core.Emember false 
+                                 (Evar "#0" "N&") 
+                                 (Nid "m") false "M"]
+                              "M"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("N::operator=(N&)"%cpp_name,
@@ -124,9 +187,23 @@
                m_params := [("#0"%pstring, "N&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Emember_call false
+                               (inl
+                                  ("M::operator=(M&)"%cpp_name, Direct,
+                                   "M&(M&)"%cpp_type))
+                               (core.Emember true 
+                                  (Ethis "N*") (Nid "m") false "M")
+                               [core.Emember false 
+                                  (Evar "#0" "N&") 
+                                  (Nid "m") false "M"]);
+                          Sreturn (Some (Ederef (Ethis "N*") "N"))]))
              |}))
      : name * option ObjValue
      = ("T::T(T&)"%cpp_name,
@@ -137,8 +214,20 @@
                c_params := [("#0"%pstring, "T&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "n");
+                          init_init :=
+                            Econstructor "N::N(N&)"
+                              [core.Emember false 
+                                 (Evar "#0" "T&") 
+                                 (Nid "n") false "N"]
+                              "N"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("T::operator=(T&)"%cpp_name,
@@ -151,9 +240,23 @@
                m_params := [("#0"%pstring, "T&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Emember_call false
+                               (inl
+                                  ("N::operator=(N&)"%cpp_name, Direct,
+                                   "N&(N&)"%cpp_type))
+                               (core.Emember true 
+                                  (Ethis "T*") (Nid "n") false "N")
+                               [core.Emember false 
+                                  (Evar "#0" "T&") 
+                                  (Nid "n") false "N"]);
+                          Sreturn (Some (Ederef (Ethis "T*") "T"))]))
              |}))
      : name * option ObjValue
      = ("N::N(const N&)"%cpp_name,
@@ -164,8 +267,8 @@
                c_params := [("#0"%pstring, "const N&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body := Some (CompilerProvided ([], Sseq []))
              |}))
      : name * option ObjValue
      = ("N::operator=(const N&)"%cpp_name,
@@ -178,9 +281,12 @@
                m_params := [("#0"%pstring, "const N&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq [Sreturn (Some (Ederef (Ethis "N*") "N"))]))
              |}))
      : name * option ObjValue
      = ("T::T(const T&)"%cpp_name,
@@ -191,8 +297,20 @@
                c_params := [("#0"%pstring, "const T&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "n");
+                          init_init :=
+                            Econstructor "N::N(const N&)"
+                              [core.Emember false 
+                                 (Evar "#0" "const T&") 
+                                 (Nid "n") false "N"]
+                              "N"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("T::operator=(const T&)"%cpp_name,
@@ -205,9 +323,23 @@
                m_params := [("#0"%pstring, "const T&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Emember_call false
+                               (inl
+                                  ("N::operator=(const N&)"%cpp_name, Direct,
+                                   "N&(const N&)"%cpp_type))
+                               (core.Emember true 
+                                  (Ethis "T*") (Nid "n") false "N")
+                               [core.Emember false 
+                                  (Evar "#0" "const T&") 
+                                  (Nid "n") false "N"]);
+                          Sreturn (Some (Ederef (Ethis "T*") "T"))]))
              |}))
      : name * option ObjValue
      = ("N::N(const N&)"%cpp_name,
@@ -218,8 +350,8 @@
                c_params := [("#0"%pstring, "const N&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body := Some (CompilerProvided ([], Sseq []))
              |}))
      : name * option ObjValue
      = ("N::operator=(const N&)"%cpp_name,
@@ -232,9 +364,12 @@
                m_params := [("#0"%pstring, "const N&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq [Sreturn (Some (Ederef (Ethis "N*") "N"))]))
              |}))
      : name * option ObjValue
      = ("T::T(const T&)"%cpp_name,
@@ -245,8 +380,20 @@
                c_params := [("#0"%pstring, "const T&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "n");
+                          init_init :=
+                            Econstructor "N::N(const N&)"
+                              [core.Emember false 
+                                 (Evar "#0" "const T&") 
+                                 (Nid "n") false "N"]
+                              "N"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("T::operator=(const T&)"%cpp_name,
@@ -259,9 +406,23 @@
                m_params := [("#0"%pstring, "const T&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Emember_call false
+                               (inl
+                                  ("N::operator=(const N&)"%cpp_name, Direct,
+                                   "N&(const N&)"%cpp_type))
+                               (core.Emember true 
+                                  (Ethis "T*") (Nid "n") false "N")
+                               [core.Emember false 
+                                  (Evar "#0" "const T&") 
+                                  (Nid "n") false "N"]);
+                          Sreturn (Some (Ederef (Ethis "T*") "T"))]))
              |}))
      : name * option ObjValue
      = {|
@@ -279,8 +440,8 @@
                c_params := [("#0"%pstring, "const N&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body := Some (CompilerProvided ([], Sseq []))
              |}))
      : name * option ObjValue
      = ("N::operator=(const N&)"%cpp_name,
@@ -293,9 +454,12 @@
                m_params := [("#0"%pstring, "const N&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq [Sreturn (Some (Ederef (Ethis "N*") "N"))]))
              |}))
      : name * option ObjValue
      = ("T::T(const T&)"%cpp_name,
@@ -306,8 +470,20 @@
                c_params := [("#0"%pstring, "const T&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "n");
+                          init_init :=
+                            Econstructor "N::N(const N&)"
+                              [core.Emember false 
+                                 (Evar "#0" "const T&") 
+                                 (Nid "n") false "N"]
+                              "N"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("T::operator=(const T&)"%cpp_name,
@@ -320,9 +496,23 @@
                m_params := [("#0"%pstring, "const T&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Emember_call false
+                               (inl
+                                  ("N::operator=(const N&)"%cpp_name, Direct,
+                                   "N&(const N&)"%cpp_type))
+                               (core.Emember true 
+                                  (Ethis "T*") (Nid "n") false "N")
+                               [core.Emember false 
+                                  (Evar "#0" "const T&") 
+                                  (Nid "n") false "N"]);
+                          Sreturn (Some (Ederef (Ethis "T*") "T"))]))
              |}))
      : name * option ObjValue
      = {|
@@ -354,8 +544,18 @@
                c_params := [("#0"%pstring, "C&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitBase "B";
+                          init_init :=
+                            Econstructor "B::B(B&)"
+                              [Ecast (Cderived2base [] "B&") (Evar "#0" "C&")]
+                              "B"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("C::operator=(C&)"%cpp_name,
@@ -368,9 +568,22 @@
                m_params := [("#0"%pstring, "C&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Emember_call false
+                               (inl
+                                  ("B::operator=(B&)"%cpp_name, Direct,
+                                   "B&(B&)"%cpp_type))
+                               (Ecast (Cderived2base [] "B&")
+                                  (Ederef (Ethis "C*") "C"))
+                               [Ecast (Cderived2base [] "B&")
+                                  (Evar "#0" "C&")]);
+                          Sreturn (Some (Ederef (Ethis "C*") "C"))]))
              |}))
      : name * option ObjValue
      = ("D::D(D&)"%cpp_name,
@@ -381,8 +594,18 @@
                c_params := [("#0"%pstring, "D&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitBase "C";
+                          init_init :=
+                            Econstructor "C::C(C&)"
+                              [Ecast (Cderived2base [] "C&") (Evar "#0" "D&")]
+                              "C"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("D::operator=(D&)"%cpp_name,
@@ -395,9 +618,22 @@
                m_params := [("#0"%pstring, "D&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Emember_call false
+                               (inl
+                                  ("C::operator=(C&)"%cpp_name, Direct,
+                                   "C&(C&)"%cpp_type))
+                               (Ecast (Cderived2base [] "C&")
+                                  (Ederef (Ethis "D*") "D"))
+                               [Ecast (Cderived2base [] "C&")
+                                  (Evar "#0" "D&")]);
+                          Sreturn (Some (Ederef (Ethis "D*") "D"))]))
              |}))
      : name * option ObjValue
      = ("U::U(U&&)"%cpp_name, None)
@@ -412,8 +648,19 @@
                c_params := [("#0"%pstring, "const U&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "x");
+                          init_init :=
+                            Ecast Cl2r
+                              (core.Emember false 
+                                 (Evar "#0" "const U&") 
+                                 (Nid "x") false "int")
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("U::operator=(const U&)"%cpp_name,
@@ -426,9 +673,22 @@
                m_params := [("#0"%pstring, "const U&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Eassign
+                               (core.Emember true 
+                                  (Ethis "U*") (Nid "x") false "int")
+                               (Ecast Cl2r
+                                  (core.Emember false 
+                                     (Evar "#0" "const U&") 
+                                     (Nid "x") false "int"))
+                               "int");
+                          Sreturn (Some (Ederef (Ethis "U*") "U"))]))
              |}))
      : name * option ObjValue
      = ("W<int>::W()"%cpp_name,
@@ -439,8 +699,8 @@
                c_params := [];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body := Some (CompilerProvided ([], Sseq []))
              |}))
      : name * option ObjValue
      = ("W<int>::W(const W<int>&)"%cpp_name,
@@ -451,8 +711,19 @@
                c_params := [("#0"%pstring, "const W<int>&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "x");
+                          init_init :=
+                            Ecast Cl2r
+                              (core.Emember false 
+                                 (Evar "#0" "const W<int>&") 
+                                 (Nid "x") false "int")
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("W<int>::W(W<int>&&)"%cpp_name,
@@ -463,8 +734,21 @@
                c_params := [("#0"%pstring, "W<int>&&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "x");
+                          init_init :=
+                            Ecast Cl2r
+                              (core.Emember false
+                                 (Eexplicit_cast cast_style.static "W<int>&&"
+                                    (Ecast (Cnoop "W<int>&&")
+                                       (Evar "#0" "W<int>&&")))
+                                 (Nid "x") false "int")
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("W<int>::operator=(const W<int>&)"%cpp_name,
@@ -477,9 +761,23 @@
                m_params := [("#0"%pstring, "const W<int>&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Eassign
+                               (core.Emember true 
+                                  (Ethis "W<int>*") 
+                                  (Nid "x") false "int")
+                               (Ecast Cl2r
+                                  (core.Emember false
+                                     (Evar "#0" "const W<int>&") 
+                                     (Nid "x") false "int"))
+                               "int");
+                          Sreturn (Some (Ederef (Ethis "W<int>*") "W<int>"))]))
              |}))
      : name * option ObjValue
      = ("W<int>::operator=(W<int>&&)"%cpp_name,
@@ -492,9 +790,26 @@
                m_params := [("#0"%pstring, "W<int>&&"%cpp_type)];
                m_cc := CC_C;
                m_arity := Ar_Definite;
-               m_exception := exception_spec.Unknown;
+               m_exception := exception_spec.NoThrow;
                m_attrs := [];
-               m_body := Some Defaulted
+               m_body :=
+                 Some
+                   (CompilerProvided
+                      (Sseq
+                         [Sexpr
+                            (Eassign
+                               (core.Emember true 
+                                  (Ethis "W<int>*") 
+                                  (Nid "x") false "int")
+                               (Ecast Cl2r
+                                  (core.Emember false
+                                     (Eexplicit_cast cast_style.static
+                                        "W<int>&&"
+                                        (Ecast (Cnoop "W<int>&&")
+                                           (Evar "#0" "W<int>&&")))
+                                     (Nid "x") false "int"))
+                               "int");
+                          Sreturn (Some (Ederef (Ethis "W<int>*") "W<int>"))]))
              |}))
      : name * option ObjValue
      = ("W<int>::~W()"%cpp_name,
@@ -503,7 +818,7 @@
              {|
                d_class := "W<int>";
                d_cc := CC_C;
-               d_exception := exception_spec.Unknown;
+               d_exception := exception_spec.NoThrow;
                d_body := Some Defaulted
              |}))
      : name * option ObjValue
@@ -517,8 +832,17 @@
                c_params := [("#0"%pstring, "const R&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "r");
+                          init_init :=
+                            core.Emember false (Evar "#0" "const R&")
+                              (Nid "r") false "int&"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("R::operator=(const R&)"%cpp_name, None)
@@ -535,8 +859,22 @@
                c_params := [("#0"%pstring, "RR&&"%cpp_type)];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "r");
+                          init_init :=
+                            Eexplicit_cast cast_style.static "int&&"
+                              (Ecast (Cnoop "int&&")
+                                 (core.Emember false
+                                    (Eexplicit_cast cast_style.static "RR&&"
+                                       (Ecast (Cnoop "RR&&")
+                                          (Evar "#0" "RR&&")))
+                                    (Nid "r") false "int&&"))
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue
      = ("C::operator=(const C&)"%cpp_name, None)
@@ -551,7 +889,14 @@
                c_params := [];
                c_cc := CC_C;
                c_arity := Ar_Definite;
-               c_exception := exception_spec.Unknown;
-               c_body := Some Defaulted
+               c_exception := exception_spec.NoThrow;
+               c_body :=
+                 Some
+                   (CompilerProvided
+                      ([{|
+                          init_path := InitField (Nid "r");
+                          init_init := Eglobal "g" "int"
+                        |}],
+                       Sseq []))
              |}))
      : name * option ObjValue

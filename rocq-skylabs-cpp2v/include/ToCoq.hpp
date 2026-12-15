@@ -30,7 +30,7 @@ class Scope;
 class ToCoqConsumer : public clang::ASTConsumer, clang::ASTMutationListener {
 public:
     using path = std::optional<std::string>;
-    // Implicit special members that elaboration defines at the end of the
+    // Defaulted special members that cpp2v defines at the end of the
     // translation unit.
     using DeferredDefaults = llvm::SetVector<clang::FunctionDecl *>;
     explicit ToCoqConsumer(
@@ -106,6 +106,9 @@ private:
     void toCoqModule(clang::ASTContext *ctxt, clang::TranslationUnitDecl *decl);
     void elab(clang::Decl *, bool rec = false);
     bool defineIfValid(clang::FunctionDecl *);
+    void collectDefaults(clang::DeclContext *);
+    void collectDefaults(clang::CXXRecordDecl *);
+    void collectDefaults(clang::ClassTemplateDecl *);
     void defineDeferredDefaults();
 
     void writeTemplates(const char *name, Cache &cache, fmt::Formatter &fmt,
