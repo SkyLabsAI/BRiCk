@@ -776,8 +776,14 @@ public:
 
 void build_module(clang::TranslationUnitDecl *tu, ::Module &mod, Filter &filter,
                   SpecCollector &specs, clang::CompilerInstance *ci,
-                  bool elaborate, bool templates) {
+                  bool elaborate, bool templates, bool pruning) {
     auto &ctxt = tu->getASTContext();
+    if (!pruning) {
+        BuildModule(mod, filter, templates, &ctxt, specs, ci)
+            .VisitTranslationUnitDecl(tu, {});
+        return;
+    }
+
     ReachableDecls reachable(tu, templates);
     if (reachable.hasMainDeclarations()) {
         ReachableFilter reachable_filter(filter, reachable);
