@@ -47,6 +47,18 @@ the identity path of <<VB>> is [["G"; "VB"]], a virtual step from <<G>>.
 The constructors and destructors of <<L>>, <<R>> and <<G>> take and give
 back <<VB>> with its own identity, [VB_preR [] q v] (see "Virtual bases at
 constructor and destructor boundaries" in [identity.v]).
+
+[completeR "G" q] in [GR] tells that the object is a complete <<G>>, not a
+<<G>> base subobject of a larger object. The construction of a complete
+<<G>> gives it ([wp_init_complete_vstruct]). The destruction of a complete
+<<G>> takes it ([wp_destroy_vstruct]): at the end of the scope of a <<G>>
+variable, at <<delete>>, and at an explicit destructor call. So the
+specification of a function that destroys a <<G>> that it gets, such as
+<<void destroy(G* p) { delete p; }>>, takes [GR]. A function that only uses
+a complete <<G>> can state [GR] with [\prepost]. A [Rep] of a base
+subobject, such as [L_preR mdc] at the <<L>> base of a <<G>>, never contains
+[completeR], and the specifications of constructors and destructors do not
+mention it.
 *)
 
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
