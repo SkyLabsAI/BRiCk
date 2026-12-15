@@ -7,10 +7,13 @@
 (** For a struct's defaulted copy or move constructor with a [Defaulted]
     body, [wp_ctor] runs the initializer list [defaulted_copy.inits] (see
     <<syntax/translation_unit.v>>). cpp2v defines every defaulted special
-    member that it can, in every mode, and prints clang's initializer list.
-    The tests below compute [defaulted_copy.inits] for these constructors and
-    check that it is equal to clang's list, and that it is [None] in the cases
-    it does not support. *)
+    member that it can. With [keep_checked_bodies], it prints clang's
+    initializer list for each of them; without, it prints [Defaulted] for a
+    constructor that the program does not use, if [defaulted_copy.inits] is
+    clang's list. The tests below compute [defaulted_copy.inits] for these
+    constructors and check that it is equal to clang's list, and that it is
+    [None] in the cases it does not support. The test
+    <<defaulted_agree.t>> of cpp2v checks where cpp2v prints [Defaulted]. *)
 
 Require Import skylabs.lang.cpp.parser.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
@@ -170,7 +173,7 @@ cpp.prog noelab flags "-std=c++23" prog cpp:{{
   struct KX { KC kc; KX() = default; KX(KX&) = default; }; // KC(KC&) is not declared
 }}.
 
-#[duplicates(error), elaborate]
+#[duplicates(error), elaborate, keep_checked_bodies]
 cpp.prog elab flags "-std=c++23" prog cpp:{{
   int g;
   enum E { e0, e1 };

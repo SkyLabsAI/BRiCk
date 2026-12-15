@@ -18,11 +18,22 @@ Definition has_ctor_body (tu : translation_unit) (n : obj_name) : bool :=
   | _ => false
   end.
 
+Definition ctor_body (tu : translation_unit) (n : obj_name) :=
+  match tu.(symbols) !! n with
+  | Some (Oconstructor c) => Some c.(c_body)
+  | _ => None
+  end.
+
+(** The definition of [X]'s copy constructor is ill-formed: no body, and not
+    [Defaulted]. *)
 Example X_copy_has_no_body :
-  has_ctor_body reinstantiate_17_cpp.source (copy_ctor X) = false :=
+  ctor_body reinstantiate_17_cpp.source (copy_ctor X) = Some None :=
   ltac:(vm_compute; reflexivity).
-Example Y_copy_has_body :
-  has_ctor_body reinstantiate_17_cpp.source (copy_ctor Y) = true :=
+(** cpp2v defined [Y]'s copy constructor, and the program does not use it.
+    BRiCk computes the initializer list of clang for it, so cpp2v prints
+    [Defaulted]. *)
+Example Y_copy_is_defaulted :
+  ctor_body reinstantiate_17_cpp.source (copy_ctor Y) = Some (Some Defaulted) :=
   ltac:(vm_compute; reflexivity).
 Example G_int_copy_has_body :
   has_ctor_body reinstantiate_17_cpp.source (copy_ctor G_int) = true :=

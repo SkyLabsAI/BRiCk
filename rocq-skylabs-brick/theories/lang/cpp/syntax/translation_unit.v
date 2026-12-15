@@ -994,16 +994,27 @@ Goal: enable recursion on proofs of [complete_type_table], e.g. for defining
 
 (** ** Defaulted copy and move constructors of structs
 
-When a translation unit does not use a defaulted copy or move constructor of
-a non-union class [X], clang does not define it, and cpp2v prints its body as
-[Defaulted]. The constructor then has the meaning that C++23
+cpp2v prints the body of a defaulted copy or move constructor of a non-union
+class [X] as [Defaulted] in two cases:
+- The translation unit does not use the constructor, cpp2v defined it only
+  to check that its definition is well-formed, and clang's definition is the
+  initializer list of [defaulted_copy.inits] with an empty body
+  (<<brickDefinesDefaulted>> in <<PrintDecl.cpp>> of cpp2v compares them).
+  If the two are different, or with <<--keep-checked-bodies>>, cpp2v prints
+  clang's definition.
+- The constructor is trivial and cpp2v did not define it (without
+  elaboration).
+
+The constructor then has the meaning that C++23
 [class.copy.ctor]/14 gives it: it direct-initializes each base and each
 non-static data member from the corresponding subobject of the source [x],
 in declaration order. For the move constructor, [x] is the xvalue
 <<static_cast<X&&>(x)>>. [defaulted_copy.inits] makes this initializer list.
-It is the list that clang makes when it defines the member (and that cpp2v
-prints with elaboration), so [wp_ctor] (in <<logic/func.v>>) runs it with
-[wp_struct_initializer_list], like the list of any other constructor.
+It is the list that clang makes when it defines the member, so [wp_ctor]
+(in <<logic/func.v>>) runs it with [wp_struct_initializer_list], like the
+list of any other constructor. The test <<defaulted_agree.t>> of cpp2v
+compares the two lists: it translates each program with and without
+<<--keep-checked-bodies>>.
 
 Each subobject is initialized as follows:
 - A scalar member is initialized from the value of <<x.m>> ([Cl2r], or

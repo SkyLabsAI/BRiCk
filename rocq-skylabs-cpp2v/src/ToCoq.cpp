@@ -325,6 +325,8 @@ void ToCoqConsumer::writeTemplates(const char *name, Cache &cache,
                                    ::Module &mod, bool noimport) {
     CoqPrinter print(fmt, /*templates*/ true, cache);
     ClangPrinter cprint(compiler_, &ctxt, trace_, comment_, typedefs_);
+    cprint.setCheckedDefaults(&checked_defaults_);
+    cprint.setPrintedDecls(&printed_decls_);
 
     if (not noimport) {
         print.output() << "Import skylabs.lang.cpp.mparser." << fmt::line
@@ -361,6 +363,8 @@ void ToCoqConsumer::writeStatic(const char *name, Cache &cache,
                                 ::Module &mod, bool noimport) {
     CoqPrinter print(fmt, /*templates*/ false, cache);
     ClangPrinter cprint(compiler_, &ctxt, trace_, comment_, typedefs_);
+    cprint.setCheckedDefaults(&checked_defaults_);
+    cprint.setPrintedDecls(&printed_decls_);
 
     if (not noimport) {
         print.output() << "Import skylabs.lang.cpp.parser." << fmt::line
@@ -423,6 +427,10 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
     FindVirtualDestructorDeallocation(decl, compiler_->getSema());
     build_module(decl, mod, filter, specs, compiler_, elaborate_, templates,
                  pruning_);
+    for (auto d : mod.declarations())
+        printed_decls_.insert(d);
+    for (auto d : mod.definitions())
+        printed_decls_.insert(d);
 
     auto parser = [&](CoqPrinter &print) -> auto & {
         StringRef coqmod(print.templates() ? "skylabs.lang.cpp.mparser"
@@ -524,6 +532,8 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
             Cache cache;
             CoqPrinter print(fmt, /*templates*/ false, cache);
             ClangPrinter cprint(compiler_, ctxt, trace_, comment_, typedefs_);
+            cprint.setCheckedDefaults(&checked_defaults_);
+            cprint.setPrintedDecls(&printed_decls_);
 
             if (interactive_.has_value()) {
                 // Since we are in interactive mode, the parser is already

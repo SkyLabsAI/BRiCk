@@ -7,18 +7,7 @@
                c_cc := CC_C;
                c_arity := Ar_Definite;
                c_exception := exception_spec.NoThrow;
-               c_body :=
-                 Some
-                   (CompilerProvided
-                      ([{|
-                          init_path := InitField (Nid "t");
-                          init_init :=
-                            Ecast Cl2r
-                              (core.Emember false
-                                 (Evar "#0" "const n::O<int>::S&") 
-                                 (Nid "t") false "int")
-                        |}],
-                       Sseq []))
+               c_body := Some Defaulted
              |}))
      : name * option ObjValue
      = ("n::O<int>::S::S(const n::O<int>::S&)"%cpp_name,
