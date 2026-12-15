@@ -145,7 +145,7 @@ Section with_cpp.
           if bool_decide (p = nullptr) then Q (Vptr nullptr) free
           else with_mdc p src (fun mdc =>
             match dyncast mdc target with
-            | Some (Some off) => has_type (Vptr (p ,, off)) (Tptr ty) ** Q (Vptr (p ,, off)) free
+            | Some (Some r) => dyncast_at p r (fun r => has_type (Vptr r) (Tptr ty) ** Q (Vptr r) free)
             | Some None => Q (Vptr nullptr) free
             | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
             end))
@@ -165,7 +165,7 @@ Section with_cpp.
     - iApply (wp_operand_frame with "[] H"); first done. iIntros (v free) "H".
       iDestruct "H" as (p) "[$ H]". case_bool_decide; first done.
       iApply (with_mdc_frame with "[] H"). iIntros (mdc) "H /=".
-      case: (dyncast mdc gn0) => [[off|]|] //.
+      rewrite /dyncast_res. case: (dyncast mdc gn0) => [[[off|ph src tgt]|]|] //.
   Qed.
 
   (** TODO(discrepancy): the rule does not give the typing facts of the
@@ -205,8 +205,16 @@ Section with_cpp.
           else with_mdc p src (fun mdc =>
             match mdc with
             | most_derived :: path =>
-                has_type (Vptr (p ,, base_to_derived most_derived path)) (Tptr ty) **
-                Q (Vptr (p ,, base_to_derived most_derived path)) free
+                match path_shape_of σ.(genv_tu) most_derived path with
+                | Some NvPath =>
+                    has_type (Vptr (p ,, base_to_derived most_derived path)) (Tptr ty) **
+                    Q (Vptr (p ,, base_to_derived most_derived path)) free
+                | Some (VbPath vb rest) =>
+                    Exists pd, vbase_ptr most_derived vb pd (p ,, base_to_derived vb rest) **
+                      ((Exists q, pd |-> derivationR most_derived [most_derived] q ** True) //\\
+                       has_type (Vptr pd) (Tptr ty) ** Q (Vptr pd) free)
+                | None => UNSUPPORTED ("dynamic_cast<void*>: unknown class on the path", mdc)
+                end
             | [] => UNREACHABLE "dynamic_cast: empty most-derived path"
             end))
     | _, _ => ERROR "dynamic_cast: not a cast from a pointer to a class to a pointer to void"
@@ -226,6 +234,7 @@ Section with_cpp.
       iDestruct "H" as (p) "[$ H]". case_bool_decide; first done.
       iApply (with_mdc_frame with "[] H"). iIntros (mdc) "H /=".
       case: mdc => [|md path] //=.
+      by case: (path_shape_of (genv_tu σ) md path) => [[|vb rest]|].
   Qed.
 
   (** TODO(discrepancy): the same gap as
@@ -245,7 +254,7 @@ Section with_cpp.
       (Q : ptr -> FreeTemps -> epred) K Φ :
     ty_eq (type_of E) ty ->
     with_mdc p src (fun mdc =>
-      match dyncast mdc target with
+      match dyncast_res σ mdc (Some target) with
       | Some (Some off) => reference_to ty (p ,, off) ** Q (p ,, off) free
       | _ => True
       end) -∗
@@ -255,7 +264,7 @@ Section with_cpp.
     iIntros (Hty) "H HK". rewrite /with_mdc.
     iDestruct "H" as (mdc) "H".
     iApply (mwp_mem _ _
-      (match dyncast mdc target with
+      (match dyncast_res σ mdc (Some target) with
        | Some (Some off) => (Fret (Rloc (p ,, off) free), K)
        | _ => (Floop, K)
        end)); first done.
@@ -267,7 +276,7 @@ Section with_cpp.
       + exists mdc. split; first done. split; first exact/Hd. done.
       + by move=> c' [mdc' [_ [/Hd -> ->]]].
     - iDestruct "H" as "[_ H]". iNext.
-      destruct (dyncast mdc target) as [[off|]|].
+      destruct (dyncast_res σ mdc (Some target)) as [[off|]|].
       + iDestruct "H" as "[R Q]". iApply ("HK" with "[R] Q").
         by rewrite (reference_to_ty_eq _ _ _ Hty).
       + by iApply mwp_loop.
@@ -280,7 +289,7 @@ Section with_cpp.
     (static_ok vc E = true -> ty_eq (type_of E) ty) ->
     drop_qualifiers (type_of e) = Tnamed src -> drop_qualifiers ty = Tnamed target ->
     wp_glval tu ρ e (fun p free => with_mdc p src (fun mdc =>
-      match dyncast mdc target with
+      match dyncast_res σ mdc (Some target) with
       | Some (Some off) => reference_to ty (p ,, off) ** Q (p ,, off) free
       | _ => True
       end))
@@ -305,7 +314,7 @@ Section with_cpp.
         wp_glval tu ρ e (fun p free =>
           with_mdc p src (fun mdc =>
             match dyncast mdc target with
-            | Some (Some off) => reference_to ty (p ,, off) ** Q (p ,, off) free
+            | Some (Some r) => dyncast_at p r (fun r => reference_to ty r ** Q r free)
             | Some None => UNSUPPORTED ("dynamic_cast: failing cast to a reference throws std::bad_cast", mdc, target)
             | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
             end))
@@ -323,7 +332,7 @@ Section with_cpp.
     - done.
     - iApply (wp_glval_frame with "[] H"); first done. iIntros (p free) "H".
       iApply (with_mdc_frame with "[] H"). iIntros (mdc) "H /=".
-      case: (dyncast mdc gn0) => [[off|]|] //.
+      rewrite /dyncast_res. case: (dyncast mdc gn0) => [[[off|ph src tgt]|]|] //.
   Qed.
 
   Lemma wp_xval_cast_dynamic_ref_typed_sound tu ρ e ty Q :
@@ -332,7 +341,7 @@ Section with_cpp.
         wp_glval tu ρ e (fun p free =>
           with_mdc p src (fun mdc =>
             match dyncast mdc target with
-            | Some (Some off) => reference_to ty (p ,, off) ** Q (p ,, off) free
+            | Some (Some r) => dyncast_at p r (fun r => reference_to ty r ** Q r free)
             | Some None => UNSUPPORTED ("dynamic_cast: failing cast to a reference throws std::bad_cast", mdc, target)
             | None => UNSUPPORTED ("dynamic_cast: undetermined result", mdc, target)
             end))
@@ -350,7 +359,7 @@ Section with_cpp.
     - done.
     - iApply (wp_glval_frame with "[] H"); first done. iIntros (p free) "H".
       iApply (with_mdc_frame with "[] H"). iIntros (mdc) "H /=".
-      case: (dyncast mdc gn0) => [[off|]|] //.
+      rewrite /dyncast_res. case: (dyncast mdc gn0) => [[[off|ph src tgt]|]|] //.
   Qed.
 
   (** TODO(discrepancy): the rule does not give the typing fact of the

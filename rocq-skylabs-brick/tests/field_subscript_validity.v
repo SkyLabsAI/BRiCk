@@ -45,6 +45,7 @@ Section concrete_model.
     iDestruct (blocks_range_agree with "[$B $B']") as %E.
     injection E as <- <-.
     rewrite /o_field /mkOffset /mk_offset_seg /= Hf /= in Hpath.
+    apply path_valid_strict in Hpath as [_ Hpath].
     destruct (Hpath [(o_field_ f,1%Z)] [] eq_refl) as (z & va & Hz & _ & _ & Hr).
     change (Some 1%Z = Some z) in Hz. injection Hz as <-.
     destruct Hr as [Hr|[_ [Hbad _]]]; [lia|discriminate].
@@ -78,14 +79,16 @@ Section concrete_model.
 
   Lemma interior_zero_stride_valid aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 1%Z ->
+    cpp_ghost.(strides) "unsigned char[0]"%cpp_type = Some 0%N ->
     blocks_own (alloc_ptr aid 8) 0 2 ⊢
     _valid_ptr pred.Strict
       (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char[0]"%cpp_type 1).
   Proof.
-    intros Haid Hf. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hf Hst. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 2%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
+    apply path_valid_raw; first solve_path_uniform.
     change (raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 2
       ([(o_field_ f,1%Z)] ++ [(o_sub_ "unsigned char[0]"%cpp_type 1,0%Z)])).
     apply (raw_path_valid_snoc _ _ _ _ _ _ 1%Z 9%N); try done.
@@ -99,14 +102,16 @@ Section concrete_model.
 
   Lemma positive_stride_one_past_valid aid f :
     aid <> null_alloc_id -> o_field_off σ f = Some 1%Z ->
+    cpp_ghost.(strides) "unsigned char"%cpp_type = Some 1%N ->
     blocks_own (alloc_ptr aid 8) 0 2 ⊢
     _valid_ptr pred.Relaxed
       (alloc_ptr aid 8 ,, o_field σ f ,, o_sub σ "unsigned char"%cpp_type 1).
   Proof.
-    intros Haid Hf. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hf Hst. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 2%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
     iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
+    apply path_valid_raw; first solve_path_uniform.
     change (raw_path_valid pred.Relaxed (alloc_ptr_ aid 8) 0 2
       ([(o_field_ f,1%Z)] ++ [(o_sub_ "unsigned char"%cpp_type 1,1%Z)])).
     apply (raw_path_valid_snoc _ _ _ _ _ _ 2%Z 10%N); try done.

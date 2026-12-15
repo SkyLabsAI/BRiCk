@@ -35,7 +35,9 @@ What this file shows (the [StateInterp] law in brackets):
   [mem_interp_dtor_at]): [sstate_interp_code_at] and the three others.
 
 Where the statements differ from the [StateInterp] laws, a comment at the
-lemma says why.
+lemma says why. The allocation lemmas have the premise [strides_agree]: the
+table of strides of the model agrees with [σ] on class-free types (see
+there).
 
 What this file does not show:
 
@@ -76,6 +78,7 @@ Require Import iris.base_logic.lib.iprop.
 Require Import iris.base_logic.lib.own.
 Require Import skylabs.iris.extra.base_logic.iprop_own.
 Require Import skylabs.iris.extra.base_logic.own_instances.
+Require Import skylabs.iris.extra.bi.only_provable.
 Require Import iris.algebra.auth.
 Require Import iris.algebra.gmap.
 Require Import skylabs.prelude.base.
@@ -161,12 +164,17 @@ Section with_cpp.
 
   (** A valid reference in the state: the pointer is not null, it is
       aligned for [ty], and its offset path is valid in a block of the
-      state (strictly valid, unless [ty] is an array of size zero). *)
+      state (strictly valid, unless [ty] is an array of size zero).
+      The relaxed clause uses [path_valid] for some table of strides [st]:
+      a past-the-end pointer can be outside of its block
+      ([past_end_valid]), thus [raw_path_valid] does not hold for it. The
+      strides are ghost state of the model, not machine state; thus the
+      clause only says that such a table exists. *)
   Definition sstate_ref (s : sstate) (ty : type) (p : ptr) : Prop :=
     p <> nullptr /\ aligned_ptr_ty ty p /\
     exists root off l h, p = offset_ptr root off /\
       s_blocks s !! lift_root_ptr root = Some (l, h) /\
-      raw_path_valid pred.Relaxed root l h (proj1_sig off) /\
+      (exists st, path_valid st pred.Relaxed root l h (proj1_sig off)) /\
       (zero_sized_array ty = false -> raw_path_valid pred.Strict root l h (proj1_sig off)).
 
   (** ** Agreement of a fragment with its authority *)
@@ -401,9 +409,9 @@ Section with_cpp.
       iDestruct "S" as "[[_ %Hbad]|S]"; first discriminate.
       iDestruct "S" as (l' h') "(Bo' & _ & %Hp')".
       iDestruct (blocks_own_range_agree with "[$Bo $Bo']") as %E.
-      injection E as <- <-. by iPureIntro. }
+      injection E as <- <-. iPureIntro. by apply path_valid_strict in Hp' as [_ ?]. }
     iPureIntro. split; first done. split; first done.
-    by exists root, off, l, h.
+    exists root, off, l, h. split_and!; [done|done| |done]. by eexists.
   Qed.
 
   (** ** Code *)
@@ -488,15 +496,180 @@ Section with_cpp.
     apply alloc_singleton_local_update; [by rewrite lookup_fmap Hp|done].
   Qed.
 
+  (** *** Strides of the allocated types
+
+      [type_ptr] records that the stride of each subobject type is its size
+      in [σ] ([subobjs_ok]). The model has one table of strides for the whole
+      program ([cpp_ghost.(strides)]: "one layout for the whole program"),
+      and it is ghost state that no update changes. Thus an allocation can
+      give [type_ptr] only if this table agrees with [σ] on the allocated
+      types. The allocation laws allocate only heap types and arrays of
+      them; their subobjects are class-free ([class_free_type]). Thus this
+      file uses the agreement on class-free types only. It is a premise of
+      each lemma that needs it, not a theorem: the model does not relate
+      [cpp_ghost] to a [genv]. *)
+  Definition strides_agree : Prop :=
+    forall ty, class_free_type ty -> cpp_ghost.(strides) ty = size_of σ ty.
+
+  Lemma class_free_type_drop ty :
+    class_free_type (drop_qualifiers ty) = class_free_type ty.
+  Proof. induction ty; cbn; auto. Qed.
+
+  Lemma value_type_class_free ty : is_value_type ty -> class_free_type ty.
+  Proof.
+    rewrite -class_free_type_drop /is_value_type.
+    case: (drop_qualifiers ty) => //= _ t.
+    rewrite -class_free_type_drop. by case: (drop_qualifiers t).
+  Qed.
+
+  Lemma heap_type_class_free ty : is_heap_type ty -> class_free_type ty.
+  Proof.
+    rewrite /is_heap_type => /Is_true_eq_true H.
+    apply andb_prop in H as [_ H]. apply orb_prop in H as [H|H].
+    - apply value_type_class_free. by rewrite H.
+    - destruct ty; by [|rewrite H].
+  Qed.
+
+  Section family.
+    #[local] Open Scope Z_scope.
+    (** A strictly valid family of subscripts ([offset_subscript_decompose]):
+        member [k >= 0] is strictly valid when it is inside the block. *)
+    Lemma family_strict_extend st root (l h : Z) (prefix : raw_offset) T (n d : Z) (sz : N)
+        (k zq : Z) :
+      st T = Some sz -> (0 <= k)%Z ->
+      eval_raw_offset (prefix ++ raw_offset_collapse [(o_sub_ T (n+0), d + Z.of_N sz * 0)])
+        = Some zq ->
+      (zq + Z.of_N sz * k < h)%Z ->
+      path_valid st pred.Strict root l h
+        (prefix ++ raw_offset_collapse [(o_sub_ T (n+0), d + Z.of_N sz * 0)]) ->
+      path_valid st pred.Strict root l h
+        (prefix ++ raw_offset_collapse [(o_sub_ T (n+k), d + Z.of_N sz * k)]).
+    Proof.
+      intros Hst Hk Hzq Hlt H0.
+      have [Hu0 Hr0] := proj1 (path_valid_strict _ _ _ _ _) H0.
+      destruct (family_seg_uniform st prefix T n d sz 0 Hu0) as [Hpu Hc0].
+      have Hd : d = (n * Z.of_N sz)%Z.
+      { destruct Hc0 as [[??]|(s' & Hs & E)]; first nia.
+        rewrite Hst in Hs. injection Hs as <-. nia. }
+      have Hpre : raw_path_valid pred.Strict root l h prefix.
+      { move: Hr0. rewrite family_tail. case_decide; first done.
+        intros Hr. apply (raw_path_valid_strict_prefix pred.Strict root l h prefix
+          [(o_sub_ T (n+0), d + Z.of_N sz * 0)]); [done|exact Hr]. }
+      destruct (raw_path_valid_end _ _ _ _ _ Hr0) as (z0 & va0 & Ez0 & A0 & N0 & R0).
+      rewrite Hzq in Ez0. injection Ez0 as <-.
+      destruct R0 as [R0|[Hbad _]]; last discriminate.
+      rewrite eval_subscript_collapse in Hzq.
+      destruct (eval_raw_offset prefix) as [zp|] eqn:Ep; last done.
+      injection Hzq as Hzq.
+      rewrite fold_subscript_collapse in A0.
+      destruct (address_sums.fold_offset_vaddr_increase_tail (snd <$> prefix) (root_ptr_vaddr root)
+        (d + Z.of_N sz * 0) (d + Z.of_N sz * k) va0 ltac:(nia) A0) as (vak & Ak & Ek).
+      rewrite -(fold_subscript_collapse prefix T (n+k) (d + Z.of_N sz * k)) in Ak.
+      apply path_valid_strict. rewrite family_tail. rewrite family_tail in Ak.
+      case_decide as Hc.
+      - split; first done. exact Hpre.
+      - split.
+        { apply path_uniform_app. split; first done.
+          constructor; last constructor. exists sz. split; first done. nia. }
+        apply (raw_path_valid_snoc _ root l h prefix _ (zp + (d + Z.of_N sz * k)) vak Hpre).
+        + rewrite eval_raw_offset_app Ep. cbn. f_equal. lia.
+        + exact Ak.
+        + lia.
+        + left. lia.
+    Qed.
+  End family.
+
+  (** Member [k] of the subscripts of a strictly valid pointer is strictly
+      valid when it is inside the block of the pointer. *)
+  Lemma strict_valid_sub_in_block root off l h ty sz (k zq : Z) :
+    size_of σ ty = Some sz -> cpp_ghost.(strides) (sub_type ty) = Some sz ->
+    (0 <= k)%Z -> eval_offset σ off = Some zq -> (zq + Z.of_N sz * k < h)%Z ->
+    blocks_own (lift_root_ptr root) l h ⊢
+    _valid_ptr pred.Strict (offset_ptr root off) -∗
+    _valid_ptr pred.Strict ((offset_ptr root off : ptr) ,, o_sub σ ty k).
+  Proof.
+    intros Hsz Hst Hk Hzq Hlt. iIntros "#B V".
+    rewrite /_valid_ptr.
+    iDestruct "V" as "[[_ %Hbad]|V]"; first discriminate.
+    iDestruct "V" as (l' h') "(B' & %Haid & %Hpath)".
+    iDestruct (blocks_own_range_agree with "[$B' $B]") as %E.
+    injection E as -> ->.
+    iRight. rewrite _dot.unlock /DOT_dot /=.
+    iExists l, h. iFrame "B". iSplit; first done.
+    iPureIntro.
+    destruct (offset_subscript_decompose σ off ty sz ltac:(by eexists) Hsz)
+      as (prefix & n & d & _ & _ & _ & E).
+    have Ezero := E 0%Z.
+    have Eid : off ,, o_id = off.
+    { rewrite _dot.unlock /DOT_dot. apply __o_dot_id. }
+    rewrite (o_sub_0 σ ty (ex_intro _ sz Hsz)) Eid in Ezero.
+    have Ek := E k.
+    rewrite _dot.unlock /DOT_dot /= in Ek.
+    rewrite Ek. rewrite Ezero in Hpath.
+    rewrite /eval_offset Ezero in Hzq.
+    exact (family_strict_extend _ root l h prefix _ n d sz k zq Hst Hk Hzq Hlt Hpath).
+  Qed.
+
+  (** Each subobject of a class-free object inside a block is strictly
+      valid. The block must have one more byte than the object
+      ([zq + sz < h]): then also the start of an object of size [0] is
+      inside the block. *)
+  Lemma subobj_strict_valid (Hagree : strides_agree) T o ty' :
+    subobj σ T o ty' ->
+    forall root off l h sz zq,
+    class_free_type T -> size_of σ T = Some sz ->
+    eval_offset σ off = Some zq -> (zq + Z.of_N sz < h)%Z ->
+    blocks_own (lift_root_ptr root) l h ⊢
+    _valid_ptr pred.Strict (offset_ptr root off) -∗
+    _valid_ptr pred.Strict ((offset_ptr root off : ptr) ,, o) ∗
+    only_provable (cpp_ghost.(strides) ty' = size_of σ ty').
+  Proof.
+    induction 1 as [ty|ety n i o ty' Hi Hsub IH|cls b o ty' Hder Hsub IH|ty sz' i Hcf Hsz' Hi];
+      intros root off l h sz zq Hcf0 Hsz Hzq Hlt; iIntros "#B #V".
+    - rewrite offset_ptr_id. iFrame "V". iPureIntro. by apply Hagree.
+    - simpl in Hcf0.
+      destruct (proj1 (size_of_array_shatter ety n sz) Hsz) as (esz & -> & Hes & _).
+      have Hst : cpp_ghost.(strides) (sub_type ety) = Some esz.
+      { rewrite Hagree; last by rewrite class_free_type_sub_type.
+        by rewrite size_of_sub_type. }
+      iDestruct (strict_valid_sub_in_block root off l h ety esz (Z.of_N i) zq Hes Hst
+        ltac:(lia) Hzq ltac:(nia) with "B V") as "#V'".
+      rewrite offset_ptr_dot.
+      have Eoff : (offset_ptr root off : ptr) ,, o_sub σ ety (Z.of_N i) =
+        offset_ptr root (off ,, o_sub σ ety (Z.of_N i)).
+      { by rewrite _dot.unlock /DOT_dot. }
+      iAssert (_valid_ptr pred.Strict (offset_ptr root (off ,, o_sub σ ety (Z.of_N i))))
+        as "#V''".
+      { by rewrite -Eoff. }
+      have Hcf' : class_free_type (sub_type ety) by rewrite class_free_type_sub_type.
+      have Hes' : size_of σ (sub_type ety) = Some esz by rewrite size_of_sub_type.
+      have Hz' := eval_offset_dot σ off _ _ _ Hzq (eval_o_sub' σ ety (Z.of_N i) esz Hes).
+      have Hlt' : (zq + Z.of_N esz * Z.of_N i + Z.of_N esz < h)%Z.
+      { have : (Z.of_N i + 1 <= Z.of_N n)%Z by lia. rewrite N2Z.inj_mul in Hlt. nia. }
+      rewrite Eoff.
+      iApply (IH root (off ,, o_sub σ ety (Z.of_N i)) l h esz _ Hcf' Hes' Hz'
+        Hlt' with "B V''").
+    - done.
+    - have Hb : size_of σ Tbyte = Some 1%N by done.
+      have Hst : cpp_ghost.(strides) (sub_type Tbyte) = Some 1%N by rewrite Hagree.
+      rewrite Hsz in Hsz'. injection Hsz' as <-.
+      iSplit.
+      + iApply (strict_valid_sub_in_block root off l h Tbyte 1 (Z.of_N i) zq Hb Hst
+          ltac:(lia) Hzq ltac:(lia) with "B V").
+      + iPureIntro. by rewrite Hagree.
+  Qed.
+
   (** A block [[0, sz + 1)] at an address [al] that is aligned for [ty]
-      gives [type_ptr ty] for its start. The block has one more byte than
-      [ty], thus also an object of size [0] has a strictly valid start. *)
-  Lemma alloc_type_ptr aid al ty sz :
+      gives [type_ptr ty] for its start, if [ty] is class-free. The block
+      has one more byte than [ty], thus also an object of size [0] has a
+      strictly valid start. *)
+  Lemma alloc_type_ptr (Hagree : strides_agree) aid al ty sz :
+    class_free_type ty ->
     aid <> null_alloc_id -> size_of σ ty = Some sz ->
     align_of ty = Some al -> al <> 0%N ->
     blocks_own (alloc_ptr aid al) 0 (Z.of_N sz + 1) ⊢ type_ptr ty (alloc_ptr aid al).
   Proof.
-    intros Haid Hsz Hal Hnz. iIntros "#B". rewrite /type_ptr.
+    intros Hcf Haid Hsz Hal Hnz. iIntros "#B". rewrite /type_ptr.
     iSplit.
     { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
       simpl in E. injection E as E. contradiction. }
@@ -504,31 +677,27 @@ Section with_cpp.
     { iPureIntro. exists al. split; first done. left. exists al.
       split; [done|apply N.divide_refl]. }
     iSplit; first (iPureIntro; by exists sz).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid al) 0 (Z.of_N sz + 1) [].
     { apply (raw_path_valid_nil _ _ _ _ al); try done. left; lia. }
-    iSplit.
-    - iRight. iExists 0%Z, (Z.of_N sz + 1)%Z. iFrame "B".
+    iAssert (_valid_ptr pred.Strict (alloc_ptr aid al)) as "#V".
+    { rewrite /_valid_ptr /=. iRight. iExists 0%Z, (Z.of_N sz + 1)%Z. iFrame "B".
       iSplit; first (iPureIntro; exists aid; split; done).
-      iPureIntro. exact Hroot.
-    - iRight. iExists 0%Z, (Z.of_N sz + 1)%Z. iFrame "B".
-      iSplit; first (iPureIntro; exists aid; split; done).
-      iPureIntro.
-      rewrite /simple_pointers_utils.o_sub_off size_of_sub_type Hsz /=.
-      apply (raw_path_valid_snoc _ _ _ _ [] _ (Z.of_N sz) (al + sz)%N Hroot).
-      + rewrite /eval_raw_offset /=. cbn. f_equal. lia.
-      + rewrite /= address_sums.offset_vaddr_eq /=; last lia.
-        by rewrite Z.mul_1_l -N2Z.inj_add N2Z.id.
-      + lia.
-      + left; lia.
+      iPureIntro. split; [constructor|by left]. }
+    iFrame "V". iIntros "!>" (o ty' Hsub).
+    have Hcf' : class_free_type (sub_type ty) by rewrite class_free_type_sub_type.
+    have Hsz' : size_of σ (sub_type ty) = Some sz by rewrite size_of_sub_type.
+    iDestruct (subobj_strict_valid Hagree _ _ _ Hsub (alloc_ptr_ aid al) o_id 0
+      (Z.of_N sz + 1) sz 0 Hcf' Hsz' ltac:(done) ltac:(lia) with "B V") as "H".
+    iExact "H".
   Qed.
 
   (** Allocation of an uninitialized object of a heap type [ty] with a
       size ([mem_interp_alloc]). The new object has a fresh allocation id,
       a fresh location in each authority, and an address that is aligned
       for [ty]. The law has a relation [mem_alloc]; here the new state is
-      given with an existential pointer. *)
-  Lemma sstate_interp_alloc s ty sz :
+      given with an existential pointer. The premise [strides_agree] is
+      necessary for [type_ptr] (see there). *)
+  Lemma sstate_interp_alloc (Hagree : strides_agree) s ty sz :
     is_heap_type ty -> size_of σ ty = Some sz ->
     sstate_interp s ⊢
     |==> ∃ p, ⌜s_cells s !! storage_key p = None⌝ ∗
@@ -562,7 +731,8 @@ Section with_cpp.
     iMod (blocks_auth_alloc _ p 0 (Z.of_N sz + 1) Hb with "B") as "[B #Bo]".
     iMod (mem_inj_auth_alloc mi p None Hi with "I") as "[I #M]".
     iMod (ghost_mem_auth_alloc mv p Vundef Hv with "A") as "[A V]".
-    iDestruct (alloc_type_ptr (MkAllocId n) al ty sz Haid Hsz Hal Hnz with "Bo")
+    iDestruct (alloc_type_ptr Hagree (MkAllocId n) al ty sz
+      (heap_type_class_free ty Hheap) Haid Hsz Hal Hnz with "Bo")
       as "#T".
     iModIntro. iExists p. iSplit.
     { iPureIntro. by rewrite Hm lookup_fmap Hv. }
@@ -654,8 +824,9 @@ Section with_cpp.
       law: the machine allocates the array and gives the elements to the
       program in one step. The memory does not keep arrays. The elements
       have a positive size: each element then has its own storage
-      location. *)
-  Lemma sstate_interp_alloc_array s ty n esz asz :
+      location. The premise [strides_agree] is necessary for [type_ptr]
+      (see there). *)
+  Lemma sstate_interp_alloc_array (Hagree : strides_agree) s ty n esz asz :
     is_heap_type ty -> size_of σ ty = Some esz -> esz <> 0%N ->
     size_of σ (Tarray ty n) = Some asz ->
     sstate_interp s ⊢
@@ -680,7 +851,8 @@ Section with_cpp.
     { intros i j. rewrite !Hpi. intros E. injection E as E. nia. }
     iMod (blocks_auth_alloc _ p 0 (Z.of_N asz + 1) with "B") as "[B #Bo]".
     { by apply Hfb. }
-    iDestruct (alloc_type_ptr (MkAllocId an) al (Tarray ty n) asz Haid Hasz Hal' Hnz
+    iDestruct (alloc_type_ptr Hagree (MkAllocId an) al (Tarray ty n) asz
+      (heap_type_class_free ty Hheap) Haid Hasz Hal' Hnz
       with "Bo") as "#T".
     iMod (alloc_cells (λ i, p ,, o_sub σ ty (Z.of_N i)) (seqN 0 n) mv mi Hinj
       (NoDup_seqN 0 n) with "[$A $I]") as (mv' mi') "(A & I & %Hm' & %Hn' & _ & L)".
