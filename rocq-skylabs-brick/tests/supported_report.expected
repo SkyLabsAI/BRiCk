@@ -527,6 +527,12 @@
         ("volatile_local()"%pstring, "unsupported"%pstring);
         ("whole_union_assign(U*, U*)"%pstring, "supported"%pstring);
         ("write_through(U*)"%pstring, "supported"%pstring);
+        ("operator delete(void*)"%pstring, "supported"%pstring);
+        ("operator delete(void*, unsigned long)"%pstring, "supported"%pstring);
+        ("operator delete(void*, unsigned long, enum std::align_val_t)"%pstring,
+         "supported"%pstring);
+        ("operator delete(void*, enum std::align_val_t)"%pstring,
+         "supported"%pstring);
         ("static_local()::x"%pstring, "supported"%pstring);
         ("Anon::Anon()"%pstring, "unsupported"%pstring);
         ("AnonU::AnonU()"%pstring, "partial"%pstring);
@@ -652,6 +658,7 @@
         ("Virt"%pstring, "partial"%pstring);
         ("W"%pstring, "supported"%pstring);
         ("W2"%pstring, "supported"%pstring);
+        ("std::align_val_t"%pstring, "supported"%pstring);
         ("std::type_info"%pstring, "supported"%pstring);
         ("Anon::.x"%pstring, "supported"%pstring);
         ("AnonU::.x"%pstring, "supported"%pstring)]

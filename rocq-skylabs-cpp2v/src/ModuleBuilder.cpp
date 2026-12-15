@@ -338,7 +338,10 @@ public:
     }
 
     bool VisitCXXDestructorDecl(CXXDestructorDecl *decl) {
-        enqueueAllocationFunction(decl->getOperatorDelete());
+        // The printed class names this function, also if the destructor is only
+        // declared. Clang's AST has it only for a destructor with a definition.
+        enqueueAllocationFunction(
+            VirtualDestructorDeallocation(*decl).value_or(nullptr));
         return true;
     }
 };
