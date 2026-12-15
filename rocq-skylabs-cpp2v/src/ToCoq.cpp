@@ -105,6 +105,12 @@ static void test(const clang::Decl *decl, CoqPrinter &print,
 void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     if (Context.getDiagnostics().getClient()->getNumErrors() == 0) {
         defineDeferredDefaults();
+        if (elaborate_) {
+            if (not deduceReturnTypes(Context.getTranslationUnitDecl()))
+                return;
+            // The deductions can instantiate classes and defer their members.
+            defineDeferredDefaults();
+        }
         toCoqModule(&Context, Context.getTranslationUnitDecl());
     }
 }
