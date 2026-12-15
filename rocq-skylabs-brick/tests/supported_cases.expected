@@ -262,11 +262,7 @@
         ("VF"%pstring, "supported"%pstring);
         ("VO"%pstring, "supported"%pstring);
         ("VW"%pstring, "supported"%pstring);
-        ("__NSConstantString"%pstring, "supported"%pstring);
-        ("__builtin_ms_va_list"%pstring, "supported"%pstring);
         ("__builtin_va_list"%pstring, "supported"%pstring);
-        ("__int128_t"%pstring, "supported"%pstring);
-        ("__uint128_t"%pstring, "supported"%pstring);
         ("jmp_buf_t"%pstring, "supported"%pstring);
         ("?record"%pstring, "unsupported"%pstring);
         ("vla_typedef()::A"%pstring, "unsupported"%pstring);
