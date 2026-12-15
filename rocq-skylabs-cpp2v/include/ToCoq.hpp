@@ -111,6 +111,9 @@ private:
     void collectDefaults(clang::DeclContext *);
     void collectDefaults(clang::CXXRecordDecl *);
     void collectDefaults(clang::ClassTemplateDecl *);
+    void collectLocalDefaults(clang::FunctionDecl *);
+    void collectLocalDefaults(clang::FunctionTemplateDecl *);
+    void collectLocalDefaults(clang::FriendDecl *);
     void defineDeferredDefaults();
 
     void writeTemplates(const char *name, Cache &cache, fmt::Formatter &fmt,
