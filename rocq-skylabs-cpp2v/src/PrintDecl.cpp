@@ -1294,6 +1294,49 @@ static bool hasPotentiallyOverlappingField(const CXXMethodDecl &decl) {
     return false;
 }
 
+/// Whether an object of type `type` is `const` or has a `const`
+/// subobject: an array element, a base class subobject or a member, at any
+/// depth ([basic.type.qualifier]/1). A member of class type is searched
+/// also when it is `mutable`: its own members can be `const`.
+static bool hasConstSubobject(QualType type) {
+    type = type.getCanonicalType();
+    if (type.isConstQualified())
+        return true;
+    // The qualifiers of a canonical array type are on its element type.
+    if (auto array = dyn_cast<ArrayType>(type))
+        return hasConstSubobject(array->getElementType());
+    if (auto record = type->getAsCXXRecordDecl()) {
+        if (!record->hasDefinition())
+            return false;
+        for (auto &base : record->bases())
+            if (hasConstSubobject(base.getType()))
+                return true;
+        for (auto field : record->fields())
+            if (hasConstSubobject(field->getType()))
+                return true;
+    }
+    return false;
+}
+
+/// The logic gives the destination one ownership for all the bytes of the
+/// copied member: `const` ownership if the type of the member is `const`,
+/// and mutable ownership otherwise. Mutable ownership permits a write, and
+/// a write to a const object is undefined behavior ([dcl.type.cv]/4). So
+/// the logic cannot describe a member that is not `const` but has a `const`
+/// subobject (an array of `const` elements, or a class with `const`
+/// members). Such unions get no body.
+static bool hasFieldWithNestedConst(const CXXMethodDecl &decl) {
+    for (auto f : decl.getParent()->fields()) {
+        auto type = f->getType().getCanonicalType();
+        // An array of `const` elements is not `const` in the logic: the
+        // qualifier is on its element type.
+        bool is_const = !isa<ArrayType>(type) && type.isConstQualified();
+        if (!is_const && hasConstSubobject(type))
+            return true;
+    }
+    return false;
+}
+
 /// Print the body of a union's defaulted copy/move operation.
 static fmt::Formatter &printDefaultedUnionCopyOrMove(CoqPrinter &print,
                                                      const CXXMethodDecl &decl,
@@ -1301,6 +1344,12 @@ static fmt::Formatter &printDefaultedUnionCopyOrMove(CoqPrinter &print,
     if (hasPotentiallyOverlappingField(decl)) {
         unsupported(cprint, loc::of(decl),
                     "copy/move of a union with a [[no_unique_address]] member");
+        return print.none();
+    }
+    if (hasFieldWithNestedConst(decl)) {
+        unsupported(cprint, loc::of(decl),
+                    "copy/move of a union with a member that is not const "
+                    "but has a const subobject");
         return print.none();
     }
     return print.output() << "(Some Defaulted)";

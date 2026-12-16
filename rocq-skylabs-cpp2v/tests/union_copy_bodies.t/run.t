@@ -16,4 +16,15 @@ Compiling the generated Coq files.
           ("N::N(N&&)"%cpp_name, "none"); ("N::N(const N&)"%cpp_name, "none");
           ("N::N()"%cpp_name, "CompilerProvided")]
        : list (obj_name * string)
+       = [("K::K(K&&)"%cpp_name, "Defaulted");
+          ("K::K(const K&)"%cpp_name, "Defaulted")]
+       : list (obj_name * string)
+       = [("R::R(R&&)"%cpp_name, "Defaulted");
+          ("R::R(const R&)"%cpp_name, "Defaulted")]
+       : list (obj_name * string)
+       = [("A::A(A&&)"%cpp_name, "none"); ("A::A(const A&)"%cpp_name, "none");
+          ("A::A()"%cpp_name, "CompilerProvided")]
+       : list (obj_name * string)
+       = [("Q::Q(Q&&)"%cpp_name, "none"); ("Q::Q(const Q&)"%cpp_name, "none")]
+       : list (obj_name * string)
   Success!
