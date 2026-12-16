@@ -17,6 +17,21 @@ template int explicit_variable<int>;
 template <typename T> T declared_function(T value) { return value; }
 extern template int declared_function<int>(int);
 
+template <typename T> T used_function(T value) { return value; }
+extern template int used_function<int>(int);
+
+template <typename T> T main_function(T value) { return value; }
+
+// The directive has no effect on an explicit specialization.
+template <typename T> T specialized_function(T value) { return value; }
+template <> int specialized_function<int>(int);
+extern template int specialized_function<int>(int);
+
+template <typename T> struct DeclaredClass {
+    T declared_member() { return T{5}; }
+};
+extern template struct DeclaredClass<int>;
+
 template <typename T> struct MemberOwner {
     T member_function();
     static T member_variable;

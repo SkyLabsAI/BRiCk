@@ -13,8 +13,9 @@ of the release, and introduce a new heading.
 2026.12.15: `cpp2v` prunes the declarations that are not reachable from the main
 file, which makes the generated files much smaller. The roots are the
 declarations of the main file, and, in the whole translation unit, the explicit
-template instantiations and the variables that each object file has (for example
-the ones with a dynamic initialization). If the main file only has preprocessor
+template instantiation definitions (not `extern template`) and the variables
+that each object file has (for example the ones with a dynamic initialization).
+If the main file only has preprocessor
 directives then nothing is pruned. As a consequence, if the source of `b` includes the source
 of `a`, then `sub_module a b` only holds when `b` uses everything in `a`. The
 former output is available with `--no-pruning`. Inline `cpp.prog` programs are

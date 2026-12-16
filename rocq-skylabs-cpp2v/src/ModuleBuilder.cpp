@@ -34,11 +34,11 @@ using Flags = ::Module::Flags;
 
 namespace {
 
-// Keep declarations written in the main file, explicit instantiations and
-// variables that must be emitted anywhere in the translation unit, and the
-// complete declaration subgraphs they reference. Reaching a record deliberately
-// retains all of its members; this is conservative and avoids reproducing the
-// printer's detailed dependency logic here.
+// Keep declarations written in the main file, explicit instantiation
+// definitions and variables that must be emitted anywhere in the translation
+// unit, and the complete declaration subgraphs they reference. Reaching a
+// record deliberately retains all of its members; this is conservative and
+// avoids reproducing the printer's detailed dependency logic here.
 class ReachableDecls : public clang::RecursiveASTVisitor<ReachableDecls> {
 private:
     using Visitor = clang::RecursiveASTVisitor<ReachableDecls>;
@@ -81,21 +81,38 @@ private:
                kind == TSK_ExplicitInstantiationDefinition;
     }
 
+    static TemplateSpecializationKind specializationKind(const Decl *decl) {
+        if (auto function = dyn_cast<FunctionDecl>(decl))
+            return function->getTemplateSpecializationKind();
+        if (auto variable = dyn_cast<VarDecl>(decl))
+            return variable->getTemplateSpecializationKind();
+        if (auto record = dyn_cast<CXXRecordDecl>(decl))
+            return record->getTemplateSpecializationKind();
+        if (auto enumeration = dyn_cast<EnumDecl>(decl))
+            return enumeration->getTemplateSpecializationKind();
+        return TSK_Undeclared;
+    }
+
     static const Decl *explicitInstantiationRoot(const Decl *decl) {
 #if CLANG_VERSION_MAJOR >= 23
         if (auto instantiation = dyn_cast<ExplicitInstantiationDecl>(decl))
             return instantiation->getSpecialization();
 #endif
-        TemplateSpecializationKind kind = TSK_Undeclared;
+        return isExplicitInstantiation(specializationKind(decl)) ? decl
+                                                                 : nullptr;
+    }
+
+    // Before Clang 23, only this location tells where the directive is.
+    bool isInstantiatedInMainFile(const Decl *decl) const {
+        SourceLocation loc;
         if (auto function = dyn_cast<FunctionDecl>(decl))
-            kind = function->getTemplateSpecializationKind();
+            loc = function->getPointOfInstantiation();
         else if (auto variable = dyn_cast<VarDecl>(decl))
-            kind = variable->getTemplateSpecializationKind();
-        else if (auto record = dyn_cast<CXXRecordDecl>(decl))
-            kind = record->getTemplateSpecializationKind();
-        else if (auto enumeration = dyn_cast<EnumDecl>(decl))
-            kind = enumeration->getTemplateSpecializationKind();
-        return isExplicitInstantiation(kind) ? decl : nullptr;
+            loc = variable->getPointOfInstantiation();
+        else if (auto record = dyn_cast<ClassTemplateSpecializationDecl>(decl))
+            loc = record->getPointOfInstantiation();
+        return loc.isValid() && source_manager_.isWrittenInMainFile(
+                                    source_manager_.getExpansionLoc(loc));
     }
 
     bool isInMainFile(const Decl *decl) const {
@@ -199,8 +216,14 @@ private:
 #endif
     }
 
+    // An explicit instantiation declaration (<<extern template>>) says that the
+    // definition is in another translation unit, so it is not a root in a
+    // header. It has no effect on an explicit specialization.
     void seedExplicitInstantiation(const Decl *decl) {
-        if (auto root = explicitInstantiationRoot(decl))
+        auto root = explicitInstantiationRoot(decl);
+        if (root &&
+            (specializationKind(root) == TSK_ExplicitInstantiationDefinition ||
+             isInstantiatedInMainFile(root)))
             enqueue(root);
     }
 
