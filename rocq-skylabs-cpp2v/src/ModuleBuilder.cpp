@@ -554,11 +554,33 @@ private:
     SpecCollector &specs_;
     clang::ASTContext *const context_;
     std::set<int64_t> visited_;
+    std::vector<std::pair<const Decl *, Flags>> redeclarations_;
+    bool visiting_redeclarations_ = false;
     clang::Sema *sema_;
 
     const ASTContext &getContext() const { return *context_; }
 
 private:
+    // An entity without a definition is emitted at its first declaration. A
+    // redeclaration is set aside for [visitRedeclarations].
+    bool isFirstDeclaration(const Decl *decl, Flags flags) {
+        if (visiting_redeclarations_ || decl->isCanonicalDecl())
+            return true;
+        redeclarations_.emplace_back(decl, flags);
+        return false;
+    }
+
+    // The first declaration is not always visited: it can be in the body of a
+    // pruned function, and Clang does not list some of the specializations that
+    // it creates. Emit a redeclaration in its place.
+    void visitRedeclarations() {
+        visiting_redeclarations_ = true;
+        for (auto &[decl, flags] : redeclarations_) {
+            if (visited_.insert(decl->getCanonicalDecl()->getID()).second)
+                Visitor::Visit(decl, flags);
+        }
+    }
+
     Filter::What go(const NamedDecl *decl, Flags flags,
                     bool definition = true) {
         auto what = filter_.shouldInclude(decl);
@@ -648,6 +670,8 @@ public:
         // functions, but does not add the EnumDecl to a declaration context.
         if (auto align_val_t = sema_->getStdAlignValT())
             Visit(align_val_t->getCanonicalDecl(), flags);
+
+        visitRedeclarations();
     }
 
     void VisitTypeDecl(const TypeDecl *type, Flags) {
@@ -796,7 +820,7 @@ public:
                     }
                 }
             }
-        } else if (defn == nullptr && decl->getPreviousDecl() == nullptr) {
+        } else if (defn == nullptr && isFirstDeclaration(decl, flags)) {
             // Skip a declaration whose return type has a placeholder that is
             // not deduced, for example a member of a class template instance
             // whose body is not instantiated. No expression in this
@@ -843,7 +867,7 @@ public:
         if (auto defn = decl->getDefinition()) {
             if (defn == decl)
                 go(decl, decl_flags);
-        } else if (decl == decl->getCanonicalDecl())
+        } else if (isFirstDeclaration(decl, flags))
             go(decl, decl_flags);
     }
 
