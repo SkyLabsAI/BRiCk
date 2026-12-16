@@ -49,6 +49,7 @@ private:
     std::set<int64_t> queued_;
     std::set<int64_t> traversed_;
     std::set<const DeclContext *> scanned_instantiation_contexts_;
+    std::set<const Type *> desugared_;
     std::vector<Decl *> worklist_;
     bool has_main_declarations_ = false;
 
@@ -270,6 +271,26 @@ public:
             enqueue(tag);
         if (auto typedef_type = dyn_cast<TypedefType>(type))
             enqueue(typedef_type->getDecl());
+        // [RecursiveASTVisitor] does not look through all type sugar. For
+        // example, it stops at a type that is named with a using-declaration.
+        if (desugared_.insert(type).second) {
+            auto desugared =
+                type->getLocallyUnqualifiedSingleStepDesugaredType();
+            if (desugared.getTypePtrOrNull() != type)
+                TraverseType(desugared);
+        }
+        return true;
+    }
+
+    // Includes <<using enum>>.
+    bool VisitBaseUsingDecl(BaseUsingDecl *decl) {
+        for (auto shadow : decl->shadows())
+            enqueue(shadow);
+        return true;
+    }
+
+    bool VisitUsingShadowDecl(UsingShadowDecl *decl) {
+        enqueue(decl->getTargetDecl());
         return true;
     }
 
