@@ -1,6 +1,7 @@
 A translation unit of a header is a [sub_module] of a translation unit that
 includes it, also when the header only declares a static data member or a
-function with a deduced return type that the other unit defines.
+function with a deduced return type that the other unit defines. This needs
+[--no-pruning]: src.cpp does not use all the declarations of the header.
 
   $ setup_project
 

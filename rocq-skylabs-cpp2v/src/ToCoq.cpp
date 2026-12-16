@@ -421,7 +421,8 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
                      (output_file_.has_value() && output_templates_) ||
                      name_test_file_.has_value();
     FindVirtualDestructorDeallocation(decl, compiler_->getSema());
-    build_module(decl, mod, filter, specs, compiler_, elaborate_, templates);
+    build_module(decl, mod, filter, specs, compiler_, elaborate_, templates,
+                 pruning_);
 
     auto parser = [&](CoqPrinter &print) -> auto & {
         StringRef coqmod(print.templates() ? "skylabs.lang.cpp.mparser"

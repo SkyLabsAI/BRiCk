@@ -93,4 +93,4 @@ class SpecCollector;
 
 void build_module(clang::TranslationUnitDecl *tu, ::Module &mod, Filter &filter,
                   SpecCollector &specs, clang::CompilerInstance *,
-                  bool elaborate, bool templates);
+                  bool elaborate, bool templates, bool pruning);
