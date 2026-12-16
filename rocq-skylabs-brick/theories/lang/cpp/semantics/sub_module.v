@@ -22,8 +22,10 @@ Require Import skylabs.lang.cpp.syntax.
     [ObjValue_le]).
 
     The motivating case is <<#include>>: if the source of [b] includes the
-    source of [a], then [sub_module a b] is meant to hold. That is the
-    intent behind these orders, and it is not proved or tested here. The
+    source of [a], and <<cpp2v>> runs with <<--no-pruning>>, then
+    [sub_module a b] is meant to hold. That is the intent behind these orders,
+    and it is not proved or tested here. By default, <<cpp2v>> prunes what the
+    main file does not reach, so [b] only has the parts of [a] that it uses. The
     relation does not require an <<#include>>: it only compares the two
     translation units' contents.
  *)

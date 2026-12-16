@@ -20,11 +20,10 @@ file, which makes the generated files much smaller. The roots are the
 declarations of the main file, and, in the whole translation unit, the explicit
 template instantiation definitions (not `extern template`) and the variables
 that each object file has (for example the ones with a dynamic initialization).
-If the main file only has preprocessor
-directives then nothing is pruned. As a consequence, if the source of `b` includes the source
-of `a`, then `sub_module a b` only holds when `b` uses everything in `a`. The
-former output is available with `--no-pruning`. Inline `cpp.prog` programs are
-pruned as well.
+If the main file only has preprocessor directives then nothing is pruned. As a
+consequence, if the source of `b` includes the source of `a`, then
+`sub_module a b` only holds when `b` uses everything in `a`. The former output is
+available with `--no-pruning`. Inline `cpp.prog` programs are pruned as well.
 
 2026.12.10: `CPP_LOGIC` has the `Rep`s `func_atR`, `method_atR`, `ctor_atR`
 and `dtor_atR` in place of the `mpred`s `code_at`, `method_at`, `ctor_at` and
