@@ -34,11 +34,11 @@ using Flags = ::Module::Flags;
 
 namespace {
 
-// Keep declarations written in the main file, explicit instantiations anywhere
-// in the translation unit, and the complete declaration subgraphs they
-// reference. Reaching a record deliberately retains all of its members; this is
-// conservative and avoids reproducing the printer's detailed dependency logic
-// here.
+// Keep declarations written in the main file, explicit instantiations and
+// variables that must be emitted anywhere in the translation unit, and the
+// complete declaration subgraphs they reference. Reaching a record deliberately
+// retains all of its members; this is conservative and avoids reproducing the
+// printer's detailed dependency logic here.
 class ReachableDecls : public clang::RecursiveASTVisitor<ReachableDecls> {
 private:
     using Visitor = clang::RecursiveASTVisitor<ReachableDecls>;
@@ -53,7 +53,7 @@ private:
     std::set<int64_t> reachable_;
     std::set<int64_t> queued_;
     std::set<int64_t> traversed_;
-    std::set<const DeclContext *> scanned_instantiation_contexts_;
+    std::set<const DeclContext *> scanned_header_contexts_;
     std::set<const Type *> desugared_;
     std::vector<Decl *> worklist_;
     bool has_main_declarations_ = false;
@@ -204,18 +204,30 @@ private:
             enqueue(root);
     }
 
-    void seedExplicitInstantiations(const DeclContext *context) {
-        if (!scanned_instantiation_contexts_.insert(context).second)
+    // Clang emits these variables in each object file that includes the header.
+    // For example, the dynamic initialization of a variable runs before
+    // <<main>>, also if nothing refers to the variable.
+    void seedEmittedVariable(Decl *decl) {
+        auto variable = dyn_cast<VarDecl>(decl);
+        if (variable && !variable->isTemplated() &&
+            !variable->isInvalidDecl() &&
+            variable->getASTContext().DeclMustBeEmitted(variable))
+            enqueue(variable);
+    }
+
+    void seedHeaders(const DeclContext *context) {
+        if (!scanned_header_contexts_.insert(context).second)
             return;
 
         for (auto decl : context->decls()) {
             seedExplicitInstantiation(decl);
+            seedEmittedVariable(decl);
 
             if (auto class_template = dyn_cast<ClassTemplateDecl>(decl)) {
-                seedExplicitInstantiations(class_template->getTemplatedDecl());
+                seedHeaders(class_template->getTemplatedDecl());
                 for (auto specialization : class_template->specializations()) {
                     seedExplicitInstantiation(specialization);
-                    seedExplicitInstantiations(specialization);
+                    seedHeaders(specialization);
                 }
             } else if (auto function_template =
                            dyn_cast<FunctionTemplateDecl>(decl)) {
@@ -228,7 +240,7 @@ private:
             } else if (auto nested = dyn_cast<DeclContext>(decl)) {
                 if (isa<NamespaceDecl>(decl) || isa<LinkageSpecDecl>(decl) ||
                     isa<RecordDecl>(decl))
-                    seedExplicitInstantiations(nested);
+                    seedHeaders(nested);
             }
         }
     }
@@ -260,8 +272,9 @@ public:
           templates_(templates) {
         seedMainFile(tu);
         // Explicit instantiation directives can occur in included headers and
-        // are semantic roots of the translation unit regardless of location.
-        seedExplicitInstantiations(tu);
+        // are semantic roots of the translation unit regardless of location. So
+        // are the variables that each object file has.
+        seedHeaders(tu);
         for (size_t i = 0; i < worklist_.size(); ++i) {
             auto decl = worklist_[i];
             auto key = canonical(decl)->getID();
