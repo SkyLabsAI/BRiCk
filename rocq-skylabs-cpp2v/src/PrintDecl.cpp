@@ -1253,6 +1253,9 @@ static const DeclPrinter Drecord_union("Dunion", "Dtemplated_union",
                                        printCUnion, supportedRecord);
 
 // Functions
+template <typename T>
+static const char *supportedFunction(const T &decl, const ASTContext &ctxt);
+
 namespace {
 static fmt::Formatter &printFunctionParams(CoqPrinter &print,
                                            const FunctionDecl &decl,
@@ -1292,6 +1295,118 @@ static bool hasPotentiallyOverlappingField(const CXXMethodDecl &decl) {
         if (f->isPotentiallyOverlapping())
             return true;
     return false;
+}
+
+/// Whether [init] constructs an object of class [cls] with the constructor
+/// that [defaulted_copy.ctor] (in <<translation_unit.v>>) selects: the one
+/// with the name [Nctor [ref_to mv cq cls]], which the translation unit must
+/// declare as a constructor.  Thus cpp2v must print the declaration of the
+/// constructor, and not as [Dunsupported].
+static bool constructsWithRefTo(const Expr *init, const CXXRecordDecl *cls,
+                                bool mv, bool cq, ClangPrinter &cprint) {
+    auto *ce = dyn_cast_or_null<CXXConstructExpr>(init);
+    if (!ce || ce->getNumArgs() != 1)
+        return false;
+    auto *ctor = ce->getConstructor();
+    if (!ctor || ctor->isInvalidDecl() || ctor->getNumParams() != 1 ||
+        ctor->getPrimaryTemplate() || ctor->isInheritingConstructor() ||
+        !declaresSameEntity(ctor->getParent(), cls))
+        return false;
+    if (!cprint.isPrinted(*ctor) ||
+        supportedFunction(*ctor, ctor->getASTContext()))
+        return false;
+    // The name of the constructor has the parameter type as cpp2v prints it.
+    auto *ref = cprint.printedHead(ctor->getParamDecl(0)->getType(),
+                                   /*in_name*/ true);
+    if (!ref || !ref->isReferenceType() || ref->isRValueReferenceType() != mv)
+        return false;
+    QualType pointee = ref->getPointeeType();
+    auto *head = cprint.printedHead(pointee, /*in_name*/ true);
+    return head && head->isRecordType() &&
+           declaresSameEntity(head->getAsCXXRecordDecl(), cls) &&
+           pointee.isConstQualified() == cq && !pointee.isVolatileQualified();
+}
+
+/// Whether BRiCk gives [Defaulted] the meaning of [decl], a copy or move
+/// constructor of a struct that clang defined.  [wp_ctor] (in
+/// <<logic/func.v>>) runs the initializer list of [defaulted_copy.inits] (in
+/// <<translation_unit.v>>) for a [Defaulted] constructor of a [Gstruct], and
+/// it is not supported if [inits] is [None].  Thus this function is [inits]
+/// on clang's types: it is true only if [inits] gives an initializer list,
+/// and that list is the one of [decl].  It reads the types as cpp2v prints
+/// them (see [ClangPrinter::printedHead]), because [inits] does.  A wrong
+/// [false] is safe: cpp2v then prints clang's body.
+///
+/// Keep this function in sync with [defaulted_copy.inits].  The test
+/// <<tests/cpp2v/defaulted_agree.t>> compares the two on a set of programs.
+static bool brickDefinesDefaulted(const CXXConstructorDecl &decl,
+                                  ClangPrinter &cprint) {
+    const CXXRecordDecl *rd = decl.getParent();
+    const ASTContext &ctx = decl.getASTContext();
+    // cpp2v prints a [Gstruct] for the class (see [VisitStructDecl]).
+    if (rd->isUnion() || !rd->isCompleteDefinition() ||
+        rd->isDependentContext() || rd->isInvalidDecl() ||
+        rd->getNumVBases() != 0 || supportedRecord(*rd, ctx))
+        return false;
+    // Clang made the initializer list and the empty body.
+    if (!decl.isDefaulted() || decl.isUserProvided() ||
+        !decl.isCopyOrMoveConstructor() || decl.getNumParams() != 1)
+        return false;
+    auto *body = dyn_cast_or_null<CompoundStmt>(decl.getBody());
+    if (!body || !body->body_empty())
+        return false;
+    // [defaulted_copy.source]: the parameter type is [Tref (Tconst X)],
+    // [Tref X] or [Trv_ref X], where [X] is the class.
+    auto *ref = cprint.printedHead(decl.getParamDecl(0)->getType());
+    if (!ref || !ref->isReferenceType())
+        return false;
+    QualType src = ref->getPointeeType();
+    auto *src_head = cprint.printedHead(src);
+    if (!src_head || !src_head->isRecordType() ||
+        !declaresSameEntity(src_head->getAsCXXRecordDecl(), rd))
+        return false;
+    const bool mv = ref->isRValueReferenceType();
+    const bool cq = src.isConstQualified();
+    if (src.isVolatileQualified() || (mv && cq))
+        return false;
+    auto init = decl.init_begin();
+    // [defaulted_copy.base]
+    for (const auto &base : rd->bases()) {
+        auto *cls = base.getType()->getAsCXXRecordDecl();
+        if (!cls || init == decl.init_end() || !(*init)->isBaseInitializer() ||
+            !constructsWithRefTo((*init)->getInit(), cls, mv, cq, cprint))
+            return false;
+        ++init;
+    }
+    // [defaulted_copy.field]
+    for (const FieldDecl *field : rd->fields()) {
+        if (init == decl.init_end() || !(*init)->isMemberInitializer() ||
+            (*init)->getMember() != field)
+            return false;
+        // cpp2v prints the type of an under-aligned member as [Trealigned]
+        // (see [printFields]).
+        if (realignedFieldAlign(ctx, *field))
+            return false;
+        QualType t = field->getType();
+        auto *head = cprint.printedHead(t);
+        if (!head)
+            return false;
+        if (auto *cls = head->getAsCXXRecordDecl()) {
+            // <<x.m>> is [const] if [m] is [const], or if [x] is [const] and
+            // [m] is not [mutable] ([expr.ref]/6.2).
+            if (t.isVolatileQualified() ||
+                !constructsWithRefTo((*init)->getInit(), cls, mv,
+                                     t.isConstQualified() ||
+                                         (cq && !field->isMutable()),
+                                     cprint))
+                return false;
+        } else if (!head->isLValueReferenceType() && !head->isScalarType()) {
+            // [Trv_ref], or a type that is not [is_scalar_type].
+            return false;
+        }
+        ++init;
+    }
+    return init == decl.init_end();
 }
 
 /// Print the body of a defaulted special member that clang did not define.
@@ -1564,6 +1679,9 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
         return print.none();
     } else if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
+    } else if (cprint.isCheckedDefault(decl) &&
+               brickDefinesDefaulted(decl, cprint)) {
+        return print.output() << "(Some Defaulted)";
     } else if (auto body = decl.getBody()) {
         guard::some s(print);
         guard::ctor od(print, orDefaultBodyCtorName(decl));

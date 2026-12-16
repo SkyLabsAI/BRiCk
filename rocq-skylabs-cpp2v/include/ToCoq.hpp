@@ -22,6 +22,8 @@ class CoqPrinter;
 class Cache;
 class Module;
 
+#include <llvm/ADT/DenseSet.h>
+
 namespace clang {
 class CompilerInstance;
 class Scope;
@@ -39,7 +41,8 @@ public:
         bool comment, bool sharing, bool type_check, bool output_templates,
         bool pruning, bool elaborate = true, bool typedefs = false,
         std::optional<std::string> &&interactive = std::optional<std::string>(),
-        std::optional<std::string> &&attributes = std::optional<std::string>())
+        std::optional<std::string> &&attributes = std::optional<std::string>(),
+        bool keep_checked_bodies = false)
         : compiler_(compiler), output_file_(output_file),
           templates_file_(templates_file), name_test_file_(name_test_file),
           trace_(trace), comment_{comment}, sharing_{sharing},
@@ -47,7 +50,8 @@ public:
           output_templates_{output_templates}, pruning_{pruning},
           typedefs_{typedefs},
           interactive_{std::move(interactive)},
-          attributes_{std::move(attributes)} {}
+          attributes_{std::move(attributes)},
+          keep_checked_bodies_{keep_checked_bodies} {}
 
 public:
     // Implementation of `clang::ASTConsumer`
@@ -135,6 +139,15 @@ private:
     const std::optional<std::string> interactive_;
     const std::optional<std::string> attributes_;
     DeferredDefaults deferred_defaults_;
+    // Print clang's body for every member that [defineIfValid] defined
+    // (<<--keep-checked-bodies>>), so that [checked_defaults_] stays empty.
+    const bool keep_checked_bodies_;
+    // The members that [defineIfValid] defined, with the members that clang
+    // defined for them.  The program does not use these members, so cpp2v
+    // can print [Defaulted] for them (see [ClangPrinter::isCheckedDefault]).
+    llvm::DenseSet<const clang::FunctionDecl *> checked_defaults_;
+    // The declarations of the module (see [ClangPrinter::isPrinted]).
+    llvm::DenseSet<const clang::Decl *> printed_decls_;
     // The scope of the translation unit, for [defineDeferredDefaults].
     clang::Scope *tu_scope_ = nullptr;
     // The changes that clang makes to other functions while [defineIfValid]

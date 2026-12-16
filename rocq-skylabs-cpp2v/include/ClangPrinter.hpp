@@ -12,6 +12,7 @@
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Basic/Version.inc>
 #include <llvm/ADT/ArrayRef.h>
+#include <llvm/ADT/DenseSet.h>
 #include <optional>
 #include <string>
 #include <vector>
@@ -148,12 +149,17 @@ private:
     const clang::Decl *decl_{nullptr};
     const bool comment_{false};
     const bool typedefs_;
+    const llvm::DenseSet<const clang::FunctionDecl *> *checked_defaults_{
+        nullptr};
+    const llvm::DenseSet<const clang::Decl *> *printed_decls_{nullptr};
     clang::CurrentSourceLocExprScope sourceLocExprScope_;
 
     ClangPrinter(const ClangPrinter &from, const clang::Decl *decl)
         : compiler_(from.compiler_), context_(from.context_),
           mangleContext_(from.mangleContext_), trace_(from.trace_), decl_{decl},
           comment_{from.comment_}, typedefs_{from.typedefs_},
+          checked_defaults_{from.checked_defaults_},
+          printed_decls_{from.printed_decls_},
           eraseAlignment{from.eraseAlignment} {}
 
 public:
@@ -207,6 +213,37 @@ public:
       source location for type-related warnings).
       */
     ClangPrinter withDecl(const clang::Decl *decl) const;
+
+    // The defaulted special members that cpp2v defined only to check that
+    // their definitions are valid (see [defineIfValid] in <<Elaborate.cpp>>).
+    // The program does not use them, so the printer prints [Defaulted] for
+    // them, without the body, where BRiCk gives [Defaulted] a meaning (see
+    // [brickDefinesDefaulted] in <<PrintDecl.cpp>>).
+    void
+    setCheckedDefaults(const llvm::DenseSet<const clang::FunctionDecl *> *s) {
+        checked_defaults_ = s;
+    }
+    bool isCheckedDefault(const clang::FunctionDecl &decl) const {
+        return checked_defaults_ && checked_defaults_->contains(&decl);
+    }
+
+    // The declarations that cpp2v prints (see [build_module]).  cpp2v does
+    // not print all the declarations of clang: for example, it prints no
+    // member of an implicit record such as <<std::__va_list>>.
+    void setPrintedDecls(const llvm::DenseSet<const clang::Decl *> *s) {
+        printed_decls_ = s;
+    }
+    bool isPrinted(const clang::FunctionDecl &decl) const;
+
+    /// The type at the head of the term that cpp2v prints for [qt], below
+    /// [Qconst] and [Qvolatile]: a type without sugar that prints as
+    /// [Tnamed], [Tenum], [Tref], [Trv_ref], [Tptr], [Tmember_pointer], or
+    /// as a builtin type that BRiCk supports. Null if the printed term has
+    /// another constructor at its head, for example [Trealigned],
+    /// [Tattributed] or [Tunsupported]. With [in_name], the term is the one
+    /// that a name prints for [qt] (see [eraseAlignment]). Keep this function
+    /// in sync with the visitors of [PrintType].
+    const clang::Type *printedHead(clang::QualType qt, bool in_name = false);
 
 #if CLANG_VERSION_MAJOR >= 22
     using NestedNameSpecifierArg = clang::NestedNameSpecifier;

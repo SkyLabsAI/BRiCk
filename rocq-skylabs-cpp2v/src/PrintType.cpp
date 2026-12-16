@@ -888,6 +888,86 @@ static bool mentionsRealigned(const ASTContext &ctxt, QualType t) {
     return false;
 }
 
+const Type *ClangPrinter::printedHead(QualType qt, bool in_name) {
+    const auto &ctxt = getContext();
+    const bool erase = eraseAlignment || in_name;
+    const Type *head = nullptr;
+    for (QualType t = qt; !head;) {
+        // See [printQualType].
+        if (t.isNull() || t.getQualifiers().hasUnaligned())
+            return nullptr;
+        const Type *ty = t.getTypePtr();
+        if (auto tt = dyn_cast<TypedefType>(ty)) {
+            // See [printTypedefType].
+            const auto *decl = tt->getDecl();
+            if (hasPrintedAttrs(*decl, /*onType*/ true))
+                return nullptr;
+            auto under = decl->getCanonicalDecl()->getUnderlyingType();
+            auto align = erase ? std::nullopt : typedefAlign(ctxt, tt);
+            if (!align) {
+                t = under;
+                continue;
+            }
+            // See [printAlignedTypedef].
+            auto array = ctxt.getAsArrayType(under);
+            const Type *under_head =
+                array ? array : under->getUnqualifiedDesugaredType();
+            if (realignsUnderlying(ctxt, under_head, *align))
+                return nullptr;
+            t = QualType(under_head, 0);
+        } else if (auto at = dyn_cast<AttributedType>(ty)) {
+            // See [printAttributedType].
+            if (at->getAttrKind() != attr::Aligned &&
+                !isNoOpAttr(at->getAttrKind()))
+                return nullptr;
+            t = at->getModifiedType();
+        } else if (auto under = printedSugarStep(ty); !under.isNull()) {
+            t = under;
+        } else {
+            head = ty;
+        }
+    }
+    if (isa<RecordType>(head) || isa<EnumType>(head) ||
+        isa<LValueReferenceType>(head) || isa<RValueReferenceType>(head) ||
+        isa<PointerType>(head) || isa<MemberPointerType>(head))
+        return head->isDependentType() ? nullptr : head;
+    if (auto bt = dyn_cast<BuiltinType>(head)) {
+        // The kinds that [VisitBuiltinType] prints as a BRiCk type.
+        switch (bt->getKind()) {
+        case BuiltinType::Kind::Bool:
+        case BuiltinType::Kind::Void:
+        case BuiltinType::Kind::NullPtr:
+        case BuiltinType::Kind::SChar:
+        case BuiltinType::Kind::UChar:
+        case BuiltinType::Kind::Char_S:
+        case BuiltinType::Kind::Char_U:
+        case BuiltinType::Kind::WChar_S:
+        case BuiltinType::Kind::WChar_U:
+        case BuiltinType::Kind::Char16:
+        case BuiltinType::Kind::Char32:
+        case BuiltinType::Kind::Char8:
+        case BuiltinType::Kind::Short:
+        case BuiltinType::Kind::UShort:
+        case BuiltinType::Kind::Int:
+        case BuiltinType::Kind::UInt:
+        case BuiltinType::Kind::Long:
+        case BuiltinType::Kind::ULong:
+        case BuiltinType::Kind::LongLong:
+        case BuiltinType::Kind::ULongLong:
+        case BuiltinType::Kind::Int128:
+        case BuiltinType::Kind::UInt128:
+        case BuiltinType::Kind::Float:
+        case BuiltinType::Kind::Double:
+        case BuiltinType::Kind::Float16:
+        case BuiltinType::Kind::Float128:
+            return head;
+        default:
+            return nullptr;
+        }
+    }
+    return nullptr;
+}
+
 bool realignedDiffer(const ASTContext &ctxt, QualType a, QualType b,
                      bool head) {
     std::vector<uint64_t> sa, sb;
