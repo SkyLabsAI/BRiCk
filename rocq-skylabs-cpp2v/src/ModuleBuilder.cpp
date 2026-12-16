@@ -42,6 +42,11 @@ namespace {
 class ReachableDecls : public clang::RecursiveASTVisitor<ReachableDecls> {
 private:
     using Visitor = clang::RecursiveASTVisitor<ReachableDecls>;
+#if CLANG_VERSION_MAJOR >= 22
+    using NestedNameSpecifierRef = NestedNameSpecifier;
+#else
+    using NestedNameSpecifierRef = NestedNameSpecifier *;
+#endif
 
     const SourceManager &source_manager_;
     const bool templates_;
@@ -181,6 +186,19 @@ private:
         }
     }
 
+    // The printer keeps the namespace aliases of the source in dependent names.
+    void enqueueNamespaceAlias(NestedNameSpecifierRef nns) {
+        if (!nns)
+            return;
+#if CLANG_VERSION_MAJOR >= 22
+        if (nns.getKind() == NestedNameSpecifier::Kind::Namespace)
+            enqueue(dyn_cast<NamespaceAliasDecl>(
+                nns.getAsNamespaceAndPrefix().Namespace));
+#else
+        enqueue(nns->getAsNamespaceAlias());
+#endif
+    }
+
     void seedExplicitInstantiation(const Decl *decl) {
         if (auto root = explicitInstantiationRoot(decl))
             enqueue(root);
@@ -291,6 +309,21 @@ public:
 
     bool VisitUsingShadowDecl(UsingShadowDecl *decl) {
         enqueue(decl->getTargetDecl());
+        return true;
+    }
+
+    bool TraverseNestedNameSpecifier(NestedNameSpecifierRef nns) {
+        enqueueNamespaceAlias(nns);
+        return Visitor::TraverseNestedNameSpecifier(nns);
+    }
+
+    bool TraverseNestedNameSpecifierLoc(NestedNameSpecifierLoc nns) {
+        enqueueNamespaceAlias(nns.getNestedNameSpecifier());
+        return Visitor::TraverseNestedNameSpecifierLoc(nns);
+    }
+
+    bool VisitNamespaceAliasDecl(NamespaceAliasDecl *decl) {
+        discover(decl->getNamespace(), false);
         return true;
     }
 
