@@ -72,8 +72,10 @@ TODO rename <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.sem
 <div class="paragraph"> </div>
 
     The motivating case is <code>#include</code>: if the source of <span class="inlinecode"><span class="id" title="var">b</span></span> includes the
-    source of <span class="inlinecode"><span class="id" title="var">a</span></span>, then <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.sub_module.html#sub_module"><span class="id" title="section">sub_module</span></a></span> <span class="inlinecode"><span class="id" title="var">a</span></span> <span class="inlinecode"><span class="id" title="var">b</span></span> is meant to hold. That is the
-    intent behind these orders, and it is not proved or tested here. The
+    source of <span class="inlinecode"><span class="id" title="var">a</span></span>, and <code>cpp2v</code> runs with <code>--no-pruning</code>, then
+    <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.sub_module.html#sub_module"><span class="id" title="section">sub_module</span></a></span> <span class="inlinecode"><span class="id" title="var">a</span></span> <span class="inlinecode"><span class="id" title="var">b</span></span> is meant to hold. That is the intent behind these orders,
+    and it is not proved or tested here. By default, <code>cpp2v</code> prunes what the
+    main file does not reach, so <span class="inlinecode"><span class="id" title="var">b</span></span> only has the parts of <span class="inlinecode"><span class="id" title="var">a</span></span> that it uses. The
     relation does not require an <code>#include</code>: it only compares the two
     translation units' contents.
  
