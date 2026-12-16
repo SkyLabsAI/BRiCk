@@ -285,6 +285,34 @@ public:
         return true;
     }
 
+    // [RecursiveASTVisitor] does not traverse the implicit instantiations of
+    // class and variable templates. [VisitRecordDecl] keeps the members of a
+    // class, the next two functions keep the rest.
+
+    bool VisitCXXRecordDecl(CXXRecordDecl *decl) {
+        if (decl->hasDefinition())
+            for (auto &base : decl->bases())
+                TraverseType(base.getType());
+        return true;
+    }
+
+    bool VisitVarDecl(VarDecl *decl) {
+        if (isa<ParmVarDecl>(decl))
+            return true;
+        bool instance =
+            isa<VarTemplateSpecializationDecl>(decl) &&
+            isTemplateInstantiation(decl->getTemplateSpecializationKind());
+        if (instance)
+            TraverseType(decl->getType());
+        // The initializer can also be on another declaration of the variable,
+        // for example in the class for a static data member.
+        const VarDecl *owner = nullptr;
+        auto init = decl->getAnyInitializer(owner);
+        if (init && (instance || owner != decl))
+            TraverseStmt(const_cast<Expr *>(init));
+        return true;
+    }
+
     bool VisitDeclRefExpr(DeclRefExpr *expr) {
         enqueue(expr->getDecl());
         return true;
