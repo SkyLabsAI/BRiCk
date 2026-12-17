@@ -387,8 +387,7 @@ static fmt::Formatter &printAnonymousFieldName(CoqPrinter &print,
             FieldDecl *this_capture;
             rd->getCaptureFields(captures, this_capture);
             if (this_capture == &field) {
-                guard::ctor _(print, "field_name.CaptureVar");
-                return print.str("this");
+                return print.output() << "field_name.CaptureThis";
             } else {
                 for (auto &i : captures) {
                     if (i.second == &field) {
