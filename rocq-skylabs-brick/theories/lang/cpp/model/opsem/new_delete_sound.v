@@ -48,13 +48,11 @@ Qed.
 Lemma new_storage_alignment_divide {σ : genv} tu nm aty al :
   align_of aty = Some al -> (al | new_storage_alignment tu nm al)%N.
 Proof.
-  move=> Hal. destruct (requires_default_alignment tu nm && _) eqn:Hc; last done.
-  move/andb_prop: Hc => [_ Hle]. apply N.leb_le in Hle.
+  move=> Hal. destruct (requires_default_alignment tu nm && _ && _) eqn:Hc; last done.
+  move/andb_prop: Hc => [/andb_prop [_ /N_is_power_of_two_spec [m ->]] /N.leb_le Hle].
   destruct (align_of_power_of_two _ _ Hal) as [n ->].
-  rewrite /STDCPP_DEFAULT_NEW_ALIGNMENT in Hle |- *.
-  have Hn : (n <= 4)%N.
-  { apply (N.pow_le_mono_r_iff 2); first lia. by rewrite -[(2 ^ 4)%N]/16%N. }
-  exists (2 ^ (4 - n))%N. rewrite -N.pow_add_r N.sub_add //.
+  have Hn : (n <= m)%N by apply (N.pow_le_mono_r_iff 2); first lia.
+  exists (2 ^ (m - n))%N. by rewrite -N.pow_add_r N.sub_add.
 Qed.
 
 Section with_cpp.
