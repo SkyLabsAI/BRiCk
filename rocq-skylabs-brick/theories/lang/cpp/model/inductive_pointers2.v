@@ -1403,6 +1403,17 @@ Module PTRS_IMPL <: PTRS_INTF.
     destruct (offset_of σ cls n); simpl; [f_equal; lia|reflexivity].
   Qed.
 
+  Lemma eval_o_field_is_Some σ f n cls st :
+    f = Field cls n ->
+    glob_def σ cls = Some (Gstruct st) ->
+    is_Some (offset_of σ cls n) ->
+    is_Some (eval_offset σ (o_field σ f)).
+  Proof.
+    intros -> _ [off Hoff].
+    rewrite /eval_offset /o_field /= /eval_offset_seg /o_field_off Hoff /=.
+    by eexists.
+  Qed.
+
   Lemma eval_o_base σ (cls base : globname) st :
     glob_def σ cls = Some (Gstruct st) ->
     st.(s_layout) = POD \/ st.(s_layout) = Standard ->
