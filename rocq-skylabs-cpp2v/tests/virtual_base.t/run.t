@@ -66,5 +66,5 @@ both kinds of path reach it.
   > EOF
   $ cpp2v --no-elaborate -o access.v access.cpp -- -std=c++17
   $ grep -A16 '(Dvstruct' access.v | grep -o '^ *(n[0-9].*nil)))$'
-          (n1 :: n5 :: nil) (nil)))
-          (n5 :: nil) (n1 :: nil)))
+          (n1 :: n8 :: nil) (nil)))
+          (n8 :: nil) (n1 :: nil)))
