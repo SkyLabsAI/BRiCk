@@ -1,3 +1,22 @@
+Dune passes the resolved compiler to the profiling wrapper.
+
+  $ cat > wrapped.json <<'EOF'
+  > [{
+  >   "command": "(cd _build/default && rocq_perf.exe vendored/rocq/topbin/rocq.exe compile -q tests/broken.v)",
+  >   "output": [
+  >     "File \"./tests/broken.v\", line 1, characters 6-13:",
+  >     "Error: The reference missing was not found in the current environment."
+  >   ],
+  >   "status": 1
+  > }]
+  > EOF
+  $ rocq-perf.code-quality-diff --after-dune wrapped.json | grep -E '^\|Errors|Rocq Files with Errors|^- '
+  |Errors  | 0   | 1 | 0  | 1  |
+  ##  Rocq Files with Errors (1)
+  - tests/broken.v
+
+The older wrapper was named rocq.
+
   $ cat > dune-log.json <<EOF
   > [
   >   {

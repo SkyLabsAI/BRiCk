@@ -260,7 +260,7 @@ type dune_out = {
 }
 
 let to_dune_out : fname:string -> dune_out list =
-  let re_rocq = Str.regexp {|\brocq\b +\bc\(ompile\)?\b.* \([^ ]+\.v\))$|} in
+  let re_rocq = Str.regexp {|\brocq\(\.exe\)? +c\(ompile\)?\b.* \([^ ]+\.v\))$|} in
   let re_cram = Str.regexp {|\bpatdiff.* \([^ ]+\)\.corrected'|} in
   let re_diff = Str.regexp {|\bpatdiff.* \([^ ]+\) [^ ]+\'|} in
   fun ~fname ->
@@ -279,7 +279,7 @@ let to_dune_out : fname:string -> dune_out list =
       let result =
         try
           let _ = Str.search_forward re_rocq cmd 0 in
-          Some (Rocq, Str.matched_group 2 cmd)
+          Some (Rocq, Str.matched_group 3 cmd)
         with Not_found ->
         try
           let _ = Str.search_forward re_cram cmd 0 in
