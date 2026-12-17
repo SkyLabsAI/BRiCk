@@ -37,7 +37,7 @@ public:
     explicit ToCoqConsumer(
         clang::CompilerInstance *compiler, const path output_file,
         const path templates_file, const path name_test_file, Trace::Mask trace,
-        LocInfoMode loc_info, bool comment, bool sharing, bool type_check,
+        LocInfoKinds loc_info, bool comment, bool sharing, bool type_check,
         bool output_templates, bool pruning, bool elaborate = true,
         bool typedefs = false,
         std::optional<std::string> &&interactive = std::optional<std::string>(),
@@ -124,7 +124,7 @@ private:
     const path templates_file_;
     const path name_test_file_;
     const Trace::Mask trace_;
-    const LocInfoMode loc_info_;
+    const LocInfoKinds loc_info_;
     const bool comment_;
     const bool sharing_;
     const bool elaborate_;

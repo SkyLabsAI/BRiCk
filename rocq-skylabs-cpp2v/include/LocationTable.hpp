@@ -22,11 +22,31 @@ class StringRef;
 
 class CoqPrinter;
 
-enum class LocInfoMode : unsigned {
+/// A value of the option --loc-info. [None] and [All] are not kinds of
+/// nodes. The other values are the kinds of nodes that can get an annotation.
+enum class LocInfoKind : unsigned {
     None,
-    Local,
     All,
+    Stmt,
+    Expr,
+    Decl,
+    Name,
 };
+
+/// A set of kinds of nodes. The bit of a kind is [locInfoBit] of that kind.
+using LocInfoKinds = unsigned;
+
+constexpr LocInfoKinds locInfoBit(LocInfoKind kind) {
+    return 1u << static_cast<unsigned>(kind);
+}
+
+constexpr LocInfoKinds LOC_INFO_ALL_KINDS =
+    locInfoBit(LocInfoKind::Stmt) | locInfoBit(LocInfoKind::Expr) |
+    locInfoBit(LocInfoKind::Decl) | locInfoBit(LocInfoKind::Name);
+
+constexpr LocInfoKinds LOC_INFO_DEFAULT_KINDS =
+    locInfoBit(LocInfoKind::Stmt) | locInfoBit(LocInfoKind::Expr) |
+    locInfoBit(LocInfoKind::Decl);
 
 class LocationTable final {
 public:
@@ -36,7 +56,7 @@ public:
     /// an index that is not less than this length.
     static constexpr Index MAX_ROCQ_ARRAY = 4194303;
 
-    LocationTable(clang::SourceManager &source_manager, LocInfoMode mode);
+    LocationTable(clang::SourceManager &source_manager, LocInfoKinds kinds);
 
     std::optional<Index> intern(loc::loc token);
     void emit(CoqPrinter &print, const std::string &name) const;
@@ -52,7 +72,8 @@ public:
 
     private:
         CoqPrinter &print_;
-        bool opened_{false};
+        /// The table, if this guard printed an annotation.
+        LocationTable *opened_{nullptr};
     };
 
 private:
@@ -92,11 +113,15 @@ private:
 
 private:
     clang::SourceManager &source_manager_;
-    const bool all_files_;
+    /// The kinds of nodes that get an annotation.
+    const LocInfoKinds kinds_;
     /// The maximum number of entries in each of the two tables.
     const Index max_entries_;
     std::vector<std::string> file_names_;
     std::unordered_map<std::string, Index> file_name_indices_;
     std::vector<Locations> locations_;
     std::unordered_map<Locations, Index, LocationsHash> location_indices_;
+    /// The rows of the annotations that are open in the output. The last
+    /// entry is the annotation directly around the current node.
+    std::vector<Index> open_rows_;
 };

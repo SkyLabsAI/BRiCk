@@ -40,8 +40,8 @@ std::size_t hashCombine(std::size_t seed, LocationTable::Index value) {
                                 LocationTable::Index max_entries) {
     logging::fatal() << "the source location " << table
                      << " is full (maximum: " << max_entries
-                     << " entries). Use --loc-info=local or "
-                        "--loc-info=none.\n";
+                     << " entries). Select fewer kinds of nodes with "
+                        "--loc-info, or use --loc-info=none.\n";
     logging::die();
 }
 
@@ -56,8 +56,19 @@ std::optional<std::string> physicalPath(const SourceManager &source_manager,
 
 } // namespace
 
-LocationTable::LocationTable(SourceManager &source_manager, LocInfoMode mode)
-    : source_manager_{source_manager}, all_files_{mode == LocInfoMode::All},
+// Gives the kind of the nodes that the annotation [ctor] is for.
+LocInfoKind kindOf(llvm::StringRef ctor) {
+    if (ctor == "SLocInfo")
+        return LocInfoKind::Stmt;
+    if (ctor == "ELocInfo")
+        return LocInfoKind::Expr;
+    if (ctor == "DLocInfo" || ctor == "BLocInfo")
+        return LocInfoKind::Decl;
+    return LocInfoKind::Name;
+}
+
+LocationTable::LocationTable(SourceManager &source_manager, LocInfoKinds kinds)
+    : source_manager_{source_manager}, kinds_{kinds},
       max_entries_{std::min<Index>(MaxEntries, MAX_ROCQ_ARRAY)} {}
 
 std::size_t
@@ -142,15 +153,6 @@ std::optional<LocationTable::Index> LocationTable::intern(loc::loc token) {
 
     auto file_location = source_manager_.getFileLoc(concrete);
     auto spelling_location = source_manager_.getSpellingLoc(concrete);
-    auto main_file = source_manager_.getMainFileID();
-    auto in_main_file = [&](SourceLocation location) {
-        return location.isValid() &&
-               source_manager_.getFileID(location) == main_file;
-    };
-
-    if (!all_files_ && !in_main_file(file_location) &&
-        !in_main_file(spelling_location))
-        return std::nullopt;
 
     return internLocations(
         {project(file_location), project(spelling_location)});
@@ -161,17 +163,32 @@ LocationTable::Guard::Guard(LocationTable *table, CoqPrinter &print,
     : print_{print} {
     if (!table)
         return;
+    const auto kind = kindOf(ctor);
+    // Do this check before the row is made. Thus the table has no rows that
+    // only nodes of other kinds use.
+    if (!(table->kinds_ & locInfoBit(kind)))
+        return;
     if (auto index = table->intern(token)) {
+        // All parts of a name get the position of the name. Thus an
+        // annotation on a part of a name gives no new data if the annotation
+        // around it has the same row. Do not print such an annotation.
+        const bool name_part = kind == LocInfoKind::Name;
+        if (name_part && !table->open_rows_.empty() &&
+            table->open_rows_.back() == *index)
+            return;
         print_.ctor(ctor);
         // The type of the argument gives the scope of the number.
         print_.output() << "L " << *index << fmt::nbsp;
-        opened_ = true;
+        table->open_rows_.push_back(*index);
+        opened_ = table;
     }
 }
 
 LocationTable::Guard::~Guard() {
-    if (opened_)
+    if (opened_) {
+        opened_->open_rows_.pop_back();
         print_.end_ctor();
+    }
 }
 
 void LocationTable::emit(CoqPrinter &print, const std::string &name) const {

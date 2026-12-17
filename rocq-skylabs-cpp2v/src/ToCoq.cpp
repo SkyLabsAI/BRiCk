@@ -462,7 +462,7 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
 
     auto locationPrelude =
         [&](Formatter &fmt) -> std::unique_ptr<LocationTable> {
-        if (loc_info_ == LocInfoMode::None)
+        if (loc_info_ == 0)
             return nullptr;
         fmt << (interactive_ ? "Import " : "Require Import ")
             << "skylabs.lang.cpp.parser.located." << fmt::line;

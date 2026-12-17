@@ -69,13 +69,23 @@ dune exec -- cpp2v ${ARGS}
 
 ## Source locations
 
-The option `--loc-info` selects the nodes that get a source location:
+The option `--loc-info` selects the kinds of nodes that get a source
+location. Its value is a list of kinds, with a comma between the kinds:
 
-- `--loc-info=local` is the default. A node gets a location if its file
-  location or its spelling location is in the main file.
-- `--loc-info=all` also gives a location to the nodes from headers.
+- `stmt`: statements.
+- `expr`: expressions.
+- `decl`: local declarations and bindings.
+- `name`: names, atomic names and template arguments.
+
+The default is `--loc-info=stmt,expr,decl`. These two values are not kinds:
+
+- `--loc-info=all` selects all kinds.
 - `--loc-info=none` gives no locations. The output has the initial format,
-  without annotations.
+  without annotations. Do not use `none` together with a different value.
+
+The option does not select files. A node from a header gets a location in
+the same way as a node from the main file. Pruning removes the declarations
+from headers that the main file does not use.
 
 An output with locations has the located format. To compile it, use the
 versions of BRiCk and of the cpp-prog plugin that agree with this `cpp2v`.
@@ -109,6 +119,11 @@ only in its own output.
 The shared definitions of names and types stay closed. A reference to a name
 gets the position of the reference. The annotation is around the reference,
 thus the shared definition does not change.
+
+All parts of a name get the position of the name. Thus `cpp2v` does not print
+an annotation on a name, an atomic name or a template argument if the
+annotation around it has the same row. The annotation around it gives the
+position.
 
 For Ltac2, use this command:
 
@@ -162,19 +177,25 @@ To see this, use `Set Debug "vmbytecode"`. A computation on `source` shows
 
 The tables below show measurements from December 2026. The unit is the
 `<gtest/gtest.h>` unit of `brick-libgtest`. It has 35,675 symbols and its
-options include `--no-pruning`. Each value is from one run.
+options include `--no-pruning`. Each value is from one run. The measurements
+are from a version of `cpp2v` that did not have the rule for the parts of a
+name. Thus the number of annotations for all kinds is smaller now. The rows
+of the tables are these outputs:
+
+- "Plain": the output of `--loc-info=none`.
+- "Located, empty": an output in the located format that has no annotations.
+  It shows the cost of the format.
+- "Located, all kinds": the output of `--loc-info=all`.
 
 The first table shows a file that only loads the unit and counts its symbols
 two times with `vm_compute`:
 
-| `--loc-info` | Annotations | First computation | Second computation | Peak memory |
-|--------------|------------:|------------------:|-------------------:|------------:|
-| `none`       |           0 |            0.15 s |             0.09 s |      877 MB |
-| `local`      |           0 |            0.66 s |             0.11 s |      931 MB |
-| `all`        |     394,727 |            0.83 s |             0.10 s |    1,112 MB |
+| Output             | Annotations | First computation | Second computation | Peak memory |
+|--------------------|------------:|------------------:|-------------------:|------------:|
+| Plain              |           0 |            0.15 s |             0.09 s |      877 MB |
+| Located, empty     |           0 |            0.66 s |             0.11 s |      931 MB |
+| Located, all kinds |     394,727 |            0.83 s |             0.10 s |    1,112 MB |
 
-- The main file of this unit contains only one `#include`. Thus `local` has
-  no annotations.
 - The first computation on a located unit of this size is approximately 0.5 s
   to 0.7 s slower.
 - The process keeps the located unit and the ordinary unit in memory at the
@@ -183,22 +204,22 @@ two times with `vm_compute`:
 The second table shows one lookup that gives the body of a function, for
 different reduction strategies:
 
-| `--loc-info` | `vm_compute` | `lazy`  | `cbn` | `cbv`  |
-|--------------|-------------:|--------:|------:|-------:|
-| `none`       |      0.003 s | 0.001 s | 2.6 s |  3.3 s |
-| `local`      |      0.001 s | 0.02 s  | 1.1 s | 17.9 s |
-| `all`        |      0.001 s | 0.001 s | 1.1 s | 18.5 s |
+| Output             | `vm_compute` | `lazy`  | `cbn` | `cbv`  |
+|--------------------|-------------:|--------:|------:|-------:|
+| Plain              |      0.003 s | 0.001 s | 2.6 s |  3.3 s |
+| Located, empty     |      0.001 s | 0.02 s  | 1.1 s | 17.9 s |
+| Located, all kinds |      0.001 s | 0.001 s | 1.1 s | 18.5 s |
 
 - The `vm_compute` values do not include the first computation on `source`.
 - `cbn` is slow for each format. The located format does not make it slower.
 
 The third table shows the compilation of the generated file:
 
-| `--loc-info` | Time  | Peak memory | Instructions | Size of the `.vo` file |
-|--------------|------:|------------:|-------------:|-----------------------:|
-| `none`       | 104 s |     6.09 GB |      1,228 G |                19.0 MB |
-| `local`      | 105 s |     6.53 GB |      1,246 G |                22.6 MB |
-| `all`        | 143 s |     7.42 GB |      1,617 G |                42.5 MB |
+| Output             | Time  | Peak memory | Instructions | Size of the `.vo` file |
+|--------------------|------:|------------:|-------------:|-----------------------:|
+| Plain              | 104 s |     6.09 GB |      1,228 G |                19.0 MB |
+| Located, empty     | 105 s |     6.53 GB |      1,246 G |                22.6 MB |
+| Located, all kinds | 143 s |     7.42 GB |      1,617 G |                42.5 MB |
 
 ## Shared host/Docker execution
 
