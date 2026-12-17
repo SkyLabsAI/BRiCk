@@ -60,6 +60,36 @@ static cl::opt<bool> Quiet("q", cl::desc("quiet"), cl::Optional,
 static cl::opt<bool> Comment("comment", cl::desc("include name comments"),
                              cl::Optional, cl::cat(Cpp2V));
 
+static cl::bits<LocInfoKind> LocInfo(
+    "loc-info",
+    cl::desc("kinds of nodes that get a source location (default: stmt,expr,decl)"),
+    cl::ZeroOrMore, cl::CommaSeparated,
+    cl::values(clEnumValN(LocInfoKind::None, "none", "no nodes"),
+               clEnumValN(LocInfoKind::All, "all", "all kinds of nodes"),
+               clEnumValN(LocInfoKind::Stmt, "stmt", "statements"),
+               clEnumValN(LocInfoKind::Expr, "expr", "expressions"),
+               clEnumValN(LocInfoKind::Decl, "decl",
+                          "local declarations and bindings"),
+               clEnumValN(LocInfoKind::Name, "name",
+                          "names, atomic names and template arguments")),
+    cl::cat(Cpp2V));
+
+// Gives the kinds of nodes that the option --loc-info selects. It gives no
+// value if the option contains [none] together with a different value.
+static std::optional<LocInfoKinds> locInfoKinds() {
+    if (LocInfo.getNumOccurrences() == 0)
+        return LOC_INFO_DEFAULT_KINDS;
+    const LocInfoKinds bits = LocInfo.getBits();
+    if (bits & locInfoBit(LocInfoKind::None)) {
+        if (bits != locInfoBit(LocInfoKind::None))
+            return std::nullopt;
+        return 0;
+    }
+    if (bits & locInfoBit(LocInfoKind::All))
+        return LOC_INFO_ALL_KINDS;
+    return bits;
+}
+
 static cl::opt<bool> NoElaborate(
     "no-elaborate",
     cl::desc("Do not declare the implicit special member functions, and do "
@@ -171,7 +201,7 @@ public:
         }
         auto *result = new ToCoqConsumer(
             &Compiler, to_opt(VFileOutput), to_opt(Templates), to_opt(NameTest),
-            Trace::fromBits(TraceBits.getBits()), Comment, !NoSharing,
+            Trace::fromBits(TraceBits.getBits()), *locInfoKinds(), Comment, !NoSharing,
             CheckTypes, !NoTemplates, !NoPruning, should_elaborate, !NoAliases,
             to_opt(Interactive), to_opt(Attributes));
         return std::unique_ptr<clang::ASTConsumer>(result);
@@ -245,6 +275,12 @@ int main(int argc, const char **argv) {
     }
 
     auto &OptionsParser = MaybeOptionsParser.get();
+
+    if (!locInfoKinds()) {
+        llvm::errs() << "--loc-info: do not use 'none' together with a "
+                        "different value\n";
+        return 1;
+    }
 
     if (Version) {
         llvm::errs() << "cpp2v version " << cpp2v::VERSION << "\n";

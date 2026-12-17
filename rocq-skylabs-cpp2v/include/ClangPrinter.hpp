@@ -5,6 +5,7 @@
  */
 #pragma once
 #include "Location.hpp"
+#include "LocationTable.hpp"
 #include "Logging.hpp"
 #include "Trace.hpp"
 #include <clang/AST/CurrentSourceLocExprScope.h>
@@ -148,12 +149,18 @@ private:
     const clang::Decl *decl_{nullptr};
     const bool comment_{false};
     const bool typedefs_;
+    LocationTable *locations_{nullptr};
+    bool in_payload_{false};
+    loc::loc name_loc_{loc::none};
     clang::CurrentSourceLocExprScope sourceLocExprScope_;
 
-    ClangPrinter(const ClangPrinter &from, const clang::Decl *decl)
+    ClangPrinter(const ClangPrinter &from, const clang::Decl *decl,
+                 bool payload = false, const loc::loc *name_loc = nullptr)
         : compiler_(from.compiler_), context_(from.context_),
           mangleContext_(from.mangleContext_), trace_(from.trace_), decl_{decl},
           comment_{from.comment_}, typedefs_{from.typedefs_},
+          locations_{from.locations_}, in_payload_{payload || from.in_payload_},
+          name_loc_{name_loc ? *name_loc : from.name_loc_},
           eraseAlignment{from.eraseAlignment} {}
 
 public:
@@ -232,6 +239,30 @@ public:
     clang::MangleContext &getMangleContext() { return *mangleContext_; }
 
     bool printTypedefs() const { return typedefs_; }
+
+    void setLocations(LocationTable *table) { locations_ = table; }
+    bool emitLocations() const { return locations_ != nullptr; }
+    // Gives the printer for the value of a map entry. Only such a value has a
+    // location binder. Keys, shared definitions, aliases, instances and
+    // assertions have no annotations.
+    ClangPrinter payloadPrinter() const {
+        return ClangPrinter(*this, decl_, true);
+    }
+    LocationTable *locationTable() const {
+        return in_payload_ ? locations_ : nullptr;
+    }
+    // Gives a printer that uses `ref` as the position of each name that it
+    // prints. `ref` is the position of a reference to the name. If `ref` has
+    // no position, the result uses the same position as this printer.
+    ClangPrinter withNameLoc(loc::loc ref) const {
+        auto name_loc = loc::refine(name_loc_, ref);
+        return ClangPrinter(*this, decl_, false, &name_loc);
+    }
+    // Gives the position for the annotation of a name: the position of the
+    // reference if there is one, and `fallback` if there is none.
+    loc::loc nameLoc(loc::loc fallback) const {
+        return loc::refine(fallback, name_loc_);
+    }
 
     clang::CurrentSourceLocExprScope &sourceLocExprScope() {
         return sourceLocExprScope_;

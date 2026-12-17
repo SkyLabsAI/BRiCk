@@ -695,6 +695,9 @@ static fmt::Formatter &printTemplateArg(CoqPrinter &print,
                                         loc::loc gloc) {
     if (ClangPrinter::debug && cprint.trace(Trace::Name))
         cprint.trace("printTemplateArg", loc::of(pdecl));
+    LocationTable::Guard location{
+        cprint.locationTable(), print, "ALocInfo",
+        cprint.nameLoc(pdecl ? loc::of(pdecl) : gloc)};
 
     if (!pdecl)
         return printUnsupportedTemplateParam(print, pdecl, cprint, gloc,
@@ -742,6 +745,8 @@ static fmt::Formatter &printTemplateArg(CoqPrinter &print,
                                         loc::loc loc) {
     if (ClangPrinter::debug && cprint.trace(Trace::Name))
         cprint.trace("printTemplateArg", loc);
+    LocationTable::Guard location{cprint.locationTable(), print, "ALocInfo",
+                                  cprint.nameLoc(loc)};
     auto kind = arg.getKind();
     auto Avalue = [&](auto val) -> auto & {
         guard::ctor _(print, "Avalue", false);
@@ -979,6 +984,8 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
                                        ClangPrinter &cprint) {
     if (ClangPrinter::debug && cprint.trace(Trace::Name))
         cprint.trace("printAtomicName", loc::of(decl));
+    LocationTable::Guard location{cprint.locationTable(), print, "ANLocInfo",
+                                  cprint.nameLoc(loc::of(decl))};
 
     auto unsupported = [&](StringRef what) -> auto & {
         ::unsupported(cprint, loc::of(decl)) << what << "\n";
@@ -1190,6 +1197,8 @@ static fmt::Formatter &printName(CoqPrinter &print, const Decl &decl,
                                  ClangPrinter &cprint) {
     if (ClangPrinter::debug && cprint.trace(Trace::Name))
         cprint.trace("structured::printName", loc::of(decl));
+    LocationTable::Guard location{cprint.locationTable(), print, "NLocInfo",
+                                  cprint.nameLoc(loc::of(decl))};
     if (auto nd = dyn_cast<NamedDecl>(&decl)) {
         if (print.reference(nd))
             return print.output();
@@ -1272,9 +1281,13 @@ static fmt::Formatter &printDtorName(CoqPrinter &print,
                                      ClangPrinter &cprint) {
     if (ClangPrinter::debug && cprint.trace(Trace::Name))
         cprint.trace("printDtorName", loc::of(decl));
+    LocationTable::Guard location{cprint.locationTable(), print, "NLocInfo",
+                                  cprint.nameLoc(loc::of(decl))};
 
     guard::ctor _(print, "Nscoped", false);
     printName(print, decl, cprint) << fmt::nbsp;
+    LocationTable::Guard atomic{cprint.locationTable(), print, "ANLocInfo",
+                                cprint.nameLoc(loc::of(decl))};
     return print.output() << "Ndtor";
 }
 
@@ -1308,7 +1321,9 @@ fmt::Formatter &ClangPrinter::printNameAsKey(CoqPrinter &print,
                                              const Decl &decl) {
     if (trace(Trace::Name))
         trace("printNameAsKey", loc::of(decl));
-    return printName(print, decl);
+    auto key = withDecl(&decl);
+    key.setLocations(nullptr);
+    return key.printName(print, decl);
 }
 
 fmt::Formatter &ClangPrinter::printNameAsKey(CoqPrinter &print, const Decl *p,
@@ -1337,7 +1352,8 @@ fmt::Formatter &ClangPrinter::printName(CoqPrinter &print, const Decl &decl,
 
 fmt::Formatter &ClangPrinter::printName(CoqPrinter &print, const Decl *p,
                                         loc::loc loc, bool full) {
-    return printName(print, deref(print, *this, "printName", p, loc), full);
+    auto &decl = deref(print, *this, "printName", p, loc);
+    return withNameLoc(loc).printName(print, decl, full);
 }
 
 fmt::Formatter &ClangPrinter::printUnsupportedName(CoqPrinter &print,
@@ -1590,21 +1606,28 @@ fmt::Formatter &ClangPrinter::printUnresolvedName(CoqPrinter &print,
                                                   const DeclarationName &name,
                                                   loc::loc loc) {
 
+    LocationTable::Guard location{locationTable(), print, "NLocInfo",
+                                  nameLoc(loc)};
+    auto atomic = [&]() -> fmt::Formatter & {
+        LocationTable::Guard guard{locationTable(), print, "ANLocInfo",
+                                   nameLoc(loc)};
+        return printDeclarationName(print, name, *this);
+    };
     if (not nn) {
         // There is no prefix. Incomplete!
         guard::ctor _(print, "Nlocal", false);
-        return printDeclarationName(print, name, *this);
+        return atomic();
 #if CLANG_VERSION_MAJOR >= 22
     } else if (nn.getKind() == NestedNameSpecifier::Kind::Global) {
 #else
     } else if (nn->getKind() == NestedNameSpecifier::Global) {
 #endif
         guard::ctor _(print, "Nglobal", false);
-        return printDeclarationName(print, name, *this);
+        return atomic();
     } else {
         guard::ctor _(print, "Nscoped", false);
         printNestedName(print, nn, loc) << fmt::nbsp;
-        return printDeclarationName(print, name, *this);
+        return atomic();
     }
 }
 

@@ -33,7 +33,7 @@ of a Cderived2vbase.
 Every class above with a virtual base is a Dvstruct, including F and G, whose
 virtual base is indirect.
 
-  $ grep -c '(Dvstruct' test_17_cpp.v
+  $ grep -c '[(.]Dvstruct' test_17_cpp.v
   9
 
 An explicit destructor call destroys a complete object, virtual bases
@@ -64,7 +64,7 @@ both kinds of path reach it.
   > struct P : private virtual V, protected virtual W { };
   > struct Q : P, virtual V { };
   > EOF
-  $ cpp2v --no-elaborate -o access.v access.cpp -- -std=c++17
-  $ grep -A16 '(Dvstruct' access.v | grep -o '^ *(n[0-9].*nil)))$'
+  $ cpp2v --loc-info=none --no-elaborate -o access.v access.cpp -- -std=c++17
+  $ grep -A16 '[(.]Dvstruct' access.v | grep -o '^ *(n[0-9].*nil)))$'
           (n1 :: n5 :: nil) (nil)))
           (n5 :: nil) (n1 :: nil)))

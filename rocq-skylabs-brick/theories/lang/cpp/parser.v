@@ -81,11 +81,54 @@ Module Import translation_unit.
   efficiency.
   *)
 
-  Definition raw_symbol_table : Type := NM.Raw.t ObjValue.
-  Definition raw_type_table : Type := NM.Raw.t GlobDecl.
+  (** The storage of the map values. Only the values change between the plain
+      format and the located format. The order of the keys, the resolution of
+      conflicts and all other data do not depend on the source annotations. *)
+  Module Type Storage.
+    Parameter wrap : Set -> Set.
+    Parameter pure : forall {A : Set}, A -> wrap A.
+    Parameter erase : forall {A : Set}, wrap A -> A.
+    Parameter result : Type.
+    Parameter finish : NM.t (wrap ObjValue) -> NM.t (wrap GlobDecl) ->
+      alias_table.t -> list StaticAssert -> abi.t -> list name -> result.
+  End Storage.
+
+  Module Plain.
+    Definition wrap (A : Set) := A.
+    Definition pure {A : Set} (x : A) := x.
+    Definition erase {A : Set} (x : A) := x.
+    Definition result := translation_unit.
+    Definition finish s t a checks info dropped : result :=
+      makeTranslationUnit s t a [] checks info ∅ ∅ ∅ ∅ dropped.
+  End Plain.
+
+  (** BRiCk identifies a field by its name (see [offset_of]), so a record whose
+      members do not have distinct names is unsupported. [sort.sort] drops
+      duplicates. *)
+  Definition record_or_dup_fields (n : globname) (fs : list Member) (r : GlobDecl) : GlobDecl :=
+    let names := List.map (fun m => Nglobal m.(mem_name)) fs in
+    if Nat.eqb (List.length (sort.sort names)) (List.length names) then r
+    else Gunsupported ("Duplicate field names in " ++ pretty.print_name n)%pstring.
+
+  (** [dup_fields n g] gives the replacement for [g], if [g] is a record whose
+      members do not have distinct names. *)
+  Definition dup_fields (n : globname) (g : GlobDecl) : option GlobDecl :=
+    let check fs :=
+      if record_or_dup_fields n fs Gtype is Gunsupported msg
+      then Some (Gunsupported msg) else None in
+    match g with
+    | Gstruct s => check s.(s_fields)
+    | Gvstruct vs => check vs.(vs_struct).(s_fields)
+    | Gunion u => check u.(u_fields)
+    | _ => None
+    end.
+
+  Module Build (V : Storage).
+  Definition raw_symbol_table : Type := NM.Raw.t (V.wrap ObjValue).
+  Definition raw_type_table : Type := NM.Raw.t (V.wrap GlobDecl).
   Definition raw_alias_table : Type := NM.Raw.t (list name).
 
-  #[global] Instance raw_structured_insert : forall {T}, Insert globname T (NM.Raw.t T) := _.
+  #[export] Instance raw_structured_insert : forall {T}, Insert globname T (NM.Raw.t T) := _.
 
   Definition dup_info := list (name * (GlobDecl + ObjValue)).
   (** The accumulator of [t]: duplicates as in [dup_info], and [(n, None)] for
@@ -95,44 +138,44 @@ Module Import translation_unit.
   (** This representation is isomorphic to [translation_unit * list name] as shown by [decls]. *)
   Definition t : Type :=
     raw_symbol_table -> raw_type_table -> list name -> raw_alias_table -> list StaticAssert -> dup_acc ->
-    (raw_symbol_table -> raw_type_table -> list name -> raw_alias_table -> list StaticAssert -> dup_acc -> translation_unit * dup_info) ->
-    translation_unit * dup_info.
+    (raw_symbol_table -> raw_type_table -> list name -> raw_alias_table -> list StaticAssert -> dup_acc -> V.result * dup_info) ->
+    V.result * dup_info.
 
-  Definition merge_obj_value (a b : ObjValue) : option ObjValue :=
-    if sub_module.ObjValue_le a b then
-      Some b
-    else if sub_module.ObjValue_le b a then Some a
-         else None.
+  Definition merge {A : Set} (le : A -> A -> bool) (a b : V.wrap A) : option (V.wrap A) :=
+    let x := V.erase a in let y := V.erase b in
+    if le x y then Some b else if le y x then Some a else None.
+
+  Definition merge_obj_value := merge sub_module.ObjValue_le.
 
   (** Constructs a [translation_unit.t] with _one_ symbol, mapping [n] to [v].
       A symbol whose name may not identify one entity ([has_unsupportedN]) is
       dropped: two such entities would otherwise share one [_global n], and so
       one address. [decls] records it in [dropped_symbols]. *)
-  Definition _symbols (n : name) (v : ObjValue) : t :=
+  Definition store_symbol (n : name) (v : V.wrap ObjValue) : t :=
     fun s t ga a asserts dups k =>
       if has_unsupportedN n then k s t ga a asserts ((n, None) :: dups) else
       match s !! n with
       | None => k (<[n := v]> s) t ga a asserts dups
       | Some v' => match merge_obj_value v v' with
                   | Some v => k (<[n:=v]> s) t ga a asserts dups
-                  | None => k s t ga a asserts ((n, Some (inr v)) :: (n, Some (inr v')) :: dups)
+                  | None => k s t ga a asserts ((n, Some (inr (V.erase v))) :: (n, Some (inr (V.erase v'))) :: dups)
                   end
       end.
-  Definition merge_glob_decl (a b : GlobDecl) : option GlobDecl :=
-    if sub_module.GlobDecl_le a b then
-      Some b
-    else if sub_module.GlobDecl_le b a then Some a
-         else None.
+  Definition _symbols n (v : ObjValue) := store_symbol n (V.pure v).
+  Definition merge_glob_decl := merge sub_module.GlobDecl_le.
 
   (** A type whose name may not identify one entity ([has_unsupportedN]) is
       replaced by this, so that no fact about it is available. *)
   Definition unsupported_name (n : name) : GlobDecl :=
     Gunsupported ("Name " ++ pretty.print_name n ++ " may denote several types")%pstring.
 
-  (** Constructs a [translation_unit.t] with _one_ type, mapping [n] to [v]. *)
-  Definition _types (n : name) (v : GlobDecl) : t :=
+  (** Constructs a [translation_unit.t] with _one_ type, mapping [n] to [v].
+      [dup_fields] gives the replacement for a record whose members do not have
+      distinct names. *)
+  Definition store_type (n : name) (v : V.wrap GlobDecl) : t :=
     fun s t ga a asserts dups k =>
-      if bool_decide (Gtypedef (Tnamed n) = v \/ Gtypedef (Tenum n) = v)
+      let closed := V.erase v in
+      if bool_decide (Gtypedef (Tnamed n) = closed \/ Gtypedef (Tenum n) = closed)
       then
         (* ignore self-aliases. These arise when you do
            something like
@@ -142,14 +185,17 @@ Module Import translation_unit.
          *)
         k s t ga a asserts dups
       else
-        let v := if has_unsupportedN n then unsupported_name n else v in
+        let v :=
+          if has_unsupportedN n then V.pure (unsupported_name n)
+          else if dup_fields n closed is Some g then V.pure g else v in
         match t !! n with
         | None => k s (<[n := v]> t) ga a asserts dups
         | Some v' => match merge_glob_decl v v' with
                     | Some v => k s (<[n:=v]> t) ga a asserts dups
-                    | None => k s t ga a asserts ((n, Some (inl v)) :: (n, Some (inl v')) :: dups)
+                    | None => k s t ga a asserts ((n, Some (inl (V.erase v))) :: (n, Some (inl (V.erase v'))) :: dups)
                     end
         end.
+  Definition _types n (v : GlobDecl) := store_type n (V.pure v).
 
   Definition _type_alias (n : name) (ty : type) : t :=
     _types n (Gtypedef ty).
@@ -209,29 +255,22 @@ Module Import translation_unit.
   Definition type_conflict (n : name) : GlobDecl :=
     Gunsupported ("Name collision on " ++ pretty.print_name n ++ " replaced by this unsupported type")%pstring.
 
-  Definition decls (ds : PArray.array t) (info : abi.t) : translation_unit * dup_info :=
+  Definition decls (ds : PArray.array t) (info : abi.t) : V.result * dup_info :=
     decls' ds ∅ ∅ [] ∅ [] [] $ fun s t ga a asserts acc =>
         let dups : dup_info :=
           List.fold_right (fun '(n, d) r => if d is Some d then (n, d) :: r else r) [] acc in
         let dropped :=
           List.fold_right (fun '(n, d) r => if d is None then n :: r else r) [] acc in
-        pair {|
-            (* Discard the accumulated AVL insertion proofs before VM
-               reification; canonicalization preserves the underlying tree. *)
-            symbols := NM.map_canon $
-              List.fold_left (fun t '(n, _) => <[n:=conflict n]> t) dups (NM.from_raw s);
-            types := List.fold_left (fun t '(n, d) =>
-                       if d is inl _ then <[n:=type_conflict n]> t else t) dups (NM.from_raw t);
-            namespace_aliases := (Listset (sort.sort ga), NM.from_raw $ NM.Raw.map (fun x => Listset $ sort.sort x) a);
-            initializer := nil;	(** TODO *)
-            asserts := sort_static_assert.sort asserts;
-            abi := info;
-            msymbols := ∅;
-            mtypes := ∅;
-            maliases := ∅;
-            minstances := ∅;
-            dropped_symbols := sort.sort dropped
-          |} dups.
+        (* [NM.map_canon] removes the AVL insertion proofs before the VM reifies
+           the result. *)
+        let syms := NM.map_canon $
+          List.fold_left (fun t '(n, _) => <[n:=V.pure (conflict n)]> t) dups (NM.from_raw s) in
+        let tys := List.fold_left (fun t '(n, d) =>
+          if d is inl _ then <[n:=V.pure (type_conflict n)]> t else t) dups (NM.from_raw t) in
+        let aliases := (Listset (sort.sort ga), NM.from_raw $ NM.Raw.map (fun x => Listset $ sort.sort x) a) in
+        (V.finish syms tys aliases (sort_static_assert.sort asserts) info (sort.sort dropped), dups).
+  End Build.
+  Include Build Plain.
 
   Definition list_decls (ls : list translation_unit.t) :=
     decls $ PArray.of_list _skip ls.
@@ -261,23 +300,65 @@ Module Import translation_unit.
     ltac2:(translation_unit.make.check_translation_unit tu en) (only parsing).
 
 End translation_unit.
-Export translation_unit(decls).
-#[local] Notation K := translation_unit.t (only parsing).
+Export translation_unit(decls, record_or_dup_fields).
+(** The value of a declaration, without its name. [Decls] has the declarations
+    with a name. In the located format, cpp2v puts a value below a binder for
+    the location handlers. Thus that format uses these definitions directly. *)
+Module Values.
+  Definition Dvariable (t : type) (init : global_init.t) : ObjValue :=
+    Ovar t init.
+  Definition Dfunction (f : Func) : ObjValue := Ofunction f.
+  Definition Dmethod (static : bool) (f : Method) : ObjValue :=
+    if static then Ofunction $ static_method f else Omethod f.
+  Definition Dconstructor (f : Ctor) : ObjValue := Oconstructor f.
+  Definition Ddestructor (f : Dtor) : ObjValue := Odestructor f.
+  Definition Dstruct (f : option Struct) : GlobDecl :=
+    if f is Some f then Gstruct f else Gtype.
+  (** A struct with virtual base classes; see [VStruct]. *)
+  Definition Dvstruct (vs : VStruct) : GlobDecl := Gvstruct vs.
+  Definition Dunion (f : option Union) : GlobDecl :=
+    if f is Some f then Gunion f else Gtype.
+  (** [bits] is [None] if the underlying type is fixed, otherwise the
+      arguments of [enum_range_of_bits]. *)
+  Definition Denum (u : type) (cs : list ident) (bits : option (N * N)) : GlobDecl :=
+    Genum u cs ((fun '(pos, neg) => enum_range_of_bits pos neg) <$> bits).
+  Definition Denum_constant
+      (gn : globname) (ut : exprtype) (v : N + Z) (init : option Expr) : GlobDecl :=
+    let v := match v with inl n => Echar n ut | inr z => Eint z ut end in
+    let t := Tenum gn in
+    Gconstant t $ Some $ Ecast (Cintegral t) v.
+  Definition Dtypedef (t : type) : GlobDecl := Gtypedef t.
+End Values.
+
+(** The operations of a translation unit builder that [Decls] uses. *)
+Module Type Builder.
+  Parameter t : Type.
+  Parameter _symbols : name -> ObjValue -> t.
+  Parameter _types : name -> GlobDecl -> t.
+  Parameter _value_alias : name -> name -> t.
+  Parameter _global_alias : name -> t.
+  Parameter _static_assert : option PrimString.string -> Expr -> t.
+End Builder.
+
+(** The declarations that cpp2v emits, for the builder [B]. *)
+Module Decls (B : Builder).
+Import B.
+#[local] Notation K := B.t (only parsing).
 
 Definition Dvariable (n : obj_name) (t : type) (init : global_init.t) : K :=
-  _symbols n $ Ovar t init.
+  _symbols n $ Values.Dvariable t init.
 
 Definition Dfunction (n : obj_name) (f : Func) : K :=
-  _symbols n $ Ofunction f.
+  _symbols n $ Values.Dfunction f.
 
 Definition Dmethod (n : obj_name) (static : bool) (f : Method) : K :=
-  _symbols n $ if static then Ofunction $ static_method f else Omethod f.
+  _symbols n $ Values.Dmethod static f.
 
 Definition Dconstructor (n : obj_name) (f : Ctor) : K :=
-  _symbols n $ Oconstructor f.
+  _symbols n $ Values.Dconstructor f.
 
 Definition Ddestructor (n : obj_name) (f : Dtor) : K :=
-  _symbols n $ Odestructor f.
+  _symbols n $ Values.Ddestructor f.
 
 Definition Dtype (n : globname) : K :=
   _types n $ Gtype.
@@ -289,39 +370,25 @@ Definition Dunsupported (n : globname) (msg : PrimString.string) : K :=
 Definition Dopaque (n : globname) (o : Opaque) : K :=
   _types n $ Gopaque o.
 
-(** BRiCk identifies a field by its name (see [offset_of]), so a record whose
-    members do not have distinct names is unsupported. [sort.sort] drops
-    duplicates. *)
-Definition record_or_dup_fields (n : globname) (fs : list Member) (r : GlobDecl) : GlobDecl :=
-  let names := List.map (fun m => Nglobal m.(mem_name)) fs in
-  if Nat.eqb (List.length (sort.sort names)) (List.length names) then r
-  else Gunsupported ("Duplicate field names in " ++ pretty.print_name n)%pstring.
-
 Definition Dstruct (n : globname) (f : option Struct) : K :=
-  _types n $ if f is Some f then record_or_dup_fields n f.(s_fields) (Gstruct f) else Gtype.
+  _types n $ Values.Dstruct f.
 
-(** A struct with virtual base classes; see [VStruct]. *)
 Definition Dvstruct (n : globname) (vs : VStruct) : K :=
-  _types n $ record_or_dup_fields n vs.(vs_struct).(s_fields) (Gvstruct vs).
+  _types n $ Values.Dvstruct vs.
 
 Definition Dunion (n : globname) (f : option Union) : K :=
-  _types n $ if f is Some f then record_or_dup_fields n f.(u_fields) (Gunion f) else Gtype.
+  _types n $ Values.Dunion f.
 
-(** [bits] is [None] if the underlying type is fixed, otherwise the
-    arguments of [enum_range_of_bits]. *)
 Definition Denum (n : globname) (u : type) (cs : list ident)
     (bits : option (N * N)) : K :=
-  _types n $ Genum u cs ((fun '(pos, neg) => enum_range_of_bits pos neg) <$> bits).
+  _types n $ Values.Denum u cs bits.
 
 Definition Denum_constant (n : globname)
     (gn : globname) (ut : exprtype) (v : N + Z) (init : option Expr) : K :=
-  _types n $
-  let v := match v with inl n => Echar n ut | inr z => Eint z ut end in
-  let t := Tenum gn in
-  Gconstant t $ Some $ Ecast (Cintegral t) v.
+  _types n $ Values.Denum_constant gn ut v init.
 
 Definition Dtypedef (n : globname) (t : type) : K :=
-  _type_alias n t.
+  _types n $ Values.Dtypedef t.
 
 Definition Dinline_namespace (ns : name) (child : ident) : K :=
   _value_alias ns (Nscoped ns (Nid child)).
@@ -335,6 +402,17 @@ Definition Dglobal_using_namespace (alias : name) : K :=
 Definition Dstatic_assert (msg : option PrimString.string) (e : Expr) : K :=
   _static_assert msg e.
 
+End Decls.
+Include Decls translation_unit.
+
+Module Type Symbols.
+  Parameter t : Type.
+  Parameter _symbols : name -> ObjValue -> t.
+End Symbols.
+
+Module Implicits (S : Symbols).
+Import S.
+#[local] Notation K := S.t (only parsing).
 Definition Oimplicit_default_ctor (n : globname) : K :=
   let ctor := Oconstructor
                 {| c_class := n
@@ -411,6 +489,9 @@ Definition Oimplicit_dtor (n : globname) : K :=
                 ; d_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; d_body := Some Defaulted |} in
   _symbols (Nscoped n $ Ndtor) dtor.
+
+End Implicits.
+Include Implicits translation_unit.
 
 Definition Qconst_volatile : type -> type := tqualified QCV.
 Definition Qconst : type -> type := tqualified QC.
