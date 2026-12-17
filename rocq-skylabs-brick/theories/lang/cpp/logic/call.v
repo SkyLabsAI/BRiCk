@@ -102,6 +102,10 @@ Section with_resolve.
            these trivial objects will not follow the stack discipline,
            but since these destructors are trivial, the difference is
            not observable.
+
+     The destruction of another parameter uses [FreeTemps.delete_arg]:
+     the callee can declare the parameter [const], which [ty] does not
+     show, and then returns it at [1$c] (see [wp_make_mutables]).
    *)
   #[local]
   Definition wp_arg (ty : decltype) e K :=
@@ -109,7 +113,7 @@ Section with_resolve.
       letI* free := wp_initialize tu ρ ty p e in
       K p (if is_trivially_destructible tu ty
            then free
-           else FreeTemps.delete None ty p >*> free)%free.
+           else FreeTemps.delete_arg ty p >*> free)%free.
   #[global] Arguments wp_arg _ _ _ /.
 
   Lemma wp_arg_frame : forall ty e, |-- wp.Mframe (wp_arg ty e) (wp_arg ty e).
