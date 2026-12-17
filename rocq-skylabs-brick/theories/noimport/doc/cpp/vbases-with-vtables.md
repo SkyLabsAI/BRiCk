@@ -1,13 +1,20 @@
 # Classes with virtual functions and virtual bases: design note
 
-*Written by Claude (Claude Code), working with Paolo. Design only: nothing here changes a rule.*
+*Written by Claude (Claude Code), working with Paolo. This note changes no rule: it records the
+design of the rules.*
 
-SkyLabsAI/BRiCk#487 (with SkyLabsAI/auto#703) supports classes with virtual bases. It now also
-carries the conversions to non-virtual bases (from #545) and to virtual bases (from #549: the
-`Cderived2vbase` cast and the `vptrR` token). All of its rules require `tu_no_vtables`: no class
-in the hierarchy may have a virtual function.
+SkyLabsAI/BRiCk#487 with SkyLabsAI/auto#703 (merged 2026-12-15) supports classes with virtual
+bases, also when classes in the hierarchy have virtual functions. The rules are in `logic/identity.v`,
+`logic/dispatch.v`, `semantics/dispatch.v`, `logic/func.v` and `logic/destroy.v`. Code comments
+refer to the sections "Decisions" and "3." of this note.
 
-This note proposes how to lift that restriction. It covers:
+- **"Decisions"** records the design that #487 implements, where it differs from the proposal.
+- **"Status"** lists what is implemented and what is left.
+- **The other sections** are the proposal from before the implementation. They keep the reasoning
+  and the witnesses, and describe BRiCk as it was before #487.
+
+Before #487, the rules for virtual bases required `tu_no_vtables`: no class in the hierarchy could
+have a virtual function. The proposal covers how to lift that restriction:
 
 - what object identity (`mdc_path`) must mean when a virtual base is shared;
 - the dynamic type during construction and destruction;
@@ -21,22 +28,44 @@ Writing it turned up two gate passes (SkyLabsAI/auto#752) against the `Gstruct` 
 virtual bases (see "Gate passes against the former `Gstruct` rules"). Stage 0, in SkyLabsAI/BRiCk#564 with
 SkyLabsAI/auto#756 (merged 2026-11-26), fixes them.
 
-Code references are to branch `claude/virtual-bases` (#487), which is not yet on
-`paolo/agent-staging`.
+## Status
+
+| Stage (see "Staged plan") | State |
+|---|---|
+| 0. `Gstruct` identity windows | Done: SkyLabsAI/BRiCk#564 with SkyLabsAI/auto#756, and SkyLabsAI/BRiCk#569 with SkyLabsAI/auto#765 |
+| 1. Constructors and destructors with vtables | Done in #487, with one token kept as `derivationR` ("Decisions"), not encoding B |
+| 2. Dispatch along non-virtual paths | Done in #487 |
+| 3. Dispatch through a virtual step | Done in #487, except covariant returns through a virtual base (witness 8) |
+| 4. Destructor calls and `delete` | Done in #487, for objects with `completeR` |
+| 5. Vptr sharing with nearly-empty virtual bases | Not done: `vstruct_layout_ok` rejects these layouts. Witness 7 is SkyLabsAI/BRiCk#562 |
+
+Limitations of the merged rules, with their impact:
+
+- **Unsound:** a virtual call through an implicit conversion to a *non-virtual* base does not check
+  [class.cdtor]/4 (SkyLabsAI/BRiCk#610). This is older than #487 and applies to `Gstruct` too.
+- **Trusted:** `model/opsem` loops on the constructs of virtual bases, so it proves their rules
+  only vacuously.
+- **Incomplete (sound, stuck):**
+  - layouts where a virtual base shares a vptr slot (stage 5);
+  - covariant returns through a virtual base: no rule converts the result (§3);
+  - const objects, delegating constructors and inherited constructors of classes with virtual
+    bases;
+  - a `dynamic_cast` whose result depends on a virtual base with public and non-public paths
+    (SkyLabsAI/BRiCk#602).
 
 ## Decisions (2026-12-01)
 
-Paolo settled the open questions below. #487 is being reworked to implement stages 1 to 3 of the
-staged plan; this section records the chosen encoding where it differs from the proposals that
+Paolo settled the open questions below. #487 implements stages 1 to 4 of the staged plan with
+these decisions. This section records the chosen encoding where it differs from the proposals that
 follow, which are kept for their reasoning.
 
 ### One token, kept as `mdc_path`
 
 - **The identity token is the existing `derivationR cls path q`** (`mdc_path`). It is not a new
   `vptrR cls (st : dyn_state) q`. Existing uses of `mdc_path` keep their meaning.
-- **`vptrR cls q` is a definition**, `Exists path, derivationR cls path q`: the vtable pointer in any
-  state. Conversions to a virtual base borrow a fraction of it. Its laws (timeless, fractional,
-  non-null) are lemmas, from `derivationR` and `derivationR_agree` (one path per object).
+- **No `vptrR`.** #487 removed it before it merged. A conversion to a virtual base
+  (`wp_{lval,xval,operand}_cast_derived2vbase`) borrows a fraction of `derivationR derived path q`
+  in any state, with `vbase_ptr`. The token exists only while the vtable pointer is installed.
 - **States.** As in stage 0, *unsettled* is the empty path. A settled token's path starts with its
   phase class.
 - **Paths through a virtual base.** A virtual base `vb` set by a constructor or destructor of `phase`
@@ -178,6 +207,8 @@ it right before its destructor (`wpd_vbases`).
 
 ## Summary
 
+The proposal, as written before #487 implemented it. "Decisions" records where #487 differs.
+
 - **One token per dynamic subobject.** `vptrR` gains an index, the *dynamic state*: either
   `Unsettled`, or a *dynamic identity* made of three parts:
   - the *phase class*: the class whose constructor or destructor last set the identity;
@@ -299,7 +330,7 @@ x86-64, at `-O0` and `-O2`. The probes are kept outside the repositories, in
   a complete `L` the same thunk adjusts by -16. So the adjustment depends on the most-derived
   object, as virtual-base offsets do.
 
-## BRiCk today
+## BRiCk before SkyLabsAI/BRiCk#487
 
 - **`mdc_path cls path q p`** (`logic/pred.v`, as a `Rep`: `derivationR`) is fractional ownership
   of the identity of the `cls` subobject at `p`.
@@ -540,7 +571,7 @@ Both tokens describe the same machine word: the vptr selects both the virtual-ba
 and the overriders (dispatch). With two independent tokens, every rule must update both and nothing
 checks that it does. A client can also hold one without the other: with `derivationR` left alone,
 a `Gstruct` virtual base such as `basic_ios` keeps the path `[basic_ios]` after the complete object
-is built, and the one-element path dispatches (§BRiCk today). Recommended:
+is built, and the one-element path dispatches ("BRiCk before SkyLabsAI/BRiCk#487"). Recommended:
 
 ```
 Parameter vptrR : forall `{cpp_logic} {σ} (cls : globname) (st : dyn_state) (q : cQp.t), Rep.
@@ -650,7 +681,8 @@ agree with slots only as long as all the subobjects sharing a slot are always up
    with a subobject `X` such that every class having `I` as a virtual base contains `X`.
 
 `C` passes, and `G1` and `G2` are rejected. The libstdc++ streams do not share (`basic_ios` is not
-nearly empty), so stage 1 can keep #487's stricter check and add this later.
+nearly empty), so stage 1 can keep #487's stricter check and add this later. #487 keeps it
+(stage 5 is not done).
 
 ## Candidate encodings and their trust cost
 
@@ -671,7 +703,9 @@ Axioms cost most, model changes less, tests least.
 - **The others are designs**, each aimed at the naive rule named in its row.
 - **What each shows.** The program terminates under the gate's observation rules, while the naive
   rule would prove `\post False`.
-- **Not yet attempted in Rocq.** None of these has been tried there.
+- **In Rocq.** BRiCk's `tests/vbase_dispatch.v` checks that `vdispatch` does not give the naive
+  results of witnesses 1, 2 and 9, and that the overrider's `this` of witness 4 is the offset in
+  the complete object. The other witnesses are not tests.
 
 | # | Name | Program | Naive rule refuted | Observed |
 |---|---|---|---|---|
@@ -780,6 +814,8 @@ to `Gstruct`. They are independent of virtual bases.
 
 ## Staged plan
 
+The plan as proposed. "Status" at the top says what is done.
+
 0. **`Gstruct` identity windows** (independent of virtual bases): an `Unsettled` state after each
    base constructor, and a per-base revert in destructors (candidates A and B). Implemented in
    SkyLabsAI/BRiCk#564 and SkyLabsAI/auto#756 (merged 2026-11-26), with `Unsettled` as the empty-path token. A
@@ -801,22 +837,27 @@ to `Gstruct`. They are independent of virtual bases.
    dispatch, then `resolve_complete_obj`.
 5. **Vptr sharing** with nearly-empty virtual bases (§6, witness 7).
 
-## Open questions for Paolo
+## Questions for Paolo (answered)
 
-*All answered on 2026-12-01; see "Decisions" at the top.*
+*All answered on 2026-12-01. "Decisions" at the top has the details.*
 
 1. **Order.** *Answered:* stage 0 came first, as its own PRs (SkyLabsAI/BRiCk#564,
    SkyLabsAI/auto#756), before any virtual-base work.
 2. **Retire `mdc_path`.** Should it become a definition over `vptrR` (encoding B, with a model for
-   `vptrR`)? The alternative is two `Parameter`s (A).
+   `vptrR`)? The alternative is two `Parameter`s (A). *Answered:* neither. `derivationR` stays the
+   only token, and #487 removed `vptrR`.
 3. **The uninitialized token.** Keep `derivationR cls nil` in `struct_defR`, with a "not
    installed" state, or create tokens in constructors as #549 does and drop them from storage?
    The second option is simpler and matches the abstract `tblockR`, but changes `Gstruct` clients
-   that rely on `struct_defR`.
+   that rely on `struct_defR`. *Answered:* keep `derivationR cls nil` in `struct_defR`, as the
+   unsettled token.
 4. **Where `vbase_ptr` comes from at a call through a virtual step:** a premise (no new trust,
    more spec burden), an observation law on `vptrR` (one axiom), or a pointer model in which the
    location follows from the pointer, as brick-lean's `vbaseLoc` (a model change, laws proved)?
+   *Answered:* a premise (option (i) of §3), with the axiom `vbase_ptr_o_base` to project the
+   facts to base subobjects. The simple model proves that axiom.
 5. **Tokens for `Gstruct` classes** that only inherit virtual functions (no `has_vtable`): add
-   them now, or keep the current set until dispatch on such classes is needed?
+   them now, or keep the current set until dispatch on such classes is needed? *Answered:* keep
+   `has_vtable` for `Gstruct`; every `Gvstruct` has a token.
 6. **Unsettle before a base initializer's temporaries are destroyed?** *Answered:* yes, as a
    follow-up to stage 0, SkyLabsAI/BRiCk#569 ("Residual window" above).
