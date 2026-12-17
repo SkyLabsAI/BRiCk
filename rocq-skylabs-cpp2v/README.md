@@ -83,6 +83,10 @@ The default is `--loc-info=stmt,expr,decl`. These two values are not kinds:
 - `--loc-info=none` gives no locations. The output has the initial format,
   without annotations. Do not use `none` together with a different value.
 
+An inline `cpp.prog` quotation gets no locations, because its positions are
+positions in a temporary file. To get them, give the value of the option in
+the attribute `loc_info`, for example `#[loc_info="stmt,expr"]`.
+
 The option does not select files. A node from a header gets a location in
 the same way as a node from the main file. Pruning removes the declarations
 from headers that the main file does not use.

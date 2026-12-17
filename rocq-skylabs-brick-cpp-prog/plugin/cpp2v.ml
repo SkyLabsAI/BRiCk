@@ -48,9 +48,13 @@ let attributes =
   in
   map make attrs
 
+(* The attribute [loc_info] gives the value of the option [--loc-info] of
+   cpp2v. Without the attribute, a quotation gets no source locations. The
+   positions of a quotation are positions in a temporary file. *)
 let prog_attributes =
   let open Attributes.Notations in
   attributes ++ Attributes.payload_attribute ?cat:None ~name:"environment"
+  ++ Attributes.payload_attribute ?cat:None ~name:"loc_info"
 
 let lib_ref t =
   Rocqlib.lib_ref ("skylabs.lang.cpp.parser.translation_unit." ^ t)
@@ -327,12 +331,13 @@ let duplicate_arguments check_duplicates =
   | Some Warn -> ["-attributes"; "duplicates(warn)"]
   | Some Ignore -> ["-attributes"; "duplicates(ignore)"]
 
-let cpp2v_arguments (attrs : attrs) name cpp_file v_file flags =
+let cpp2v_arguments (attrs : attrs) loc_info name cpp_file v_file flags =
   let {check_duplicates; elaborate; check_types; with_templates} = attrs in
   let name = Names.Id.to_string name in
   let argv =
     ["cpp2v"; "-for-interactive"; name; "--no-sharing"] @
     ["-o"; v_file; cpp_file] @
+    ["--loc-info=" ^ Option.default "none" loc_info] @
     (if with_templates then [] else ["--no-templates"]) @
     (if elaborate then ["--elaborate"] else ["--no-elaborate"]) @
     (if check_types then ["--check-types"] else []) @
@@ -439,7 +444,7 @@ let load_generated_file file =
   in
   ignore (Vernacinterp.interp ~intern:Vernacinterp.fs_intern ~st command)
 
-let cpp_command_prog ((attrs : attrs), environment) name flags prog =
+let cpp_command_prog (((attrs : attrs), environment), loc_info) name flags prog =
   match Loc.get_current_command_loc () with
   | None ->
       CErrors.user_err Pp.(str "cpp.prog needs a Rocq source file location \
@@ -452,5 +457,5 @@ let cpp_command_prog ((attrs : attrs), environment) name flags prog =
       in
       Fun.protect ~finally @@ fun _ ->
       write_cpp cpp_file prog;
-      run_cpp2v environment (cpp2v_arguments attrs name cpp_file v_file flags);
+      run_cpp2v environment (cpp2v_arguments attrs loc_info name cpp_file v_file flags);
       load_generated_file v_file
