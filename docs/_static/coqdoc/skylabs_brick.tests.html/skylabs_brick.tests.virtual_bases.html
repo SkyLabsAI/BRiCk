@@ -679,7 +679,7 @@ A piece may start right after the data of another, but not inside it:
     The rules assume every pointer to a <span class="inlinecode"><span class="id" title="var">C</span></span> is aligned to <span class="inlinecode"><span class="id" title="var">alignof</span>(<span class="id" title="var">C</span>)</span>,
     also at a base subobject, so every base must sit at an offset aligned
     to its class's full alignment. clang puts <span class="inlinecode"><span class="id" title="var">C</span></span> at offset 8 in <span class="inlinecode"><span class="id" title="var">D</span></span>
-    below, while <span class="inlinecode"><span class="id" title="var">alignof</span>(<span class="id" title="var">C</span>)</span> is 16 (see <span class="inlinecode"><span class="id" title="var">doc</span>/<span class="id" title="library">cpp</span>/<span class="id" title="var">alignof.md</span></span>); cpp2v
+    below, while <span class="inlinecode"><span class="id" title="var">alignof</span>(<span class="id" title="var">C</span>)</span> is 16 (see <span class="inlinecode"><span class="id" title="var">agent</span>-<span class="id" title="var">docs</span>/<span class="id" title="var">alignof.md</span></span>); cpp2v
     rejects <span class="inlinecode"><span class="id" title="var">D</span></span>, and so must the layout check, for a translation unit
     built by hand with clang's layout. 
 </div>

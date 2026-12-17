@@ -122,7 +122,7 @@ Dispatching to a virtual function contains two pieces:
       or, for a class with virtual bases, its non-virtual part, but only if
       <span class="inlinecode"><span class="id" title="var">below</span></span> is not one of its virtual bases. A step to a virtual base has no
       static offset, and the final overrider through it may be in a class
-      that is not on the path (doc/cpp/vbases-with-vtables.md, section 3):
+      that is not on the path (agent-docs/vbases-with-vtables.md, section 3):
       <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#vdispatch"><span class="id" title="definition">vdispatch</span></a></span> below does dispatch through it. 
 </div>
 <div class="code">
@@ -293,7 +293,7 @@ Dispatching to a virtual function contains two pieces:
     destructor set the identity last, and goes down to a subobject. Its first
     step can go to a virtual base <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#final_overrider.vb"><span class="id" title="variable">vb</span></a></span> of <span class="inlinecode"><span class="id" title="var">phase</span></span> (a path
     <span class="inlinecode"><span class="id" title="var">phase</span></span> <span class="inlinecode">::</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#final_overrider.vb"><span class="id" title="variable">vb</span></a></span> <span class="inlinecode">::</span> <span class="inlinecode"><span class="id" title="var">rest</span></span>). All its other steps go to non-virtual bases
-    (doc/cpp/vbases-with-vtables.md, section "Decisions").
+    (agent-docs/vbases-with-vtables.md, section "Decisions").
 
 <div class="paragraph"> </div>
 
