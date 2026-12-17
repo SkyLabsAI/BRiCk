@@ -163,7 +163,8 @@ LocationTable::Guard::Guard(LocationTable *table, CoqPrinter &print,
         return;
     if (auto index = table->intern(token)) {
         print_.ctor(ctor);
-        print_.output() << "L " << *index << "%uint63" << fmt::nbsp;
+        // The type of the argument gives the scope of the number.
+        print_.output() << "L " << *index << fmt::nbsp;
         opened_ = true;
     }
 }
@@ -200,9 +201,9 @@ void LocationTable::emit(CoqPrinter &print, const std::string &name) const {
         << " : array skylabs.lang.cpp.syntax.locations.locations :=" << fmt::indent << fmt::line
         << "Eval vm_compute in PArray.of_list dummy_locations (";
     auto emit_location = [&](const Location &location) {
-        out << "(Build_location " << location.file << "%uint63" << fmt::nbsp
-            << location.byte << "%uint63" << fmt::nbsp << location.line
-            << "%uint63" << fmt::nbsp << location.column << "%uint63)";
+        out << "(Build_location " << location.file << fmt::nbsp
+            << location.byte << fmt::nbsp << location.line << fmt::nbsp
+            << location.column << ")";
     };
     for (const auto &locations : locations_) {
         out << fmt::line << "(Build_locations ";

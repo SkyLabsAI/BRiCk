@@ -20,8 +20,8 @@ A reference to a name has the position of the reference, not the position of
 the declaration. The two calls of header_only_location are on different lines
 of the main file.
 
-  $ row_line() { grep 'Build_locations' nodes.v | sed -n "$(($1 + 1))p" | sed -E 's/^ *\(Build_locations \(Build_location [0-9]+%uint63 [0-9]+%uint63 ([0-9]+)%uint63.*/line \1/'; }
-  $ for i in $(grep -o 'ANLocInfo L [0-9]*%uint63 (Nfunction function_qualifiers.N "header_only_location"' nodes.v | grep -o '[0-9]*%' | tr -d '%'); do row_line $i; done
+  $ row_line() { grep 'Build_locations' nodes.v | sed -n "$(($1 + 1))p" | sed -E 's/^ *\(Build_locations \(Build_location [0-9]+ [0-9]+ ([0-9]+) .*/line \1/'; }
+  $ for i in $(grep -o 'ANLocInfo L [0-9]* (Nfunction function_qualifiers.N "header_only_location"' nodes.v | grep -o 'L [0-9]*' | tr -d 'L '); do row_line $i; done
   line 40
   line 41
 
