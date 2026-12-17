@@ -130,7 +130,7 @@ Section with_cpp.
       ([dispatch.vdispatch]). The overrider of [VAbove] is in a subobject of
       the [phase] object: the client gives the location of the [phase]
       object, and of its virtual base [M] if the overrider is in [M], with
-      [vbase_ptr] (doc/cpp/vbases-with-vtables.md, section 3, option (i)). *)
+      [vbase_ptr] (agent-docs/vbases-with-vtables.md, section 3, option (i)). *)
   Definition vimpl_call {σ : genv} (this : ptr) (r : option dispatch.vimpl)
       (Q : forall (faddr : ptr) (cls_type : globname) (this_addr : ptr), mpred) : mpred :=
     match r with

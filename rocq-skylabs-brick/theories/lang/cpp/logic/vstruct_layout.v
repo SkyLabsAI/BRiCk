@@ -36,7 +36,7 @@ validates the offsets of the virtual bases, and the alignment of every base
 subobject. The rules give each object of class type a pointer aligned to
 the full alignment of its class ([align_of], see [has_type_ptr']), also at
 base subobjects, where C++ only guarantees the alignment of the base's
-non-virtual part (see [doc/cpp/alignof.md]). So every base, virtual or
+non-virtual part (see [agent-docs/alignof.md]). So every base, virtual or
 not, must sit at an offset aligned to its class's full alignment, as cpp2v
 also requires.
 *)

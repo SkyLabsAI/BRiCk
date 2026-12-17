@@ -505,7 +505,7 @@ Proof. vm_compute. reflexivity. Qed.
     The rules assume every pointer to a [C] is aligned to [alignof(C)],
     also at a base subobject, so every base must sit at an offset aligned
     to its class's full alignment. clang puts [C] at offset 8 in [D]
-    below, while [alignof(C)] is 16 (see [doc/cpp/alignof.md]); cpp2v
+    below, while [alignof(C)] is 16 (see [agent-docs/alignof.md]); cpp2v
     rejects [D], and so must the layout check, for a translation unit
     built by hand with clang's layout. *)
 

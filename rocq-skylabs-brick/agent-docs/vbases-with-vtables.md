@@ -296,8 +296,8 @@ call undefined, the rules must either agree with every compiler or get stuck.
 ## What compilers do (Itanium C++ ABI)
 
 The following was observed with clang 22.1.8 and g++ 14.2.0 in the `fm-default` container,
-x86-64, at `-O0` and `-O2`. The probes are kept outside the repositories, in
-`agent-workspaces/vbase-vfuns-design-probes/`.
+x86-64, at `-O0` and `-O2`. The probes are in
+[`attachments/vbases-with-vtables/`](attachments/vbases-with-vtables/).
 
 - **One vptr slot per dynamic subobject.** A class shares its slot with its *primary base*: the
   first non-virtual dynamic base or, failing that, a nearly-empty virtual base (one holding only a
