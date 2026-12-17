@@ -47,7 +47,31 @@ Module walk.
   | Gap (g : gap) (msg : PrimString.string)
   | Ref (n : name)    (** needs the definition of [n] (type, function, variable) *)
   | Access (n : name) (** accesses a member of an object of class [n] *)
+  | Assigns (n : name)
+    (** assigns to a member of an object of class [n], or to a part of that member *)
   | Bcall (n : name)  (** calls builtin [n] directly ([Cbuiltin2fun]) *).
+
+(** [unsupported_receiver ct obj]: [obj], the object expression of a
+    member call, reaches a virtual base by implicit conversions in a shape
+    that the call rules do not support. This agrees with [receiver_shape_of]
+    in [logic/expr.v] ([receiver_shape_of_RUnsupported]). *)
+Fixpoint implicit_vbase (e : Expr) : bool :=
+  match e with
+  | Ecast (Cderived2vbase _) _ => true
+  | Ecast (Cderived2base _ _) e' | Ecast (Cnoop _) e' => implicit_vbase e'
+  | _ => false
+  end.
+
+Definition unsupported_receiver (ct : dispatch_type) (obj : Expr) : bool :=
+  match ct with
+  | Virtual =>
+      match obj with
+      | Ecast (Cderived2vbase _) _
+      | Ecast (Cderived2base _ _) (Ecast (Cderived2vbase _) _) => false
+      | _ => implicit_vbase obj
+      end
+  | _ => false
+  end.
 
 Section with_monad.
 
@@ -165,6 +189,40 @@ Section with_monad.
     | _ => e
     end.
 
+  (** The class of the object that [Emember arrow e _ _ _] or
+      [Ebitfield arrow e _ _] accesses. With [arrow], [e] is a pointer. *)
+  Definition member_class (arrow : bool) (e : Expr) : option name :=
+    let obj := drop_qualifiers (type_of e) in
+    let obj := if arrow then (if obj is Tptr t then drop_qualifiers t else obj) else obj in
+    if obj is Tnamed cls then Some cls else None.
+
+  (** The classes that the lvalue [e] accesses a member of, including the
+      classes of the objects that contain [e]. For example, [u.s.x] gives the
+      classes of [s] and of [u]. The path goes through array elements, and
+      stops at a pointer. *)
+  Fixpoint member_path (e : Expr) : list name :=
+    match e with
+    | Emember arrow e' _ _ _ =>
+        from_option (fun cls => [cls]) [] (member_class arrow e')
+        ++ if arrow then [] else member_path e'
+    | Esubscript e' _ _ | Ecast Carray2ptr e' => member_path e'
+    | _ => []
+    end.
+
+  (** Assigning to the lvalue [e]. Only an assignment to a union member can
+      change the active member ([class.union.general]/6). The built-in
+      assignments, the increment and decrement operators, and the calls of
+      [operator=] count. A call of a user-defined [operator=] does not change
+      the active member, but this is not told apart from a trivial one. *)
+  Definition assigns (e : Expr) : M := List.map Assigns (member_path e).
+
+  (** The name of an [operator=] member function. *)
+  Definition is_assign_op (n : name) : bool :=
+    match n with
+    | Nscoped _ (Nop _ OOEqual _) => true
+    | _ => false
+    end.
+
   (** Every rule needs [__ATOMIC_SEQ_CST] (5). A non-literal order (e.g. a
       parameter of <<std::atomic>>'s methods) is decided by the caller. *)
   Definition check_memorder (e : Expr) : M :=
@@ -238,6 +296,15 @@ Section with_monad.
   Definition prvalue_class (e : Expr) : M :=
     if valcat_of e is Prvalue then
       if drop_qualifiers (type_of e) is Tnamed n then REF n else OK
+    else OK.
+
+  Definition receiver (ct : dispatch_type) (obj : Expr) : M :=
+    (* A virtual call on an object expression that is an implicit conversion
+       to a virtual base is supported only if that conversion is the last
+       step, or the second to last before a conversion to a non-virtual
+       base ([receiver_shape_of] in [../logic/expr.v]). *)
+    if unsupported_receiver ct obj
+    then FAIL "virtual call: unsupported chain of implicit conversions through a virtual base"
     else OK.
 
   (** The definition a type needs, without walking it. *)
@@ -401,28 +468,34 @@ Section with_monad.
         | inl t => type t
         end <+> type t
     | Eoffsetof t1 _ t2 => FAIL "offsetof" <+> type t1 <+> type t2
-    | Eassign e1 e2 t | Ebf_assign e1 e2 t => expr e1 <+> expr e2 <+> type t
-    | Eassign_op op e1 e2 t | Ebf_assign_op op e1 e2 t => expr e1 <+> expr e2 <+> type t <+> check_binop op (type_of e1) (type_of e2) t
+    | Eassign e1 e2 t | Ebf_assign e1 e2 t => assigns e1 <+> expr e1 <+> expr e2 <+> type t
+    | Eassign_op op e1 e2 t | Ebf_assign_op op e1 e2 t => assigns e1 <+> expr e1 <+> expr e2 <+> type t <+> check_binop op (type_of e1) (type_of e2) t
     | Epreinc e t | Epostinc e t | Epredec e t | Epostdec e t
     | Ebf_preinc e t | Ebf_postinc e t | Ebf_predec e t | Ebf_postdec e t =>
-        expr e <+> type t <+>
+        assigns e <+> expr e <+> type t <+>
         if is_float_type (type_of e) || is_float_type t then FAIL "unsupported floating increment/decrement" else OK
     | Eseqand e1 e2 | Eseqor e1 e2 | Ecomma e1 e2 | Ebf_comma e1 e2 => expr e1 <+> expr e2
     | Ecall f es => prvalue_class e <+> expr f <+> lst expr es
-    | Eoperator_call _ impl es =>
+    | Eoperator_call op impl es =>
         prvalue_class e <+>
+        (if op is OOEqual then opt assigns (head es) else OK) <+>
         match impl with
-        | operator_impl.Func n _ | operator_impl.MFunc n _ _ => REF n
+        | operator_impl.Func n _ => REF n
+        | operator_impl.MFunc n ct _ =>
+            REF n <+> (if es is obj :: _ then receiver ct obj else OK)
         end <+> lst expr es
     | Epseudo_destructor _ t e => type t <+> expr e
     | Einitlist es oe t => lst expr es <+> opt expr oe <+> type t
     | Einitlist_union _ oe t => opt expr oe <+> type t
     | Einitlist_std e t => expr e <+> type t
-    | Emember_call _ mr obj es =>
+    | Emember_call arrow mr obj es =>
         prvalue_class e <+>
         match mr with
         | inr f => FAIL "call through a pointer to member function" <+> expr f
-        | inl (n, _, _) => REF n
+        | inl (n, ct, _) =>
+            (* With [arrow], [obj] is a pointer. *)
+            REF n <+> receiver ct obj <+>
+            (if is_assign_op n && negb arrow then assigns obj else OK)
         end <+> expr obj <+> lst expr es
     | Enew (n, t) es _ t1 oe1 oe2 =>
         REF n <+> name n <+> type t <+> lst expr es <+> type t1 <+> opt expr oe1 <+> opt expr oe2
@@ -433,17 +506,13 @@ Section with_monad.
         <+> cast c <+> expr e <+> check_float_cast_expr c (type_of e)
     | Emember arrow e an _ t =>
         (* With [arrow], [e] is a pointer; either way, the class must be defined. *)
-        let obj := drop_qualifiers (type_of e) in
-        let obj := if arrow then (if obj is Tptr t then drop_qualifiers t else obj) else obj in
-        (if obj is Tnamed cls then [Access cls; Ref cls] else OK)
+        (if member_class arrow e is Some cls then [Access cls; Ref cls] else OK)
         <+> expr e <+> atomic_name type an <+> type t
     | Ebitfield arrow e _ t =>
         (* Only the bit-fields that cpp2v lists in [o_bitfields] have a
            semantics; accesses to the others are stuck. The record is opaque,
            so this is not an [Access] (see [opaque_members]). *)
-        let obj := drop_qualifiers (type_of e) in
-        let obj := if arrow then (if obj is Tptr t then drop_qualifiers t else obj) else obj in
-        (if obj is Tnamed cls then REF cls else OK)
+        (if member_class arrow e is Some cls then REF cls else OK)
         <+> PARTIAL "bit-field access: only integer bit-fields of classes are modelled"
         <+> expr e <+> type t
     | Estmt s t => FAIL "statement expression" <+> stmt s <+> type t
@@ -528,11 +597,15 @@ Section with_monad.
     | Cnull2ptr t | Cnull2memberptr t
     | Cbuiltin2fun t | Cctor t => type t
     (* Supported, but the rules (../logic/expr.v) are stuck on a failing
-       cast to a reference (<<bad_cast>>) and on a class without
-       [derivationR] (no virtual members of its own). *)
+       cast to a reference (<<bad_cast>>), on a class without
+       [derivationR] (no virtual members of its own), and on a cast that
+       crosses a virtual base with public and non-public paths
+       ([vs_mixed_access_vbases]; libstdc++ and the clang hint disagree with
+       the standard there). *)
     | Cdynamic t => type t
     | Clvaluebitcast t => FAIL "lvalue bitcast" <+> type t
     | Cderived2base ts t | Cbase2derived ts t => lst type ts <+> type t
+    | Cderived2vbase t => type t
     | Cfloat t | Cint2float t => check_float_cast_target t
     | Cfloat2int t => type t <+> if is_float_type t then FAIL "invalid floating cast target" else OK
     | Cfloat2bool => OK
@@ -657,7 +730,21 @@ Section with_monad.
         PARTIAL ("opaque record (" ++ o.(o_reason) ++ "): only its size, alignment, and destruction are modelled")
     | Gunion u => lst member u.(u_fields)
     | Gstruct s => lst (classname ∘ fst) s.(s_bases) <+> lst member s.(s_fields)
-    | Genum t _ => type t
+    | Gvstruct vs =>
+        (* Policy: a class with virtual bases is usable, but several of its
+           behaviors are not modelled, so this is [Partial]. Construction
+           and destruction (../logic/func.v, ../logic/destroy.v), virtual
+           calls (../logic/dispatch.v), conversions, <<dynamic_cast>>,
+           explicit destructor calls and <<delete>> are modelled. The rules
+           are stuck on: const objects (../logic/const.v); delegating
+           constructors and layouts that [vstruct_layout_ok] rejects; an
+           explicit destructor call or <<delete>> on an object that is not
+           complete ([completeR]). *)
+        PARTIAL "class with virtual bases: const objects, delegating constructors and some layouts are not modelled; explicit destructor calls and delete need a complete object"
+        <+> lst (classname ∘ fst) vs.(vs_struct).(s_bases)
+        <+> lst (classname ∘ fst) vs.(vs_vbases)
+        <+> lst member vs.(vs_struct).(s_fields)
+    | Genum t _ _ => type t
     | Gconstant t oe => type t <+> opt expr oe
     | Gtypedef t => type t
     end.
@@ -751,10 +838,10 @@ Module report.
 
   (** [walk.no_refs] discards needs, never gaps. *)
   Lemma fails_no_refs m : check.fails (walk.no_refs m) = check.fails m.
-  Proof. elim: m => [//|[[] ?|?|?|?] m IH] /=; by rewrite IH. Qed.
+  Proof. elim: m => [//|[[] ?|?|?|?|?] m IH] /=; by rewrite IH. Qed.
 
   Lemma partials_no_refs m : partials (walk.no_refs m) = partials m.
-  Proof. elim: m => [//|[[] ?|?|?|?] m IH] /=; by rewrite IH. Qed.
+  Proof. elim: m => [//|[[] ?|?|?|?|?] m IH] /=; by rewrite IH. Qed.
 
   (** [n] with its [Unsupported] gaps, if any. *)
   Definition named (n : name) (m : walk.M) : list (PrimString.string * list PrimString.string) :=
@@ -846,12 +933,14 @@ Module report.
       List.filter (fun n => bool_decide (is_Some (tu.(types) !! n))) (refs m).
 
     (** Unions only record their active member, but changing it is not
-        supported (see [union_change] in [logic/layout.v]). *)
+        supported (see [union_change] in [logic/layout.v]). Only an
+        assignment to a union member can change it. A read, or taking the
+        address of a member, cannot. *)
     Definition union_members (m : walk.M) : list PrimString.string :=
       List.flat_map (fun i =>
-        if i is walk.Access n then
+        if i is walk.Assigns n then
           if tu.(types) !! n is Some (Gunion _)
-          then ["union member access: changing the active member is not supported"%pstring]
+          then ["assignment to a union member: changing the active member is not supported"%pstring]
           else []
         else []) m.
 
@@ -866,13 +955,19 @@ Module report.
 
     (** [wp_method] and [wp_ctor] are stuck on [Defaulted] bodies, except
         for a union's defaulted copy/move operations, which copy the object
-        representation (see [wp_union_copy] in [logic/func.v]). A
+        representation (see [wp_union_copy] in [logic/func.v]), and for a
+        struct's defaulted copy/move constructors, which run the initializer
+        list of [defaulted_copy.inits]. A
         [Defaulted] body is one cpp2v did not elaborate: clang defines the
         members a translation unit uses (see [walk.or_default]), so its
         definition and verdict are those of a translation unit that uses it. *)
     Definition union_copy_or_move (cls : name) (params : list (ident * type)) : bool :=
       bool_decide (length params = 1) &&
       if tu.(types) !! cls is Some (Gunion _) then true else false.
+    Definition defaulted_struct_copy (c : Ctor) : option (list Initializer) :=
+      if tu.(types) !! c.(c_class) is Some (Gstruct s)
+      then defaulted_copy.inits tu c.(c_class) s c.(c_params)
+      else None.
     Definition not_elaborated : walk.M :=
       walk.PARTIAL "not elaborated: no verdict (cpp2v did not elaborate this defaulted member)".
     Definition defaulted (o : ObjValue) : walk.M :=
@@ -883,7 +978,14 @@ Module report.
         else []
       | Oconstructor c =>
         if c.(c_body) is Some Defaulted then
-          if union_copy_or_move c.(c_class) c.(c_params) then [] else not_elaborated
+          if union_copy_or_move c.(c_class) c.(c_params) then [] else
+          match defaulted_struct_copy c with
+          | Some inits =>
+            (* The initializer list that [wp_ctor] runs (see
+               [defaulted_copy]). *)
+            List.concat (List.map (walk.initializer ext) inits)
+          | None => not_elaborated
+          end
         else []
       | _ => []
       end.

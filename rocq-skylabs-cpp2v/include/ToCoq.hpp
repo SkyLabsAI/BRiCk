@@ -9,8 +9,10 @@
 #include <clang/AST/ASTConsumer.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/ASTMutationListener.h>
+#include <llvm/ADT/SetVector.h>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace clang {
 class TranslationUnitDecl;
@@ -22,23 +24,28 @@ class Module;
 
 namespace clang {
 class CompilerInstance;
+class Scope;
 }
 
 class ToCoqConsumer : public clang::ASTConsumer, clang::ASTMutationListener {
 public:
     using path = std::optional<std::string>;
+    // Implicit special members that elaboration defines at the end of the
+    // translation unit.
+    using DeferredDefaults = llvm::SetVector<clang::FunctionDecl *>;
     explicit ToCoqConsumer(
         clang::CompilerInstance *compiler, const path output_file,
         const path templates_file, const path name_test_file, Trace::Mask trace,
         bool comment, bool sharing, bool type_check, bool output_templates,
-        bool elaborate = true, bool typedefs = false,
+        bool pruning, bool elaborate = true, bool typedefs = false,
         std::optional<std::string> &&interactive = std::optional<std::string>(),
         std::optional<std::string> &&attributes = std::optional<std::string>())
         : compiler_(compiler), output_file_(output_file),
           templates_file_(templates_file), name_test_file_(name_test_file),
           trace_(trace), comment_{comment}, sharing_{sharing},
           elaborate_(elaborate), check_types_{type_check},
-          output_templates_{output_templates}, typedefs_{typedefs},
+          output_templates_{output_templates}, pruning_{pruning},
+          typedefs_{typedefs},
           interactive_{std::move(interactive)},
           attributes_{std::move(attributes)} {}
 
@@ -70,9 +77,37 @@ public:
         elab(const_cast<clang::ClassTemplateSpecializationDecl *>(D), true);
     }
 
+    virtual void
+    FunctionDefinitionInstantiated(const clang::FunctionDecl *D) override {
+        if (speculation_)
+            speculation_->instantiated.push_back(
+                const_cast<clang::FunctionDecl *>(D));
+    }
+
+    // Clang calls this after it defines the implicit or defaulted member
+    // [D].
+    virtual void
+    CompletedImplicitDefinition(const clang::FunctionDecl *D) override {
+        if (speculation_)
+            speculation_->implicit_definitions.push_back(
+                const_cast<clang::FunctionDecl *>(D));
+    }
+
+    // Clang calls this before it changes the type of [D] and of its
+    // redeclarations.
+    virtual void ResolvedExceptionSpec(const clang::FunctionDecl *D) override {
+        if (speculation_)
+            for (auto *redecl : D->redecls())
+                speculation_->old_types.emplace_back(
+                    const_cast<clang::FunctionDecl *>(redecl),
+                    redecl->getType());
+    }
+
 private:
     void toCoqModule(clang::ASTContext *ctxt, clang::TranslationUnitDecl *decl);
     void elab(clang::Decl *, bool rec = false);
+    bool defineIfValid(clang::FunctionDecl *);
+    void defineDeferredDefaults();
 
     void writeTemplates(const char *name, Cache &cache, fmt::Formatter &fmt,
                         clang::ASTContext &ctxt, ::Module &mod,
@@ -92,7 +127,25 @@ private:
     const bool elaborate_;
     const bool check_types_;
     const bool output_templates_;
+    const bool pruning_;
     const bool typedefs_;
     const std::optional<std::string> interactive_;
     const std::optional<std::string> attributes_;
+    DeferredDefaults deferred_defaults_;
+    // The scope of the translation unit, for [defineDeferredDefaults].
+    clang::Scope *tu_scope_ = nullptr;
+    // The changes that clang makes to other functions while [defineIfValid]
+    // runs.  If the definition fails, [defineIfValid] undoes them.
+    struct Speculation {
+        // The function definitions that clang instantiates.
+        std::vector<clang::FunctionDecl *> instantiated;
+        // The implicit definitions that clang makes, for example of the
+        // copy constructor of a member.
+        std::vector<clang::FunctionDecl *> implicit_definitions;
+        // The types of the functions whose exception specification clang
+        // resolves, before the resolution.
+        std::vector<std::pair<clang::FunctionDecl *, clang::QualType>>
+            old_types;
+    };
+    Speculation *speculation_ = nullptr;
 };

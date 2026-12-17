@@ -10,12 +10,9 @@ Require Import skylabs.lang.cpp.logic.heap_pred.valid.
 Implicit Types (σ : genv) (p : ptr) (o : offset).
 
 (** ** Object derivations
-    The path from the object to its complete object.
+    [derivationR] is a parameter of [CPP_LOGIC]. It records the path from the
+    object to its complete object.
   *)
-mlock
-Definition derivationR `{Σ : cpp_logic} {σ} (cls : globname) (mdc : list globname)
-  (q : cQp.t) : Rep :=
-    as_Rep (mdc_path cls mdc q).
 
 mlock
 Definition alignedR `{Σ : cpp_logic} {σ} (al : N) : Rep :=
@@ -86,10 +83,6 @@ Section with_cpp.
   Proof. by rewrite -type_ptrR_aligned_ofR _at_type_ptrR. Qed.
 
   (** ** [derivationR] *)
-  #[global] Instance derivationR_timeless cls mdc q : Timeless (derivationR cls mdc q).
-  Proof. rewrite derivationR.unlock. refine _. Qed.
-  #[global] Instance derivationR_cfractional cls mdc : CFractional (derivationR cls mdc).
-  Proof. rewrite derivationR.unlock. refine _. Qed.
   #[global] Instance derivationR_as_frac cls mdc :
     AsCFractional0 (derivationR cls mdc).
   Proof. solve_as_cfrac. Qed.
@@ -97,10 +90,10 @@ Section with_cpp.
   #[global] Instance derivationR_strict_valid cls mdc q : Observe svalidR (derivationR cls mdc q).
   Proof.
     red. eapply Rep_entails_at. intros.
-    rewrite derivationR.unlock _at_as_Rep _at_pers svalidR_eq _at_as_Rep.
-    apply mdc_path_strict_valid.
+    rewrite _at_pers svalidR_eq _at_as_Rep.
+    apply _at_derivationR_strict_valid.
   Qed.
-  #[global] Instance mdc_path_not_null p cls path q
+  #[global] Instance derivationR_not_null p cls path q
     : Observe [| p <> nullptr |] (p |-> derivationR cls path q).
   Proof.
     red.

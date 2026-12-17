@@ -13,23 +13,6 @@ Require Import skylabs.lang.cpp.logic.pred.
 
 Implicit Type (σ : genv).
 
-(** Pointer [p'] is not at the beginning of a block. *)
-Definition non_beginning_ptr `{cpp_logic} {σ} p' : mpred :=
-  ∃ p o, [| p' = p ,, o /\
-    (* ensure that o is > 0 *)
-    some_Forall2 N.lt (ptr_vaddr p) (ptr_vaddr p') |] ∧ valid_ptr p.
-#[global] Hint Opaque non_beginning_ptr : sl_opacity.
-
-Section non_beginning_ptr.
-  Context `{cpp_logic} {σ}.
-
-  #[global] Instance non_beginning_ptr_persistent p : Persistent (non_beginning_ptr p) := _.
-  #[global] Instance non_beginning_ptr_affine p : Affine (non_beginning_ptr p) := _.
-  #[global] Instance non_beginning_ptr_timeless p : Timeless (non_beginning_ptr p) := _.
-End non_beginning_ptr.
-
-#[global] Typeclasses Opaque non_beginning_ptr.
-
 Section comparable.
   Context `{cpp_logic} {σ}.
 
@@ -123,7 +106,7 @@ Section comparable.
   (** Skeleton for [Beq] and [Bneq] axioms on pointers.
 
    This specification follows the C++ standard
-   (https://eel.is/c++draft/expr.eq#3), and is inspired by Cerberus's pointer
+   (https://eel.is/c++draft/expr.eq#4), and is inspired by Cerberus's pointer
    provenance semantics for C, and Krebbers's thesis. We forbid cases where
    comparisons have undefined or unspecified behavior.
    As a deviation, we assume compilers do not perform lifetime-end pointer
@@ -138,27 +121,37 @@ Section comparable.
        (b) We assume non-null pointers can be reliably distinguished from
            [nullptr], because we don't support pointer zapping (unlike
            Krebbers and the standard).
-       (c) Otherwise, we require that both pointers are jointly live, and
-           prevent remaining potential confusion via [ptr_unambiguous_cmp].
+       (c) Otherwise, we require that both pointers are jointly live and
+           strictly valid. Thus neither pointer can be past the end.
 
    - Joint liveness is required in clause (c) because a dangling pointer and
      a non-null live pointer have different provenances but can have the same
      address, because the allocator could have reused the address of the
      dangling pointer.
-   - Via [ptr_unambiguous_cmp], we forbid comparing a one-past-the-end
-     pointer to an object with a pointer to the "beginning" of a different
-     object, because that gives unspecified results [1], so we choose not to
-     support this case. We use [non_beginning_ptr] to ensure a pointer is not
-     to the beginning of a complete object.
+   - Clause (c) states joint liveness as [<absorb> (p1 |-> liveR) ∧
+     <absorb> (p2 |-> liveR)]. Each conjunct uses all the resources, and [<absorb>] lets
+     it discard what it does not need. Thus the clause follows from one
+     [p1 |-> liveR] for both pointers, and also from
+     [p1 |-> liveR ∗ p2 |-> liveR] for two allocations, without affinity (see [linearity]). The form
+     [p1 |-> liveR ∧ p2 |-> liveR] needs affinity in the second case. In an
+     affine logic, the two forms are equivalent.
+   - Clause (c) requires strict validity for this reason: a past-the-end
+     pointer can have the same address as a pointer into a different
+     allocation. Compilers can then return either result. If the other
+     pointer points to the beginning of a different complete object, the
+     result is unspecified [1]. The other pointer can also be after the
+     beginning of its allocation. At a base subobject [p], [p .[ ty ! 1 ]] is
+     [sizeof(ty)] bytes after [p]. If the base has virtual bases, this
+     address can be after the end of the complete object. GCC folds such a
+     comparison to [false] when the addresses are equal
+     (SkyLabsAI/BRiCk#572). Thus we compare a past-the-end pointer only with
+     pointers into its own allocation, by clause (a).
 
-   [1] From https://eel.is/c++draft/expr.eq#3.1:
+   [1] From https://eel.is/c++draft/expr.eq#4.1:
    > If one pointer represents the address of a complete object, and another
      pointer represents the address one past the last element of a different
      complete object, the result of the comparison is unspecified.
    *)
-  #[local] Definition ptr_unambiguous_cmp vt1 p2 : mpred :=
-    [| vt1 = Strict |] ∨ non_beginning_ptr p2.
-
   (** Can these pointers be validly compared? *)
   (* Written to ease showing [ptr_comparable_symm]. *)
   Definition ptr_comparable_def p1 p2 res : mpred :=
@@ -169,8 +162,8 @@ Section comparable.
       (_valid_ptr vt1 p1 ∗ _valid_ptr vt2 p2) ∗
       ([| same_alloc p1 p2 |] ∨
         ([| p1 = nullptr |] ∨ [| p2 = nullptr |]) ∨
-        ((live_ptr p1 ∧ live_ptr p2) ∗
-          ptr_unambiguous_cmp vt1 p2 ∗ ptr_unambiguous_cmp vt2 p1)).
+        ((<absorb> (p1 |-> liveR) ∧ <absorb> (p2 |-> liveR)) ∗
+          [| vt1 = Strict |] ∗ [| vt2 = Strict |])).
   Definition ptr_comparable_aux : seal ptr_comparable_def. Proof. by eexists. Qed.
   Definition ptr_comparable := ptr_comparable_aux.(unseal).
   Definition ptr_comparable_eq : ptr_comparable = _ := ptr_comparable_aux.(seal_eq).
@@ -228,7 +221,7 @@ Section comparable.
     (* To ease rearranging conjuncts or changing connectives, we repeat the
     body (which is easy to update), not the nesting structure. *)
     rewrite !(comm and (is_Some (ptr_vaddr p2)), comm same_address_bool p2, comm _ (_valid_ptr vt2 _),
-      symmetry_iff same_alloc p2, comm _ [| p2 = _ |]%I, comm _ (live_ptr p2), comm _ (ptr_unambiguous_cmp vt2 _)).
+      symmetry_iff same_alloc p2, comm _ [| p2 = _ |]%I, comm _ (<absorb> (p2 |-> liveR))%I, comm _ [| vt2 = _ |]%I).
     iStopProof. repeat f_equiv.
   Qed.
 
@@ -268,6 +261,21 @@ Section comparable.
   Proof.
     intros -> Hres. eapply (ptr_comparable_off_off o1 o_id base) => //.
     by rewrite offset_ptr_id.
+  Qed.
+
+  (** Two strictly valid, live pointers are comparable, also into different
+      allocations. The result is [same_address_bool p1 p2], not
+      [bool_decide (p1 = p2)]: distinct pointers can have the same address,
+      such as [p] and a field of [p] at offset 0. *)
+  Lemma ptr_comparable_live p1 p2 :
+    strict_valid_ptr p1 ∗ strict_valid_ptr p2 ∗
+    (<absorb> (p1 |-> liveR) ∧ <absorb> (p2 |-> liveR)) ⊢
+    ptr_comparable p1 p2 (same_address_bool p1 p2).
+  Proof.
+    rewrite ptr_comparable_eq /ptr_comparable_def.
+    iIntros "(V1 & V2 & L) _". iExists Strict, Strict.
+    iFrame "V1 V2". iSplit; first done.
+    iRight; iRight. iFrame "L". by iSplit.
   Qed.
 End comparable.
 
@@ -389,7 +397,7 @@ Section skeletons.
   (** For non-comparison operations, we do not require liveness, unlike Krebbers.
   We require validity of the result to prevent over/underflow.
   (This is because we don't do pointer zapping, following Cerberus).
-  Supporting pointer zapping would require adding [live_ptr] preconditions to
+  Supporting pointer zapping would require adding [liveR] preconditions to
   these operators.
   https://eel.is/c++draft/basic.compound#3.1 *)
 

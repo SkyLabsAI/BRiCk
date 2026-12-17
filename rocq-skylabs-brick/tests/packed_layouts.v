@@ -121,8 +121,8 @@ Example command_line_packing :
 Proof. vm_compute. reflexivity. Qed.
 
 Example realigned_record_layouts :
-  (fun n => (source.(types) !! n ≫= GlobDecl_size_of,
-             source.(types) !! n ≫= GlobDecl_align_of)) <$>
+  (fun n => (source.(types) !! n ≫= GlobDecl_size_of source.(abi),
+             source.(types) !! n ≫= GlobDecl_align_of source.(abi))) <$>
     ["BadOffset"; "BadOffsetAligned"; "BadUnion"]%cpp_name =
   [(Some 5%N, Some 1%N); (Some 8%N, Some 4%N); (Some 4%N, Some 1%N)].
 Proof. vm_compute. reflexivity. Qed.
@@ -162,7 +162,7 @@ Example reject_base_layout :
 Proof. vm_compute. reflexivity. Qed.
 
 Example supported_layouts_keep_alignment :
-  (fun n => source.(types) !! n ≫= GlobDecl_align_of) <$>
+  (fun n => source.(types) !! n ≫= GlobDecl_align_of source.(abi)) <$>
     ["Bytes"; "GoodAligned"; "Ordinary"; "Overaligned"; "References";
      "PackedT<char>"]%cpp_name =
   [Some 1%N; Some 4%N; Some 4%N; Some 32%N; Some 8%N; Some 1%N].
@@ -170,7 +170,7 @@ Proof. vm_compute. reflexivity. Qed.
 
 (* Reference cells keep pointer layout even when the referent is an int. *)
 Example reference_storage_size :
-  source.(types) !! "References"%cpp_name ≫= GlobDecl_size_of = Some 16%N.
+  source.(types) !! "References"%cpp_name ≫= GlobDecl_size_of source.(abi) = Some 16%N.
 Proof. vm_compute. reflexivity. Qed.
 
 (* [RealignOk] is found by instance search on concrete types, and fails

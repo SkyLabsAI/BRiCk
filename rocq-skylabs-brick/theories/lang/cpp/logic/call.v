@@ -10,6 +10,8 @@ Require Import skylabs.lang.cpp.logic.pred.
 Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.heap_pred.
 Require Import skylabs.lang.cpp.logic.wp.
+Require Import skylabs.lang.cpp.logic.const.
+Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.initializers.
 Require Import skylabs.prelude.letstar.
 
@@ -62,6 +64,12 @@ Definition setup_args (ts : list decltype) (ar : function_arity) (es : list Expr
     | Ar_Variadic => Some normal_params
     end).
 
+Module Type CALL_F
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY).
+
 (**
   BEGIN destruction-of-function-arguments
   Destruction of function arguments is left implementation defined
@@ -104,9 +112,9 @@ Section with_resolve.
            else FreeTemps.delete None ty p >*> free)%free.
   #[global] Arguments wp_arg _ _ _ /.
 
-  Lemma wp_arg_frame : forall ty e, |-- wp.WPE.Mframe (wp_arg ty e) (wp_arg ty e).
+  Lemma wp_arg_frame : forall ty e, |-- wp.Mframe (wp_arg ty e) (wp_arg ty e).
   Proof.
-    rewrite /wp.WPE.Mframe; intros.
+    rewrite /wp.Mframe; intros.
     iIntros (??) "X Y %p".
     iSpecialize ("Y" $! p).
     iRevert "Y".
@@ -132,7 +140,7 @@ Section with_resolve.
      different ways that it can be used, e.g. to evaluate the object in [o.f()] (which is evaluated
      as a gl-value) or to evaluate the function in [f()] (which is evaluated as a pointer-typed operand).
    *)
-  Definition wp_args (eo : evaluation_order.t) (pre : list (wp.WPE.M ptr))
+  Definition wp_args (eo : evaluation_order.t) (pre : list (wp.M ptr))
       (ts_ar : list decltype * function_arity) (es : list Expr)
       (Q : list ptr -> list ptr -> FreeTemps -> FreeTemps -> mpred) : mpred :=
     (let '(ts,ar) := ts_ar in
@@ -156,7 +164,7 @@ Section with_resolve.
       False)%I.
 
   Lemma wp_args_frame_strong : forall eo pres ts_ar es Q Q',
-      ([∗list] m ∈ pres, wp.WPE.Mframe m m)%I
+      ([∗list] m ∈ pres, wp.Mframe m m)%I
       |-- (Forall ps vs ifree free,
         [| length ps = length pres |] -*
         [| if ts_ar.2 is Ar_Variadic then
@@ -213,7 +221,7 @@ Section with_resolve.
   Qed.
 
   Lemma wp_args_frame : forall eo pres ts_ar es Q Q',
-      ([∗list] m ∈ pres, wp.WPE.Mframe m m)%I
+      ([∗list] m ∈ pres, wp.Mframe m m)%I
       |-- (Forall ps vs ifree free, Q ps vs ifree free -* Q' ps vs ifree free) -*
           wp_args eo pres ts_ar es Q -* wp_args eo pres ts_ar es Q'.
   Proof.
@@ -288,3 +296,11 @@ Section receive.
     rewrite /init_receive. iIntros "X Y Z"; iApply "X"; iApply "Y"; done.
   Qed.
 End receive.
+
+End CALL_F.
+
+(** The instance for BRiCk. [Include] of a module type declares its
+    parameters and axioms, and defines the rest. *)
+Module Export call <: CALL_F WPE const destroy initializers.
+  Include CALL_F WPE const destroy initializers.
+End call.

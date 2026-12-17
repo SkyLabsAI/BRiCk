@@ -436,7 +436,7 @@ Arguments NOTATION_wp_dtor ti _Σ Σ σ tu D ls%_list_scope Q%_function_scope
 NOTATION_wp_args_nowrap =
 λ (ti : biIndex) (_Σ : gFunctors) (Σ : cpp_logic ti _Σ) 
   (σ : genv) (tu : translation_unit) (p p' this : ptr) 
-  (tys_ar : evaluation_order.t) (es : list (wp.WPE.M ptr)) 
+  (tys_ar : evaluation_order.t) (es : list (wp.M ptr)) 
   (Q : list decltype * function_arity),
   ::wpArgs
     [region: "bar" @ p'; "foo" @ p; [this := this]; return {?: "void*"}]
@@ -447,7 +447,7 @@ NOTATION_wp_args_nowrap =
              → ptr
                → ptr
                  → evaluation_order.t
-                   → list (wp.WPE.M ptr)
+                   → list (wp.M ptr)
                      → list decltype * function_arity
                        → list Expr
                          → (list ptr
@@ -459,7 +459,7 @@ Arguments NOTATION_wp_args_nowrap ti _Σ Σ σ tu p p'
 NOTATION_wp_args_wrap =
 λ (ti : biIndex) (_Σ : gFunctors) (Σ : cpp_logic ti _Σ) 
   (σ : genv) (tu : translation_unit) (p p' p'' p''' this : ptr) 
-  (tys_ar : evaluation_order.t) (es : list (wp.WPE.M ptr)) 
+  (tys_ar : evaluation_order.t) (es : list (wp.M ptr)) 
   (Q : list decltype * function_arity),
   ::wpArgs
     [region:
@@ -474,7 +474,7 @@ NOTATION_wp_args_wrap =
                  → ptr
                    → ptr
                      → evaluation_order.t
-                       → list (wp.WPE.M ptr)
+                       → list (wp.M ptr)
                          → list decltype * function_arity
                            → list Expr
                              → (list ptr
@@ -954,7 +954,7 @@ Arguments NOTATION_wp_dtor ti _Σ Σ σ tu D ls%_list_scope Q%_function_scope
 NOTATION_wp_args_nowrap =
 λ (ti : biIndex) (_Σ : gFunctors) (Σ : cpp_logic ti _Σ) 
   (σ : genv) (tu : translation_unit) (p p' this : ptr) 
-  (tys_ar : evaluation_order.t) (es : list (wp.WPE.M ptr)) 
+  (tys_ar : evaluation_order.t) (es : list (wp.M ptr)) 
   (Q : list decltype * function_arity),
   ::wpArgs
     [region: "bar" @ p'; "foo" @ p; [this := this]; return {?: "void*"}]
@@ -966,7 +966,7 @@ NOTATION_wp_args_nowrap =
              → ptr
                → ptr
                  → evaluation_order.t
-                   → list (wp.WPE.M ptr)
+                   → list (wp.M ptr)
                      → list decltype * function_arity
                        → list Expr
                          → (list ptr
@@ -978,7 +978,7 @@ Arguments NOTATION_wp_args_nowrap ti _Σ Σ σ tu p p'
 NOTATION_wp_args_wrap =
 λ (ti : biIndex) (_Σ : gFunctors) (Σ : cpp_logic ti _Σ) 
   (σ : genv) (tu : translation_unit) (p p' p'' p''' this : ptr) 
-  (tys_ar : evaluation_order.t) (es : list (wp.WPE.M ptr)) 
+  (tys_ar : evaluation_order.t) (es : list (wp.M ptr)) 
   (Q : list decltype * function_arity),
   ::wpArgs
     [region:
@@ -994,7 +994,7 @@ NOTATION_wp_args_wrap =
                  → ptr
                    → ptr
                      → evaluation_order.t
-                       → list (wp.WPE.M ptr)
+                       → list (wp.M ptr)
                          → list decltype * function_arity
                            → list Expr
                              → (list ptr

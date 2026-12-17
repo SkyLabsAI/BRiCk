@@ -356,6 +356,15 @@ bool is_builtin(const Decl *d) {
     return false;
 }
 
+// ModuleBuilder emits the definition, or the first declaration when there is
+// no definition. Redeclarations can differ in typedef alignment, so use that
+// same prototype wherever cpp2v names the symbol or converts call arguments.
+static QualType emittedFunctionType(const FunctionDecl &fd) {
+    if (const auto *def = fd.getDefinition())
+        return def->getType();
+    return fd.getFirstDecl()->getType();
+}
+
 fmt::Formatter &ClangPrinter::printValueDeclExpr(CoqPrinter &print,
                                                  const ValueDecl *decl,
                                                  OpaqueNames &on) {
@@ -393,6 +402,8 @@ fmt::Formatter &ClangPrinter::printValueDeclExpr(CoqPrinter &print,
         auto hv = bd->getHoldingVar();
         printQualType(print, hv ? hv->getType() : decl->getType(),
                       loc::of(decl));
+    } else if (auto fd = dyn_cast<FunctionDecl>(decl)) {
+        printQualType(print, emittedFunctionType(*fd), loc::of(decl));
     } else {
         printQualType(print, decl->getType(), loc::of(decl));
     }
@@ -411,33 +422,44 @@ void printDependentMember(ClangPrinter &cprint, CoqPrinter &print,
                                expr->template_arguments(), loc::of(expr));
 }
 
-// Whether the class conversion [ce] steps to a virtual base, or out of a class
-// with one. Clang's path to a virtual base skips the classes in between, and
-// cpp2v emits classes with virtual bases as unsupported (see
-// [supportedRecord]), so neither step can be checked against the bases.
-static bool castLeavesVirtualBaseClass(const CastExpr &ce) {
-    QualType derived;
+// Whether the class conversion [ce] takes a step to a virtual base that
+// BRiCk cannot express.
+//
+// Clang's path for a conversion starts at the last virtual step and skips the
+// classes before it. A derived-to-base path whose only virtual step is its
+// first is printed as a [Cderived2vbase] for that step, from the source class
+// to one of its (direct or indirect) virtual bases, and a [Cderived2base] for
+// the other steps, to non-virtual bases (see [castStartsWithVirtualStep]). Clang
+// never builds another path with a virtual step, so the [Cunsupported] for it
+// is a guard. A path whose steps all go to non-virtual bases is
+// complete, and each step has a static offset, also out of a class with
+// virtual bases (whose non-virtual bases are in [vs_struct] of its
+// [Dvstruct]). A base-to-derived conversion never takes a virtual step: the
+// base may not be a virtual base, nor a base of one
+// (https://eel.is/c++draft/expr.static.cast).
+static bool castTakesUnsupportedVirtualStep(const CastExpr &ce) {
+    auto isVirtual = [](const CXXBaseSpecifier *b) { return b->isVirtual(); };
+    auto path = ce.path();
     switch (ce.getCastKind()) {
     case CastKind::CK_DerivedToBase:
     case CastKind::CK_UncheckedDerivedToBase:
-        derived = ce.getSubExpr()->getType();
-        break;
+        return !ce.path_empty() &&
+               llvm::any_of(llvm::drop_begin(path), isVirtual);
     case CastKind::CK_BaseToDerived:
-        derived = ce.getType();
-        break;
+        return llvm::any_of(path, isVirtual);
     default:
         return false;
     }
-    auto cls = derived->isPointerType() ? derived->getPointeeCXXRecordDecl()
-                                        : derived->getAsCXXRecordDecl();
-    for (auto base : ce.path()) {
-        if (base->isVirtual() ||
-            (cls &&
-             llvm::any_of(cls->bases(), [](auto &b) { return b.isVirtual(); })))
-            return true;
-        cls = base->getType()->getAsCXXRecordDecl();
-    }
-    return false;
+}
+
+// Whether the derived-to-base conversion [ce] starts with a step to a virtual
+// base. cpp2v prints that step alone, as a [Cderived2vbase] whose result is
+// the virtual base; the remaining (non-virtual) steps, if any, are an
+// ordinary [Cderived2base] around it.
+static bool castStartsWithVirtualStep(const CastExpr &ce) {
+    return (ce.getCastKind() == CastKind::CK_DerivedToBase ||
+            ce.getCastKind() == CastKind::CK_UncheckedDerivedToBase) &&
+           !ce.path_empty() && (*ce.path_begin())->isVirtual();
 }
 
 fmt::Formatter &ClangPrinter::printDeclType(CoqPrinter &print,
@@ -625,6 +647,23 @@ public:
         return !vla.empty();
     }
 
+    // A call computes a result at the emitted function's return type.
+    // Its enclosing expression sees the return type from the declaration
+    // selected by Clang, including the alignment of a referent or pointee.
+    bool callResultNeedsCast(const Expr *expr) const {
+        auto call = dyn_cast<CallExpr>(expr);
+        if (!call || is_dependent(call))
+            return false;
+        auto fd = call->getDirectCallee();
+        if (!fd)
+            return false;
+        auto actual = emittedFunctionType(*fd)->castAs<FunctionType>()
+                          ->getReturnType().getNonReferenceType();
+        auto expected = call->getType();
+        return actual != expected && ctxt.hasSameUnqualifiedType(actual, expected) &&
+               realignedDiffer(ctxt, actual, expected, call->isPRValue());
+    }
+
     void Visit(const Expr *expr) {
         if (expr == nullptr) [[unlikely]] {
             guard::ctor _{print, "Eunsupported"};
@@ -653,7 +692,16 @@ public:
             // an object of the erased type, naturally aligned.
             unsupported_expr(expr, "under-aligned prvalue");
         } else {
+            const bool convert = callResultNeedsCast(expr);
+            if (convert) {
+                print.ctor("Ecast");
+                print.ctor("Cnoop", false);
+                cprint.printDeclType(print, expr);
+                print.end_ctor() << fmt::nbsp;
+            }
             ConstStmtVisitor<PrintExpr, void>::Visit(expr);
+            if (convert)
+                print.end_ctor();
         }
     }
 
@@ -1342,7 +1390,10 @@ public:
                     guard::ctor _(print, "Eglobal_member");
                     cprint.printName(print, decl, loc::of(expr));
                     print.output() << fmt::nbsp;
-                    cprint.printQualType(print, decl->getType(), loc::of(expr));
+                    auto fd = dyn_cast<FunctionDecl>(decl);
+                    cprint.printQualType(print, fd ? emittedFunctionType(*fd)
+                                                   : decl->getType(),
+                                         loc::of(expr));
                     return;
                 }
             }
@@ -1591,7 +1642,7 @@ public:
             cprint.printExpr(print, expr->getCallee(), names);
             print.output() << fmt::line;
             printArgs(expr->arguments(),
-                      protoOf(fd ? fd->getType() : callee->getType()));
+                      protoOf(fd ? emittedFunctionType(*fd) : callee->getType()));
             done(expr, Done::NONE);
         }
     }
@@ -1621,9 +1672,10 @@ public:
                                : method->isVirtual() ? "Virtual"
                                                      : "Direct")
                            << fmt::nbsp;
-            cprint.printQualType(print, method->getType(), loc::of(method));
+            auto type = emittedFunctionType(*method);
+            cprint.printQualType(print, type, loc::of(method));
             print.output() << fmt::nbsp;
-            printArgs(expr->arguments(), protoOf(method->getType()),
+            printArgs(expr->arguments(), protoOf(type),
                       method->isStatic() ? 0 : -1);
         } else if (auto function = dyn_cast<FunctionDecl>(callee)) {
             guard::ctor _{print, "Eoperator_call"};
@@ -1633,9 +1685,10 @@ public:
 
             cprint.printName(print, *function);
             print.output() << fmt::nbsp;
-            cprint.printQualType(print, function->getType(), loc::of(function));
+            auto type = emittedFunctionType(*function);
+            cprint.printQualType(print, type, loc::of(function));
             print.output() << fmt::nbsp;
-            printArgs(expr->arguments(), protoOf(function->getType()));
+            printArgs(expr->arguments(), protoOf(type));
         } else {
             print.ctor("Eunsupported");
             print.str("unsupported operator call");
@@ -1650,9 +1703,9 @@ public:
         };
         auto without_type = [&](const char *c) { print.output() << c; };
 
-        if (castLeavesVirtualBaseClass(*ce)) {
+        if (castTakesUnsupportedVirtualStep(*ce)) {
             logging::unsupported()
-                << "unsupported cast through a class with virtual bases"
+                << "unsupported cast to a virtual base"
                 << " (at " << cprint.sourceRange(ce->getSourceRange()) << ")\n";
             print.ctor("Cunsupported", false);
             print.str(ce->getCastKindName()) << fmt::nbsp;
@@ -1712,9 +1765,20 @@ public:
 
         case CastKind::CK_DerivedToBase:
         case CastKind::CK_UncheckedDerivedToBase: {
+            // A first step to a virtual base is printed alone, by
+            // [printVirtualStep]: here, either that step is the whole path,
+            // or this cast is the rest of the path, from the virtual base.
+            auto begin = ce->path().begin();
+            if (castStartsWithVirtualStep(*ce)) {
+                if (ce->path_size() == 1) {
+                    with_type("Cderived2vbase");
+                    break;
+                }
+                ++begin;
+            }
             print.ctor("Cderived2base");
             // note that [path] does *not* include the type of the argument
-            print.list_range(ce->path().begin(), ce->path().end() - 1,
+            print.list_range(begin, ce->path().end() - 1,
                              [&](auto i) {
                                  auto t = i->getType().getTypePtrOrNull();
                                  always_assert(t &&
@@ -1774,7 +1838,7 @@ public:
             printDiscarded(expr->getSubExpr());
         else {
             noteRealignedAddr(expr);
-            cprint.printExpr(print, expr->getSubExpr(), names);
+            printCastOperand(expr);
         }
         print.end_ctor();
     }
@@ -1834,8 +1898,43 @@ public:
             printDiscarded(expr->getSubExpr());
         else {
             noteRealignedAddr(expr);
-            cprint.printExpr(print, expr->getSubExpr(), names);
+            printCastOperand(expr);
         }
+    }
+
+    // The operand of the cast [ce]. When [ce] starts with a step to a virtual
+    // base and goes on to non-virtual bases, [printCast] prints the
+    // non-virtual steps, and the virtual step is a cast of the operand (see
+    // [castStartsWithVirtualStep]).
+    void printCastOperand(const CastExpr *ce) {
+        if (!castStartsWithVirtualStep(*ce) || ce->path_size() == 1 ||
+            castTakesUnsupportedVirtualStep(*ce)) {
+            cprint.printExpr(print, ce->getSubExpr(), names);
+            return;
+        }
+        // The virtual base, with the qualifiers of the result, at the value
+        // category of [ce].
+        auto &ctx = cprint.getContext();
+        auto vbase = (*ce->path_begin())->getType().getUnqualifiedType();
+        auto ty = ce->getType();
+        guard::ctor cast(print, "Ecast");
+        {
+            guard::ctor c(print, "Cderived2vbase", false);
+            if (ty->isPointerType()) {
+                auto quals = ty->getPointeeType().getQualifiers();
+                cprint.printQualType(
+                    print, ctx.getPointerType(ctx.getQualifiedType(vbase, quals)),
+                    loc::of(ce));
+            } else {
+                guard::ctor ref(print, ce->isLValue() ? "Tref" : "Trv_ref",
+                                false);
+                cprint.printQualType(
+                    print, ctx.getQualifiedType(vbase, ty.getQualifiers()),
+                    loc::of(ce));
+            }
+        }
+        print.output() << fmt::nbsp;
+        cprint.printExpr(print, ce->getSubExpr(), names);
     }
 
     // A pointer conversion of the address of an under-aligned object (see
@@ -2189,7 +2288,7 @@ public:
         } else if (auto md = dyn_cast<CXXMethodDecl>(member)) {
             guard::ctor _{print, "Static", false};
             cprint.printName(print, *md) << fmt::nbsp;
-            cprint.printQualType(print, member->getType(), loc::of(member));
+            cprint.printQualType(print, emittedFunctionType(*md), loc::of(md));
         } else {
             logging::fatal() << "Unknown member in MemberExpr\n";
             logging::die();
@@ -2266,9 +2365,10 @@ public:
 
     void VisitCXXConstructExpr(const CXXConstructExpr *expr) {
         print.ctor("Econstructor");
-        cprint.printName(print, expr->getConstructor(), loc::of(expr));
+        auto ctor = expr->getConstructor();
+        cprint.printName(print, ctor, loc::of(expr));
         print.output() << fmt::nbsp;
-        printArgs(expr->arguments(), protoOf(expr->getConstructor()->getType()));
+        printArgs(expr->arguments(), protoOf(emittedFunctionType(*ctor)));
         done(expr);
     }
 
@@ -2294,13 +2394,20 @@ public:
     }
 
     void VisitCXXMemberCallExpr(const CXXMemberCallExpr *expr) {
-        print.ctor("Emember_call");
         auto callee = expr->getCallee()->IgnoreParens();
         auto method = expr->getMethodDecl();
+        // An explicit destructor call on a class with virtual bases destroys
+        // the complete object, virtual bases included: BRiCk's
+        // [wp_operand_member_call_dtor_complete] covers it.
+        print.ctor("Emember_call");
+        const FunctionProtoType *proto;
         if (auto me = dyn_cast<MemberExpr>(callee)) {
             print.output() << fmt::BOOL(me->isArrow()) << fmt::nbsp;
 
             print.ctor("inl") << fmt::lparen;
+            auto method = cast<CXXMethodDecl>(me->getMemberDecl());
+            auto type = emittedFunctionType(*method);
+            proto = protoOf(type);
             cprint.printName(print, method, loc::of(expr));
             print.output() << "," << fmt::nbsp;
             if (method->isVirtual() &&
@@ -2311,13 +2418,7 @@ public:
             }
             print.output() << "," << fmt::nbsp;
 
-            if (const CXXMethodDecl *const md =
-                    dyn_cast<CXXMethodDecl>(me->getMemberDecl())) {
-                cprint.printQualType(print, md->getType(), loc::of(md));
-            } else {
-                always_assert(false &&
-                              "MemberDecl in MemberCall must be a MethodDecl");
-            }
+            cprint.printQualType(print, type, loc::of(method));
             print.output() << fmt::rparen;
             print.end_ctor();
 
@@ -2330,6 +2431,7 @@ public:
                                         BinaryOperatorKind::BO_PtrMemI)
                            << fmt::nbsp;
 
+            proto = protoOf(bo->getRHS()->getType());
             print.ctor("inr");
             cprint.printExpr(print, bo->getRHS(), names);
             print.end_ctor() << fmt::nbsp;
@@ -2339,9 +2441,6 @@ public:
             always_assert(false && "no method and not a binary operator");
         }
         print.output() << fmt::nbsp;
-        auto proto = method ? protoOf(method->getType()) : nullptr;
-        if (auto bo = dyn_cast<BinaryOperator>(callee); !proto && bo)
-            proto = protoOf(bo->getRHS()->getType());
         printArgs(expr->arguments(), proto);
 #if 0
         print.output() << fmt::nbsp << fmt::lparen;
@@ -2593,10 +2692,10 @@ public:
 
     // Clang's value of [alignof(T)] or [alignof(e)] when it differs from the
     // alignment BRiCk's [align_of] gives [T] without its alignment
-    // attributes: those on enums, non-scalar typedefs (and declarations, for
-    // GNU [alignof(e)]) do not survive the type translation. Such an
-    // [alignof] is printed as Clang's constant instead, as is one of a
-    // scalar typedef, whose [Trealigned] type would give the same value.
+    // attributes: those on enums (and declarations, for GNU [alignof(e)]) do
+    // not survive the type translation. Such an [alignof] is printed as
+    // Clang's constant instead, as is one of an aligned typedef, whose
+    // [Trealigned] type would give the same value.
     std::optional<llvm::APSInt>
     attributedAlignOf(const UnaryExprOrTypeTraitExpr &expr) {
         if (expr.getKind() != UnaryExprOrTypeTrait::UETT_AlignOf ||
@@ -2609,6 +2708,7 @@ public:
         // [alignof(T[n])] that of [T].
         if (auto ref = ty->getAs<ReferenceType>())
             ty = ref->getPointeeType();
+        const auto printed = ty;
         ty = ty.getCanonicalType();
         if (auto array = ctxt.getAsArrayType(ty))
             ty = ctxt.getBaseElementType(array).getCanonicalType();
@@ -2616,9 +2716,14 @@ public:
             ty->isFunctionType())
             return std::nullopt;
         auto value = expr.EvaluateKnownConstInt(ctxt);
-        const auto model =
-            ctxt.toCharUnitsFromBits(modelTypeAlign(ctxt, ty)).getQuantity();
-        if (value == model)
+        auto chars = [&](uint64_t bits) {
+            return ctxt.toCharUnitsFromBits(bits).getQuantity();
+        };
+        // [alignof(e)] in BRiCk is the alignment of the type cpp2v prints
+        // for [e], which can carry a typedef's alignment that Clang does not
+        // give [e] (e.g. for a field under <<#pragma pack>>).
+        if (value == chars(modelTypeAlign(ctxt, ty)) &&
+            value == chars(printedTypeAlign(ctxt, printed)))
             return std::nullopt;
         return value;
     }
@@ -2721,10 +2826,10 @@ public:
     }
 
     // An aligned allocation or deallocation function receives Clang's
-    // alignment of the allocated type, while BRiCk passes [align_of] of the
-    // type cpp2v prints, which only has the alignment attributes of scalar
-    // typedefs (see [modelTypeAlign]). Such a call is unsupported rather than
-    // modelled with the wrong argument.
+    // alignment of the allocated type, while BRiCk can only allocate at the
+    // alignment of [modelTypeAlign], which has the alignment attributes of
+    // scalar typedefs only. Such a call is unsupported rather than modelled
+    // with the wrong argument.
     bool attributedAlignedAllocation(QualType ty, bool aligned) {
         if (!aligned || ty.isNull() || ty->isDependentType() ||
             ty->isIncompleteType())
@@ -2764,12 +2869,13 @@ public:
         print.begin_tuple();
         cprint.printName(print, *new_fn);
         print.next_tuple();
-        cprint.printQualType(print, new_fn->getType(), loc::of(new_fn));
+        auto new_type = emittedFunctionType(*new_fn);
+        cprint.printQualType(print, new_type, loc::of(new_fn));
         print.end_tuple() << fmt::nbsp;
 
         // The placement arguments follow the size and, if passed, the
         // alignment.
-        printArgs(expr->placement_arguments(), protoOf(new_fn->getType()),
+        printArgs(expr->placement_arguments(), protoOf(new_type),
                   expr->passAlignment() ? 2 : 1);
         print.output() << fmt::nbsp;
 

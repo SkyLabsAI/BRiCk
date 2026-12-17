@@ -8,6 +8,7 @@
 #include "CommentScanner.hpp"
 #include "CoqPrinter.hpp"
 #include "Filter.hpp"
+#include "FromClang.hpp"
 #include "ModuleBuilder.hpp"
 #include "PrePrint.hpp"
 #include "SpecCollector.hpp"
@@ -23,10 +24,13 @@
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/FrontendAction.h"
 #include <Formatter.hpp>
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <list>
 #include <system_error>
+#include <tuple>
+#include <vector>
 
 // Declares clang::SyntaxOnlyAction.
 #include "SpecCollector.hpp"
@@ -101,27 +105,34 @@ static void test(const clang::Decl *decl, CoqPrinter &print,
 
 void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     if (Context.getDiagnostics().getClient()->getNumErrors() == 0) {
+        defineDeferredDefaults();
         toCoqModule(&Context, Context.getTranslationUnitDecl());
     }
 }
 
-static std::list<::Module::AliasEntry>
+// Sort the aliases by their names, in decreasing order.  Aliases with the same
+// names keep the order of insertion, so that the output does not depend on the
+// addresses of the declarations.
+static std::vector<::Module::AliasEntry>
 sortAliasList(const ::Module::AliasSet &al) {
-    std::set<std::tuple<std::string, std::string, ::Module::AliasEntry>> sorted;
     auto into_string = [](const clang::NamedDecl *d) -> std::string {
         if (not d)
             return "";
         return d->getQualifiedNameAsString();
     };
 
-    for (auto i : al) {
-        sorted.insert(
-            std::tuple<std::string, std::string, ::Module::AliasEntry>(
-                into_string(i.first), into_string(i.second), i));
-    }
-    std::list<::Module::AliasEntry> result;
-    for (auto i : sorted)
-        result.push_front(std::move(std::get<2>(i)));
+    using Entry = std::tuple<std::string, std::string, ::Module::AliasEntry>;
+    std::vector<Entry> sorted;
+    for (auto i : al)
+        sorted.emplace_back(into_string(i.first), into_string(i.second), i);
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [](const Entry &a, const Entry &b) {
+                         return std::tie(std::get<0>(b), std::get<1>(b)) <
+                                std::tie(std::get<0>(a), std::get<1>(a));
+                     });
+    std::vector<::Module::AliasEntry> result;
+    for (auto &i : sorted)
+        result.push_back(std::get<2>(i));
     return result;
 }
 
@@ -143,10 +154,24 @@ static const char *toCoqIntRank(clang::TargetInfo::IntType ty) {
     case clang::TargetInfo::UnsignedLongLong:
         return "int_rank.Ilonglong";
     case clang::TargetInfo::NoInt:
-        logging::fatal() << "TargetInfo has no integer type for uintptr_t\n";
+        logging::fatal() << "TargetInfo has no integer type for uintptr_t, "
+                            "size_t or ptrdiff_t\n";
         logging::die();
     }
     logging::fatal() << "Unknown TargetInfo integer type\n";
+    logging::die();
+}
+
+// The size of `long`, as [abi.long_bits].
+static const char *toCoqLongBits(const clang::ASTContext &ctxt) {
+    switch (ctxt.getTypeSize(ctxt.LongTy)) {
+    case 32:
+        return "abi.Long32";
+    case 64:
+        return "abi.Long64";
+    }
+    logging::fatal() << "cpp2v does not support this target: long has "
+                     << ctxt.getTypeSize(ctxt.LongTy) << " bits\n";
     logging::die();
 }
 
@@ -181,12 +206,16 @@ static const char *toCoqLangVersion(const clang::LangOptions &lang) {
     logging::die();
 }
 
-// BRiCk fixes the size of each integer rank (e.g. [Tlong] is 64 bits) and,
-// through [UNSAFE_align_is_size_int] and [UNSAFE_align_is_size_ptr], equates
-// the alignment of integers and pointers with their size. Record layouts and
-// alignments that cpp2v takes from Clang are only consistent with BRiCk on
-// targets that agree (e.g. x86_64 and aarch64 Linux, but not i386 or
-// Windows).
+// BRiCk takes the size of [long] from the ABI (32 or 64 bits). It fixes the
+// size of the other integer ranks (e.g. [Tint] is 32 bits) and the sizes of
+// [wchar_t] (32 bits), [char16_t] and [char32_t] (see [char_type.bytesN]).
+// Through [UNSAFE_align_is_size_int] and [align_is_size_ptr], it equates
+// the alignment of integers and pointers with their size. Record
+// layouts and alignments that cpp2v takes from Clang are only consistent with
+// BRiCk on targets that agree. Examples are x86_64, aarch64 and arm32 Linux.
+// Two kinds of target are not supported: i386, where [long long] has
+// alignment 4 (SkyLabsAI/BRiCk#598), and 64-bit Windows, where [wchar_t] has
+// 16 bits (SkyLabsAI/BRiCk#599).
 static void checkTargetLayout(const clang::ASTContext &ctxt) {
     const struct {
         clang::QualType ty;
@@ -194,7 +223,6 @@ static void checkTargetLayout(const clang::ASTContext &ctxt) {
         const char *name;
     } ints[] = {{ctxt.ShortTy, 16, "short"},
                 {ctxt.IntTy, 32, "int"},
-                {ctxt.LongTy, 64, "long"},
                 {ctxt.LongLongTy, 64, "long long"}};
     for (const auto &i : ints) {
         if (ctxt.getTypeSize(i.ty) != i.bits ||
@@ -203,6 +231,30 @@ static void checkTargetLayout(const clang::ASTContext &ctxt) {
                 << "cpp2v does not support this target: BRiCk "
                    "assumes that "
                 << i.name << " has size and alignment " << i.bits << " bits\n";
+            logging::die();
+        }
+    }
+    const auto long_bits = ctxt.getTypeSize(ctxt.LongTy);
+    if ((long_bits != 32 && long_bits != 64) ||
+        ctxt.getTypeAlign(ctxt.LongTy) != long_bits) {
+        logging::fatal() << "cpp2v does not support this target: BRiCk "
+                            "assumes that long has size and alignment 32 "
+                            "bits or 64 bits\n";
+        logging::die();
+    }
+    const struct {
+        clang::QualType ty;
+        uint64_t bits;
+        const char *name;
+    } chars[] = {{ctxt.WCharTy, 32, "wchar_t"},
+                 {ctxt.Char16Ty, 16, "char16_t"},
+                 {ctxt.Char32Ty, 32, "char32_t"}};
+    for (const auto &c : chars) {
+        if (ctxt.getTypeSize(c.ty) != c.bits) {
+            logging::fatal()
+                << "cpp2v does not support this target: BRiCk "
+                   "assumes that "
+                << c.name << " has size " << c.bits << " bits\n";
             logging::die();
         }
     }
@@ -218,13 +270,19 @@ static fmt::Formatter &printAbi(fmt::Formatter &out,
                                 const clang::ASTContext &ctxt) {
     checkTargetLayout(ctxt);
     const auto &target = ctxt.getTargetInfo();
-    return out << "(abi.mkT " << toCoqIntRank(target.getUIntPtrType())
+    return out << "(abi.mkT " << toCoqLongBits(ctxt) << fmt::nbsp
+               << toCoqIntRank(target.getUIntPtrType()) << fmt::nbsp
+               << toCoqIntRank(target.getSizeType()) << fmt::nbsp
+               << toCoqIntRank(target.getPtrDiffType(clang::LangAS::Default))
                << fmt::nbsp << toCoqSigned(ctxt.getLangOpts().CharIsSigned)
                << fmt::nbsp
                << toCoqSigned(
                       clang::TargetInfo::isTypeSigned(target.getWCharType()))
                << fmt::nbsp << toCoqEndian(target) << fmt::nbsp
-               << toCoqLangVersion(ctxt.getLangOpts()) << ")";
+               << toCoqLangVersion(ctxt.getLangOpts()) << fmt::nbsp
+               << fmt::BOOL(ctxt.getLangOpts().SizedDeallocation) << fmt::nbsp
+               << fmt::BOOL(ctxt.getLangOpts().AlignedAllocation) << fmt::nbsp
+               << target.getNewAlign() / target.getCharWidth() << ")";
 }
 
 void printCache(::Module &mod, Cache &cache, CoqPrinter &print,
@@ -362,7 +420,9 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
     bool templates = templates_file_.has_value() ||
                      (output_file_.has_value() && output_templates_) ||
                      name_test_file_.has_value();
-    build_module(decl, mod, filter, specs, compiler_, elaborate_, templates);
+    FindVirtualDestructorDeallocation(decl, compiler_->getSema());
+    build_module(decl, mod, filter, specs, compiler_, elaborate_, templates,
+                 pruning_);
 
     auto parser = [&](CoqPrinter &print) -> auto & {
         StringRef coqmod(print.templates() ? "skylabs.lang.cpp.mparser"

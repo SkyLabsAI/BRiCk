@@ -53,12 +53,12 @@ Section concrete_model.
   Lemma ghost_cell_retains_address ty p q v :
     is_heap_type ty ->
     type_ptr ty p ∗ mem_inj_own p None ∗ val_ p v q ∗ has_type_or_undef v ty ⊢
-    ∃ va, ⌜ptr_vaddr p = Some va⌝ ∗ tptsto ty q p v.
+    ∃ va, ⌜ptr_vaddr p = Some va⌝ ∗ p |-> tptstoR ty q v.
   Proof.
     intros Hheap. iIntros "(#T & M & V & #Hv)".
     iDestruct (type_ptr_strict_valid with "T") as "Valid".
     iDestruct (_valid_ptr_vaddr (resolve:=σ) with "Valid") as %(va & Hva).
     iExists va. iSplit; first (iPureIntro; done).
-    iApply tptsto_ghost_intro; first done. iFrame "T M V Hv".
+    iApply _at_tptstoR_ghost_intro; first done. iFrame "T M V Hv".
   Qed.
 End concrete_model.

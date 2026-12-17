@@ -129,10 +129,12 @@ Definition alterF {K A M : Type} `{!Lookup K A M, !PartialAlter K A M}
 
 Module MTraverse.
 
+Module WithAlignment.
   Section traverse.
     Universe u.
     Context {F : Set -> Type@{u}}.
     Context `{!UPoly.FMap F, !UPoly.MRet F, !UPoly.MBind F, AP : !UPoly.Ap F}.
+    Context (with_name : F name -> F name) (realign : N -> F type -> F type).
     Context (hT : type_handler F).
     Context (hE : expr_handler F).
 
@@ -145,7 +147,7 @@ Module MTraverse.
          *)
         atomic_name.traverse (fun t => types.drop_qualifiers <$> traverseT t)
       in
-      match n with
+      with_name $ match n with
       | Ninst n xs => Ninst <$> traverseN n <*> traverse (T:=eta list) traverseTA xs
       | Nglobal c => Nglobal <$> traverse_an c
       | Ndependent t => Ndependent' <$> traverseT t
@@ -202,7 +204,7 @@ Module MTraverse.
       | Tfloat_ t => mret $ Tfloat_ t
       | Tnullptr => mret Tnullptr
       | Tarch sz t => mret $ Tarch sz t
-      | Trealigned n t => Trealigned n <$> traverseT t
+      | Trealigned n t => realign n (traverseT t)
       | Tdecltype e => Tdecltype <$> traverseE e
       | Texprtype e => Texprtype <$> traverseE e
       | Tattributed attrs t => Tattributed attrs <$> traverseT t
@@ -381,6 +383,7 @@ Module MTraverse.
       | Cptr2bool => mret Cptr2bool
       | Cderived2base path t => Cderived2base <$> traverse (T:=eta list) traverseT path <*> traverseT t
       | Cbase2derived path t => Cbase2derived <$> traverse (T:=eta list) traverseT path <*> traverseT t
+      | Cderived2vbase t => Cderived2vbase <$> traverseT t
       | Cintegral t => Cintegral <$> traverseT t
       | Cint2bool => mret Cint2bool
       | Cfloat2bool => mret Cfloat2bool
@@ -417,6 +420,27 @@ Module MTraverse.
      |}.
 
   End traverse.
+End WithAlignment.
+
+  (** Ordinary traversals preserve object alignment everywhere. *)
+  Section default_alignment.
+    Universe u.
+    Context {F : Set -> Type@{u}}.
+    Context `{!UPoly.FMap F, !UPoly.MRet F, !UPoly.MBind F, AP : !UPoly.Ap F}.
+    Context (hT : type_handler F) (hE : expr_handler F).
+    #[local] Notation DEFAULT f :=
+      (f id (fun n t => Trealigned n <$> t) hT hE) (only parsing).
+    Definition traverseN := DEFAULT WithAlignment.traverseN.
+    Definition traverseTA := DEFAULT WithAlignment.traverseTA.
+    Definition traverseT := DEFAULT WithAlignment.traverseT.
+    Definition traverseE := DEFAULT WithAlignment.traverseE.
+    Definition traverseD := DEFAULT WithAlignment.traverseD.
+    Definition traverseB := DEFAULT WithAlignment.traverseB.
+    Definition traverseS := DEFAULT WithAlignment.traverseS.
+    Definition traverseC := DEFAULT WithAlignment.traverseC.
+    Definition traverseCN := DEFAULT WithAlignment.traverseCN.
+    Definition mk_core_traversal := DEFAULT WithAlignment.mk_core_traversal.
+  End default_alignment.
 
   Section traverse.
     Universe u.
@@ -545,11 +569,19 @@ Module MTraverse.
       | Gtype => mret Gtype
       | Gunion u => Gunion <$> traverseUnion u
       | Gstruct s => Gstruct <$> traverseStruct s
-      | Genum t ids => Genum <$> traverseT t <*> mret ids
+      | Genum t ids r => Genum <$> traverseT t <*> mret ids <*> mret r
       | Gconstant t oe => Gconstant <$> traverseT t <*> traverse (T:=eta option) traverseE oe
       | Gtypedef t => Gtypedef <$> traverseT t
       | Gunsupported m => mret $ Gunsupported m
       | Gopaque o => Gopaque <$> traverseOpaque o
+      | Gvstruct vs =>
+          Gvstruct
+            <$> (Build_VStruct
+                   <$> traverseStruct vs.(vs_struct)
+                   <*> traverse (T:=eta list) (prod.traverse traverseCN mret) vs.(vs_vbases)
+                   <*> mret vs.(vs_nv_alignment)
+                   <*> traverse (T:=eta list) traverseCN vs.(vs_nonpublic_vbases)
+                   <*> traverse (T:=eta list) traverseCN vs.(vs_mixed_access_vbases))
       end.
 
   End traverse.

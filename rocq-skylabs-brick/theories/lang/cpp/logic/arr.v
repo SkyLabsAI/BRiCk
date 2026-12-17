@@ -16,6 +16,8 @@ Require Import skylabs.lang.cpp.semantics.genv.
 Require Import skylabs.lang.cpp.logic.pred.
 Require Import skylabs.lang.cpp.logic.path_pred.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
+Require Import skylabs.iris.extra.bi.laterable.
 Require Import skylabs.lang.cpp.semantics.values.
 
 #[local] Set Printing Coercions.	(** Readability *)
@@ -319,6 +321,12 @@ Section with_array_R.
   Lemma arrayR_cons x xs :
     arrayR ty R (x :: xs) -|- type_ptrR ty ** R x ** .[ ty ! 1 ] |-> arrayR ty R xs.
   Proof. rewrite arrayR_eq. exact: arrR_cons. Qed.
+
+  (** A non-empty array owns its first element, so it is live when its
+      elements are. [ListNonEmpty] has instances for [_ :: _] and [_ ++ _]. *)
+  #[global] Instance arrayR_live_rep xs :
+    ListNonEmpty xs -> (∀ x, LiveRep (R x)) -> LiveRep (arrayR ty R xs).
+  Proof. destruct xs as [|x xs]; [done|]. intros _ ?. rewrite arrayR_cons. apply _. Qed.
 
   Lemma arrayR_cons_obs x xs `{Hobs : ∀ x, Observe (type_ptrR ty) (R x)} :
     arrayR ty R (x :: xs) -|- R x ** .[ ty ! 1 ] |-> arrayR ty R xs.

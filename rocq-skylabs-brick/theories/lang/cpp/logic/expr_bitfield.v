@@ -42,22 +42,25 @@ Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.expr.
 Require Import skylabs.lang.cpp.logic.bitfield.
+Require Import skylabs.lang.cpp.logic.const.
+Require Import skylabs.lang.cpp.logic.initializers.
+Require Import skylabs.lang.cpp.logic.call.
 
 #[local] Open Scope free_scope.
 
 Module bitfield_expr.
 
-  (** [info_ok info ty] checks that [info] describes a bit-field of declared
+  (** [info_ok target info ty] checks that [info] describes a bit-field of declared
       type [ty] as cpp2v emits it: a standard integer type of the recorded
-      signedness, and a nonzero width no larger than that type's. Then the
-      values in range for [info] are values of type [ty]. *)
-  Definition info_ok (info : BitfieldInfo) (ty : type) : bool :=
+      signedness, and a nonzero width no larger than that type's in the ABI
+      [target]. Then the values in range for [info] are values of type [ty]. *)
+  Definition info_ok (target : abi.t) (info : BitfieldInfo) (ty : type) : bool :=
     bool_decide (drop_qualifiers ty = drop_qualifiers info.(bf_type)) &&
     match drop_qualifiers info.(bf_type) with
     | Tnum sz sgn =>
         bool_decide (sgn = info.(bf_signed)) &&
         bool_decide (info.(bf_width) <> 0)%N &&
-        bool_decide (info.(bf_width) <= bitsize.bitsN (int_rank.bitsize sz))%N
+        bool_decide (info.(bf_width) <= bitsize.bitsN (int_rank.bitsize target sz))%N
     | _ => false
     end.
 
@@ -67,7 +70,7 @@ Module bitfield_expr.
       all values of the bit-field, otherwise <<unsigned int>> if it can, and
       otherwise the promotion of the declared type. *)
   Definition promoted_type (tu : translation_unit) (info : BitfieldInfo) : option type :=
-    let int_bits := bitsize.bitsN (int_rank.bitsize int_rank.Iint) in
+    let int_bits := bitsize.bitsN (int_rank.bitsize tu.(abi) int_rank.Iint) in
     let w := info.(bf_width) in
     match info.(bf_signed) with
     | Signed =>
@@ -150,7 +153,13 @@ Section access.
     end.
 End access.
 
-Module Type Expr__bitfield.
+Module Type Expr__bitfield
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import CALL : CALL_F WPE CONST DESTROY INITIALIZERS)
+    (Import E : EXPR_DEFS WPE CONST DESTROY INITIALIZERS CALL).
   (* Needed for [Unfold wp_test] *)
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
 
@@ -174,10 +183,19 @@ Module Type Expr__bitfield.
     Axiom wp_bitfield_glval_member : forall arrow a f ty vc cv cls info Q,
         arrow_aggregate_type arrow (decltype_of_expr a) = Some (vc, cv, cls) ->
         bitfield_lookup tu cls f = Some info ->
-        bitfield_expr.info_ok info ty = true ->
+        bitfield_expr.info_ok (genv_abi resolve) info ty = true ->
           (letI* base, free := read_arrow arrow a in
            Q (base, Some (Build_bf_designator cls f info)) free)
       |-- wp_bitfield_glval (Ebitfield arrow a f ty) Q.
+    (** [wp_bitfield_glval_member_abi] is the axiom [wp_bitfield_glval_member] with the ABI from [GenvAbi]. *)
+    Lemma wp_bitfield_glval_member_abi {target} {HA : GenvAbi resolve target} : forall arrow a f ty vc cv cls info Q,
+        arrow_aggregate_type arrow (decltype_of_expr a) = Some (vc, cv, cls) ->
+        bitfield_lookup tu cls f = Some info ->
+        bitfield_expr.info_ok target info ty = true ->
+          (letI* base, free := read_arrow arrow a in
+           Q (base, Some (Build_bf_designator cls f info)) free)
+      |-- wp_bitfield_glval (Ebitfield arrow a f ty) Q.
+    Proof. destruct HA as [<-]. exact: wp_bitfield_glval_member. Qed.
 
     (** An ordinary glvalue as an arm of a bit-field conditional: it denotes
         an ordinary object. *)
@@ -278,6 +296,6 @@ Module Type Expr__bitfield.
   End with_resolve.
 End Expr__bitfield.
 
-Declare Module E__bitfield : Expr__bitfield.
+Declare Module E__bitfield : Expr__bitfield WPE const destroy initializers call E.
 
 Export E__bitfield.

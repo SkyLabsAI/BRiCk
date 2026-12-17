@@ -1235,12 +1235,12 @@ Qed.
     normalized to [Tref].
 
     Concrete examples of the above are:
-    - <<const int x = 1>>           -- [tptsto "int" 1$c _ 1]
-    - <<const int* x = nullptr>>    -- [tptsto "int*" 1$m _ nullptr]
-    - <<int* const x = nullptr>>    -- [tptsto "int*" 1$c _ nullptr]
-    - <<volatile int x = 0>>        -- not represted using [tptsto]
-    - <<volatile int* p = nullptr>> -- [tptsto "int*" 1$m _ nullptr]
-    - <<int&& r = ..>>              -- [tptsto "int&" 1$m _ _]
+    - <<const int x = 1>>           -- [tptstoR "int" 1$c 1]
+    - <<const int* x = nullptr>>    -- [tptstoR "int*" 1$m nullptr]
+    - <<int* const x = nullptr>>    -- [tptstoR "int*" 1$c nullptr]
+    - <<volatile int x = 0>>        -- not represted using [tptstoR]
+    - <<volatile int* p = nullptr>> -- [tptstoR "int*" 1$m nullptr]
+    - <<int&& r = ..>>              -- [tptstoR "int&" 1$m _]
  *)
 (** [unrealign t] drops the [Trealigned] wrapper of [t]'s element type,
     giving the type of an expression that names an object of type [t]: Clang
@@ -1340,9 +1340,10 @@ End with_lang.
 
 (** ** <<std::initializer_list>>
 
-[std_initlist_ctor cls aety] names the constructor that [wp_init_initlist_std]
+[std_initlist_ctor info cls aety] names the constructor that [wp_init_initlist_std]
 (../logic/expr.v) reduces [Einitlist_std] to, for a backing array of element type
 [aety] (i.e. <<const E>>, per <https://eel.is/c++draft/dcl.init.list#5>).
+The type <<size_t>> in this name is the one of the ABI [info].
 
 <https://eel.is/c++draft/support.initlist> specifies only the default
 constructor, so the one the compiler actually calls is implementation defined.
@@ -1357,8 +1358,9 @@ the two-pointer constructor the rule simply does not apply. Supporting MSVC woul
 mean an alternative rule testing for that overload and/or for the compiler
 flavor, rather than a change here.
 *)
-Definition std_initlist_ctor (cls : name) (aety : type) : name :=
-  Nscoped cls (Nctor [Tptr aety; Tsize_t]).
+Definition std_initlist_ctor (info : abi.t) (cls : name) (aety : type) : name :=
+  (* The second type is [abi.size_t_type info], which is defined later. *)
+  Nscoped cls (Nctor [Tptr aety; Tnum info.(abi.size_t_rank) Unsigned]).
 
 (**
 The same name, computed from the types [Einitlist_std backing ty] carries: [ty]
@@ -1368,11 +1370,11 @@ This is what the dependency traversal in <<auto/cpp/deps.v>> and the library hin
 that discharges the resulting goal both use, so that all three agree on the name
 by construction.
 *)
-Definition std_initlist_ctor_of (ty bty : type) : option name :=
+Definition std_initlist_ctor_of (info : abi.t) (ty bty : type) : option name :=
   match drop_qualifiers ty with
   | Tnamed cls =>
       match drop_qualifiers (drop_reference bty) with
-      | Tarray aety _ => Some (std_initlist_ctor cls aety)
+      | Tarray aety _ => Some (std_initlist_ctor info cls aety)
       | _ => None
       end
   | _ => None

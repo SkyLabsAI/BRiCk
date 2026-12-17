@@ -100,10 +100,10 @@ Section concrete_model.
     (0 <= n < 2 ^ char_type.bitsN ct)%N ->
     let vs := Z_to_bytes (char_type.bitsize ct) Unsigned (Z.of_N n) in
     type_ptr (Tchar_ ct) p ∗ mem_inj_own p (Some a) ∗
-    bytes a vs q ∗ vbytes a vs q ⊢ tptsto (Tchar_ ct) q p (Vchar n).
+    bytes a vs q ∗ vbytes a vs q ⊢ p |-> tptstoR (Tchar_ ct) q (Vchar n).
   Proof.
     intros Hn vs. iIntros "(T & M & B & V)".
-    iApply (tptsto_physical_intro (Tchar_ ct) q p (Vchar n) a vs);
+    iApply (_at_tptstoR_physical_intro (Tchar_ ct) q p (Vchar n) a vs);
       first by destruct ct.
     iFrame. iSplit.
     - iPureIntro. apply initialized_character_encoding. by split.
@@ -114,10 +114,10 @@ Section concrete_model.
   Lemma physical_indeterminate_character ct p q a :
     let vs := repeat Rundef (N.to_nat (char_type.bytesN ct)) in
     type_ptr (Tchar_ ct) p ∗ mem_inj_own p (Some a) ∗
-    bytes a vs q ∗ vbytes a vs q ⊢ tptsto (Tchar_ ct) q p Vundef.
+    bytes a vs q ∗ vbytes a vs q ⊢ p |-> tptstoR (Tchar_ ct) q Vundef.
   Proof.
     intros vs. iIntros "(T & M & B & V)".
-    iApply (tptsto_physical_intro (Tchar_ ct) q p Vundef a vs);
+    iApply (_at_tptstoR_physical_intro (Tchar_ ct) q p Vundef a vs);
       first by destruct ct.
     iFrame. iSplit; last by iRight.
     iPureIntro. by apply indeterminate_character_encoding.

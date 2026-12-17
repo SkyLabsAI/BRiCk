@@ -55,20 +55,6 @@ Section with_prop.
     iIntros "X Y Z"; iApply "X"; iApply "Y"; eauto.
   Qed.
 End with_prop.
-Ltac do_frame :=
-  repeat match goal with
-    | |- environments.envs_entails _ ?X =>
-        match X with
-        | _ => iIntros (?)
-        | ((_ ** _) -* (_ ** _)) => iApply sep_frame
-        | ((_ -* _) -* (_ -* _)) => iApply wand_frame
-        | ((bi_forall _) -* (bi_forall _)) => iApply forall_frame; iIntros (?)
-        | ((bi_exist _) -* (bi_exist _)) => iApply exists_frame; iIntros (?)
-        | _ => iApply wp_fptr_frame; iIntros (?)
-        | _ => iApply interp_frame
-        | _ => iApply operand_receive_frame
-        end; eauto
-    end.
 (* END: upstream *)
 
 
@@ -86,13 +72,13 @@ Module delete_operator.
   (** The encoding of <<operator delete(void* )>> *)
   Definition default : t := mk None false false.
 
-  (** The type of the delete operator. *)
-  Definition type_for (d : t) : type :=
+  (** The type of the delete operator in the ABI [info]. *)
+  Definition type_for (info : abi.t) (d : t) : type :=
     let args :=
       if d.(align_arg) is false then [] else [Talign_val_t]
     in
     let args :=
-      if d.(size_arg) is false then args else Tsize_t :: args
+      if d.(size_arg) is false then args else abi.size_t_type info :: args
     in
     let args :=
       if d.(destroying) is Some type_name then Tptr (Tnamed type_name) :: args
@@ -112,10 +98,10 @@ Module delete_operator.
     | _ => None
     end.
   #[local]
-  Definition get_size_t {T} (k : list type -> option T) (args : list type) : option (bool * T) :=
+  Definition get_size_t (info : abi.t) {T} (k : list type -> option T) (args : list type) : option (bool * T) :=
     match args with
     | t :: rest =>
-        let is_size_t t := bool_decide (t = Tsize_t) in
+        let is_size_t t := bool_decide (t = abi.size_t_type info) in
         if is_size_t t then pair true <$> k rest
         else pair false <$> k args
     | _ => pair false <$> k args
@@ -131,12 +117,12 @@ Module delete_operator.
     end.
 
   (** Given the type of an <<operator delete>> (or <<operator delete[]>>) type,
-      determine the information that it needs to be invoked with *)
-  Definition classify (ty : type) : option delete_operator.t :=
+      determine the information that it needs to be invoked with in the ABI [info] *)
+  Definition classify (info : abi.t) (ty : type) : option delete_operator.t :=
     match ty with
     | Tfunction ft =>
         if bool_decide (ft.(ft_return) = "void"%cpp_type) then
-          match get_destroying (get_size_t (get_align_t Some)) ft.(ft_params) with
+          match get_destroying (get_size_t info (get_align_t Some)) ft.(ft_params) with
           | Some (destroy, (sz, (al, []))) => Some $ mk destroy sz al
           | _ => None
           end
@@ -146,7 +132,7 @@ Module delete_operator.
 
   #[local] Definition with_delete (tu : translation_unit) (nm : obj_name)
     : option (obj_name * delete_operator.t) :=
-    pair nm <$> (tu.(symbols) !! nm >>= fun del_fn => delete_operator.classify (type_of_value del_fn)).
+    pair nm <$> (tu.(symbols) !! nm >>= fun del_fn => delete_operator.classify tu.(abi) (type_of_value del_fn)).
 
   (** For a class with a <<virtual>> destructor, [s_delete] is the
       deallocation function selected at the definition of the destructor
@@ -159,11 +145,12 @@ Module delete_operator.
     let member d := if global then default_delete else stdpp.option.default default_delete d in
     match tu.(types) !! cls with
     | Some (Gstruct s) => with_delete tu (member s.(s_delete))
+    | Some (Gvstruct vs) => with_delete tu (member vs.(vs_struct).(s_delete))
     | Some (Gunion u) => with_delete tu (member u.(u_delete))
     | Some (Gopaque o) =>
         (* Selecting <<operator delete>> does not need the record's body. *)
         with_delete tu (member o.(o_delete))
-    | Some (Genum _ _) => with_delete tu default_delete
+    | Some (Genum _ _ _) => with_delete tu default_delete
     | _ => None
     end.
 
@@ -193,7 +180,7 @@ Module delete_operator.
     rewrite /with_delete; intros.
     destruct (symbols tu1 !! nm) eqn:Heq; simpl in *; try congruence.
     destruct H0. edestruct syms_compat. eassumption.
-    destruct H0 as [HH Hle]. rewrite HH /=.
+    destruct H0 as [HH Hle]. rewrite HH -abi_compat /=.
     destruct (type_of_value_ObjValue_ler _ _ Hle) as [<-|(? & ? & Ha & _)]; first done.
     by rewrite Ha in H.
   Qed.
@@ -212,6 +199,7 @@ Module delete_operator.
     { edestruct sub_module_preserves_genum; eauto.
       rewrite H1. eauto using with_delete_sub_module. }
     { erewrite sub_module_preserves_gopaque; eauto using with_delete_sub_module. }
+    { erewrite sub_module_preserves_gvstruct; eauto using with_delete_sub_module. }
   Qed.
 
   Lemma delete_for_submodule {tu1 tu2 global op cls result} :
@@ -228,7 +216,96 @@ End delete_operator.
 (* END: refactor this *)
 
 
-Module Type Expr__newdelete.
+Definition new_implicits (info : abi.t) (pass_align : bool) (sz al : N) : list Expr :=
+  (* the evaluation of these expressions implicitly check that the
+     values are representable in their respective types *)
+  [Eint sz (abi.size_t_type info)] ++
+    if pass_align
+    then [Ecast (Cintegral Talign_val_t) (Eint al (abi.size_t_type info))]
+    else [].
+
+(** The token of a new-expression. It does not use the weakest preconditions.
+    Thus it is not in the module type [Expr__newdelete]: each module of that
+    type uses this declaration. *)
+Module new_token.
+  #[local] Open Scope free_scope.
+  #[local] Arguments size_of {_} _ : assert.
+
+  Record t := mk
+    { alloc_ty : type
+    ; storage_ptr : ptr
+    ; overhead : N
+    }.
+
+  Definition mkBase  `{σ : genv} ty storage_base (overhead : N)
+    := mk ty (storage_base .[ Tbyte ! overhead ]) overhead.
+
+  #[global] Notation storage_base d
+    := (d.(storage_ptr) .[ Tuchar ! - d.(overhead) ]).
+
+  Parameter R : forall `{Σ : cpp_logic} {σ : genv} (q : Qp) (data : t), Rep.
+  #[global] Arguments R {_ _ _ σ} _%_Qp _%_N.
+
+  Section with_cpp_logic.
+    Context `{Σ : cpp_logic} {σ : genv}.
+
+    #[global] Declare Instance Observe_provides_storage : forall obj q d,
+        Observe (provides_storage d.(storage_ptr) obj d.(alloc_ty))
+          (obj |-> R q d).
+
+    #[global] Declare Instance Observe_type_size : forall q d,
+        Observe [| exists sz, size_of d.(alloc_ty) = Some sz |]
+          (R q d).
+
+    #[global] Declare Instance R_frac :
+      FracSplittable_1 R.
+    #[global] Declare Instance R_agree :
+      AgreeF1 R.
+
+    (** This guarantees that non-array allocations have 0 overhead bytes.
+
+        This is supported by <https://eel.is/c++draft/expr.new#17>.
+
+        > When a new-expression calls an allocation function and that allocation
+        > has not been extended, the new-expression passes the amount of space
+        > requested to the allocation function as the first argument of type std​::​size_t.
+        > That argument shall be no less than the size of the object being created;
+        > it may be greater than the size of the object being created only if
+        > the object is an array and the allocation function is not a non-allocating
+        > form ([new.delete.placement]). For arrays of char, unsigned char, and std​::​byte,
+        > the difference between the result of the new-expression and the address returned
+        > by the allocation function shall be an integral multiple of the strictest
+        > fundamental alignment requirement of any object type whose size is no greater
+        > than the size of the array being created.
+     *)
+    #[global] Declare Instance new_token_non_array_0_overhead : forall ty q storage_p overhead,
+        TCEq (is_array_type ty) false ->
+        Observe [| overhead = 0%N |] (R q $ mk ty storage_p overhead).
+
+  End with_cpp_logic.
+End new_token.
+
+Module Type Expr__newdelete
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import CALL : CALL_F WPE CONST DESTROY INITIALIZERS).
+
+Ltac do_frame :=
+  repeat match goal with
+    | |- environments.envs_entails _ ?X =>
+        match X with
+        | _ => iIntros (?)
+        | ((_ ** _) -* (_ ** _)) => iApply sep_frame
+        | ((_ -* _) -* (_ -* _)) => iApply wand_frame
+        | ((bi_forall _) -* (bi_forall _)) => iApply forall_frame; iIntros (?)
+        | ((bi_exist _) -* (bi_exist _)) => iApply exists_frame; iIntros (?)
+        | _ => iApply wp_fptr_frame; iIntros (?)
+        | _ => iApply interp_frame
+        | _ => iApply operand_receive_frame
+        end; eauto
+    end.
 
   (** Only the global allocation functions without an alignment
       parameter are required to provide alignment of
@@ -248,9 +325,38 @@ Module Type Expr__newdelete.
 
   (** The alignment that a new-expression requires of the storage returned by
       the allocation function [nm], for an allocated type of alignment [al]
-      (<https://eel.is/c++draft/basic.stc.dynamic.allocation#3>). *)
+      (<https://eel.is/c++draft/basic.stc.dynamic.allocation#3>).
+
+      For a global allocation function without an alignment parameter
+      ([requires_default_alignment]), this is the larger of
+      <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>> and [al]; for every other
+      allocation function, it is [al]. Alignments are powers of two, so the
+      larger one is a multiple of the smaller one, and storage with the larger
+      alignment has both. A global allocation function
+      without an alignment parameter can also be called for a type with
+      new-extended alignment, when no overload with an alignment parameter
+      matches (<https://eel.is/c++draft/expr.new#19>), for example a placement
+      form. Such a function only promises
+      <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>>, and the new-expression must not
+      assume more. Thus, the program must show that the storage has alignment
+      [al] (see bk63, auto's [tests/unsound] row 84).
+
+      If [requires_default_alignment tu nm] reduces to [false], the value is
+      [al]. If it reduces to [true], the condition
+      [al <=? STDCPP_DEFAULT_NEW_ALIGNMENT] remains, and it reduces only if
+      [al] is a numeral. The rules below get [al] from [align_of aty], which
+      gives a numeral for a concrete type. For a symbolic [al], the [if] stays.
+      An example is a pointer type, whose alignment is [pointer_size σ]
+      ([UNSAFE_align_is_size_ptr]). auto has [pure] hints for this case
+      ([hints/alignment.v]): they prove [pointer_size σ <= 16], and that
+      [if (al <=? STDCPP_DEFAULT_NEW_ALIGNMENT) then STDCPP_DEFAULT_NEW_ALIGNMENT else al]
+      divides 16 if [al <= 16]. Thus they discharge the obligation from
+      [alignedR STDCPP_DEFAULT_NEW_ALIGNMENT] only, and only after
+      [requires_default_alignment] has reduced to [true]. For other symbolic
+      [al], or with other alignment facts, the proof must handle the [if]. *)
   Abbreviation new_storage_alignment tu nm al :=
-    (if requires_default_alignment tu nm then STDCPP_DEFAULT_NEW_ALIGNMENT else al).
+    (if requires_default_alignment tu nm && (al <=? STDCPP_DEFAULT_NEW_ALIGNMENT)%N
+     then STDCPP_DEFAULT_NEW_ALIGNMENT else al).
 
   #[local] Open Scope free_scope.
   (* hide [genv] argument, it's a typeclass anyway *)
@@ -309,61 +415,6 @@ Module Type Expr__newdelete.
    *)
 
   #[global] Notation Tbyte := Tuchar (only parsing).
-
-  Module new_token.
-    Record t := mk
-      { alloc_ty : type
-      ; storage_ptr : ptr
-      ; overhead : N
-      }.
-
-    Definition mkBase  `{σ : genv} ty storage_base (overhead : N)
-      := mk ty (storage_base .[ Tbyte ! overhead ]) overhead.
-
-    #[global] Notation storage_base d
-      := (d.(storage_ptr) .[ Tuchar ! - d.(overhead) ]).
-
-    Parameter R : forall `{Σ : cpp_logic} {σ : genv} (q : Qp) (data : t), Rep.
-    #[global] Arguments R {_ _ _ σ} _%_Qp _%_N.
-
-    Section with_cpp_logic.
-      Context `{Σ : cpp_logic} {σ : genv}.
-
-      #[global] Declare Instance Observe_provides_storage : forall obj q d,
-          Observe (provides_storage d.(storage_ptr) obj d.(alloc_ty))
-            (obj |-> R q d).
-
-      #[global] Declare Instance Observe_type_size : forall q d,
-          Observe [| exists sz, size_of d.(alloc_ty) = Some sz |]
-            (R q d).
-
-      #[global] Declare Instance R_frac :
-        FracSplittable_1 R.
-      #[global] Declare Instance R_agree :
-        AgreeF1 R.
-
-      (** This guarantees that non-array allocations have 0 overhead bytes.
-
-          This is supported by <https://eel.is/c++draft/expr.new#17>.
-
-          > When a new-expression calls an allocation function and that allocation
-          > has not been extended, the new-expression passes the amount of space
-          > requested to the allocation function as the first argument of type std​::​size_t.
-          > That argument shall be no less than the size of the object being created;
-          > it may be greater than the size of the object being created only if
-          > the object is an array and the allocation function is not a non-allocating
-          > form ([new.delete.placement]). For arrays of char, unsigned char, and std​::​byte,
-          > the difference between the result of the new-expression and the address returned
-          > by the allocation function shall be an integral multiple of the strictest
-          > fundamental alignment requirement of any object type whose size is no greater
-          > than the size of the array being created.
-       *)
-      #[global] Declare Instance new_token_non_array_0_overhead : forall ty q storage_p overhead,
-          TCEq (is_array_type ty) false ->
-          Observe [| overhead = 0%N |] (new_token.R q $ new_token.mk ty storage_p overhead).
-
-    End with_cpp_logic.
-  End new_token.
 
   Section with_cpp_logic.
     Context `{Σ : cpp_logic} {σ : genv}.
@@ -442,14 +493,6 @@ Module Type Expr__newdelete.
            Question: Is it possible for the C++ abstract machine to pass an
            alignment that is different than the alignment of the object type?
          *)
-        Definition new_implicits (pass_align : bool) (sz al : N) : list Expr :=
-          (* the evaluation of these expressions implicitly check that the
-             values are representable in their respective types *)
-          [Eint sz Tsize_t] ++
-            if pass_align
-            then [Ecast (Cintegral Talign_val_t) (Eint al Tsize_t)]
-            else [].
-
         Axiom wp_operand_new :
           forall (oinit : option Expr)
             new_fn (pass_align : bool) new_args aty Q targs
@@ -457,7 +500,7 @@ Module Type Expr__newdelete.
             (_ : (args_for <$> as_function nfty) = Some targs)
             (alloc_sz alloc_al : N)
             (_ : size_of aty = Some alloc_sz) (_ : align_of aty = Some alloc_al),
-            (let implicit_args := new_implicits pass_align alloc_sz alloc_al in
+            (let implicit_args := new_implicits tu.(abi) pass_align alloc_sz alloc_al in
              letI* _, vs, ifree, free :=
                wp_args evaluation_order.nd [] targs (implicit_args ++ new_args) in
              |> letI* res := wp_fptr nfty (_global new_fn.1) vs in
@@ -500,13 +543,13 @@ Module Type Expr__newdelete.
           forall (oinit : option Expr)
             new_fn storage_expr aty Q
             (nfty := normalize_type new_fn.2)
-            (_ : args_for <$> as_function nfty = Some ([Tsize_t; Tptr Tvoid], Ar_Definite)),
+            (_ : args_for <$> as_function nfty = Some ([abi.size_t_type tu.(abi); Tptr Tvoid], Ar_Definite)),
             (Exists alloc_sz alloc_al,
                [| size_of aty = Some alloc_sz |] **
                [| align_of aty = Some alloc_al |] ** (** <-- TODO FM-975 *)
              letI* _, vs, ifree, free :=
-               wp_args evaluation_order.nd [] ([Tsize_t;Tptr Tvoid], Ar_Definite)
-                 [Eint alloc_sz Tsize_t; storage_expr] in
+               wp_args evaluation_order.nd [] ([abi.size_t_type tu.(abi);Tptr Tvoid], Ar_Definite)
+                 [Eint alloc_sz (abi.size_t_type tu.(abi)); storage_expr] in
              Exists storage_ptr,
                (Exists size_loc storage_loc,
                  [| vs = [size_loc; storage_loc] |] **
@@ -581,13 +624,13 @@ Module Type Expr__newdelete.
                           support exceptions).
                           See <https://eel.is/c++draft/expr.new#8.6>.
                   *)
-                [| has_type_prop alloc_sz Tsize_t |] **
+                [| has_type_prop alloc_sz (abi.size_t_type (genv_abi σ)) |] **
                 (([| (SIZE_MAX < alloc_sz)%N |] -* Q (Vptr nullptr) free) //\\
                  (* ^^ handles when the overhead exceeds the size *)
                 Forall overhead_sz : N,
-                  [| has_type_prop (overhead_sz + alloc_sz)%N Tsize_t |] -*
+                  [| has_type_prop (overhead_sz + alloc_sz)%N (abi.size_t_type (genv_abi σ)) |] -*
                   let implicit_args :=
-                      new_implicits pass_align (overhead_sz + alloc_sz) alloc_al in
+                      new_implicits tu.(abi) pass_align (overhead_sz + alloc_sz) alloc_al in
                   letI* _, vs, ifree, free' :=
                       wp_args evaluation_order.nd [] targs (implicit_args ++ new_args) in
                   |> letI* res := wp_fptr nfty (_global new_fn.1) vs in
@@ -617,6 +660,47 @@ Module Type Expr__newdelete.
                            obj_ptr |-> new_token.R 1 (new_token.mkBase array_ty storage_base overhead_sz) -*
                            Q (Vptr obj_ptr) (free'' >*> (free' >*> free)))))
         |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty (Some array_size) oinit) Q.
+        (** [wp_operand_array_new_abi] is the axiom [wp_operand_array_new] with the ABI from [GenvAbi]. *)
+        Lemma wp_operand_array_new_abi {info} {HA : GenvAbi σ info} : forall (array_size : Expr) (oinit : option Expr)
+            new_fn (pass_align : bool) new_args aty Q targs
+            (nfty := normalize_type new_fn.2)
+            (_ : args_for <$> as_function nfty = Some targs),
+            (letI* v, free := wp_operand array_size in
+              Exists array_sizeN, [| v = Vn array_sizeN |] **
+                [| 0 <= array_sizeN |]%N **
+                Exists alloc_sz alloc_al,
+                let array_ty := Tarray aty array_sizeN in
+                [| size_of array_ty = Some alloc_sz |] **
+                [| align_of aty = Some alloc_al |] **
+                [| has_type_prop alloc_sz (abi.size_t_type info) |] **
+                (([| (SIZE_MAX < alloc_sz)%N |] -* Q (Vptr nullptr) free) //\\
+                Forall overhead_sz : N,
+                  [| has_type_prop (overhead_sz + alloc_sz)%N (abi.size_t_type info) |] -*
+                  let implicit_args :=
+                      new_implicits tu.(abi) pass_align (overhead_sz + alloc_sz) alloc_al in
+                  letI* _, vs, ifree, free' :=
+                      wp_args evaluation_order.nd [] targs (implicit_args ++ new_args) in
+                  |> letI* res := wp_fptr nfty (_global new_fn.1) vs in
+                     letI* := interp tu ifree in
+                     letI* storage_val := operand_receive "void*" res in
+                     Exists (storage_base : ptr),
+                       [| storage_val = Vptr storage_base |] **
+                       if bool_decide (storage_base = nullptr) then
+                         [| can_throw <$> tu.(symbols) !! new_fn.1 = Some exception_spec.NoThrow |] **
+                         Q (Vptr storage_base) (free' >*> free)
+                       else
+                         storage_base |-> blockR (overhead_sz + alloc_sz) 1$m **
+                         storage_base |-> alignedR (new_storage_alignment tu new_fn.1 alloc_al) **
+                         (Forall (obj_ptr : ptr),
+                           storage_base .[Tbyte ! overhead_sz] |-> alignedR alloc_al -*
+                           provides_storage
+                             (storage_base .[Tbyte ! overhead_sz])
+                             obj_ptr array_ty -*
+                           letI* free'' := wp_opt_initialize oinit array_ty obj_ptr in
+                           obj_ptr |-> new_token.R 1 (new_token.mkBase array_ty storage_base overhead_sz) -*
+                           Q (Vptr obj_ptr) (free'' >*> (free' >*> free)))))
+        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty (Some array_size) oinit) Q.
+        Proof. destruct HA as [<-]. exact: wp_operand_array_new. Qed.
 
         (* We deliberately avoid giving a reasoning principle for array-placement <<new>> since
            it is generally not used and compilers differ in the semantics.
@@ -657,15 +741,32 @@ Module Type Expr__newdelete.
         if has_virtual_dtor s then
           (* NOTE [has_virtual_dtor] could be derived from the vtable... *)
           (* In this case, use virtual dispatch to invoke the destructor. *)
-          letI* fimpl, impl_class, obj_ptr := resolve_virtual obj_ptr' cls s.(s_dtor) in
-          let r_ty := Tnamed impl_class in
-          Q obj_ptr r_ty
+          (letI* fimpl, impl_class, obj_ptr := resolve_virtual obj_ptr' cls s.(s_dtor) in
+           let r_ty := Tnamed impl_class in
+           Q obj_ptr r_ty) \\//
+          (* The most-derived class has virtual bases: dispatch does not
+             select its destructor ([dispatch.is_vdtor]); [delete] destroys
+             the complete object, and [wp_destroy_vstruct] asks for
+             [completeR]. *)
+          with_complete_obj obj_ptr' cls (fun md pd =>
+            [| is_Some (dispatch.class_decl (genv_tu σ) md ≫= fun g =>
+                 match g with Gvstruct _ => Some () | _ => None end) |] **
+            Q pd (Tnamed md))
         else
+          Q obj_ptr' (erase_qualifiers ty)
+      | Some (Gvstruct vs) =>
+        if has_virtual_dtor vs.(vs_struct) then
+          (* The most-derived class also has virtual bases; see above. *)
+          with_complete_obj obj_ptr' cls (fun md pd => Q pd (Tnamed md))
+        else
+          (* [expr.delete]/3: the static type is the dynamic type, or the
+             behavior is undefined. [wp_destroy_vstruct] asks for
+             [completeR] at [obj_ptr']. *)
           Q obj_ptr' (erase_qualifiers ty)
       | Some (Gunion u)  =>
         (* Unions cannot have [virtual] destructors: we directly invoke the destructor. *)
         Q obj_ptr' (erase_qualifiers ty)
-      | Some (Genum _ _) =>
+      | Some (Genum _ _ _) =>
         Q obj_ptr' (erase_qualifiers ty)
       (* [Gopaque] is deliberately unsupported: an opaque record does not
          say whether its destructor is <<virtual>>, so we cannot tell
@@ -690,7 +791,11 @@ Module Type Expr__newdelete.
     Proof.
       rewrite resolve_complete_obj.unlock; intros.
       iIntros "X"; repeat case_match; eauto; try solve [ iApply wp_fptr_frame; iIntros (?); eauto ].
-      iApply resolve_virtual_frame. iIntros (???); iApply "X".
+      - iIntros "[R|R]".
+        + iLeft. iApply (resolve_virtual_frame with "[X] R"). iIntros (???); iApply "X".
+        + iRight. iApply (with_complete_obj_frame with "[X] R").
+          iIntros (md pd) "[$ Q]". by iApply "X".
+      - iApply with_complete_obj_frame. iIntros (md pd). iApply "X".
     Qed.
 
     (** [delete_compat dealloc alloc] holds when the allocation type <<alloc>>
@@ -748,7 +853,7 @@ Module Type Expr__newdelete.
     letI* args , free := fun (Q : list ptr -> FreeTemps.t -> mpred) =>
       (* Add the size, if required *)
       if del_op.2.(delete_operator.size_arg) then
-         let ty := Tsize_t in
+         let ty := abi.size_t_type (genv_abi σ) in
          Forall pp : ptr, pp |-> primR ty (cQp.m 1) (Vn allocation_size) -*
          Q (pp :: args) (free >*> FreeTemps.delete None ty pp)
       else Q args free
@@ -777,7 +882,7 @@ Module Type Expr__newdelete.
         Q (pp :: args) (free >*> FreeTemps.delete None ty pp)
     in
     |> letI* p :=
-      let del_ty := delete_operator.type_for del_op.2 in
+      let del_ty := delete_operator.type_for (genv_abi σ) del_op.2 in
       wp_fptr del_ty (_global del_op.1) args in
     letI* := interp (genv_tu σ) free in
     letI* _ := operand_receive "void" p in
@@ -1039,6 +1144,6 @@ Module Type Expr__newdelete.
   End delete.
 End Expr__newdelete.
 
-Declare Module E__newdelete : Expr__newdelete.
+Declare Module E__newdelete : Expr__newdelete WPE const destroy initializers call.
 
 Export E__newdelete.

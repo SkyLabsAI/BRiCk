@@ -7,6 +7,7 @@ Require Import iris.base_logic.lib.own.
 Require Import skylabs.iris.extra.base_logic.iprop_own.
 Require Import iris.algebra.excl.
 Require Import iris.algebra.gmap.
+Require Import iris.algebra.auth.
 Require Import iris.algebra.lib.frac_auth.
 Require Import iris.bi.monpred.
 Require Import iris.bi.lib.fractional.
@@ -84,6 +85,43 @@ Section fractional.
 End fractional.
 #[local] Existing Instance gmap_own_cfrac_valid.
 
+(** The same instances for a fragment of an authoritative map. *)
+Section auth_fractional.
+  Context {K V : Type} `{Countable K}
+    `{!HasOwn PROP (authR (gmapUR K (cfractionalR V)))}.
+
+  Let frag_own γ q k v :=
+    own (A := authR (gmapUR K (cfractionalR V))) γ (◯ {[ k := cfrac q v ]}).
+  #[global] Instance cfractional_own_auth_frag γ k v :
+    CFractional (λ q, frag_own γ q k v).
+  Proof. intros q1 q2. by rewrite -own_op -auth_frag_op singleton_op cfrac_op. Qed.
+
+  #[global] Instance fractional_own_auth_frag_as_fractional γ k v q :
+    AsCFractional (frag_own γ q k v) (λ q, frag_own γ q k v) q.
+  Proof. solve_as_cfrac. Qed.
+
+  #[global] Instance auth_frag_own_agree
+    `{!Sbi PROP} `{!HasOwnValid PROP (authR (gmapUR K (cfractionalR V)))}
+    v1 v2 γ q1 q2 k :
+    Observe2 [| v1 = v2 |] (frag_own γ q1 k v1) (frag_own γ q2 k v2).
+  Proof.
+    apply: observe_2_intro_only_provable.
+    apply bi.wand_intro_r; rewrite /frag_own -own_op -auth_frag_op singleton_op.
+    rewrite own_valid internal_cmra_valid_discrete auth_frag_valid singleton_valid.
+    by iIntros "!%" => /cfrac_valid [].
+  Qed.
+
+  Instance auth_frag_own_cfrac_valid γ
+    `{!Sbi PROP} `{!HasOwnValid PROP (authR (gmapUR K (cfractionalR V)))} :
+    ∀ q k v, Observe [| cQp.frac q ≤ 1 |]%Qp (frag_own γ q k v).
+  Proof.
+    intros. apply: observe_intro_only_provable.
+    rewrite /frag_own own_valid !internal_cmra_valid_discrete auth_frag_valid singleton_valid.
+    by iIntros "!%" => /pair_valid [? _].
+  Qed.
+End auth_fractional.
+#[local] Existing Instance auth_frag_own_cfrac_valid.
+
 (** A common valid upper bound determines the value of an owned cell,
     including alternative descriptions whose fractions cannot be combined. *)
 Module CFracAgreement.
@@ -114,6 +152,18 @@ Module CFracAgreement.
     symmetry. exact (cfrac_value_included _ _ _ Hvb H2).
   Qed.
 
+  (** The fragment part of a valid element is valid and includes each
+      fragment of the element. *)
+  Lemma auth_frag_proj_included {A : ucmra} (x : A) (z : authR A) :
+    ✓ z -> ◯ x ≼ z -> ✓ view_frag_proj z /\ x ≼ view_frag_proj z.
+  Proof.
+    intros Hz [c Hc]. split.
+    - apply (auth_frag_valid (A:=A)). apply: (cmra_valid_included _ _ Hz).
+      exists (View (view_auth_proj z) ε). destruct z as [ao b].
+      rewrite /auth_frag /view_frag. split; simpl; [by rewrite left_id|by rewrite right_id].
+    - exists (view_frag_proj c). exact (proj2 Hc).
+  Qed.
+
   Section ownership.
     Context {K V : Type} `{Countable K} `{!inG Σ (gmapR K (cfractionalR V))}.
     Lemma cfrac_own_and_agree (γ : gname) (k : K) (q1 q2 : cQp.t) (v1 v2 : V) :
@@ -125,6 +175,22 @@ Module CFracAgreement.
       iPureIntro. exact (cfrac_map_common_value m k q1 q2 v1 v2 Hm H1 H2).
     Qed.
   End ownership.
+
+  Section auth_ownership.
+    Context {K V : Type} `{Countable K}
+      `{!inG Σ (authR (gmapUR K (cfractionalR V)))}.
+    Lemma cfrac_own_frag_and_agree (γ : gname) (k : K) (q1 q2 : cQp.t) (v1 v2 : V) :
+      iris.base_logic.lib.own.own γ (◯ {[ k := cfrac q1 v1 ]}) ∧
+      iris.base_logic.lib.own.own γ (◯ {[ k := cfrac q2 v2 ]}) ⊢ ⌜v1 = v2⌝.
+    Proof.
+      iIntros "H". iDestruct (own_and_total with "H") as (z) "[Hz [%H1 %H2]]".
+      iDestruct (iris.base_logic.lib.own.own_valid with "Hz") as %Hz.
+      iPureIntro.
+      destruct (auth_frag_proj_included _ _ Hz H1) as [Hm I1].
+      destruct (auth_frag_proj_included _ _ Hz H2) as [_ I2].
+      exact (cfrac_map_common_value _ k q1 q2 v1 v2 Hm I1 I2).
+    Qed.
+  End auth_ownership.
 
   Section monpred_ownership.
     Context {I : biIndex} {Σ : gFunctors} {K V : Type} `{Countable K}
@@ -138,6 +204,21 @@ Module CFracAgreement.
       rewrite !bi.absorbing_absorbingly. apply cfrac_own_and_agree.
     Qed.
   End monpred_ownership.
+
+  Section monpred_auth_ownership.
+    Context {I : biIndex} {Σ : gFunctors} {K V : Type} `{Countable K}
+      `{!inG Σ (authR (gmapUR K (cfractionalR V)))}.
+    Lemma cfrac_mpred_own_frag_and_agree (γ : gname) (k : K) (q1 q2 : cQp.t) (v1 v2 : V) :
+      <absorb> (@own (@mpredI I Σ) (authR (gmapUR K (cfractionalR V))) _ γ
+                  (◯ {[ k := cfrac q1 v1 ]})) ∧
+      <absorb> (@own (@mpredI I Σ) (authR (gmapUR K (cfractionalR V))) _ γ
+                  (◯ {[ k := cfrac q2 v2 ]})) ⊢ ⌜v1 = v2⌝.
+    Proof.
+      rewrite /own has_own_monpred_eq /has_own_monpred_def /= has_own_iprop_eq /has_own_iprop_def /=.
+      constructor=>i. rewrite !monPred_at_and !monPred_at_absorbingly !monPred_at_embed monPred_at_pure.
+      rewrite !bi.absorbing_absorbingly. apply cfrac_own_frag_and_agree.
+    Qed.
+  End monpred_auth_ownership.
 
   Section list_agreement.
     Context {PROP : bi} {A : Type}.
@@ -174,64 +255,6 @@ Import PTRS_IMPL.
 Declare Module Import VALUES_DEFS_IMPL : VALUES_INTF_FUNCTOR PTRS_IMPL.
 
 Implicit Types (p : ptr).
-
-Module BaseLayoutChecks.
-Definition valid_alignment (sz al : N) : Prop :=
-  al = (2 ^ N.log2 al)%N /\ (sz mod al = 0)%N.
-
-#[local] Instance valid_alignment_decision (sz al : N) :
-  Decision (valid_alignment sz al).
-Proof. unfold valid_alignment. solve_decision. Defined.
-
-(** Sufficient metadata for projecting complete-object pointer typing to a base.
-    This concerns pointer extent and alignment, not ownership of base bytes. *)
-Definition base_layout_compatible (σ : genv) (derived base : name) : Prop :=
-  exists dsz bsz dal bal z,
-    size_of σ (Tnamed derived) = Some dsz /\
-    size_of σ (Tnamed base) = Some bsz /\
-    @align_of σ (Tnamed derived) = Some dal /\
-    @align_of σ (Tnamed base) = Some bal /\
-    parent_offset σ derived base = Some z /\
-    (bal | dal)%N /\ (Z.of_N bal | z)%Z /\
-    (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N dsz)%Z /\
-    (z + Z.of_N bsz <= Z.of_N dsz)%Z.
-
-Definition tu_base_layout_compatible (tu : translation_unit) (derived base : name) : bool :=
-  match tu.(types) !! derived, tu.(types) !! base, parent_offset_tu tu derived base with
-  | Some (Gstruct ds), Some (Gstruct bs), Some z =>
-      bool_decide (
-        valid_alignment ds.(s_size) ds.(s_alignment) /\
-        valid_alignment bs.(s_size) bs.(s_alignment) /\
-        (bs.(s_alignment) | ds.(s_alignment))%N /\
-        (Z.of_N bs.(s_alignment) | z)%Z /\
-        (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N ds.(s_size))%Z /\
-        (z + Z.of_N bs.(s_size) <= Z.of_N ds.(s_size))%Z)
-  | _, _, _ => false
-  end.
-
-Lemma tu_base_layout_compatible_sound {σ tu} {Hσ : tu ⊧ σ} derived base :
-  tu_base_layout_compatible tu derived base = true ->
-  base_layout_compatible σ derived base.
-Proof.
-  rewrite /tu_base_layout_compatible.
-  destruct (tu.(types) !! derived) as [gd|] eqn:Hd; last discriminate.
-  destruct gd as [| |ds| | | | |]; try discriminate.
-  destruct (tu.(types) !! base) as [gb|] eqn:Hb; last discriminate.
-  destruct gb as [| |bs| | | | |]; try discriminate.
-  destruct (parent_offset_tu tu derived base) as [z|] eqn:Hz; last discriminate.
-  intros Hcheck. apply bool_decide_eq_true in Hcheck.
-  destruct Hcheck as (Hda & Hba & Hdiv & Hdz & Hnonneg & Hstrict & Hbound).
-  exists ds.(s_size), bs.(s_size), ds.(s_alignment), bs.(s_alignment), z.
-  repeat split; try assumption.
-  - exact (size_of_genv_compat tu σ derived ds Hσ Hd).
-  - exact (size_of_genv_compat tu σ base bs Hσ Hb).
-  - exact (align_of_genv_compat tu derived ds Hσ Hd Hda).
-  - exact (align_of_genv_compat tu base bs Hσ Hb Hba).
-  - exact (parent_offset_genv_compat Hz).
-Qed.
-
-End BaseLayoutChecks.
-Import BaseLayoutChecks.
 
 (** A consistency proof for [CPP_LOGIC_CLASS] *)
 Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
@@ -296,25 +319,30 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
     ; blocks_name : gname
     ; code_name : gname
     ; derivations_name : gname
+    ; strides : type -> option N
+      (* ^ the element stride of each type: one layout for the whole program.
+         Every subscript segment of a valid path uses it ([seg_uniform]), so
+         validity agrees with [o_sub σ] in every [σ] whose sizes agree with it
+         (which [type_ptr] records). *)
     }.
   Definition _cpp_ghost := cpp_ghost'.
 
   Record cppG' (Σ : gFunctors) : Type :=
     { heapGS : inG Σ (gmapR addr (cfractionalR runtime_val'))
       (* ^ this represents the contents of physical memory *)
-    ; ghost_memG : inG Σ (gmapR storage_location (cfractionalR val))
+    ; ghost_memG : inG Σ (authR (gmapUR storage_location (cfractionalR val)))
       (* ^ this represents the contents of the C++ runtime that might
          not be represented in physical memory, e.g. values stored in
          registers or temporaries on the stack *)
-    ; mem_injG : inG Σ (gmapUR storage_location (agreeR (leibnizO (option addr))))
+    ; mem_injG : inG Σ (authR (gmapUR storage_location (agreeR (leibnizO (option addr)))))
       (* ^ this carries the (compiler-supplied) mapping from C++ storage
          locations to physical memory addresses. Defined congruent aliases use
          the same location key, including for ghost-backed cells. Locations that
          are not stored in physical memory (e.g. because they are register
          allocated) are mapped to [None] *)
-    ; blocksG : inG Σ (gmapUR ptr (agreeR (leibnizO (Z * Z))))
+    ; blocksG : inG Σ (authR (gmapUR ptr (agreeR (leibnizO (Z * Z)))))
       (* ^ this represents the minimum and maximum offset of the block *)
-    ; codeG : inG Σ (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor))))
+    ; codeG : inG Σ (authR (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor)))))
       (* ^ this carries the (compiler-supplied) mapping from C++ locations
          to the code stored at that location *)
     ; derivationsG : inG Σ (gmapUR ptr (cfractionalR (leibnizO (globname * list globname))))
@@ -340,26 +368,42 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
       own (A := gmapR addr (cfractionalR runtime_val'))
         cpp_ghost.(heap_name) {[ a := cfrac q r ]}.
     Definition ghost_mem_own (p : ptr) q (v : val) : mpred :=
-      own (A := gmapR storage_location (cfractionalR val))
-        cpp_ghost.(ghost_mem_name) {[ storage_key p := cfrac q v ]}.
+      own (A := authR (gmapUR storage_location (cfractionalR val)))
+        cpp_ghost.(ghost_mem_name) (◯ {[ storage_key p := cfrac q v ]}).
     Definition mem_inj_own (p : ptr) (va : option N) : mpred :=
-      own (A := gmapUR storage_location (agreeR (leibnizO (option addr))))
-        cpp_ghost.(mem_inj_name) {[ storage_key p := to_agree va ]}.
+      own (A := authR (gmapUR storage_location (agreeR (leibnizO (option addr)))))
+        cpp_ghost.(mem_inj_name) (◯ {[ storage_key p := to_agree va ]}).
     Definition blocks_own (p : ptr) (l h : Z) : mpred :=
-      own (A := gmapUR ptr (agreeR (leibnizO (Z * Z))))
-        cpp_ghost.(blocks_name) {[ p := to_agree (l, h) ]}.
+      own (A := authR (gmapUR ptr (agreeR (leibnizO (Z * Z)))))
+        cpp_ghost.(blocks_name) (◯ {[ p := to_agree (l, h) ]}).
+    (** The authoritative parts. A state interpretation owns them. Each
+        entry of [ghost_mem_auth] keeps the fraction of the cell, because
+        a full fragment ([1$m] or [1$c]) agrees only with the same entry. *)
+    Definition ghost_mem_auth (m : gmap storage_location (cQp.t * val)) : mpred :=
+      own (A := authR (gmapUR storage_location (cfractionalR val)))
+        cpp_ghost.(ghost_mem_name) (● ((λ qv, cfrac qv.1 qv.2) <$> m)).
+    Definition mem_inj_auth (m : gmap storage_location (option addr)) : mpred :=
+      own (A := authR (gmapUR storage_location (agreeR (leibnizO (option addr)))))
+        cpp_ghost.(mem_inj_name) (● (to_agree <$> m)).
+    Definition blocks_auth (m : gmap ptr (Z * Z)) : mpred :=
+      own (A := authR (gmapUR ptr (agreeR (leibnizO (Z * Z)))))
+        cpp_ghost.(blocks_name) (● (to_agree <$> m)).
     Lemma blocks_own_range_agree p l1 h1 l2 h2 :
       blocks_own p l1 h1 ∗ blocks_own p l2 h2 ⊢ ⌜(l1,h1) = (l2,h2)⌝.
     Proof.
-      rewrite /blocks_own -own_op singleton_op.
-      rewrite own_valid internal_cmra_valid_discrete singleton_valid.
+      rewrite /blocks_own -own_op -auth_frag_op singleton_op.
+      rewrite own_valid internal_cmra_valid_discrete auth_frag_valid singleton_valid.
       by iIntros "!%" => /= /to_agree_op_inv_L.
     Qed.
 
     Definition _code_own (p : ptr) (f : Func + Method + Ctor + Dtor) : mpred :=
       own cpp_ghost.(code_name)
-        (A := gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor))))
-        {[ p := to_agree f ]}.
+        (A := authR (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor)))))
+        (◯ {[ p := to_agree f ]}).
+    Definition code_auth (m : gmap ptr (Func + Method + Ctor + Dtor)) : mpred :=
+      own cpp_ghost.(code_name)
+        (A := authR (gmapUR ptr (agreeR (leibnizO (Func + Method + Ctor + Dtor)))))
+        (● (to_agree <$> m)).
     Definition derivation_own (p : ptr) q (l : globname) (mdc : list globname) : mpred :=
       own (A := gmapUR ptr (cfractionalR (leibnizO (globname * list globname))))
         cpp_ghost.(derivations_name) {[ p := cfrac q (l, mdc) ]}.
@@ -405,6 +449,9 @@ End SimpleCPP_VIRTUAL.
 Module SimpleCPP.
   Include SimpleCPP_BASE.
   Include SimpleCPP_VIRTUAL.
+  (** [Rep] and its definitions for the pointers of this model. *)
+  Include REP_DEFS PTRS_IMPL.
+  Include REP_THEORY PTRS_IMPL.
 
   Definition runtime_val := runtime_val'.
 
@@ -416,10 +463,10 @@ Module SimpleCPP.
     Axiom live_alloc_id_timeless : forall aid, Timeless (live_alloc_id aid).
     #[global] Existing Instance live_alloc_id_timeless.
 
-    Definition live_ptr (p : ptr) :=
-      default False%I (live_alloc_id <$> ptr_alloc_id p).
-    Axiom nullptr_live : |-- live_ptr nullptr.
-    Typeclasses Opaque live_ptr.
+    Definition liveR : Rep :=
+      as_Rep (fun p => default False%I (live_alloc_id <$> ptr_alloc_id p)).
+    Axiom _at_liveR_nullptr : |-- nullptr |-> liveR.
+    Typeclasses Opaque liveR.
 
     (** pointer validity *)
     (** Pointers past the end of an object/array can be valid; see
@@ -597,83 +644,7 @@ Module SimpleCPP.
             by rewrite Z.add_0_r.
           + by rewrite fmap_app foldr_app /=.
       Qed.
-      Lemma raw_path_valid_subscript_increase vt root l h prefix ty n d m delta z :
-        raw_path_valid pred.Strict root l h
-          (prefix ++ raw_offset_collapse [(o_sub_ ty n,d)]) ->
-        eval_raw_offset (prefix ++ raw_offset_collapse [(o_sub_ ty n,d)]) = Some z ->
-        0 <= delta ->
-        (z + delta < h \/ (vt = pred.Relaxed /\ z + delta = h)) ->
-        raw_path_valid vt root l h
-          (prefix ++ raw_offset_collapse [(o_sub_ ty m,d+delta)]).
-      Proof.
-        intros Hpath Hz Hdelta Hbound.
-        have Hpre := raw_path_valid_prefix _ _ _ _ _ _ Hpath.
-        destruct (raw_path_valid_end _ _ _ _ _ Hpre)
-          as (zp & vp & Ep & Ap & Np & Rp).
-        destruct (raw_path_valid_end _ _ _ _ _ Hpath)
-          as (zi & vi & Ei & Ai & Ni & Ri).
-        rewrite Hz in Ei. injection Ei as <-.
-        rewrite eval_subscript_collapse Ep in Hz. injection Hz as Hz.
-        rewrite fold_subscript_collapse in Ai.
-        destruct (fold_offset_vaddr_increase_tail (snd <$> prefix) (root_ptr_vaddr root)
-          d (d+delta) vi ltac:(lia) Ai) as (vj & Aj & Ej).
-        have Nj : vj <> 0%N by lia.
-        have Rj : l <= zp + (d+delta) < h \/
-            (vt = pred.Relaxed /\ zp + (d+delta) = h).
-        { destruct Ri as [Ri|[Hbad _]]; last discriminate.
-          destruct Hbound as [Hb|[Hvt Hb]]; [left|right]; split; try assumption; lia. }
-        destruct (decide (m=0 /\ d+delta=0)) as [Hzero|Hnon].
-        - have Etail : raw_offset_collapse [(o_sub_ ty m,d+delta)] = [].
-          { by rewrite /= /offset_seg_cons decide_True. }
-          rewrite Etail app_nil_r. destruct vt; first exact Hpre.
-          exact (raw_path_valid_weaken _ _ _ _ Hpre).
-        - have Etail : raw_offset_collapse [(o_sub_ ty m,d+delta)] =
-              [(o_sub_ ty m,d+delta)].
-          { by rewrite /= /offset_seg_cons decide_False. }
-          rewrite Etail.
-          apply (raw_path_valid_snoc vt root l h prefix _ (zp + (d+delta)) vj);
-            try assumption.
-          + rewrite eval_raw_offset_app Ep.
-            change (liftM2 Z.add (Some zp) (Some (d+delta+0)) = Some (zp+(d+delta))).
-            by rewrite Z.add_0_r.
-          + by rewrite fmap_app foldr_app /=.
-      Qed.
     End subscript_interpolation.
-
-    Lemma raw_path_valid_base_increase vt root l h path derived base z0 z :
-      raw_offset_collapse path = path ->
-      raw_path_valid pred.Strict root l h path ->
-      eval_raw_offset path = Some z0 ->
-      (0 <= z)%Z ->
-      ((z0 + z < h)%Z \/ (vt = pred.Relaxed /\ (z0 + z = h)%Z)) ->
-      raw_path_valid vt root l h
-        (raw_offset_collapse (path ++ [(o_base_ derived base,z)])).
-    Proof.
-      intros Hwf Hpath E0 Hz Hb.
-      destruct (raw_offset_collapse_base_snoc path derived base z Hwf (ex_intro _ z0 E0))
-        as [(prefix & Epre & E)|E]; rewrite E.
-      - have Hpre : raw_path_valid pred.Strict root l h prefix.
-        { apply (raw_path_valid_prefix pred.Strict root l h prefix
-            [(o_derived_ base derived,(-z)%Z)]). by rewrite -Epre. }
-        destruct vt; [exact Hpre|by apply raw_path_valid_weaken].
-      - destruct (raw_path_valid_end _ _ _ _ _ Hpath)
-          as (z' & va0 & Ez & A0 & N0 & R0).
-        rewrite E0 in Ez. injection Ez as <-.
-        have Azero :
-          foldr (fun off ova => ova ≫= offset_vaddr off)
-            (root_ptr_vaddr root ≫= offset_vaddr 0) (snd <$> path) = Some va0.
-        { destruct root; simpl in *; by rewrite offset_vaddr_0. }
-        destruct (fold_offset_vaddr_increase_tail (snd <$> path)
-          (root_ptr_vaddr root) 0 z va0 Hz Azero) as (va & Ava & Hsum).
-        apply (raw_path_valid_snoc vt root l h path _ (z0+z)%Z va); try done.
-        + rewrite eval_raw_offset_app E0 /=.
-          change (Some (z0+(z+0))%Z = Some (z0+z)%Z).
-          by rewrite Z.add_0_r.
-        + by rewrite fmap_app foldr_app /=.
-        + lia.
-        + destruct R0 as [R0|[Hbad _]]; last discriminate.
-          destruct Hb as [Hb|[-> Hb]]; [left; lia|by right].
-    Qed.
 
     Lemma raw_path_valid_vaddr {resolve : genv} vt root l h off :
       raw_path_valid vt root l h (proj1_sig off) ->
@@ -685,8 +656,292 @@ Module SimpleCPP.
       by rewrite /ptr_vaddr fold_offset_vaddr_defined Hz.
     Qed.
 
+    (** ** Strides and past-the-end validity
+
+        Every subscript segment [(o_sub_ ty m, e)] of a valid path is
+        _uniform_: [e = m * s] for the stride [s] that [cpp_ghost.(strides)]
+        records for [ty]. Without it, a path built with a genv that disagrees
+        on a size (e.g. the segment [(o_sub_ ty 0, 16)], from merging
+        subscripts at two strides) breaks interpolation ([_valid_ptr_sub])
+        once past-the-end validity follows the pointer's path. *)
+    Definition seg_uniform (st : type -> option N) (seg : offset_seg) : Prop :=
+      match seg with
+      | (o_sub_ ty m, e) => exists s, st ty = Some s /\ e = (m * Z.of_N s)%Z
+      | _ => True
+      end.
+    Definition path_uniform (st : type -> option N) (path : raw_offset) : Prop :=
+      List.Forall (seg_uniform st) path.
+
+    (** Past-the-end validity follows the pointer's path
+        (SkyLabsAI/BRiCk#572): [pre ++ [(o_sub_ ty m, m * s)]] with [m >= 1]
+        is (relaxed) valid when element [m - 1] is strictly valid, even if its
+        address lies outside the allocation. A base subobject with virtual
+        bases can stick out of its complete object. This implies nothing about
+        the bytes between element [m - 1] and the past-the-end address. *)
+    Definition past_end_valid (st : type -> option N) (root : root_ptr) (l h : Z)
+        (path : raw_offset) : Prop :=
+      exists pre ty m s,
+        path = pre ++ [(o_sub_ ty m, (m * Z.of_N s)%Z)] /\ (1 <= m)%Z /\
+        st ty = Some s /\
+        raw_path_valid Strict root l h
+          (pre ++ raw_offset_collapse [(o_sub_ ty (m-1), ((m-1) * Z.of_N s)%Z)]) /\
+        exists va, foldr (fun off ova => ova ≫= offset_vaddr off)
+          (root_ptr_vaddr root) (snd <$> path) = Some va /\ va <> 0%N.
+
+    (** [raw_path_valid] still means "inside the allocation"; [path_valid]
+        adds uniform strides and the past-the-end case. *)
+    Definition path_valid (st : type -> option N) (vt : validity_type)
+        (root : root_ptr) (l h : Z) (path : raw_offset) : Prop :=
+      path_uniform st path /\
+      (raw_path_valid vt root l h path \/
+        (vt = Relaxed /\ past_end_valid st root l h path)).
+
+    Lemma collapse_sub_single ty a d :
+      raw_offset_collapse [(o_sub_ ty a, d)] =
+        if decide (a = 0 /\ d = 0)%Z then [] else [(o_sub_ ty a, d)].
+    Proof. rewrite /= /offset_seg_cons. by case_decide. Qed.
+
+    Lemma path_uniform_app st xs ys :
+      path_uniform st (xs ++ ys) <-> path_uniform st xs /\ path_uniform st ys.
+    Proof. apply Forall_app. Qed.
+
+    Lemma path_valid_end st vt root l h path :
+      path_valid st vt root l h path ->
+      (exists z, eval_raw_offset path = Some z) /\
+      exists va, foldr (fun off ova => ova ≫= offset_vaddr off)
+        (root_ptr_vaddr root) (snd <$> path) = Some va /\ va <> 0%N.
+    Proof.
+      intros [_ [Hraw|[_ (pre & ty & m & s & -> & _ & _ & Hel & Hva)]]].
+      - destruct (raw_path_valid_end _ _ _ _ _ Hraw) as (z & va & Hz & Hva & Hnz & _).
+        split; [by exists z|by exists va].
+      - split; last done.
+        destruct (raw_path_valid_end _ _ _ _ _ Hel) as (z & _ & Hz & _).
+        rewrite eval_subscript_collapse in Hz.
+        destruct (eval_raw_offset pre) as [zp|] eqn:Ep; last done.
+        exists (zp + m * Z.of_N s)%Z. rewrite eval_raw_offset_app Ep.
+        cbn. f_equal. lia.
+    Qed.
+
+    Lemma path_valid_vaddr {resolve : genv} st vt root l h off :
+      path_valid st vt root l h (proj1_sig off) ->
+      exists va, @ptr_vaddr resolve (offset_ptr root off) = Some va /\ va <> 0%N.
+    Proof.
+      intros Hpath. destruct (path_valid_end _ _ _ _ _ _ Hpath) as [[z Hz] (va & Hva & Hnz)].
+      exists va. split; last done.
+      by rewrite /ptr_vaddr fold_offset_vaddr_defined Hz.
+    Qed.
+
+    Lemma path_valid_weaken st root l h path :
+      path_valid st Strict root l h path -> path_valid st Relaxed root l h path.
+    Proof.
+      intros [Hu [Hr|[Hbad _]]]; last discriminate.
+      split; first done. left. by apply raw_path_valid_weaken.
+    Qed.
+
+    Lemma path_valid_strict st root l h path :
+      path_valid st Strict root l h path <->
+      path_uniform st path /\ raw_path_valid Strict root l h path.
+    Proof.
+      split.
+      - intros [? [?|[? _]]]; [done|discriminate].
+      - intros [??]. split; [done|by left].
+    Qed.
+
+    Lemma path_valid_snoc_prefix st vt root l h prefix seg :
+      path_valid st vt root l h (prefix ++ [seg]) ->
+      path_uniform st prefix /\ raw_path_valid Strict root l h prefix.
+    Proof.
+      intros [Hu Hv]. split; first by apply path_uniform_app in Hu as [? _].
+      destruct Hv as [Hraw|[_ (pre & ty & m & s & E & _ & _ & Hel & _)]].
+      - apply (raw_path_valid_strict_prefix vt root l h prefix [seg]); [done|exact Hraw].
+      - apply app_inj_tail in E as [-> _].
+        exact (raw_path_valid_prefix _ _ _ _ _ _ Hel).
+    Qed.
+
+    Lemma path_valid_field_prefix st vt root l h prefix f z :
+      path_valid st vt root l h (prefix ++ [(o_field_ f, z)]) ->
+      path_valid st vt root l h prefix.
+    Proof.
+      intros [Hu Hv]. split; first by apply path_uniform_app in Hu as [? _].
+      destruct Hv as [Hraw|[_ (pre & ty & m & s & E & _)]].
+      - left. exact (raw_path_valid_prefix _ _ _ _ _ _ Hraw).
+      - apply app_inj_tail in E as [_ E]. discriminate.
+    Qed.
+
+    Lemma path_valid_raw st vt root l h path :
+      path_uniform st path -> raw_path_valid vt root l h path ->
+      path_valid st vt root l h path.
+    Proof. intros. split; [done|by left]. Qed.
+
+    (** *** Subscript families
+        [prefix ++ raw_offset_collapse [(o_sub_ T (n+x), z + sz * x)]] is
+        element [x] of a family of subscripts ([offset_subscript_decompose]). *)
+    Section subscript_family.
+      #[local] Open Scope Z_scope.
+      Context (st : type -> option N) (root : root_ptr) (l h : Z)
+        (prefix : raw_offset) (T : type) (n z : Z) (sz : N).
+
+      Lemma family_tail x :
+        prefix ++ raw_offset_collapse [(o_sub_ T (n+x), z + Z.of_N sz * x)] =
+          if decide (n+x = 0 /\ z + Z.of_N sz * x = 0) then prefix
+          else prefix ++ [(o_sub_ T (n+x), z + Z.of_N sz * x)].
+      Proof. rewrite collapse_sub_single. case_decide; by rewrite ?app_nil_r. Qed.
+
+      Lemma family_seg_uniform x :
+        path_uniform st (prefix ++ raw_offset_collapse [(o_sub_ T (n+x), z + Z.of_N sz * x)]) ->
+        path_uniform st prefix /\
+        (n+x = 0 /\ z + Z.of_N sz * x = 0 \/
+          exists s, st T = Some s /\ z + Z.of_N sz * x = (n+x) * Z.of_N s).
+      Proof.
+        rewrite family_tail. case_decide as Hc.
+        { intros Hp. split; [done|by left]. }
+        intros [Hp Hs]%path_uniform_app. split; first done. right.
+        inversion Hs as [|?? Hseg]. exact Hseg.
+      Qed.
+
+      (** Two uniform members of a family fix its stride and anchor. *)
+      Lemma family_stride i k :
+        i < k ->
+        path_uniform st (prefix ++ raw_offset_collapse [(o_sub_ T (n+i), z + Z.of_N sz * i)]) ->
+        path_uniform st (prefix ++ raw_offset_collapse [(o_sub_ T (n+k), z + Z.of_N sz * k)]) ->
+        z = n * Z.of_N sz /\ st T = Some sz.
+      Proof.
+        intros Hik [_ Hi]%family_seg_uniform [_ Hk]%family_seg_uniform.
+        destruct Hi as [[Hi1 Hi2]|(si & Hsi & Ei)];
+          destruct Hk as [[Hk1 Hk2]|(sk & Hsk & Ek)].
+        - lia.
+        - have Hz : z = n * Z.of_N sz by nia.
+          split; first done. rewrite Hsk. f_equal.
+          have : (n+k) * Z.of_N sk = (n+k) * Z.of_N sz by nia. nia.
+        - have Hz : z = n * Z.of_N sz by nia.
+          split; first done. rewrite Hsi. f_equal.
+          have : (n+i) * Z.of_N si = (n+i) * Z.of_N sz by nia. nia.
+        - rewrite Hsi in Hsk. injection Hsk as <-.
+          have Hs : Z.of_N si = Z.of_N sz by nia.
+          split; first nia. rewrite Hsi. f_equal. lia.
+      Qed.
+
+      (** With the stride fixed, the past-the-end case of member [x] is the
+          strict validity of member [x - 1]. *)
+      Lemma family_reduce vt x :
+        z = n * Z.of_N sz -> st T = Some sz ->
+        raw_path_valid Strict root l h prefix ->
+        path_valid st vt root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+x), z + Z.of_N sz * x)]) ->
+        raw_path_valid vt root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+x), z + Z.of_N sz * x)]) \/
+        raw_path_valid Strict root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+(x-1)), z + Z.of_N sz * (x-1))]).
+      Proof.
+        intros Hz Hst Hpre [_ [Hraw|[-> (pre & ty & m & s & E & Hm & Hs & Hel & _)]]];
+          first by left.
+        move: E. rewrite family_tail. case_decide as Hc.
+        - intros _. left. by apply raw_path_valid_weaken.
+        - intros E. apply app_inj_tail in E as [<- E].
+          injection E as Ety Em Ee. subst ty.
+          rewrite Hst in Hs. injection Hs as <-. right.
+          have -> : n + (x-1) = m - 1 by lia.
+          have -> : z + Z.of_N sz * (x-1) = (m - 1) * Z.of_N sz by nia.
+          exact Hel.
+      Qed.
+
+      Lemma path_valid_subscript_interpolate vt1 vt2 vt i j k :
+        i <= j < k ->
+        (vt = Strict -> (0 < sz)%N) ->
+        path_valid st vt1 root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+i), z + Z.of_N sz * i)]) ->
+        path_valid st vt2 root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+k), z + Z.of_N sz * k)]) ->
+        path_valid st vt root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+j), z + Z.of_N sz * j)]).
+      Proof.
+        intros Hijk Hpos Hi Hk.
+        destruct (family_stride i k ltac:(lia) (proj1 Hi) (proj1 Hk)) as [Hz Hst].
+        have [Hpu Hpre] : path_uniform st prefix /\ raw_path_valid Strict root l h prefix.
+        { destruct (decide (n+i = 0 /\ z + Z.of_N sz * i = 0)) as [Hc|Hc].
+          - move: Hk. rewrite family_tail decide_False; last lia.
+            apply path_valid_snoc_prefix.
+          - move: Hi. rewrite family_tail decide_False //.
+            apply path_valid_snoc_prefix. }
+        have Ui := family_reduce vt1 i Hz Hst Hpre Hi.
+        have Uk := family_reduce vt2 k Hz Hst Hpre Hk.
+        have Hj : raw_path_valid vt root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+j), z + Z.of_N sz * j)]).
+        { destruct Uk as [Rk|Rk].
+          - destruct Ui as [Ri|Ri].
+            + exact (raw_path_valid_subscript_interpolate vt1 vt2 vt root l h
+                prefix T n z sz i j k Hijk Hpos Ri Rk).
+            + exact (raw_path_valid_subscript_interpolate Strict vt2 vt root l h
+                prefix T n z sz (i-1) j k ltac:(lia) Hpos Ri Rk).
+          - destruct (decide (j = k-1)) as [->|Hne].
+            + destruct vt; [exact Rk|by apply raw_path_valid_weaken].
+            + destruct Ui as [Ri|Ri].
+              * exact (raw_path_valid_subscript_interpolate vt1 Strict vt root l h
+                  prefix T n z sz i j (k-1) ltac:(lia) Hpos Ri Rk).
+              * exact (raw_path_valid_subscript_interpolate Strict Strict vt root l h
+                  prefix T n z sz (i-1) j (k-1) ltac:(lia) Hpos Ri Rk). }
+        split; last by left.
+        rewrite family_tail. case_decide; first done.
+        apply path_uniform_app. split; first done.
+        constructor; last constructor. exists sz. split; first done. nia.
+      Qed.
+
+      (** A strictly valid member gives a valid next member: the
+          past-the-end pointer of an object follows its path. *)
+      Lemma path_valid_sub_one :
+        st T = Some sz ->
+        path_valid st Strict root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+0), z + Z.of_N sz * 0)]) ->
+        path_valid st Relaxed root l h
+          (prefix ++ raw_offset_collapse [(o_sub_ T (n+1), z + Z.of_N sz * 1)]).
+      Proof.
+        intros Hst H0.
+        have [Hu0 Hr0] := proj1 (path_valid_strict _ _ _ _ _) H0.
+        destruct (family_seg_uniform 0 Hu0) as [Hpu Hc0].
+        have Hz : z = n * Z.of_N sz.
+        { destruct Hc0 as [[??]|(s & Hs & E)]; first nia.
+          rewrite Hst in Hs. injection Hs as <-. nia. }
+        destruct (decide (0 <= n)) as [Hn|Hn].
+        - (* past the end of member [0] *)
+          destruct (raw_path_valid_end _ _ _ _ _ Hr0) as (z0 & va0 & _ & A0 & N0 & _).
+          rewrite fold_subscript_collapse in A0.
+          destruct (fold_offset_vaddr_increase_tail (snd <$> prefix) (root_ptr_vaddr root)
+            (z + Z.of_N sz * 0) (z + Z.of_N sz * 1) va0 ltac:(lia) A0) as (va1 & A1 & E1).
+          rewrite -(fold_subscript_collapse prefix T (n+1) (z + Z.of_N sz * 1)) in A1.
+          rewrite family_tail decide_False in A1; last lia.
+          have Ee : z + Z.of_N sz * 1 = (n + 1) * Z.of_N sz by nia.
+          split.
+          { rewrite family_tail decide_False; last lia.
+            apply path_uniform_app. split; first done.
+            constructor; last constructor. exists sz. split; first done. nia. }
+          right. split; first done.
+          exists prefix, T, (n+1), sz.
+          rewrite family_tail decide_False; last lia. rewrite Ee. rewrite Ee in A1.
+          split; first done. split; first lia. split; first done.
+          split; last (exists va1; split; [done|lia]).
+          move: Hr0. have -> : n + 1 - 1 = n + 0 by lia.
+          have -> : (n + 0) * Z.of_N sz = z + Z.of_N sz * 0 by nia.
+          done.
+        - (* before the start of the family: interpolate up to [prefix] *)
+          have Hpre : raw_path_valid Strict root l h prefix.
+          { move: Hr0. rewrite family_tail decide_False; last lia.
+            intros Hr. exact (raw_path_valid_strict_prefix Strict root l h prefix
+              [(o_sub_ T (n + 0), z + Z.of_N sz * 0)] ltac:(done) Hr). }
+          have Hk : path_valid st Strict root l h
+            (prefix ++ raw_offset_collapse [(o_sub_ T (n+(-n)), z + Z.of_N sz * (-n))]).
+          { rewrite family_tail decide_True; last nia. split; [done|by left]. }
+          destruct (decide (n = -1)) as [Hn1|Hn1].
+          + rewrite family_tail decide_True; last nia.
+            apply path_valid_weaken. split; [done|by left].
+          + exact (path_valid_subscript_interpolate Strict Strict Relaxed 0 1 (-n)
+              ltac:(lia) ltac:(discriminate) H0 Hk).
+      Qed.
+    End subscript_family.
+
     (** Non-null validity uses a range owned at the canonical allocation root,
-        non-null provenance, and prefix validity. Physical storage is separate:
+        non-null provenance, and [path_valid]: prefix validity, uniform
+        strides, and past-the-end pointers that follow the pointer's path.
+        Physical storage is separate:
         [mem_inj_own p None] continues to represent ghost cells. *)
     Definition _valid_ptr vt (p : ptr) : mpred :=
       [| p = nullptr /\ vt = Relaxed |] \\//
@@ -695,7 +950,7 @@ Module SimpleCPP.
         | offset_ptr root off =>
             Exists l h, blocks_own (lift_root_ptr root) l h **
               [| exists aid, root_ptr_alloc_id root = Some aid /\ aid <> null_alloc_id |] **
-              [| raw_path_valid vt root l h (proj1_sig off) |]
+              [| path_valid cpp_ghost.(strides) vt root l h (proj1_sig off) |]
         end.
     Notation strict_valid_ptr := (_valid_ptr Strict).
     Notation valid_ptr := (_valid_ptr Relaxed).
@@ -717,7 +972,7 @@ Module SimpleCPP.
       destruct p as [|root off]; first by iDestruct "H" as %[].
       iDestruct "H" as (l h) "(_ & %Haid & %Hpath)".
       iPureIntro. right. split; first exact Haid.
-      exact (raw_path_valid_vaddr _ _ _ _ _ Hpath).
+      exact (path_valid_vaddr _ _ _ _ _ _ Hpath).
     Qed.
 
     Lemma same_address_eq_null p tv :
@@ -746,7 +1001,7 @@ Module SimpleCPP.
       iRight. destruct p as [|root off]; first done.
       iDestruct "H" as (l h) "(B & %Haid & %Hpath)".
       iExists l, h. iFrame "B". iSplit; first done.
-      iPureIntro. by apply raw_path_valid_weaken.
+      iPureIntro. by apply path_valid_weaken.
     Qed.
 
     Lemma _valid_ptr_alloc_id vt p :
@@ -778,8 +1033,7 @@ Module SimpleCPP.
       - iPureIntro. by exists 0%Z.
       - destruct p as [|root off]; first by iDestruct "H" as %[].
         iDestruct "H" as (l h) "(_ & _ & %Hpath)".
-        destruct (Hpath (proj1_sig off) [] (eq_sym (app_nil_r _)))
-          as (z & va & Hz & _).
+        destruct (path_valid_end _ _ _ _ _ _ Hpath) as [[z Hz] _].
         iPureIntro. by exists z.
     Qed.
 
@@ -934,9 +1188,9 @@ Module SimpleCPP.
         | Tnum sz sgn =>
           match v with
           | Vint v =>
-            in_Z_to_bytes_bounds (int_rank.bitsize sz) sgn v /\
-            vs = Z_to_bytes (int_rank.bitsize sz) sgn v
-          | Vundef => pure_encodes_undef (int_rank.bitsize sz) vs
+            in_Z_to_bytes_bounds (int_rank.bitsize (genv_abi σ) sz) sgn v /\
+            vs = Z_to_bytes (int_rank.bitsize (genv_abi σ) sz) sgn v
+          | Vundef => pure_encodes_undef (int_rank.bitsize (genv_abi σ) sz) vs
           | _ => False
           end
         | Tvoid => v = Vvoid /\ vs = [Rundef]
@@ -1028,7 +1282,7 @@ Module SimpleCPP.
         pure_encodes t v vs ->
           length vs = match encoding_type t with
                       | Tvoid | Tbool => 1
-                      | Tnum sz _ => int_rank.bytesNat sz
+                      | Tnum sz _ => int_rank.bytesNat (genv_abi σ) sz
                       | Tchar_ ct => N.to_nat (char_type.bytesN ct)
                       | Tfloat_ ft => bitsize.bytesNat (float_type.bitsize ft)
 
@@ -1049,6 +1303,8 @@ Module SimpleCPP.
         all: try by destruct f.
         all: try (erewrite length_pure_encodes_undef; eauto; by destruct sz).
         all: try (erewrite length_pure_encodes_undef; eauto; by destruct f).
+        - rewrite length_Z_to_bytes. by rewrite int_rank.bytesNat_ok.
+        - erewrite length_pure_encodes_undef; last eassumption. by rewrite int_rank.bytesNat_ok.
         - rewrite length_Z_to_bytes. by destruct t0.
         - erewrite length_pure_encodes_undef; last eassumption. by destruct t0.
       Qed.
@@ -1060,9 +1316,9 @@ Module SimpleCPP.
         move=> /length_encodes ->. have ?: 1 > 0 by exact: le_n.
         case: (encoding_type t) => *; simpl; try solve [ lia | exact: bytesNat_pos ].
         all: lazymatch goal with
-             | |- context [int_rank.bytesNat ?x] => destruct x
+             | |- context [int_rank.bytesNat _ ?x] => destruct x
              | |- context [char_type.bytesN ?x] => destruct x
-             end; compute; lia.
+             end; simpl; try destruct (abi.long_size (genv_abi σ)); compute; lia.
       Qed.
 
       #[global] Instance Inj_aptr: Inj eq eq aptr.
@@ -1118,7 +1374,7 @@ Module SimpleCPP.
       <absorb> (val_ p v1 q1) ∧ <absorb> (val_ p v2 q2) ⊢ ⌜v1 = v2⌝.
     Proof.
       rewrite /val_ /ghost_mem_own.
-      apply CFracAgreement.cfrac_mpred_own_and_agree.
+      apply CFracAgreement.cfrac_mpred_own_frag_and_agree.
     Qed.
 
     #[global] Instance val_cfrac_valid a v :
@@ -1238,8 +1494,8 @@ Module SimpleCPP.
       Observe2 [| oa1 = oa2 |] (mem_inj_own p oa1) (mem_inj_own p oa2).
     Proof.
       apply /observe_2_intro_persistent /bi.wand_intro_r.
-      rewrite -own_op singleton_op.
-      rewrite own_valid internal_cmra_valid_discrete singleton_valid.
+      rewrite -own_op -auth_frag_op singleton_op.
+      rewrite own_valid internal_cmra_valid_discrete auth_frag_valid singleton_valid.
       by iIntros "!%" => /= /to_agree_op_inv_L.
     Qed.
 
@@ -1529,7 +1785,7 @@ Module SimpleCPP.
       - by apply val_and_agree.
     Qed.
 
-    (* Needed by tptsto_cfractional *)
+    (* Needed by tptstoR_cfractional *)
     #[local] Instance oaddr_encodes_fractional t oa p v :
       CFractional (λ q, oaddr_encodes t q oa p v).
     Proof. rewrite /oaddr_encodes. destruct oa; [apply _ | exact (val_cfractional p v)]. Qed.
@@ -1556,64 +1812,88 @@ Module SimpleCPP.
     Proof. by rewrite code_own_strict_valid strict_valid_valid. Qed.
     Typeclasses Opaque code_own.
 
-    (** Code assertions are closed under [ObjValue_ler]: [code_at f p]
+    (** Code assertions are closed under [ObjValue_ler]: [p |-> func_atR f]
         holds if [p] runs code described by some [f' ≥ f]. *)
-    Definition code_at {_ : genv} (f : Func) (p : ptr) : mpred :=
-      Exists f', [| ObjValue_ler (Ofunction f) (Ofunction f') |] ** code_own p (inl (inl (inl f'))).
-    Definition method_at {_ : genv} (m : Method) (p : ptr) : mpred :=
-      Exists m', [| ObjValue_ler (Omethod m) (Omethod m') |] ** code_own p (inl (inl (inr m'))).
-    Definition ctor_at {_ : genv} (c : Ctor) (p : ptr) : mpred :=
-      Exists c', [| ObjValue_ler (Oconstructor c) (Oconstructor c') |] ** code_own p (inl (inr c')).
-    Definition dtor_at {_ : genv} (d : Dtor) (p : ptr) : mpred :=
-      Exists d', [| ObjValue_ler (Odestructor d) (Odestructor d') |] ** code_own p (inr d').
+    Definition func_atR {_ : genv} (f : Func) : Rep :=
+      as_Rep (fun p => Exists f', [| ObjValue_ler (Ofunction f) (Ofunction f') |] ** code_own p (inl (inl (inl f')))).
+    Definition method_atR {_ : genv} (m : Method) : Rep :=
+      as_Rep (fun p => Exists m', [| ObjValue_ler (Omethod m) (Omethod m') |] ** code_own p (inl (inl (inr m')))).
+    Definition ctor_atR {_ : genv} (c : Ctor) : Rep :=
+      as_Rep (fun p => Exists c', [| ObjValue_ler (Oconstructor c) (Oconstructor c') |] ** code_own p (inl (inr c'))).
+    Definition dtor_atR {_ : genv} (d : Dtor) : Rep :=
+      as_Rep (fun p => Exists d', [| ObjValue_ler (Odestructor d) (Odestructor d') |] ** code_own p (inr d')).
 
-    Instance code_at_persistent : forall f p, Persistent (code_at f p) := _.
-    Instance code_at_affine : forall f p, Affine (code_at f p) := _.
-    Instance code_at_timeless : forall f p, Timeless (code_at f p) := _.
+    Instance func_atR_persistent : forall f, Persistent (func_atR f) := _.
+    Instance func_atR_affine : forall f, Affine (func_atR f) := _.
+    Instance func_atR_timeless : forall f, Timeless (func_atR f) := _.
 
-    Instance method_at_persistent : forall f p, Persistent (method_at f p) := _.
-    Instance method_at_affine : forall f p, Affine (method_at f p) := _.
-    Instance method_at_timeless : forall f p, Timeless (method_at f p) := _.
+    Instance method_atR_persistent : forall f, Persistent (method_atR f) := _.
+    Instance method_atR_affine : forall f, Affine (method_atR f) := _.
+    Instance method_atR_timeless : forall f, Timeless (method_atR f) := _.
 
-    Instance ctor_at_persistent : forall f p, Persistent (ctor_at f p) := _.
-    Instance ctor_at_affine : forall f p, Affine (ctor_at f p) := _.
-    Instance ctor_at_timeless : forall f p, Timeless (ctor_at f p) := _.
+    Instance ctor_atR_persistent : forall f, Persistent (ctor_atR f) := _.
+    Instance ctor_atR_affine : forall f, Affine (ctor_atR f) := _.
+    Instance ctor_atR_timeless : forall f, Timeless (ctor_atR f) := _.
 
-    Instance dtor_at_persistent : forall f p, Persistent (dtor_at f p) := _.
-    Instance dtor_at_affine : forall f p, Affine (dtor_at f p) := _.
-    Instance dtor_at_timeless : forall f p, Timeless (dtor_at f p) := _.
+    Instance dtor_atR_persistent : forall f, Persistent (dtor_atR f) := _.
+    Instance dtor_atR_affine : forall f, Affine (dtor_atR f) := _.
+    Instance dtor_atR_timeless : forall f, Timeless (dtor_atR f) := _.
 
-    Axiom code_at_live   : forall f p, code_at f p |-- live_ptr p.
-    Axiom method_at_live : forall f p, method_at f p |-- live_ptr p.
-    Axiom ctor_at_live   : forall f p, ctor_at f p |-- live_ptr p.
-    Axiom dtor_at_live   : forall f p, dtor_at f p |-- live_ptr p.
+    Axiom func_atR_live   : forall f, func_atR f |-- liveR.
+    Axiom method_atR_live : forall f, method_atR f |-- liveR.
+    Axiom ctor_atR_live   : forall f, ctor_atR f |-- liveR.
+    Axiom dtor_atR_live   : forall f, dtor_atR f |-- liveR.
 
     Section with_genv.
-      Lemma code_at_strict_valid f p : code_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma method_at_strict_valid f p : method_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma ctor_at_strict_valid f p : ctor_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
-      Lemma dtor_at_strict_valid f p : dtor_at f p |-- strict_valid_ptr p.
-      Proof. iDestruct 1 as (??) "C". by iApply code_own_strict_valid. Qed.
+      Lemma _at_func_atR_strict_valid f p : p |-> func_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /func_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_method_atR_strict_valid f p : p |-> method_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /method_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_ctor_atR_strict_valid f p : p |-> ctor_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /ctor_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
+      Lemma _at_dtor_atR_strict_valid f p : p |-> dtor_atR f |-- strict_valid_ptr p.
+      Proof.
+        rewrite /dtor_atR _at_as_Rep.
+        iDestruct 1 as (??) "C". by iApply code_own_strict_valid.
+      Qed.
 
-      Lemma code_at_mono f f' p :
+      Lemma func_atR_mono f f' :
         ObjValue_ler (Ofunction f) (Ofunction f') ->
-        code_at f' p |-- code_at f p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma method_at_mono m m' p :
+        func_atR f' |-- func_atR f.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /func_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma method_atR_mono m m' :
         ObjValue_ler (Omethod m) (Omethod m') ->
-        method_at m' p |-- method_at m p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma ctor_at_mono c c' p :
+        method_atR m' |-- method_atR m.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /method_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma ctor_atR_mono c c' :
         ObjValue_ler (Oconstructor c) (Oconstructor c') ->
-        ctor_at c' p |-- ctor_at c p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
-      Lemma dtor_at_mono d d' p :
+        ctor_atR c' |-- ctor_atR c.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /ctor_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
+      Lemma dtor_atR_mono d d' :
         ObjValue_ler (Odestructor d) (Odestructor d') ->
-        dtor_at d' p |-- dtor_at d p.
-      Proof. iIntros (?). iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans. Qed.
+        dtor_atR d' |-- dtor_atR d.
+      Proof.
+        iIntros (?). apply Rep_entails_at => p. rewrite /dtor_atR !_at_as_Rep.
+        iDestruct 1 as (??) "C". iExists _; iFrame. iPureIntro. by etrans.
+      Qed.
     End with_genv.
 
     (** physical representation of pointers.
@@ -1627,16 +1907,84 @@ Module SimpleCPP.
     Lemma pinned_ptr_null : |-- pinned_ptr 0 nullptr.
     Proof. iSplit; by [iApply valid_ptr_nullptr | iLeft]. Qed.
 
+    (** The past-the-end pointer of a strictly valid pointer follows its path. *)
+    Lemma strict_valid_ptr_sub_one ty p sz :
+      size_of σ ty = Some sz -> cpp_ghost.(strides) (sub_type ty) = Some sz ->
+      strict_valid_ptr p ⊢ valid_ptr (p ,, o_sub σ ty 1).
+    Proof.
+      intros Hsz Hst. iIntros "V".
+      iDestruct (_valid_ptr_offset_defined with "V") as %Hdef.
+      destruct p as [|root off]; first contradiction.
+      rewrite /_valid_ptr.
+      iDestruct "V" as "[[_ %Hbad]|V]"; first discriminate.
+      iDestruct "V" as (l h) "(B & %Haid & %Hpath)".
+      iRight. rewrite _dot.unlock /DOT_dot /=.
+      iExists l, h. iFrame "B". iSplit; first done.
+      iPureIntro.
+      destruct (offset_subscript_decompose σ off ty sz Hdef Hsz)
+        as (prefix & n & d & _ & _ & _ & E).
+      have Ezero := E 0%Z.
+      have Eid : off ,, o_id = off.
+      { rewrite _dot.unlock /DOT_dot. apply __o_dot_id. }
+      rewrite (o_sub_0 σ ty (ex_intro _ sz Hsz)) Eid in Ezero.
+      have E1 := E 1%Z.
+      rewrite _dot.unlock /DOT_dot /= in E1.
+      rewrite Ezero in Hpath. rewrite E1.
+      exact (path_valid_sub_one _ _ _ _ prefix (sub_type ty) n d sz Hst Hpath).
+    Qed.
+
+    (** ** Subobjects
+        [subobj σ ty o ty'] says that an object of (normalized, [sub_type])
+        type [ty] has a subobject of type [ty'] at offset [o]: itself, an
+        array element, a non-virtual base ([class_derives], which covers
+        classes with virtual bases), recursively, or a byte of its object
+        representation when [ty] is class-free. A class at a potentially
+        overlapping position may own fewer than [sizeof] bytes
+        (SkyLabsAI/BRiCk#571), so class types get no byte subobjects.
+        [intro.object]/10 places every subobject, even an empty one, inside
+        the storage of its complete object: each is strictly valid. *)
+    Inductive subobj (resolve : genv) : type -> offset -> type -> Prop :=
+    | subobj_here ty : subobj resolve ty o_id ty
+    | subobj_elem ety n (i : N) o ty' :
+      (i < n)%N -> subobj resolve (sub_type ety) o ty' ->
+      subobj resolve (Tarray ety n) (o_sub resolve ety (Z.of_N i) ,, o) ty'
+    | subobj_base cls b o ty' :
+      @class_derives resolve cls [b] -> subobj resolve (Tnamed b) o ty' ->
+      subobj resolve (Tnamed cls) (o_base resolve cls b ,, o) ty'
+    | subobj_byte ty sz (i : N) :
+      class_free_type ty -> size_of resolve ty = Some sz -> (i < sz)%N ->
+      subobj resolve ty (o_sub resolve Tbyte (Z.of_N i)) Tbyte.
+
+    Lemma sub_type_erase ty : sub_type (erase_qualifiers ty) = sub_type ty.
+    Proof. by rewrite /sub_type erase_qualifiers_idemp. Qed.
+
+    Lemma class_free_type_erase ty :
+      class_free_type (erase_qualifiers ty) = class_free_type ty.
+    Proof. move: ty. fix IH 1 => ty. destruct ty; cbn; auto. Qed.
+
+    Lemma class_free_type_strip ty :
+      class_free_type (strip_realigned ty) = class_free_type ty.
+    Proof. move: ty. fix IH 1 => ty. destruct ty; cbn; auto. Qed.
+
+    Lemma class_free_type_sub_type ty :
+      class_free_type (sub_type ty) = class_free_type ty.
+    Proof. by rewrite /sub_type class_free_type_strip class_free_type_erase. Qed.
+
+    (** Every subobject is strictly valid, and the program's stride for its
+        type is its size. *)
+    Definition subobjs_ok {resolve : genv} (ty : type) (p : ptr) : mpred :=
+      □ (∀ o ty', [| subobj resolve (sub_type ty) o ty' |] -∗
+          strict_valid_ptr (p ,, o) ** [| cpp_ghost.(strides) ty' = size_of resolve ty' |]).
+
+    (** [type_ptr] no longer includes [valid_ptr (p ,, o_sub ty 1)]: that
+        follows from [strict_valid_ptr p] and the stride
+        ([strict_valid_ptr_sub_one]), and says nothing about the bytes before
+        it. *)
     Definition type_ptr {resolve : genv} (ty : type) (p : ptr) : mpred :=
       [| p <> nullptr |] **
       [| aligned_ptr_ty ty p |] **
       [| is_Some (size_of resolve ty) |] **
-
-      strict_valid_ptr p ** valid_ptr (p ,, o_sub resolve ty 1).
-      (* TODO: inline valid_ptr, and assert validity of the range, like we should do in tptsto!
-      For 0-byte objects, should we assert ownership of one byte, to get character pointers? *)
-      (* [alloc_own (alloc_id p) (l, h) **
-      [| l <= ptr_addr p <= ptr_addr (p ,, o_sub resolve ty 1) <= h |]] *)
+      strict_valid_ptr p ** subobjs_ok ty p.
 
     Instance type_ptr_persistent σ p ty : Persistent (type_ptr ty p) := _.
     Instance type_ptr_affine σ p ty : Affine (type_ptr ty p) := _.
@@ -1653,69 +2001,27 @@ Module SimpleCPP.
       type_ptr ty p |-- strict_valid_ptr p.
     Proof. iDestruct 1 as "(_ & _ & _ & $ & _)". Qed.
 
+    Lemma type_ptr_stride ty p :
+      type_ptr ty p |-- [| cpp_ghost.(strides) (sub_type ty) = size_of σ ty |].
+    Proof.
+      iDestruct 1 as "(_ & _ & _ & _ & #S)".
+      iDestruct ("S" $! o_id (sub_type ty) with "[%]") as "[_ %Hst]".
+      { apply subobj_here. }
+      iPureIntro. by rewrite Hst size_of_sub_type.
+    Qed.
+
     Lemma type_ptr_valid_plus_one ty p :
-      (* size_of resolve ty = Some sz -> *)
       type_ptr ty p |--
       valid_ptr (p ,, o_sub σ ty 1).
-    Proof. iDestruct 1 as "(_ & _ & _ & _ & $)". Qed.
+    Proof.
+      iIntros "#T".
+      iDestruct (type_ptr_stride with "T") as %Hst.
+      iDestruct "T" as "(_ & _ & [%sz %Hsz] & V & _)".
+      iApply (strict_valid_ptr_sub_one ty p sz Hsz with "V"). by rewrite Hst.
+    Qed.
 
     Section subscript_validity.
       #[local] Open Scope Z_scope.
-      Lemma type_ptr_subscript_valid ty p sz elem esz (i : Z) vt :
-        size_of σ ty = Some sz ->
-        size_of σ elem = Some esz ->
-        0 <= Z.of_N esz * i <= Z.of_N sz ->
-        (vt = pred.Strict -> Z.of_N esz * i = 0 \/ Z.of_N esz * i < Z.of_N sz) ->
-        type_ptr ty p ⊢ _valid_ptr vt (p ,, o_sub σ elem i).
-      Proof.
-        intros Hsz Hes Hrange Hstrict.
-        iDestruct 1 as "(_ & _ & _ & V0 & V1)".
-        iDestruct (_valid_ptr_offset_defined with "V0") as %Hdef.
-        destruct p as [|root off]; first contradiction.
-        rewrite /_valid_ptr.
-        iDestruct "V0" as "[[_ %Hbad]|V0]"; first discriminate.
-        iDestruct "V0" as (l h) "(B0 & %Haid & %Hpath)".
-        iDestruct "V1" as "[[%Hnull _]|V1]".
-        { exfalso. apply (f_equal ptr_alloc_id) in Hnull.
-          rewrite _dot.unlock /DOT_dot /= in Hnull.
-          destruct Haid as (aid & Haid & Hneq).
-          rewrite Hnull in Haid. injection Haid as <-. contradiction. }
-        rewrite _dot.unlock /DOT_dot /=.
-        iDestruct "V1" as (l' h') "(B1 & _ & %Hend)".
-        iDestruct (blocks_own_range_agree with "[$B0 $B1]") as %Erange.
-        injection Erange as <- <-.
-        iRight. iExists l, h. iFrame "B0". iSplit; first done.
-        iPureIntro.
-        destruct (raw_path_valid_end _ _ _ _ _ Hpath)
-          as (z0 & va0 & E0 & A0 & N0 & R0).
-        destruct (raw_path_valid_end _ _ _ _ _ Hend)
-          as (z1 & va1 & E1 & A1 & N1 & R1).
-        have Eend := eval_offset_dot σ off (o_sub σ ty 1) z0 (Z.of_N sz * 1)
-          E0 (eval_o_sub' σ ty 1 sz Hsz).
-        rewrite _dot.unlock /DOT_dot /eval_offset /= in Eend.
-        rewrite Eend in E1. injection E1 as <-.
-        have Hb : z0 + Z.of_N esz * i < h \/
-            (vt = pred.Relaxed /\ z0 + Z.of_N esz * i = h).
-        { destruct vt.
-          - have Hs := Hstrict eq_refl. left. destruct Hs as [Hs|Hs].
-            + destruct R0 as [R0|[Hbad _]]; [lia|discriminate].
-            + destruct R1 as [R1|[_ R1]]; lia.
-          - destruct (decide (z0 + Z.of_N esz * i < h)) as [Hlt|Hlt];
-              first by left.
-            right. split; first done. destruct R1 as [R1|[_ R1]]; lia. }
-        destruct (offset_subscript_decompose σ off elem esz Hdef Hes)
-          as (prefix & n & d & _ & _ & _ & E).
-        have Ezero := E 0.
-        have Eid : off ,, o_id = off.
-        { rewrite _dot.unlock /DOT_dot. apply __o_dot_id. }
-        rewrite (o_sub_0 σ elem (ex_intro _ esz Hes)) Eid in Ezero.
-        rewrite ?Z.add_0_r ?Z.mul_0_r ?Z.add_0_r in Ezero.
-        rewrite _dot.unlock /DOT_dot /= in E.
-        rewrite Ezero in Hpath, E0. rewrite E.
-        exact (raw_path_valid_subscript_increase vt root l h prefix
-          (sub_type elem) n d (n+i) (Z.of_N esz * i) z0
-          Hpath E0 (proj1 Hrange) Hb).
-      Qed.
       Lemma aligned_ptr_ty_subscript resolve p ty sz i `{!RealignOk ty} :
         size_of resolve ty = Some sz ->
         @aligned_ptr_ty resolve ty p ->
@@ -1775,8 +2081,8 @@ Module SimpleCPP.
     Lemma type_ptr_erase : forall ty p,
         type_ptr ty p -|- type_ptr (erase_qualifiers ty) p.
     Proof.
-      rewrite /type_ptr; intros.
-      by rewrite -aligned_ptr_ty_erase_qualifiers size_of_erase_qualifiers o_sub_erase.
+      rewrite /type_ptr /subobjs_ok; intros.
+      by rewrite -aligned_ptr_ty_erase_qualifiers size_of_erase_qualifiers sub_type_erase.
     Qed.
 
     Lemma type_ptr_aligned_pure ty p :
@@ -1787,77 +2093,335 @@ Module SimpleCPP.
       [| aligned_ptr_ty ty p |] ** type_ptr (Trealigned n ty) p -|-
       [| aligned_ptr_ty (Trealigned n ty) p |] ** type_ptr ty p.
     Proof.
-      rewrite /type_ptr o_sub_realigned. cbn [size_of].
+      rewrite /type_ptr /subobjs_ok. cbn [size_of].
+      change (sub_type (Trealigned n ty)) with (sub_type ty).
       by iSplit; iIntros "(% & % & % & % & $ & $)".
     Qed.
 
     Lemma type_ptr_size ty p : type_ptr ty p |-- [| is_Some (size_of σ ty) |].
     Proof. iDestruct 1 as "(_ & _ & % & _)"; eauto. Qed.
 
+    (** ** Building [type_ptr]
+        Converses of the projections ([type_ptr_o_base], [type_ptr_o_sub],
+        [type_ptr_obj_repr_byte]): an object's [type_ptr] follows from its
+        own strict validity, its stride, and the [type_ptr] of its direct
+        subobjects. *)
+    Lemma type_ptr_byte_intro p :
+      cpp_ghost.(strides) Tbyte = Some 1%N ->
+      strict_valid_ptr p ⊢ type_ptr Tbyte p.
+    Proof.
+      intros Hst. iIntros "#V".
+      iDestruct (strict_valid_ptr_nonnull_alloc_id with "V") as %(aid & Haid & Hneq).
+      rewrite /type_ptr. iSplit.
+      { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
+        injection Haid as <-. contradiction. }
+      iSplit.
+      { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
+      iSplit; first (iPureIntro; by exists 1%N).
+      iFrame "V". iIntros "!>" (o ty') "%Hsub".
+      change (sub_type Tbyte) with Tbyte in Hsub.
+      inversion Hsub as [? Ho Hty|? ? ? ? ? ? ? Ho|? ? ? ? ? ? Ho|? sz' i' _ Hsz' Hi' Ho Hty]; subst.
+      - rewrite offset_ptr_id. iFrame "V". iPureIntro. by rewrite Hst.
+      - have Esz : sz' = 1%N.
+        { have Hb : size_of σ Tbyte = Some 1%N by done.
+          rewrite Hb in Hsz'. by injection Hsz'. }
+        subst sz'. have -> : i' = 0%N by lia.
+        rewrite o_sub_0; last by exists 1%N.
+        rewrite offset_ptr_id. iFrame "V". iPureIntro. by rewrite Hst.
+    Qed.
+
+    Lemma type_ptr_named_intro cls p sz :
+      size_of σ (Tnamed cls) = Some sz ->
+      cpp_ghost.(strides) (Tnamed cls) = Some sz ->
+      aligned_ptr_ty (Tnamed cls) p ->
+      strict_valid_ptr p **
+      □ (∀ b, [| class_derives cls [b] |] -∗ type_ptr (Tnamed b) (p ,, o_base σ cls b))
+      ⊢ type_ptr (Tnamed cls) p.
+    Proof.
+      intros Hsz Hst Hal. iIntros "[#V #Bs]".
+      iDestruct (strict_valid_ptr_nonnull_alloc_id with "V") as %(aid & Haid & Hneq).
+      rewrite /type_ptr. iSplit.
+      { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
+        injection Haid as <-. contradiction. }
+      iSplit; first done.
+      iSplit; first (iPureIntro; by exists sz).
+      iFrame "V". iIntros "!>" (o ty') "%Hsub".
+      change (sub_type (Tnamed cls)) with (Tnamed cls) in Hsub.
+      inversion Hsub as [? Ho Hty|? ? ? ? ? ? ? Ho|? b o' ? Hder Hsub' Ho|? ? ? Hcf]; subst.
+      - rewrite offset_ptr_id. iFrame "V". iPureIntro. by rewrite Hst Hsz.
+      - iDestruct ("Bs" $! b with "[%//]") as "(_ & _ & _ & _ & #S)".
+        rewrite offset_ptr_dot. iApply "S". done.
+      - done.
+    Qed.
+
+    Lemma type_ptr_array_intro ety n p esz :
+      size_of σ (Tarray ety n) = Some (n * esz)%N ->
+      cpp_ghost.(strides) (Tarray (erase_qualifiers ety) n) = Some (n * esz)%N ->
+      (class_free_type ety -> (0 < n * esz)%N -> cpp_ghost.(strides) Tbyte = Some 1%N) ->
+      aligned_ptr_ty (Tarray ety n) p ->
+      strict_valid_ptr p **
+      □ (∀ i : N, [| (i < n)%N |] -∗ type_ptr ety (p ,, o_sub σ ety (Z.of_N i))) **
+      □ (∀ i : N, [| class_free_type ety /\ (i < n * esz)%N |] -∗
+          strict_valid_ptr (p ,, o_sub σ Tbyte (Z.of_N i)))
+      ⊢ type_ptr (Tarray ety n) p.
+    Proof.
+      intros Hsz Hst Hbyte Hal. iIntros "(#V & #Es & #Bs)".
+      iDestruct (strict_valid_ptr_nonnull_alloc_id with "V") as %(aid & Haid & Hneq).
+      rewrite /type_ptr. iSplit.
+      { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
+        injection Haid as <-. contradiction. }
+      iSplit; first done.
+      iSplit; first (iPureIntro; by exists (n * esz)%N).
+      iFrame "V". iIntros "!>" (o ty') "%Hsub".
+      change (sub_type (Tarray ety n)) with (Tarray (erase_qualifiers ety) n) in Hsub.
+      inversion Hsub as [? Ho Hty|? ? i o' ? Hi Hsub' Ho|? ? ? ? ? ? Ho|? sz i Hcf Hsz' Hi Ho Hty];
+        subst.
+      - rewrite offset_ptr_id. iFrame "V". iPureIntro.
+        change (Tarray (erase_qualifiers ety) n) with (erase_qualifiers (Tarray ety n)) in Hst |- *.
+        by rewrite Hst size_of_erase_qualifiers Hsz.
+      - iDestruct ("Es" $! i with "[%//]") as "(_ & _ & _ & _ & #S)".
+        rewrite offset_ptr_dot o_sub_erase. iApply "S".
+        iPureIntro. by rewrite -sub_type_erase.
+      - have Esz : sz = (n * esz)%N.
+        { change (Tarray (erase_qualifiers ety) n) with (erase_qualifiers (Tarray ety n)) in Hsz'.
+          rewrite size_of_erase_qualifiers Hsz in Hsz'. by injection Hsz'. }
+        subst sz.
+        have Hcf' : class_free_type ety by rewrite -class_free_type_erase.
+        iSplit; first (iApply "Bs"; iPureIntro; split; [exact Hcf'|lia]).
+        iPureIntro. rewrite Hbyte //; lia.
+    Qed.
+
 
 
     (* todo(gmm): this isn't accurate, but it is sufficient to show that the axioms are
     instantiatable. *)
-    Definition mdc_path {_ : genv} (this : globname) (most_derived : list globname)
-               (q : cQp.t) (p : ptr) : mpred :=
-      strict_valid_ptr p ** derivation_own p q this most_derived.
+    Definition derivationR {_ : genv} (cls : globname) (mdc : list globname)
+               (q : cQp.t) : Rep :=
+      as_Rep (fun p => strict_valid_ptr p ** derivation_own p q cls mdc).
 
-    Instance mdc_path_cfractional this mdc : CFractional1 (mdc_path this mdc) := _.
-    Lemma mdc_path_cfrac_valid : forall cls path,
-      CFracValid1 (mdc_path cls path).
-    Proof. intros cls path. solve_cfrac_valid. Qed.
-    Instance mdc_path_timeless this mdc q p : Timeless (mdc_path this mdc q p) := _.
-    Instance mdc_path_strict_valid this mdc q p : Observe (strict_valid_ptr p) (mdc_path this mdc q p).
-    Proof. refine _. Qed.
-    Instance mdc_path_agree cls1 cls2 q1 q2 p mdc1 mdc2 :
-      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |] (mdc_path cls1 mdc1 q1 p) (mdc_path cls2 mdc2 q2 p).
+    Instance derivationR_cfractional cls mdc : CFractional (derivationR cls mdc).
+    Proof. rewrite /derivationR. apply _. Qed.
+    Instance derivationR_cfrac_valid cls mdc : CFracValid0 (derivationR cls mdc).
+    Proof. rewrite /derivationR. solve_cfrac_valid. Qed.
+    Instance derivationR_timeless cls mdc q : Timeless (derivationR cls mdc q).
+    Proof. rewrite /derivationR. apply _. Qed.
+    Instance _at_derivationR_strict_valid this mdc q p :
+      Observe (strict_valid_ptr p) (p |-> derivationR this mdc q).
+    Proof. rewrite /derivationR _at_as_Rep. apply _. Qed.
+    Instance derivationR_agree cls1 cls2 q1 q2 mdc1 mdc2 :
+      Observe2 [| mdc1 = mdc2 /\ cls1 = cls2 |]
+        (derivationR cls1 mdc1 q1) (derivationR cls2 mdc2 q2).
     Proof.
-      rewrite /mdc_path.
+      rewrite /derivationR. apply as_Rep_only_provable_observe_2 => p.
+      apply observe_2_intro_only_provable.
       iIntros "[_ A] [_ B]".
       iDestruct (observe_2 [| _ = _ |] with "A B") as %Heq; inversion Heq; eauto.
     Qed.
 
-    (** this allows you to forget an object mdc_path, necessary for doing
+    (** this allows you to forget an object derivation, necessary for doing
         placement [new] over an existing object.
      *)
-    Theorem mdc_path_forget : forall mdc this p,
-        mdc_path this mdc 1$m p |-- |={↑pred_ns}=> mdc_path this nil 1$m p.
+    Theorem derivationR_forget : forall mdc this,
+        derivationR this mdc 1$m |-- |={↑pred_ns}=> derivationR this nil 1$m.
     Proof.
-      rewrite /mdc_path; intros.
+      intros. apply Rep_entails_at => p.
+      rewrite _at_fupd /derivationR !_at_as_Rep.
       iIntros "[$ D]".
       iDestruct (own_update with "D") as ">$"; eauto.
       by apply singleton_update, cmra_update_exclusive.
     Qed.
 
-    Definition tptsto (t : type) (q : cQp.t) (p : ptr) (v : val) : mpred :=
-      [| p <> nullptr |] ** [| is_heap_type t |] **
-      Exists (oa : option addr),
-        type_ptr t p ** (* use the appropriate ghost state instead *)
-        mem_inj_own p oa **
-        oaddr_encodes t q oa p v ** has_type_or_undef v t.
-    (* TODO: [tptsto] should not include [type_ptr] wholesale, but its
-    pieces in the new model, replacing [mem_inj_own], and [tptsto_type_ptr]
+    (** *** The location of virtual bases *)
+    (** [is_class_step os] is true when [os] is a base-class step or a
+        derived-class step. *)
+    Definition is_class_step (os : offset_seg) : bool :=
+      match os.1 with
+      | o_base_ _ _ | o_derived_ _ _ => true
+      | _ => false
+      end.
+
+    (** [strip_class_steps xs] removes the class steps at the end of [xs].
+        The last step of an offset is at the end of its list. *)
+    Fixpoint strip_class_steps (xs : raw_offset) : raw_offset :=
+      match xs with
+      | [] => []
+      | x :: xs =>
+        match strip_class_steps xs with
+        | [] => if is_class_step x then [] else [x]
+        | ys => x :: ys
+        end
+      end.
+
+    #[local] Lemma strip_class_steps_app (xs ys : raw_offset) :
+      List.Forall (fun y => is_class_step y = true) ys ->
+      strip_class_steps (xs ++ ys) = strip_class_steps xs.
+    Proof.
+      intros Hys. induction xs as [|x xs IH]; simpl.
+      - induction Hys as [|y ys Hy _ IHys]; first done.
+        by rewrite /= IHys Hy.
+      - by rewrite IH.
+    Qed.
+
+    #[local] Lemma strip_class_steps_split (xs : raw_offset) :
+      exists ys, List.Forall (fun y => is_class_step y = true) ys /\
+        xs = strip_class_steps xs ++ ys.
+    Proof.
+      induction xs as [|x xs (ys & Hys & Exs)]; first by exists [].
+      simpl. destruct (strip_class_steps xs) as [|a s] eqn:Es.
+      - destruct (is_class_step x) eqn:Ex.
+        + exists (x :: ys). split; first by constructor. by rewrite Exs.
+        + exists ys. split; first done. by rewrite {1}Exs.
+      - exists ys. split; first done. by rewrite {1}Exs.
+    Qed.
+
+    (** [offset_seg_cons x] reads only the first item of a non-empty list,
+        unless [x] is an invalid step. *)
+    #[local] Lemma offset_seg_cons_head (x a : offset_seg) :
+      (forall r, offset_seg_cons x (a :: r) = offset_seg_cons x [a] ++ r) \/
+      x.1 = o_invalid_.
+    Proof.
+      destruct x as [[f|ty n|d b|b d|] off]; [left..|by right]; intros r;
+        destruct a as [[f'|ty' n'|d' b'|b' d'|] off'];
+        rewrite /offset_seg_cons; repeat case_decide; reflexivity.
+    Qed.
+
+    #[local] Lemma strip_class_steps_cons_class (x : offset_seg) (l : raw_offset) :
+      List.Forall (fun y => is_class_step y = true) l ->
+      strip_class_steps (offset_seg_cons x l) = strip_class_steps (offset_seg_cons x []).
+    Proof.
+      intros Hl. destruct l as [|a l]; first done.
+      apply Forall_cons in Hl as [Ha Hl].
+      destruct (offset_seg_cons_head x a) as [Hx|Hx].
+      - rewrite Hx. rewrite strip_class_steps_app; last exact Hl.
+        destruct a as [[| | | |] off']; simpl in Ha; try discriminate Ha.
+        all: destruct x as [[f|ty n|d b|b d|] off].
+        all: rewrite /offset_seg_cons; repeat case_decide; reflexivity.
+      - destruct x as [xr off]; simpl in Hx; subst xr. reflexivity.
+    Qed.
+
+    (** Two lists with the same [strip_class_steps] keep this property
+        when [offset_seg_cons] adds the same step to them. *)
+    #[local] Lemma strip_class_steps_offset_seg_cons (x : offset_seg) (l1 l2 : raw_offset) :
+      strip_class_steps l1 = strip_class_steps l2 ->
+      strip_class_steps (offset_seg_cons x l1) = strip_class_steps (offset_seg_cons x l2).
+    Proof.
+      intros Es.
+      destruct (strip_class_steps_split l1) as (t1 & Ht1 & E1).
+      destruct (strip_class_steps_split l2) as (t2 & Ht2 & E2).
+      rewrite -Es in E2. move: (strip_class_steps l1) E1 E2 => s E1 E2.
+      subst l1 l2. destruct s as [|a s].
+      { rewrite !app_nil_l.
+        rewrite (strip_class_steps_cons_class x t1 Ht1) (strip_class_steps_cons_class x t2 Ht2).
+        reflexivity. }
+      destruct (offset_seg_cons_head x a) as [Hpre|Hx].
+      - rewrite -!app_comm_cons (Hpre (s ++ t1)) (Hpre (s ++ t2)) !app_assoc.
+        rewrite (strip_class_steps_app _ t1 Ht1) (strip_class_steps_app _ t2 Ht2).
+        reflexivity.
+      - destruct x as [xr off]; simpl in Hx; subst xr. reflexivity.
+    Qed.
+
+    (** A class step at the end of an offset does not change its
+        [strip_class_steps] after normalization. *)
+    #[local] Lemma strip_class_steps_collapse_snoc (xs : raw_offset) (s : offset_seg) :
+      is_class_step s = true ->
+      strip_class_steps (raw_offset_collapse (xs ++ [s])) =
+        strip_class_steps (raw_offset_collapse xs).
+    Proof.
+      intros Hs. induction xs as [|x xs IH]; simpl.
+      - destruct s as [[| | | |] ?]; simpl in Hs; try discriminate Hs; reflexivity.
+      - exact: strip_class_steps_offset_seg_cons.
+    Qed.
+
+    (** [vbase_root p] is [p] without the class steps at its end. A base
+        subobject of [p] and [p] have the same [vbase_root]. *)
+    Definition vbase_root (p : ptr) : ptr :=
+      match p with
+      | invalid_ptr_ => invalid_ptr_
+      | offset_ptr r o =>
+        offset_ptr r (raw_offset_collapse (strip_class_steps (`o)) ↾
+          raw_offset_collapse_involutive _)
+      end.
+
+    #[local] Lemma vbase_root_o_base {resolve : genv} p cls base :
+      directly_derives resolve cls base ->
+      vbase_root (p ,, o_base resolve cls base) = vbase_root p.
+    Proof.
+      intros [z Hz]. destruct p as [|r o].
+      { rewrite _dot.unlock /DOT_dot /=. reflexivity. }
+      have E := offset_base_raw resolve o cls base z Hz.
+      rewrite _dot.unlock /DOT_dot /= in E |- *.
+      f_equal. apply (sig_eq_pi _) => /=. rewrite E. f_equal.
+      have Hwf : raw_offset_collapse (`o) = `o := proj2_sig o.
+      rewrite strip_class_steps_collapse_snoc; last reflexivity.
+      rewrite Hwf. reflexivity.
+    Qed.
+
+    (* As for [derivationR], this isn't accurate, but it is sufficient to show
+       that the laws are instantiatable: nothing in [CPP_LOGIC] introduces
+       [vbase_ptr]. The location of a virtual base is a function of
+       [vbase_root p], thus a base subobject of [p] shares it with [p]
+       ([vbase_ptr_o_base]). *)
+    Definition vbase_ptr {_ : genv} (cls vbase : globname) (p pvb : ptr) : mpred :=
+      (* [valid_ptr nullptr] only makes the definition depend on the logic,
+         as its signature requires. *)
+      [| pvb = vbase_root p |] ** valid_ptr nullptr.
+
+    Instance vbase_ptr_persistent cls vbase p pvb :
+      Persistent (vbase_ptr cls vbase p pvb) := _.
+    Instance vbase_ptr_affine cls vbase p pvb :
+      Affine (vbase_ptr cls vbase p pvb) := _.
+    Instance vbase_ptr_timeless cls vbase p pvb :
+      Timeless (vbase_ptr cls vbase p pvb) := _.
+    Instance vbase_ptr_agree cls vbase p pvb1 pvb2 :
+      Observe2 [| pvb1 = pvb2 |] (vbase_ptr cls vbase p pvb1) (vbase_ptr cls vbase p pvb2).
+    Proof. rewrite /vbase_ptr. iIntros "[-> _] [-> _]". auto. Qed.
+    Lemma vbase_ptr_o_base cls base vb p pvb :
+      directly_derives σ cls base -> vb ∈ class_vbases σ.(genv_tu) base ->
+      vbase_ptr cls vb p pvb |-- vbase_ptr base vb (p ,, o_base σ cls base) pvb.
+    Proof. intros Hd _. by rewrite /vbase_ptr vbase_root_o_base. Qed.
+
+    Definition tptstoR (ty : type) (q : cQp.t) (v : val) : Rep :=
+      as_Rep (fun p =>
+        [| p <> nullptr |] ** [| is_heap_type ty |] **
+        type_ptr ty p ** (* use the appropriate ghost state instead *)
+        has_type_or_undef v ty **
+        Exists (oa : option addr),
+          mem_inj_own p oa ** oaddr_encodes ty q oa p v).
+    (* TODO: [tptstoR] should not include [type_ptr] wholesale, but its
+    pieces in the new model, replacing [mem_inj_own], and [_at_tptstoR_type_ptr]
     should be proved properly. *)
 
-    #[global] Instance tptsto_valid_type
-      : forall (t : type) (q : cQp.t) (a : ptr) (v : val),
-        Observe [| is_heap_type t |] (tptsto t q a v).
-    Proof. rewrite /tptsto; refine _. Qed.
+    #[global] Instance tptstoR_heap_type
+      : forall (ty : type) (q : cQp.t) (v : val),
+        Observe [| is_heap_type ty |] (tptstoR ty q v).
+    Proof. rewrite /tptstoR; refine _. Qed.
 
-    #[global] Instance tptsto_type_ptr : forall ty q p v,
-        Observe (type_ptr ty p) (tptsto ty q p v) := _.
+    Lemma _at_tptstoR_type_ptr : forall ty q p v,
+        Observe (type_ptr ty p) (p |-> tptstoR ty q v).
+    Proof. intros. rewrite /tptstoR _at_as_Rep. apply _. Qed.
 
     (* TODO (JH): We shouldn't be axiomatizing this in our model in the long-run *)
-    Axiom tptsto_live : forall ty (q : cQp.t) p v,
-      tptsto ty q p v |-- live_ptr p ** True.
+    Axiom tptstoR_live : forall ty (q : cQp.t) v,
+      tptstoR ty q v |-- liveR ** True.
 
-    #[global] Instance tptsto_nonnull_obs ty q a :
-      Observe False (tptsto ty q nullptr a).
-    Proof. iDestruct 1 as (Hne) "_". naive_solver. Qed.
+    (* TODO: an axiom of this model. Ghost cells ([mem_inj_own p None]) are
+    keyed by allocation and offset, not by address, so two allocations at the
+    same address have separate cells. A model that keys the cells of pointers
+    with an address by that address proves it. *)
+    Axiom _at_tptstoR_same_address_frac : forall ty1 ty2 q1 q2 p1 p2 v1 v2,
+      same_address p1 p2 ->
+      Observe2 [| (cQp.frac q1 + cQp.frac q2 ≤ 1)%Qp |]
+        (p1 |-> tptstoR ty1 q1 v1) (p2 |-> tptstoR ty2 q2 v2).
 
-    Theorem tptsto_nonnull ty q a :
-      tptsto ty q nullptr a |-- False.
-    Proof. rewrite tptsto_nonnull_obs. iDestruct 1 as "[]". Qed.
+    #[global] Instance _at_tptstoR_nonnull_obs ty q v :
+      Observe False (nullptr |-> tptstoR ty q v).
+    Proof.
+      rewrite /tptstoR _at_as_Rep. iDestruct 1 as (Hne) "_". naive_solver.
+    Qed.
+
+    Theorem _at_tptstoR_nonnull ty q v :
+      nullptr |-> tptstoR ty q v |-- False.
+    Proof. rewrite _at_tptstoR_nonnull_obs. iDestruct 1 as "[]". Qed.
 
     #[local] Lemma oaddr_encodes_realigned n ty q oa p v :
       is_heap_type (Trealigned n ty) ->
@@ -1869,96 +2433,112 @@ Module SimpleCPP.
       by rewrite /oaddr_encodes /addr_encodes /encodes /pure_encodes Henc.
     Qed.
 
-    Lemma tptsto_realigned n ty q p v :
-      [| aligned_ptr_ty ty p |] ** tptsto (Trealigned n ty) q p v -|-
+    Lemma _at_tptstoR_realigned n ty q p v :
+      [| aligned_ptr_ty ty p |] ** p |-> tptstoR (Trealigned n ty) q v -|-
       [| aligned_ptr_ty (Trealigned n ty) p /\ is_heap_type (Trealigned n ty) |] **
-        tptsto ty q p v.
+        p |-> tptstoR ty q v.
     Proof.
-      rewrite /tptsto. iSplit.
-      - iIntros "(%Hal & %Hnn & %Hh & %oa & T & M & E & H)".
+      rewrite /tptstoR !_at_as_Rep. iSplit.
+      - iIntros "(%Hal & %Hnn & %Hh & T & H & %oa & M & E)".
         have [Hht _] := is_heap_type_realigned _ _ Hh.
         iDestruct (bi.equiv_entails_1_1 _ _ (type_ptr_realigned n ty p) with "[$T]")
           as "[%Hal' T]"; first by iPureIntro.
-        iRevert "E H".
         rewrite oaddr_encodes_realigned // /has_type_or_undef has_type_realigned.
-        iIntros "E H".
         iSplitR; first by iPureIntro. iSplitR; first by iPureIntro.
-        iSplitR; first by iPureIntro. iExists oa. iFrame.
-      - iIntros "([%Hal' %Hh] & %Hnn & %Hht & %oa & T & M & E & H)".
+        iSplitR; first by iPureIntro.
+        iFrame "T H". iExists oa. iFrame.
+      - iIntros "([%Hal' %Hh] & %Hnn & %Hht & T & H & %oa & M & E)".
         iDestruct (bi.equiv_entails_1_2 _ _ (type_ptr_realigned n ty p) with "[$T]")
           as "[%Hal T]"; first by iPureIntro.
         iSplitR; first by iPureIntro. iSplitR; first by iPureIntro.
-        iSplitR; first by iPureIntro. iExists oa.
-        rewrite oaddr_encodes_realigned // /has_type_or_undef has_type_realigned.
+        iSplitR; first by iPureIntro.
+        rewrite /has_type_or_undef has_type_realigned.
+        iFrame "T H". iExists oa.
+        rewrite oaddr_encodes_realigned //.
         iFrame.
     Qed.
 
     (* Relies on [oaddr_encodes_fractional] *)
-    #[global] Instance tptsto_cfractional ty : CFractional2 (tptsto ty) := _.
+    #[global] Instance tptstoR_cfractional ty : CFractional1 (tptstoR ty).
+    Proof. rewrite /tptstoR. apply _. Qed.
 
-    #[global] Instance tptsto_timeless ty q p v :
-      Timeless (tptsto ty q p v) := _.
+    #[global] Instance tptstoR_timeless ty q v :
+      Timeless (tptstoR ty q v).
+    Proof. rewrite /tptstoR. apply _. Qed.
 
-    #[global] Instance tptsto_cfrac_valid ty :
-      CFracValid2 (tptsto ty).
-    Proof. solve_cfrac_valid. Qed.
+    #[global] Instance tptstoR_cfrac_valid ty :
+      CFracValid1 (tptstoR ty).
+    Proof. rewrite /tptstoR. solve_cfrac_valid. Qed.
 
-    Lemma val_update (p : ptr) (v v' : val) :
-      val_ p v 1$m |-- |==> val_ p v' 1$m.
-    Proof. by apply own_update, singleton_update, cmra_update_exclusive. Qed.
+    (** A full ghost cell changes its value (and its constness) only together
+        with the authority. *)
+    Lemma val_update (p : ptr) (v v' : val) c m :
+      ghost_mem_auth m ** val_ p v 1$m |--
+      |==> ghost_mem_auth (<[storage_key p := (cQp.mk c 1, v')]> m) **
+           val_ p v' (cQp.mk c 1).
+    Proof.
+      rewrite /val_ /ghost_mem_own /ghost_mem_auth -!own_op.
+      apply own_update, auth_update. rewrite fmap_insert /=.
+      apply singleton_local_update_any => x _.
+      by apply exclusive_local_update.
+    Qed.
 
-    Lemma tptsto_ghost_intro ty q p v :
+    Lemma _at_tptstoR_ghost_intro ty q p v :
       is_heap_type ty ->
       type_ptr ty p ** mem_inj_own p None ** val_ p v q **
-      has_type_or_undef v ty |-- tptsto ty q p v.
+      has_type_or_undef v ty |-- p |-> tptstoR ty q v.
     Proof.
       intros Hheap. iIntros "(#T & #M & V & #Hv)".
       iAssert [| p <> nullptr |] as %Hnn.
       { iDestruct "T" as "[$ _]". }
-      rewrite /tptsto. iSplit; first done. iSplit; first done.
-      iExists None. iFrame "T M Hv". iFrame "V".
+      rewrite /tptstoR _at_as_Rep. iSplit; first done. iSplit; first done.
+      iFrame "T Hv". iExists None. iFrame "M V".
     Qed.
 
-    Lemma tptsto_physical_intro ty q p v a vs :
+    Lemma _at_tptstoR_physical_intro ty q p v a vs :
       is_heap_type ty ->
       type_ptr ty p ** mem_inj_own p (Some a) ** encodes ty v vs **
       bytes a vs q ** vbytes a vs q ** has_type_or_undef v ty |--
-      tptsto ty q p v.
+      p |-> tptstoR ty q v.
     Proof.
       intros Hheap. iIntros "(#T & #M & E & B & V & #Hv)".
       iAssert [| p <> nullptr |] as %Hnn.
       { iDestruct "T" as "[$ _]". }
-      rewrite /tptsto. iSplit; first done. iSplit; first done.
-      iExists (Some a). iFrame "T M Hv". iExists vs. iFrame.
+      rewrite /tptstoR _at_as_Rep. iSplit; first done. iSplit; first done.
+      iFrame "T Hv". iExists (Some a). iFrame "M". iExists vs. iFrame.
     Qed.
 
-    Lemma tptsto_ghost_update ty p v v' :
-      mem_inj_own p None ** tptsto ty 1$m p v ** has_type_or_undef v' ty |--
-      |==> tptsto ty 1$m p v'.
+    Lemma _at_tptstoR_ghost_update ty p v v' c m :
+      ghost_mem_auth m ** mem_inj_own p None ** p |-> tptstoR ty 1$m v **
+      has_type_or_undef v' ty |--
+      |==> ghost_mem_auth (<[storage_key p := (cQp.mk c 1, v')]> m) **
+           p |-> tptstoR ty (cQp.mk c 1) v'.
     Proof.
-      iIntros "(#M & H & #Hv)".
-      iDestruct "H" as (Hnn Hheap oa) "(#T & #M' & E & _)".
+      iIntros "(A & #M & H & #Hv)".
+      iEval (rewrite /tptstoR _at_as_Rep) in "H".
+      iDestruct "H" as (Hnn Hheap) "(#T & _ & %oa & #M' & E)".
       iDestruct (mem_inj_own_agree with "M M'") as %<-.
       iRename "E" into "V".
-      iMod (val_update with "V") as "V".
-      iModIntro. iApply tptsto_ghost_intro; first exact Hheap.
+      iMod (val_update _ _ v' c with "[$A $V]") as "[$ V]".
+      iModIntro. iApply _at_tptstoR_ghost_intro; first exact Hheap.
       iFrame "T M V Hv".
     Qed.
 
 
-    Lemma tptsto_view ty q p v :
-      tptsto ty q p v ⊢
+    Lemma _at_tptstoR_view ty q p v :
+      p |-> tptstoR ty q v ⊢
       ∃ oa, mem_inj_own p oa ∗ oaddr_encodes ty q oa p v.
     Proof.
-      iDestruct 1 as (Hnn Hheap oa) "(_ & M & E & _)".
+      rewrite /tptstoR _at_as_Rep.
+      iDestruct 1 as (Hnn Hheap) "(_ & _ & %oa & M & E)".
       iExists oa. iFrame.
     Qed.
 
-    Lemma tptsto_agree_and ty q1 q2 p v1 v2 :
-      <absorb> (tptsto ty q1 p v1) ∧
-      <absorb> (tptsto ty q2 p v2) ⊢ ⌜v1 = v2⌝.
+    Lemma _at_tptstoR_agree_and ty q1 q2 p v1 v2 :
+      <absorb> (p |-> tptstoR ty q1 v1) ∧
+      <absorb> (p |-> tptstoR ty q2 v2) ⊢ ⌜v1 = v2⌝.
     Proof.
-      rewrite !tptsto_view !bi.absorbingly_exist bi.and_exist_r.
+      rewrite !_at_tptstoR_view !bi.absorbingly_exist bi.and_exist_r.
       iDestruct 1 as (oa1) "H".
       iDestruct (bi.and_exist_l with "H") as (oa2) "H".
       iEval (rewrite !bi.absorbingly_sep !bi.sep_and) in "H".
@@ -1971,15 +2551,21 @@ Module SimpleCPP.
       - iDestruct "H" as "[_ [_ E]]". iExact "E".
     Qed.
 
-    #[global] Instance tptsto_agree ty q1 q2 p v1 v2 :
-      Observe2 [| v1 = v2 |] (tptsto ty q1 p v1) (tptsto ty q2 p v2).
+    #[global] Instance tptstoR_agree ty q1 q2 v1 v2 :
+      Observe2 [| v1 = v2 |] (tptstoR ty q1 v1) (tptstoR ty q2 v2).
     Proof.
+      rewrite /tptstoR. apply as_Rep_only_provable_observe_2=>p.
       apply observe_2_intro_only_provable.
-      iIntros "P Q". iApply (tptsto_agree_and ty q1 q2 p v1 v2).
+      iIntros "P Q". iApply (_at_tptstoR_agree_and ty q1 q2 p v1 v2).
+      rewrite /tptstoR !_at_as_Rep.
       iSplit.
       - iApply bi.absorbingly_intro. iExact "P".
       - iApply bi.absorbingly_intro. iExact "Q".
     Qed.
+
+    Lemma _at_tptstoR_agree p ty q1 q2 v1 v2 :
+      Observe2 [| v1 = v2 |] (p |-> tptstoR ty q1 v1) (p |-> tptstoR ty q2 v2).
+    Proof. apply _. Qed.
 
     Lemma offset_pinned_ptr_pure : forall σ o z va p,
       eval_offset σ o = Some z ->
@@ -2063,8 +2649,8 @@ Module SimpleCPP.
           as (prefix & n & d & _ & _ & _ & E).
         rewrite _dot.unlock /DOT_dot /= in E.
         rewrite (E i) in Hpi. rewrite (E k) in Hpk. rewrite (E j).
-        exact (raw_path_valid_subscript_interpolate vt1 vt2 vt root l h
-          prefix (sub_type ty) n d sz i j k Hijk Hpos Hpi Hpk).
+        exact (path_valid_subscript_interpolate _ root l h
+          prefix (sub_type ty) n d sz vt1 vt2 vt i j k Hijk Hpos Hpi Hpk).
     Qed.
 
     Lemma strict_valid_ptr_sub_guarded : ∀ (i j k : Z) p ty vt1 vt2,
@@ -2078,6 +2664,8 @@ Module SimpleCPP.
       intros _. exact Hsize.
     Qed.
 
+    (** A base subobject is a subobject ([subobj_base]): no bound on the
+        base's [sizeof] is needed, and none is implied. *)
     #[local] Lemma type_ptr_base_layout derived base p dsz bsz dal bal z :
       size_of σ (Tnamed derived) = Some dsz ->
       size_of σ (Tnamed base) = Some bsz ->
@@ -2085,86 +2673,29 @@ Module SimpleCPP.
       @align_of σ (Tnamed base) = Some bal ->
       parent_offset σ derived base = Some z ->
       (bal | dal)%N -> (Z.of_N bal | z)%Z ->
-      (0 <= z)%Z -> (z = 0 \/ z < Z.of_N dsz)%Z ->
-      (z + Z.of_N bsz <= Z.of_N dsz)%Z ->
+      class_derives derived [base] ->
       type_ptr (Tnamed derived) p ⊢
       type_ptr (Tnamed base) (p ,, o_base σ derived base).
     Proof.
-      intros Hds Hbs Hda Hba Hz Hdiv Hdz Hnonneg Hstrict Hbound.
+      intros Hds Hbs Hda Hba Hz Hdiv Hdz Hder.
       iIntros "#T".
       iDestruct (type_ptr_aligned_pure with "T") as %Hal.
       iDestruct (type_ptr_strict_valid with "T") as "V0".
       iDestruct (_valid_ptr_vaddr (resolve:=σ) with "V0") as %Hva.
       have Halbase := aligned_ptr_ty_base σ p derived base dsz bsz dal bal z
         Hds Hbs Hda Hba Hz Hdiv Hdz Hal Hva.
-      iDestruct (type_ptr_valid_plus_one with "T") as "V1".
-      iDestruct (_valid_ptr_offset_defined with "V0") as %Hdef.
-      destruct p as [|root off]; first contradiction.
-      rewrite /_valid_ptr.
-      iDestruct "V0" as "[[_ %Hbad]|V0]"; first discriminate.
-      iDestruct "V0" as (l h) "(#B0 & %Haid & %Hpath)".
-      iDestruct "V1" as "[[%Hnull _]|V1]".
-      { exfalso. apply (f_equal ptr_alloc_id) in Hnull.
-        rewrite _dot.unlock /DOT_dot /= in Hnull.
-        destruct Haid as (aid & Haid & Hneq).
-        rewrite Hnull in Haid. injection Haid as <-. contradiction. }
-      rewrite _dot.unlock /DOT_dot /=.
-      iDestruct "V1" as (l' h') "(B1 & _ & %Hend)".
-
-      iDestruct (blocks_own_range_agree (lift_root_ptr root) l h l' h' with "[$B0 $B1]") as %Erange.
-      injection Erange as <- <-.
-      destruct (raw_path_valid_end _ _ _ _ _ Hpath)
-        as (z0 & va0 & E0 & A0 & N0 & R0).
-      destruct (raw_path_valid_end _ _ _ _ _ Hend)
-        as (z1 & va1 & E1 & A1 & N1 & R1).
-      have Eend := eval_offset_dot σ off (o_sub σ (Tnamed derived) 1) z0 (Z.of_N dsz * 1)
-        E0 (eval_o_sub' σ (Tnamed derived) 1 dsz Hds).
-      rewrite _dot.unlock /DOT_dot /eval_offset /= in Eend.
-      rewrite Eend in E1. injection E1 as <-.
-      have Hb : (z0+z < h)%Z.
-      { destruct R0 as [R0|[Hbad _]]; last discriminate.
-        destruct Hstrict as [->|Hstrict]; first lia.
-        destruct R1 as [R1|[_ R1]]; lia. }
-      have Hbase : raw_path_valid pred.Strict root l h
-        (proj1_sig (__o_dot off (o_base σ derived base))).
-      { have Eraw := offset_base_raw σ off derived base z Hz.
-        rewrite _dot.unlock /DOT_dot in Eraw. rewrite Eraw.
-        apply (raw_path_valid_base_increase pred.Strict root l h (proj1_sig off) derived base z0 z);
-          try done; first exact (proj2_sig off).
-        by left. }
-      have Ebase := eval_offset_dot σ off (o_base σ derived base) z0 z E0
-        (eval_o_base' σ derived base z Hz).
-      rewrite _dot.unlock /DOT_dot in Ebase.
-      have Hbaseend : raw_path_valid pred.Relaxed root l h
-        (proj1_sig (__o_dot (__o_dot off (o_base σ derived base)) (o_sub σ (Tnamed base) 1))).
-      { have Hbd : is_Some (eval_offset σ (__o_dot off (o_base σ derived base))).
-        { exists (z0+z)%Z. exact Ebase. }
-        destruct (offset_subscript_decompose σ (__o_dot off (o_base σ derived base))
-          (Tnamed base) bsz Hbd Hbs) as (prefix & n & d & _ & _ & _ & E).
-        have Ezero := E 0.
-        have Eid : forall o : offset, o ,, o_id = o.
-        { intros o. rewrite _dot.unlock /DOT_dot. apply __o_dot_id. }
-        rewrite (o_sub_0 σ (Tnamed base) (ex_intro _ bsz Hbs)) Eid in Ezero.
-        rewrite ?Z.add_0_r ?Z.mul_0_r ?Z.add_0_r in Ezero.
-        rewrite _dot.unlock /DOT_dot /= in E.
-        rewrite /eval_offset in Ebase.
-        rewrite Ezero in Hbase, Ebase. have Eone := E 1. rewrite /= in Eone.
-        rewrite /__o_dot /= Eone.
-        apply (raw_path_valid_subscript_increase pred.Relaxed root l h prefix
-          (Tnamed base) n d (n+1) (Z.of_N bsz*1) (z0+z)); try done; try lia.
-        destruct (decide (z0+z+Z.of_N bsz*1 < h)%Z) as [Hlt|Hlt]; first by left.
-        right. split; first done. destruct R1 as [R1|[_ R1]]; lia. }
-      rewrite /type_ptr.
-      iSplit.
-      { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
-        simpl in E.
-        destruct Haid as (aid & Haid & Hneq).
-        rewrite E in Haid. injection Haid as <-. contradiction. }
-      iSplit.
-      { iPureIntro. rewrite _dot.unlock /DOT_dot in Halbase. exact Halbase. }
-      iSplit; first (iPureIntro; by exists bsz).
-      rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
-      iSplit; iRight; iExists l,h; iFrame "B0"; iSplit; done.
+      iDestruct "T" as "(_ & _ & _ & _ & #S)".
+      iAssert (subobjs_ok (Tnamed base) (p ,, o_base σ derived base)) as "#S'".
+      { iIntros "!>" (o ty') "%Hsub". rewrite -offset_ptr_dot.
+        iApply "S". iPureIntro. by apply subobj_base. }
+      iDestruct ("S'" $! o_id (Tnamed base) with "[%]") as "[V _]".
+      { apply subobj_here. }
+      rewrite offset_ptr_id.
+      iDestruct (strict_valid_ptr_nonnull_alloc_id with "V") as %(aid & Haid & Hneq).
+      rewrite /type_ptr. iFrame "V S'". iPureIntro.
+      split; last split; last by exists bsz.
+      - intros E. rewrite E ptr_alloc_id_nullptr in Haid. injection Haid as <-. contradiction.
+      - exact Halbase.
     Qed.
 
     Lemma type_ptr_o_base_guarded derived base p :
@@ -2172,9 +2703,9 @@ Module SimpleCPP.
       base_layout_compatible σ derived base ->
       type_ptr (Tnamed derived) p ⊢ type_ptr (Tnamed base) (p ,, o_base σ derived base).
     Proof.
-      intros _ (dsz & bsz & dal & bal & z & Hds & Hbs & Hda & Hba & Hz & Hd & Hdz & Hnn & Hs & Hb).
+      intros Hder (dsz & bsz & dal & bal & z & Hds & Hbs & Hda & Hba & Hz & Hd & Hdz & _).
       exact (type_ptr_base_layout derived base p dsz bsz dal bal z
-        Hds Hbs Hda Hba Hz Hd Hdz Hnn Hs Hb).
+        Hds Hbs Hda Hba Hz Hd Hdz Hder).
     Qed.
 
   End with_cpp.
@@ -2197,6 +2728,8 @@ Module SimpleCPP.
 
     Lemma type_ptr_obj_repr_byte :
       forall  (ty : type) (p : ptr) (i sz : N),
+        class_free_type ty ->     (* 0) Only class-free objects have byte subobjects
+                                        ([subobj_byte]). See [pred.v]. *)
         size_of σ ty = Some sz -> (* 1) [ty] has some byte-size [sz] *)
         (i < sz)%N ->             (* 2) by (1), [sz] is nonzero and [i] is a
                                         byte-offset into the object rooted at [p ,, o]
@@ -2215,13 +2748,12 @@ Module SimpleCPP.
            v *)
         type_ptr ty p |-- type_ptr Tbyte (p ,, (o_sub σ Tbyte i)).
     Proof.
-      intros ty p i sz Hsz Hi. iIntros "#Htype".
-      have Hbyte : size_of σ Tbyte = Some 1%N by done.
-      iDestruct (type_ptr_subscript_valid ty p sz Tbyte 1 (Z.of_N i) pred.Strict
-        Hsz Hbyte ltac:(lia) ltac:(intros _; right; lia) with "Htype") as "#Vi".
-      iDestruct (type_ptr_subscript_valid ty p sz Tbyte 1 (Z.of_N i + 1) pred.Relaxed
-        Hsz Hbyte ltac:(lia) ltac:(discriminate) with "Htype") as "Vend".
-      iDestruct (strict_valid_ptr_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
+      intros ty p i sz Hcf Hsz Hi. iIntros "#T".
+      iDestruct "T" as "(_ & _ & _ & _ & #S)".
+      iDestruct ("S" $! (o_sub σ Tbyte (Z.of_N i)) Tbyte with "[%]") as "[#V %Hst]".
+      { apply (subobj_byte σ (sub_type ty) sz i);
+          [by rewrite class_free_type_sub_type|by rewrite size_of_sub_type|done]. }
+      iDestruct (strict_valid_ptr_nonnull_alloc_id with "V") as %(aid & Haid & Hneq).
       rewrite /type_ptr.
       iSplit.
       { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
@@ -2229,22 +2761,32 @@ Module SimpleCPP.
       iSplit.
       { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
       iSplit; first (iPureIntro; by exists 1%N).
-      iFrame "Vi". rewrite -offset_ptr_dot o_dot_sub. iExact "Vend".
+      iFrame "V". iIntros "!>" (o ty') "%Hsub".
+      change (sub_type Tbyte) with Tbyte in Hsub.
+      inversion Hsub as [? Ho Hty|? ? ? ? ? ? ? Ho|? ? ? ? ? ? Ho|? sz' i' _ Hsz' Hi' Ho Hty]; subst.
+      - rewrite offset_ptr_id. by iFrame "V".
+      - have Esz : sz' = 1%N.
+        { have Hb : size_of σ Tbyte = Some 1%N by done.
+          rewrite Hb in Hsz'. by injection Hsz'. }
+        subst sz'. have -> : i' = 0%N by lia.
+        rewrite o_sub_0; last by exists 1%N.
+        rewrite offset_ptr_id. by iFrame "V".
     Qed.
 
     Lemma type_ptr_obj_repr :
       forall (ty : type) (p : ptr) (sz : N),
+        class_free_type ty ->
         size_of σ ty = Some sz ->
         type_ptr ty p |-- [∗list] i ∈ seqN 0 sz, type_ptr Tbyte (p ,, o_sub σ Tbyte (Z.of_N i)).
     Proof.
-      intros * Hsz; iIntros "#tptr".
+      intros * Hty Hsz; iIntros "#tptr".
       iApply big_sepL_intro; iIntros "!>" (k n) "%Hn'".
       assert (lookup (K:=N) (N.of_nat k) (seqN 0%N sz) = Some n)
         as Hn
         by (unfold lookupN, list_lookupN; rewrite Nat2N.id //);
         clear Hn'.
       apply lookupN_seqN in Hn as [? ?].
-      iDestruct (type_ptr_obj_repr_byte ty p n sz Hsz ltac:(lia) with "tptr") as "$".
+      iDestruct (type_ptr_obj_repr_byte ty p n sz Hty Hsz ltac:(lia) with "tptr") as "$".
     Qed.
 
     (* [offset_congP] hoists [offset_cong] to [mpred] *)
@@ -2260,7 +2802,7 @@ Module SimpleCPP.
     Definition ptr_congP (σ : genv) (p1 p2 : ptr) : mpred :=
       [| ptr_cong σ p1 p2 |] ** type_ptr Tbyte p1 ** type_ptr Tbyte p2.
 
-    (* All [tptsto Tbyte] facts can be transported over [ptr_congP] [ptr]s.
+    (* All [tptstoR Tbyte] facts can be transported over [ptr_congP] [ptr]s.
 
        High level meaning:
        In the C++ object model, a single byte of storage can be accessed through different pointers,
@@ -2272,7 +2814,7 @@ Module SimpleCPP.
        and the other half of the ownership can live at [c ,, _field "::C" "x"].
 
        The standard justifies this as follows:
-       1) (cf. [tptsto] comment) [tptsto ty q p v] ensures that [p] points to a memory
+       1) (cf. [tptstoR] comment) [p |-> tptstoR ty q v] ensures that [p] points to a memory
           location with C++ type [ty] and which has some value [v].
        2) (cf. [Section type_ptr_object_representation]) [type_ptr Tbyte] holds for all of the
           bytes (i.e. the "object reprsentation") constituting well-typed C++ objects.
@@ -2280,10 +2822,10 @@ Module SimpleCPP.
           out [rawR]/[RAW_BYTES]:
           a) all values [v] can be converted into (potentially many) [raw_byte]s -
              which capture its "object representation"
-          b) all [tptsto ty] facts can be shattered into (potentially many)
-             [tptsto Tbyte _ _ (Vraw _)] facts corresponding to its "object representation"
-       4) [tptsto Tbyte _ _ (Vraw _)] can be transported over [ptr_congP] [ptr]s:
-          a) [tptso Tbyte _ _ (Vraw _)] facts deal with the "object representation" directly
+          b) all [tptstoR ty] facts can be shattered into (potentially many)
+             [tptstoR Tbyte _ (Vraw _)] facts corresponding to its "object representation"
+       4) [tptstoR Tbyte _ (Vraw _)] can be transported over [ptr_congP] [ptr]s:
+          a) [tptstoR Tbyte _ (Vraw _)] facts deal with the "object representation" directly
              and thus permit erasing the structure of pointers in favor of reasoning about
              relative byte offsets from a shared [ptr]-prefix.
           b) the [ptr]s are [ptr_congP] so we know that:
@@ -2295,32 +2837,40 @@ Module SimpleCPP.
      *)
     (* TODO: improve our axiomatic support for raw values - including "shattering"
        non-raw values into their constituent raw pieces - to enable deriving
-       [tptsto_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
+       [_at_tptstoR_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
      *)
-    Lemma tptsto_ptr_congP_transport : forall q p1 p2 v,
-      ptr_congP σ p1 p2 |-- tptsto Tbyte q p1 v -* tptsto Tbyte q p2 v.
+    Lemma _at_tptstoR_ptr_congP_transport : forall q p1 p2 v,
+      ptr_congP σ p1 p2 |-- p1 |-> tptstoR Tbyte q v -* p2 |-> tptstoR Tbyte q v.
     Proof.
       iIntros (q p1 p2 v) "(%Hcong & #T1 & #T2)".
       iDestruct (type_ptr_strict_valid with "T1") as "V1".
       iDestruct (_valid_ptr_offset_defined with "V1") as %Hdef.
       have Ekey := storage_key_cong σ p1 p2 Hdef Hcong.
-      rewrite /tptsto /mem_inj_own /oaddr_encodes /val_ /ghost_mem_own Ekey.
-      iIntros "(%Hnn & %Hheap & %oa & _ & Mem & Enc & Hval)".
+      rewrite /tptstoR !_at_as_Rep.
+      rewrite /mem_inj_own /oaddr_encodes /val_ /ghost_mem_own Ekey.
+      iIntros "(%Hnn & %Hheap & _ & Hval & %oa & Mem & Enc)".
       iSplit; first (iDestruct "T2" as "[$ _]").
       iSplit; first done.
-      iExists oa. iFrame "T2 Mem Enc Hval".
+      iFrame "T2 Hval". iExists oa. iFrame "Mem Enc".
     Qed.
 
-    Theorem tptsto_welltyped : forall p ty q (v : val),
-      Observe (has_type_or_undef v ty) (tptsto ty q p v).
-    Proof. intros. rewrite /tptsto. refine _. Qed.
+    Theorem tptstoR_welltyped : forall ty q (v : val),
+      Observe (pureR (has_type_or_undef v ty)) (tptstoR ty q v).
+    Proof.
+      intros. rewrite /tptstoR. apply: as_Rep_observe.
+    Qed.
+
+    Lemma _at_tptstoR_welltyped p ty q v :
+      Observe (has_type_or_undef v ty) (p |-> tptstoR ty q v).
+    Proof. apply: _at_observe_pureR. apply: tptstoR_welltyped. Qed.
 
     (* TODO: the [Notation] connects to the wrong definition *)
-    #[local] Theorem tptsto_reference_to : forall p ty q (v : val),
-      Observe (reference_to ty p) (tptsto ty q p v).
+    #[local] Theorem _at_tptstoR_reference_to : forall p ty q (v : val),
+      Observe (reference_to ty p) (p |-> tptstoR ty q v).
     Proof.
       intros. apply: observe_intro_persistent.
       iIntros "H".
+      pose proof (_at_tptstoR_type_ptr ty q p v).
       iDestruct (observe (type_ptr ty p) with "H") as
         "(%Hnn & %Hal & _ & #Hs & _)".
       rewrite /reference_to.
@@ -2332,45 +2882,55 @@ Module SimpleCPP.
 
   End with_cpp.
 
-    Axiom struct_padding : forall `{!cpp_logic thread_info Σ} {σ:genv},
-      ptr -> globname -> cQp.t -> mpred.
+    Parameter structR : forall `{!cpp_logic thread_info Σ} {σ:genv} (cls : globname) (q : cQp.t), Rep.
 
   Section with_cpp.
     Context `{cpp_logic}.
 
-    #[global] Declare Instance struct_padding_timeless {σ:genv} :  Timeless3 struct_padding.
-    #[global] Declare Instance struct_padding_fractional : forall {σ : genv} p cls, CFractional (struct_padding p cls).
-    #[global] Declare Instance struct_padding_frac_valid :  forall {σ : genv} p cls, CFracValid0 (struct_padding p cls).
+    #[global] Declare Instance structR_timeless {σ:genv} :  Timeless2 structR.
+    #[global] Declare Instance structR_fractional : forall {σ : genv} cls, CFractional (structR cls).
+    #[global] Declare Instance structR_frac_valid :  forall {σ : genv} cls, CFracValid0 (structR cls).
 
-    #[global] Declare Instance struct_padding_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (struct_padding p cls q).
+    #[global] Declare Instance _at_structR_type_ptr_observe : forall {σ : genv} p cls q, Observe (type_ptr (Tnamed cls) p) (p |-> structR cls q).
+    (* Like [tptstoR_live], an axiom of this model. *)
+    Axiom structR_live : forall {σ : genv} cls q,
+      structR cls q |-- liveR ** True.
 
   End with_cpp.
 
-    Axiom union_padding : forall `{!cpp_logic thread_info Σ} {σ:genv},
-      ptr -> globname -> cQp.t -> option nat -> mpred.
+    Parameter unionR : forall `{!cpp_logic thread_info Σ} {σ:genv} (cls : globname) (q : cQp.t) (i : option nat), Rep.
 
   Section with_cpp.
     Context `{cpp_logic}.
 
-    #[global] Declare Instance union_padding_timeless {σ:genv} :  Timeless4 union_padding.
-    #[global] Declare Instance union_padding_fractional : forall {σ : genv} p cls, CFractional1 (union_padding p cls).
-    #[global] Declare Instance union_padding_frac_valid :  forall {σ : genv} p cls, CFracValid1 (union_padding p cls).
+    #[global] Declare Instance union_timeless {σ:genv} :  Timeless3 unionR.
+    #[global] Declare Instance union_fractional : forall {σ : genv} cls, CFractional1 (unionR cls).
+    #[global] Declare Instance union_frac_valid :  forall {σ : genv} cls, CFracValid1 (unionR cls).
 
-    #[global] Declare Instance union_padding_type_ptr_observe : forall {σ : genv} p cls q active,
-        Observe (type_ptr (Tnamed cls) p) (union_padding p cls q active).
-    #[global] Declare Instance union_padding_agree : forall {σ : genv} p cls q q' i i',
-        Observe2 [| i = i' |] (union_padding p cls q i) (union_padding p cls q' i').
+    #[global] Declare Instance _at_unionR_type_ptr_observe : forall {σ : genv} p cls q i,
+        Observe (type_ptr (Tnamed cls) p) (p |-> unionR cls q i).
+    #[global] Declare Instance unionR_agree : forall {σ : genv} cls q q' i i',
+        Observe2 [| i = i' |] (unionR cls q i) (unionR cls q' i').
+    Axiom unionR_live : forall {σ : genv} cls q i,
+      unionR cls q i |-- liveR ** True.
 
   End with_cpp.
 
-  #[global] Instance tptsto_params : Params (@tptsto) 3 := {}.
+  (** Proves [path_uniform st path] for a concrete [path], using hypotheses
+      [st ty = Some s] for its subscript segments. *)
+  Ltac solve_path_uniform :=
+    rewrite /path_uniform;
+    repeat (apply List.Forall_cons || apply List.Forall_nil);
+    try exact I;
+    try (hnf; eexists; split; [eassumption|lia]).
 
 End SimpleCPP.
 
-Module Type SimpleCPP_INTF := CPP_LOGIC_CLASS <+ CPP_LOGIC PTRS_IMPL VALUES_DEFS_IMPL.
+Module Type SimpleCPP_INTF :=
+  CPP_LOGIC_CLASS <+ REP_DEFS PTRS_IMPL <+ CPP_LOGIC PTRS_IMPL VALUES_DEFS_IMPL.
 Module L <: SimpleCPP_INTF := SimpleCPP.
 
-Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
+Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L L.
   Import SimpleCPP.
 
   Notation strict_valid_ptr := (_valid_ptr Strict).
@@ -2457,9 +3017,8 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
       iDestruct "H" as (l h) "(B & %Haid & %Hpath)".
       iRight. iExists l, h. iFrame "B". iSplit; first done.
       iPureIntro. rewrite Hraw in Hpath.
-      apply (raw_path_valid_strict_prefix vt root l h _
-        [(o_sub_ (sub_type ty) i, Z.of_N sz * i)%Z]);
-        [discriminate|exact Hpath].
+      apply path_valid_strict.
+      exact (path_valid_snoc_prefix _ _ _ _ _ _ _ Hpath).
     Qed.
 
     (* TODO: can we deduce that [p] is strictly valid? *)
@@ -2480,7 +3039,7 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
       have Hraw := offset_field_raw σ off f z Hp Hz.
       rewrite _dot.unlock /DOT_dot /= in Hraw.
       rewrite Hraw in Hpath.
-      exact (raw_path_valid_prefix _ _ _ _ _ _ Hpath).
+      exact (path_valid_field_prefix _ _ _ _ _ _ _ _ Hpath).
     Qed.
     (* TODO: Pointers to fields can't be past-the-end, right?
     Except 0-size arrays. *)
@@ -2529,38 +3088,46 @@ Module VALID_PTR : VALID_PTR_AXIOMS PTRS_IMPL VALUES_DEFS_IMPL L L.
         as (esz & -> & Hes & Harray).
       destruct (size_of_array_realign_ok _ _ _ Htotal) as (esz' & Hes' & Hok).
       rewrite Hes in Hes'. injection Hes' as <-.
-      iDestruct (type_ptr_subscript_valid (Tarray ty n) p (n*esz)%N ty esz
-        (Z.of_N m) pred.Strict Harray Hes ltac:(rewrite N2Z.inj_mul; nia)
-        ltac:(intros _; destruct (decide (esz=0%N));
-          [left; subst; lia|right; rewrite N2Z.inj_mul; nia]) with "T") as "#Vi".
-      iDestruct (type_ptr_subscript_valid (Tarray ty n) p (n*esz)%N ty esz
-        (Z.of_N m+1) pred.Relaxed Harray Hes ltac:(rewrite N2Z.inj_mul; nia)
-        ltac:(discriminate) with "T") as "Vend".
       iDestruct (type_ptr_aligned_pure with "T") as %Hal.
       rewrite /aligned_ptr_ty align_of_array in Hal.
       iDestruct (type_ptr_strict_valid with "T") as "V0".
       iDestruct (_valid_ptr_vaddr (resolve:=σ) with "V0") as %Hva.
       pose proof (RealignOk_of_ok σ ty esz Hes Hok) as HR.
       pose proof (aligned_ptr_ty_subscript σ p ty esz (Z.of_N m) Hes Hal Hva) as Hal'.
+      iDestruct "T" as "(_ & _ & _ & _ & #S)".
+      iAssert (subobjs_ok ty (p ,, o_sub σ ty (Z.of_N m))) as "#S'".
+      { iIntros "!>" (o ty') "%Hsub". rewrite -offset_ptr_dot -o_sub_erase.
+        iApply "S". iPureIntro. apply subobj_elem; first done.
+        by rewrite sub_type_erase. }
+      iDestruct ("S'" $! o_id (sub_type ty) with "[%]") as "[Vi _]".
+      { apply subobj_here. }
+      rewrite offset_ptr_id.
       iDestruct (strict_valid_ptr_nonnull_alloc_id with "Vi") as %(aid & Haid & Hneq).
       rewrite /type_ptr. iSplit.
       { iPureIntro. intros E. rewrite E ptr_alloc_id_nullptr in Haid.
         injection Haid as <-. contradiction. }
       iSplit; first done.
       iSplit; first (iPureIntro; by exists esz).
-      iFrame "Vi". rewrite -offset_ptr_dot o_dot_sub. iExact "Vend".
+      iFrame "Vi S'".
     Qed.
 
+    (** The end of an array is the past-the-end pointer of its last element. *)
     Lemma type_ptr_o_sub_end : forall p (n : N) ty,
       type_ptr (Tarray ty n) p ⊢ valid_ptr (p ,, _sub ty n).
     Proof.
-      intros p n ty. iIntros "T".
+      intros p n ty. iIntros "#T".
       iDestruct (type_ptr_size with "T") as %(total & Htotal).
       destruct (proj1 (size_of_array_shatter ty n total) Htotal)
         as (esz & -> & Hes & Harray).
-      iApply (type_ptr_subscript_valid (Tarray ty n) p (n*esz)%N ty esz
-        (Z.of_N n) pred.Relaxed Harray Hes ltac:(rewrite N2Z.inj_mul; nia)
-        ltac:(discriminate) with "T").
+      destruct (decide (n = 0%N)) as [->|Hn].
+      { change (Z.of_N 0) with 0%Z. rewrite o_sub_0; last by exists esz.
+        rewrite offset_ptr_id. iApply strict_valid_valid.
+        by iApply type_ptr_strict_valid. }
+      iDestruct (type_ptr_o_sub p (n-1) n ty ltac:(lia) with "T") as "#E".
+      iDestruct (type_ptr_valid_plus_one with "E") as "V".
+      rewrite -offset_ptr_dot o_dot_sub.
+      have -> : (Z.of_N (n-1) + 1 = Z.of_N n)%Z by lia.
+      done.
     Qed.
 
     Lemma o_base_directly_derives : forall p base derived,

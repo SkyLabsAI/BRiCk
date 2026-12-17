@@ -8,10 +8,12 @@
 #include "CoqPrinter.hpp"
 #include "DeclVisitorWithArgs.h"
 #include "Formatter.hpp"
+#include "FromClang.hpp"
 #include "Logging.hpp"
 #include "Template.hpp"
 #include "config.hpp"
 #include "clang/AST/ASTContext.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/RecordLayout.h"
 #include "clang/Basic/Builtins.h"
@@ -286,6 +288,11 @@ static fmt::Formatter &printTypedef(CoqPrinter &print,
                                     const ASTContext &ctxt) {
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
         cprint.trace("printTypedef", loc::of(decl));
+    // An aligned typedef prints as a use of it does (see [typedefAlign]).
+    const auto type = ctxt.getTypeDeclType(&decl);
+    if (const auto *td = dyn_cast<TypedefType>(type.getTypePtr()))
+        if (typedefAlign(ctxt, td))
+            return cprint.printQualType(print, type, loc::of(decl));
     return cprint.printQualType(print, decl.getUnderlyingType(), loc::of(decl));
 }
 } // namespace
@@ -506,7 +513,7 @@ struct UnderAlignedField {
 // The field [index] of a record with layout [layout] is under-aligned when
 // the alignment the layout guarantees for its address is smaller than the
 // alignment BRiCk assumes for its innermost array element type (see
-// [modelTypeAlign]).
+// [modelTypeAlign]) or prints for its type (see [printedTypeAlign]).
 static std::optional<UnderAlignedField>
 underAlignedField(const FieldDecl &field, unsigned index,
                   const ASTRecordLayout &layout, const ASTContext &ctxt) {
@@ -517,8 +524,11 @@ underAlignedField(const FieldDecl &field, unsigned index,
     auto elem = field.getType().getCanonicalType();
     while (auto array = ctxt.getAsConstantArrayType(elem))
         elem = array->getElementType().getCanonicalType();
-    // The alignment BRiCk assumes for an object of the printed type.
-    const auto natural = modelTypeAlign(ctxt, elem);
+    // The alignment BRiCk assumes for an object of the printed type. An
+    // aligned typedef in the field's type can state more than the layout
+    // guarantees (e.g. under <<#pragma pack>>).
+    const auto natural = std::max(modelTypeAlign(ctxt, elem),
+                                  printedTypeAlign(ctxt, field.getType()));
     if (natural <= align)
         return std::nullopt;
     return UnderAlignedField{align, elem};
@@ -580,18 +590,24 @@ static fmt::Formatter &printBaseName(const CXXRecordDecl &decl,
     return cprint.printType(print, type, loc::of(decl));
 }
 
+/// Print the direct base classes of `decl` with their offsets. With
+/// `skip_virtual`, print only the non-virtual ones (see `printVStruct`).
 static fmt::Formatter &printStructBases(const CXXRecordDecl &decl,
                                         const ASTRecordLayout *layout,
                                         CoqPrinter &print,
-                                        ClangPrinter &cprint) {
-    return print.list(decl.bases(), [&](CXXBaseSpecifier base) {
+                                        ClangPrinter &cprint,
+                                        bool skip_virtual = false) {
+    return print.list_filter(decl.bases(), [&](CXXBaseSpecifier base) {
         auto fatal = [&](StringRef msg) NORETURN {
             auto loc = loc::refine(loc::of(decl), base.getTypeSourceInfo());
             ::fatal(cprint, loc, msg);
         };
 
-        if (base.isVirtual())
+        if (base.isVirtual()) {
+            if (skip_virtual)
+                return false;
             fatal("virtual base classes are not supported");
+        }
 
         auto type = base.getType().getTypePtrOrNull();
         if (!type)
@@ -603,16 +619,20 @@ static fmt::Formatter &printStructBases(const CXXRecordDecl &decl,
         auto li = layout && record ? cprint.getContext().toBits(
                                          layout->getBaseClassOffset(record))
                                    : 0;
-        return printLayoutInfo(print, li);
+        printLayoutInfo(print, li);
+        return true;
     });
 }
 
 // The direct bases inherited `private` or `protected` ([s_nonpublic_bases]).
+// With `skip_virtual`, only the non-virtual ones (see `printVStruct`).
 static fmt::Formatter &printStructNonPublicBases(const CXXRecordDecl &decl,
                                                  CoqPrinter &print,
-                                                 ClangPrinter &cprint) {
+                                                 ClangPrinter &cprint,
+                                                 bool skip_virtual = false) {
     return print.list_filter(decl.bases(), [&](CXXBaseSpecifier base) {
-        if (base.getAccessSpecifier() == AS_public)
+        if (base.getAccessSpecifier() == AS_public ||
+            (skip_virtual && base.isVirtual()))
             return false;
         auto type = base.getType().getTypePtrOrNull();
         if (!type)
@@ -670,7 +690,27 @@ static fmt::Formatter &printDeleteName(CoqPrinter &print,
                                        const CXXRecordDecl &decl,
                                        ClangPrinter &cprint) {
     auto dtor = decl.getDestructor();
-    auto del = dtor ? dtor->getOperatorDelete() : nullptr;
+    const FunctionDecl *del = nullptr;
+    if (dtor) {
+        auto found = VirtualDestructorDeallocation(*dtor);
+        // A class that [FindVirtualDestructorDeallocation] did not visit would
+        // get [None] here and [Some] in a translation unit that defines the
+        // destructor. Stop instead.
+        if (!found && NeedsDestructorDeallocationLookup(decl))
+            fatal(cprint, loc::of(decl),
+                  "no lookup of the deallocation function of a virtual "
+                  "destructor");
+        // Clang selects the function at the definition of the destructor. A
+        // type-aware function that this translation unit sees can come after
+        // that definition, in each translation unit, so cpp2v cannot know
+        // which function the program calls.
+        if (IsLateTypeAwareDeallocation(*dtor))
+            fatal(cprint, loc::of(decl),
+                  "unsupported: the deallocation function of this virtual "
+                  "destructor is a type-aware operator delete, and the "
+                  "destructor is not defined in this translation unit");
+        del = found.value_or(nullptr);
+    }
     if (del) {
         guard::some _(print);
         return cprint.printName(print, *del);
@@ -745,6 +785,110 @@ static fmt::Formatter &printStruct(CoqPrinter &print, const CXXRecordDecl &decl,
     printLayoutType(print, decl, cprint) << fmt::nbsp;
     printSizeAlign(decl, layout, print, cprint) << fmt::line;
     return printStructNonPublicBases(decl, print, cprint);
+}
+
+/// The access of the paths from a class to its virtual bases.
+struct VBaseAccess {
+    /// The virtual bases that a path of public steps reaches.
+    llvm::SmallPtrSet<const Decl *, 8> pub;
+    /// The virtual bases that a path with a non-public step reaches.
+    llvm::SmallPtrSet<const Decl *, 8> nonpub;
+    /// The pairs (class, all steps so far are public) that the walk visited.
+    /// What the walk finds below a class depends only on this pair.
+    llvm::SmallPtrSet<const Decl *, 8> seen_pub, seen_nonpub;
+};
+
+/// Walk all the paths of base steps from `decl`. `pub` tells if all the
+/// steps to `decl` are public.
+static void collectVBaseAccess(const CXXRecordDecl &decl, bool pub,
+                               VBaseAccess &acc) {
+    for (const CXXBaseSpecifier &base : decl.bases()) {
+        bool p = pub && base.getAccessSpecifier() == AS_public;
+        auto record = base.getType()->getAsCXXRecordDecl();
+        always_assert(record && "base is not a class");
+        auto key = record->getCanonicalDecl();
+        if (base.isVirtual())
+            (p ? acc.pub : acc.nonpub).insert(key);
+        if (!(p ? acc.seen_pub : acc.seen_nonpub).insert(key).second)
+            continue;
+        auto def = record->getDefinition();
+        always_assert(def && "base class is not complete");
+        collectVBaseAccess(*def, p, acc);
+    }
+}
+
+/// The virtual bases of `decl` in `vbases()` order that `keep` selects.
+template <typename F>
+static fmt::Formatter &printVBasesIf(const CXXRecordDecl &decl,
+                                     CoqPrinter &print, ClangPrinter &cprint,
+                                     F keep) {
+    return print.list_filter(decl.vbases(), [&](CXXBaseSpecifier base) {
+        auto record = base.getType()->getAsCXXRecordDecl();
+        always_assert(record && "virtual base is not a class");
+        if (!keep(record->getCanonicalDecl()))
+            return false;
+        cprint.printName(print, record, loc::of(decl));
+        return true;
+    });
+}
+
+/// A class with virtual bases (direct or indirect): its non-virtual part as
+/// a `Build_Struct`, then all its virtual bases in initialization order with
+/// their offsets in a complete object, then the alignment of the
+/// non-virtual part, then the virtual bases that are not public bases, then
+/// the virtual bases that are reached along a public and a non-public path.
+/// See `VStruct` in `syntax/decl.v`.
+static fmt::Formatter &printVStruct(CoqPrinter &print,
+                                    const CXXRecordDecl &decl,
+                                    ClangPrinter &cprint,
+                                    const ASTContext &ctxt) {
+    if (ClangPrinter::debug && cprint.trace(Trace::Decl))
+        cprint.trace("printVStruct", loc::of(decl));
+    always_assert(decl.isCompleteDefinition() && !decl.isDependentContext() &&
+                  decl.getNumVBases() > 0);
+
+    const auto layout = &ctxt.getASTRecordLayout(&decl);
+
+    guard::ctor _(print, "Build_VStruct");
+    {
+        guard::ctor _s(print, "Build_Struct");
+        printStructBases(decl, layout, print, cprint, true) << fmt::line;
+        printFields(decl, layout, print, cprint) << fmt::nbsp;
+        printStructVirtuals(print, decl, cprint) << fmt::nbsp;
+        printStructOverrides(print, decl, cprint) << fmt::nbsp;
+        cprint.printDtorName(print, decl) << fmt::nbsp;
+        printTriviallyDestructible(print, decl, cprint) << fmt::nbsp;
+        printDeleteName(print, decl, cprint) << fmt::line;
+        printLayoutType(print, decl, cprint) << fmt::nbsp;
+        printSizeAlign(decl, layout, print, cprint) << fmt::line;
+        printStructNonPublicBases(decl, print, cprint, true);
+    }
+    print.output() << fmt::line;
+    // [vbases()] lists every virtual base once, in initialization order
+    // (depth-first, left-to-right).
+    print.list(decl.vbases(), [&](CXXBaseSpecifier base) {
+        auto record = base.getType()->getAsCXXRecordDecl();
+        always_assert(record && "virtual base is not a class");
+        guard::ctor _b(print, "mkBase");
+        cprint.printName(print, record, loc::of(decl)) << fmt::nbsp;
+        printLayoutInfo(print,
+                        ctxt.toBits(layout->getVBaseClassOffset(record)));
+    }) << fmt::nbsp;
+    print.output() << layout->getNonVirtualAlignment().getQuantity()
+                   << fmt::line;
+    VBaseAccess acc;
+    collectVBaseAccess(decl, true, acc);
+    // [vs_nonpublic_vbases]: no path of public steps reaches them. A
+    // virtual base is a public base when one path to it has only public
+    // steps ([class.paths]/1: the most accessible path gives its access).
+    printVBasesIf(decl, print, cprint,
+                  [&](const Decl *d) { return !acc.pub.count(d); })
+        << fmt::nbsp;
+    // [vs_mixed_access_vbases]: a path of public steps and a path with a
+    // non-public step reach them.
+    return printVBasesIf(decl, print, cprint, [&](const Decl *d) {
+        return acc.pub.count(d) && acc.nonpub.count(d);
+    });
 }
 
 static fmt::Formatter &printUnion(CoqPrinter &print, const CXXRecordDecl &decl,
@@ -859,12 +1003,23 @@ static const char *supportedRecord(const RecordDecl &decl,
     }
     return nullptr;
 }
-static const char *supportedRecord(const CXXRecordDecl &decl,
-                                   const ASTContext &ctxt) {
-    for (auto base : decl.bases()) {
-        if (base.isVirtual())
-            return "virtual base classes are not supported";
-    }
+/// Whether `decl` is emitted as a `Dvstruct` (see `printVStruct`): a
+/// complete, non-dependent class with a virtual base, direct or indirect.
+static bool hasVirtualBases(const CXXRecordDecl &decl) {
+    return decl.isCompleteDefinition() && !decl.isDependentContext() &&
+           decl.getNumVBases() > 0;
+}
+
+/// `allow_virtual` selects the checks for `Dvstruct`; a class with virtual
+/// bases is otherwise unsupported (e.g. while it is still dependent).
+static const char *supportedCXXRecord(const CXXRecordDecl &decl,
+                                      const ASTContext &ctxt,
+                                      bool allow_virtual) {
+    if (!allow_virtual)
+        for (auto base : decl.bases()) {
+            if (base.isVirtual())
+                return "virtual base classes are not supported";
+        }
     // `[[clang::trivial_abi]]` makes the callee destroy a by-value parameter
     // before it returns, and lets the object move between caller and callee
     // as its bytes, while BRiCk's `wp_arg` constructs the argument in place
@@ -875,10 +1030,14 @@ static const char *supportedRecord(const CXXRecordDecl &decl,
         return msg;
     if (!decl.isCompleteDefinition() || decl.isDependentContext())
         return nullptr;
+    if (!allow_virtual && decl.getNumVBases() > 0)
+        return "virtual base classes are not supported";
 
     const auto &layout = ctxt.getASTRecordLayout(&decl);
     const auto recordAlign = ctxt.toBits(layout.getAlignment());
     for (auto base : decl.bases()) {
+        if (base.isVirtual())
+            continue;
         const auto baseAlign =
             ctxt.getTypeAlign(base.getType().getCanonicalType());
         const auto offset = ctxt.toBits(
@@ -886,7 +1045,23 @@ static const char *supportedRecord(const CXXRecordDecl &decl,
         if (recordAlign % baseAlign != 0 || offset % baseAlign != 0)
             return "under-aligned base classes are not supported";
     }
+    for (auto base : decl.vbases()) {
+        const auto baseAlign =
+            ctxt.getTypeAlign(base.getType().getCanonicalType());
+        const auto offset = ctxt.toBits(
+            layout.getVBaseClassOffset(base.getType()->getAsCXXRecordDecl()));
+        if (recordAlign % baseAlign != 0 || offset % baseAlign != 0)
+            return "under-aligned base classes are not supported";
+    }
     return nullptr;
+}
+static const char *supportedRecord(const CXXRecordDecl &decl,
+                                   const ASTContext &ctxt) {
+    return supportedCXXRecord(decl, ctxt, false);
+}
+static const char *supportedVRecord(const CXXRecordDecl &decl,
+                                    const ASTContext &ctxt) {
+    return supportedCXXRecord(decl, ctxt, true);
 }
 
 /// Whether an unsupported record can be exposed as an _opaque_ record:
@@ -1067,6 +1242,9 @@ std::optional<uint64_t> realignedFieldAlign(const ASTContext &ctxt,
 
 static const DeclPrinter Dstruct("Dstruct", "Dtemplated_struct", printStruct,
                                  supportedRecord, printOpaqueRecord);
+// There is no templated form: a dependent class is never a [Dvstruct].
+static const DeclPrinter Dvstruct("Dvstruct", "Dtemplated_unsupported",
+                                  printVStruct, supportedVRecord);
 static const DeclPrinter Dunion("Dunion", "Dtemplated_union", printUnion,
                                 supportedRecord, printOpaqueRecord);
 static const DeclPrinter Drecord_struct("Dstruct", "Dtemplated_struct",
@@ -1160,6 +1338,48 @@ static fmt::Formatter &printFunction(CoqPrinter &print,
     }
 }
 
+/// Whether [decl] has a twin: another non-template member function of its
+/// class with the same name, qualifiers and parameter types, where one of
+/// the two has a trailing requires-clause. Such functions differ only by
+/// their constraints (two destructors always do), and BRiCk names do not
+/// record constraints, so cpp2v prints both under one name. Overload
+/// resolution (or destructor selection) chooses between them, so the body
+/// of neither belongs to the name: cpp2v prints no body for either.
+///
+/// The rule does not evaluate the constraints, because their satisfaction
+/// can depend on the translation unit (for example on whether a type is
+/// complete), and translation units that link must agree on the name.
+static bool hasTwin(const CXXMethodDecl &decl) {
+    if (decl.isDependentContext())
+        return false;
+    auto &ctx = decl.getASTContext();
+    auto canon = decl.getCanonicalDecl();
+    bool constrained = bool(decl.getTrailingRequiresClause());
+    for (auto d : decl.getParent()->decls()) {
+        auto m = dyn_cast<CXXMethodDecl>(d);
+        if (not m or m->getCanonicalDecl() == canon or
+            m->getDeclName() != decl.getDeclName() or
+            m->param_size() != decl.param_size() or
+            m->isVariadic() != decl.isVariadic() or
+            m->getMethodQualifiers() != decl.getMethodQualifiers() or
+            m->getRefQualifier() != decl.getRefQualifier())
+            continue;
+        if (not constrained and not m->getTrailingRequiresClause())
+            continue;
+        // Compare canonical parameter types: like BRiCk names, they drop
+        // top-level qualifiers and adjust arrays and functions to pointers.
+        bool same = true;
+        for (unsigned i = 0; i < m->param_size(); ++i)
+            same = same and
+                   ctx.getCanonicalParamType(m->getParamDecl(i)->getType()) ==
+                       ctx.getCanonicalParamType(
+                           decl.getParamDecl(i)->getType());
+        if (same)
+            return true;
+    }
+    return false;
+}
+
 static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
                                    ClangPrinter &cprint, const ASTContext &) {
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
@@ -1178,7 +1398,9 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
     cprint.printAttrs(print, decl) << fmt::nbsp;
-    if (isDefaultedUnionCopyOrMove(decl)) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
     } else if (auto body = decl.getBody()) {
         guard::some some(print);
@@ -1315,7 +1537,9 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    if (isDefaultedUnionCopyOrMove(decl)) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
     } else if (auto body = decl.getBody()) {
         guard::some s(print);
@@ -1358,7 +1582,9 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
     printClassName(print, decl.getParent(), cprint, loc::of(decl)) << fmt::nbsp;
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    if (auto body = decl.getBody()) {
+    if (hasTwin(decl)) {
+        return print.none();
+    } else if (auto body = decl.getBody()) {
         if (decl.isImplicit() || decl.isDefaulted())
             return printCompilerProvidedDtorBody(print, decl, *body, cprint);
         guard::some some(print);
@@ -1373,9 +1599,9 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
 } // namespace
 
 // Clang may place a parameter of an under-aligned typedef type at an address
-// aligned only to the typedef (<<alloca i32, align 1>> at -O0). cpp2v prints a
-// scalar typedef's alignment (see [typedefAlign]), so only other types, whose
-// parameter objects BRiCk would type naturally aligned, are rejected.
+// aligned only to the typedef (<<alloca i32, align 1>> at -O0). BRiCk models
+// an object at a scalar typedef's alignment (see [modelTypeAlign]), so only
+// other types, whose parameter objects BRiCk cannot model, are rejected.
 template <typename T>
 static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
     for (auto param : decl.parameters()) {
@@ -1388,8 +1614,8 @@ static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
         // trusts in its function rather than that of an over-aligned typedef
         // (see [unsafeVar]), while BRiCk would type the parameter object at
         // the typedef's alignment.
-        if (modelTypeAlign(ctxt, ty) >
-            modelTypeAlign(ctxt, ty.getCanonicalType()))
+        if (printedTypeAlign(ctxt, ty) >
+            printedTypeAlign(ctxt, ty.getCanonicalType()))
             return "parameters of over-aligned types are not supported";
     }
     return nullptr;
@@ -1420,13 +1646,22 @@ static fmt::Formatter &printVar(CoqPrinter &print, const VarDecl &decl,
         return print.output() << "global_init.Extern";
     } else if (dyn_cast<FunctionDecl>(decl.getDeclContext())) {
         return print.output() << "global_init.Delayed";
-    } else if (auto e = decl.getInit()) {
+    } else if (auto e = decl.getAnyInitializer()) {
+        // [getAnyInitializer] also finds the in-class initializer of a static
+        // data member that is defined out of its class (<<const int S::N;>>).
+        // Program startup (planned in BRiCk#640) must not zero-initialize it.
         guard::ctor _(print, "global_init.Init");
         return cprint.printExprAt(print, e, decl.getType());
     } else if (decl.getTemplateSpecializationKind() ==
                TemplateSpecializationKind::TSK_ImplicitInstantiation) {
         return print.output() << "global_init.ImplicitInit";
-    } else
+    } else if (decl.isThisDeclarationADefinition() == VarDecl::DeclarationOnly)
+        // For example, a static data member that is declared in its class
+        // and defined in a different translation unit. [global_init.NoInit]
+        // is only for a definition, which is zero-initialized
+        // ([basic.start.static]).
+        return print.output() << "global_init.Extern";
+    else
         return print.output() << "global_init.NoInit";
 }
 } // namespace
@@ -1449,7 +1684,16 @@ static fmt::Formatter &printEnum(CoqPrinter &print, const EnumDecl &decl,
     auto printConst = [&](EnumConstantDecl *c) {
         cprint.printUnqualifiedName(print, c, loc);
     };
-    return print.list(decl.enumerators(), printConst);
+    print.list(decl.enumerators(), printConst) << fmt::nbsp;
+    // The range of the values of the enumeration
+    // (https://eel.is/c++draft/dcl.enum#8): [None] if the underlying type
+    // is fixed, otherwise the bit counts that [enum_range_of_bits] takes.
+    // In a dependent enumeration, Clang does not compute the bit counts:
+    // they stay 0, which gives the smallest range.
+    if (decl.isFixed())
+        return print.none();
+    return print.output() << "(Some (" << decl.getNumPositiveBits() << "%N, "
+                          << decl.getNumNegativeBits() << "%N))";
 }
 
 /// Types that BRiCk represents using [Tchar_]
@@ -1705,6 +1949,8 @@ public:
                          ClangPrinter &cprint, const ASTContext &ctxt) {
         if (ClangPrinter::debug && cprint.trace(Trace::Decl))
             cprint.trace("VisitStructDecl", loc::of(decl));
+        if (!print.templates() && hasVirtualBases(*decl))
+            return printType(Dvstruct, *decl, print, cprint, ctxt);
         return printType(Dstruct, *decl, print, cprint, ctxt);
     }
 

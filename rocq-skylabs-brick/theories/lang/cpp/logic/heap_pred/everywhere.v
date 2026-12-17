@@ -7,6 +7,7 @@ Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.rep_proofmode.
 Require Import skylabs.lang.cpp.logic.arr.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.aggregate.
@@ -194,6 +195,24 @@ Section with_cpp.
         by rewrite -zero_sized_array_qual in H. }
     Qed.
 
+    (** Every leaf of [typeR] owns memory except zero-sized arrays. Aggregates
+        own their padding ([structR], [unionR]), so [rec] needs no instance. *)
+    #[local] Instance typeR_live
+      (TR : forall q ty, LiveRep (R q ty)) :
+      forall ty, ~zero_sized_array ty -> forall q, LiveRep (typeR q ty).
+    Proof.
+      induction ty; try solve [ simpl; intros; refine _ ].
+      { simpl; intros Hz q; revert Hz. rewrite /qual_norm/=. case_bool_decide => // Hz.
+        have->: n = ((n - 1) + 1)%N by lia.
+        rewrite replicateN_succ arrayR_cons.
+        apply sepR_live_rep_r, sepR_live_rep_l, (IHty Hz). }
+      { simpl; intros.
+        case_match; refine _.
+        case_match; refine _. }
+      { intros. eapply IHty.
+        by rewrite -zero_sized_array_qual in H. }
+    Qed.
+
     #[local] Instance typeR_cfractional
       (Trec : forall ty, CFractional (fun q => rec q ty))
       (TprimR : forall ty, CFractional (fun q => R q ty)) : forall ty, CFractional (fun q => typeR q ty).
@@ -347,6 +366,14 @@ Section with_cpp.
       intros. apply typeR_nonnull; eauto.
     Qed.
 
+    #[local] Instance everywhereR_f_live
+      (TR : forall q ty, LiveRep (R q ty)) :
+      forall f ty, ~zero_sized_array ty -> forall q, LiveRep (everywhereR_f f q ty).
+    Proof.
+      induction f; simpl; refine _.
+      intros. apply typeR_live; eauto.
+    Qed.
+
     #[local] Instance everywhereR_f_cfractional
       (TprimR : forall ty, CFractional (fun q => R q ty)) : forall f ty, CFractional (fun q => everywhereR_f f q ty).
     Proof.
@@ -370,6 +397,11 @@ Section with_cpp.
 
     Definition everywhereR q t : Rep :=
       Exists f, everywhereR_f f q t.
+
+    Lemma everywhereR_live
+      (TR : forall q ty, LiveRep (R q ty)) ty q :
+      ~zero_sized_array ty -> LiveRep (everywhereR q ty).
+    Proof. intros. apply existsR_live_rep => f. by apply everywhereR_f_live. Qed.
 
     Lemma everywhereR_unfold (q : cQp.t) ty :
       everywhereR q ty -|- typeR tu R (fun q ty => everywhereR q ty) q ty.

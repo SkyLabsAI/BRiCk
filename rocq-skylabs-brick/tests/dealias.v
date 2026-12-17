@@ -1,5 +1,9 @@
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
 cpp.prog source prog cpp:{{
+  using Under __attribute__((aligned(1))) = unsigned short;
+  using Ptr = Under*;
+  template<class> struct Box;
+  template<> struct Box<unsigned short> { using Member = Under; };
   using Tr = int&;
   using Trr = int&&;
   using Tr_r = Tr&;
@@ -29,3 +33,23 @@ Succeed Example _1 := TEST "test(Trr&)" "test(int&)".
 Succeed Example _1 := TEST "test(Tr_r)" "test(int&)".
 Succeed Example _1 := TEST "test(Tr_rr)" "test(int&)".
 Succeed Example _1 := TEST "test(Trr_r)" "test(int&)".
+
+(** Type lookup retains the object's alignment. A name used as a key erases
+    it, including when the lookup itself expands another aligned alias. *)
+Example aligned_alias_object :
+  trace.runO (resolveTN source "Under") = Some (Trealigned 1 Tushort) := eq_refl.
+Example aligned_alias_in_class_name :
+  trace.runO (resolveT source "Box<Under>") = Some "Box<unsigned short>"%cpp_type := eq_refl.
+Example aligned_alias_in_nested_key :
+  trace.runO (resolveTN source "Box<Under>::Member") = Some (Trealigned 1 Tushort) := eq_refl.
+Example aligned_alias_in_function_name := TEST "test(Box<Under>::Member, Ptr)" "test(unsigned short, unsigned short*)".
+
+Example aligned_alias_in_expr :
+  trace.runO (resolveE source (Eglobal "test(Box<Under>::Member)" "Ptr")) =
+  Some (Eglobal "test(unsigned short)" (Tptr (Trealigned 1 Tushort))) := eq_refl.
+Example aligned_alias_in_stmt :
+  trace.runO (resolveS source (Sreturn (Some (Eglobal "test(Under)" "Under")))) =
+  Some (Sreturn (Some (Eglobal "test(unsigned short)" (Trealigned 1 Tushort)))) := eq_refl.
+Example aligned_alias_in_decl :
+  trace.runO (resolveVD source (Dvar "x" "Box<Under>::Member" None)) =
+  Some (Dvar "x" (Trealigned 1 Tushort) None) := eq_refl.

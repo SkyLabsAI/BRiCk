@@ -5,6 +5,7 @@
  *)
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.everywhere.
 Require Import skylabs.lang.cpp.logic.heap_pred.tptsto.
@@ -334,6 +335,17 @@ Section with_cpp.
     inversion H as [H1]; rewrite H1. auto.
   Qed.
 
+  (** [anyR] owns memory unless its type is a zero-sized array, like
+      [anyR_nonnull_observe]. *)
+  #[global] Instance anyR_live_rep ty q :
+    TCSimpl (zero_sized_array ty) false ->
+    LiveRep (anyR ty q).
+  Proof.
+    intros Hz%TCSimpl_eq. rewrite anyR.unlock. apply everywhereR_live.
+    - rewrite /primitiveR. intros. apply _.
+    - move=> H. by rewrite Hz in H.
+  Qed.
+
   (** decompose a struct into its constituent fields and base classes. *)
   Lemma anyR_struct : forall cls st q,
     glob_def σ cls = Some (Gstruct st) ->
@@ -415,8 +427,7 @@ Section with_cpp.
   Proof.
     rewrite anyR.unlock everywhereR_unfold /primitiveR /= !_at_exists.
     iIntros "#C (%v & B)". iExists v.
-    rewrite !_at_tptstoR.
-    by iApply (tptsto_ptr_congP_transport with "C B").
+    by iApply (_at_tptstoR_ptr_congP_transport with "C B").
   Qed.
 
 End with_cpp.

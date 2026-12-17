@@ -11,6 +11,7 @@ Require Import skylabs.lang.cpp.syntax.typing.
 Require Import skylabs.lang.cpp.syntax.stmt.
 Require Import skylabs.lang.cpp.syntax.namemap.
 Require Import skylabs.lang.cpp.syntax.translation_unit.
+Require Import skylabs.lang.cpp.syntax.abi.
 Require Import skylabs.lang.cpp.syntax.name_notation.
 Import UPoly.
 
@@ -132,7 +133,8 @@ Module decltype.
   Section with_lang.
     Record ext_tu : Set :=
     { ext_symbols : name -> option decltype
-    ; ext_types : name -> option GlobDecl }.
+    ; ext_types : name -> option GlobDecl
+    ; ext_abi : abi.t }.
 
     #[local] Definition M : Set -> Type :=
       readerT.M (ext_tu * decltype * option exprtype * list (localname * decltype)) (trace.M Error.t).
@@ -190,6 +192,9 @@ Module decltype.
 
     Definition ask_return : M decltype :=
       readerT.asks (fun '(_, a,_,_) => a).
+    (** The type [size_t] of the ABI of the translation unit. *)
+    Definition ask_size_t : M decltype :=
+      readerT.asks (fun '(tu, _, _, _) => abi.size_t_type tu.(ext_abi)).
     Definition ask_this : M exprtype :=
       let* rt := readerT.asks (fun '(_,this,_) => this) in
       match rt with
@@ -300,9 +305,11 @@ Module decltype.
 
       Definition of_subscript (t1 t2 : decltype) (t : exprtype) : M decltype :=
         (* we need to handle arrays and pointers.
-           Arrays can be lvalues or xvalues.
+           Arrays can be lvalues or xvalues. An aligned typedef of an array
+           type gives an array object a [Trealigned] type.
          *)
         let arithmetic t := guard (Is_true $ is_arithmetic t) in
+        let array_type t := array_type (unrealign_head t) in
         match drop_qualifiers t1 , drop_qualifiers t2 with
         | Tref aty , other => const (tref QM) <$> arithmetic other <*> of_option (array_type aty)
         | Trv_ref aty , other => const (trv_ref QM) <$> arithmetic other <*> of_option (array_type aty)
@@ -459,10 +466,19 @@ Module decltype.
 
       Fixpoint check_list' (from : name) (ts : list exprtype) (result : name) : M () :=
         let* (gd : GlobDecl) := global from in
-        match gd with
-        | Gstruct st =>
+        (* A class with virtual bases only converts (statically) to its
+           non-virtual bases. *)
+        let bases :=
+          match gd with
+          | Gstruct st => Some st.(s_bases)
+          | Gvstruct vs => Some vs.(vs_struct).(s_bases)
+          | _ => None
+          end
+        in
+        match bases with
+        | Some bases =>
             let check nm :=
-              List.existsb (fun '(b, _) => bool_decide (type_of_classname b = Tnamed nm)) st.(s_bases)
+              List.existsb (fun '(b, _) => bool_decide (type_of_classname b = Tnamed nm)) bases
             in
             match ts with
             | nil =>
@@ -486,6 +502,24 @@ Module decltype.
         match drop_qualifiers from , drop_qualifiers result with
         | Tnamed bc , Tnamed rc =>
             check_list' bc ts rc
+        | _ , _ =>
+            throw ("cast does not start and end on named types "%bs, from, result)
+        end.
+
+      (** [check_vbase from result]: [result] is a virtual base class of
+          [from] (see [Cderived2vbase]). *)
+      Definition check_vbase (from : exprtype) (result : exprtype) : M () :=
+        match drop_qualifiers from , drop_qualifiers result with
+        | Tnamed fc , Tnamed rc =>
+            let* (gd : GlobDecl) := global fc in
+            match gd with
+            | Gvstruct vs =>
+                if List.existsb (fun '(b, _) => bool_decide (type_of_classname b = Tnamed rc)) vs.(vs_vbases)
+                then mret tt
+                else throw ("invalid virtual base class "%bs, fc, rc)
+            | _ =>
+                throw ("not a class with virtual bases "%bs, fc)
+            end
         | _ , _ =>
             throw ("cast does not start and end on named types "%bs, from, result)
         end.
@@ -529,7 +563,9 @@ Module decltype.
               | _ => mfail
               end
             in
-            requireGL base >>= qual_norm k
+            (* An aligned typedef of an array type gives an array object a
+               [Trealigned] type. *)
+            requireGL base >>= fun base => qual_norm k (unrealign_head base)
         | Cfun2ptr =>
             let* base := requireL base in
             let* _ := require_functype base in
@@ -542,7 +578,9 @@ Module decltype.
             let* '(bvc, bt) := gl_or_ptr base in
             qual_norm (fun cv t =>
                          let* '(rvc, rt) := gl_or_ptr t in
-                         let* _ := guard (bvc = rvc \/ (bvc = Lvalue /\ rvc = Xvalue)) in
+                         (* Clang gives an lvalue cast when a [const B&]
+                            binds to an xvalue of a derived class. *)
+                         let* _ := guard (bvc = rvc \/ (bvc <> Prvalue /\ rvc <> Prvalue)) in
                          let* _ := check_list bt ls rt in
                          mret $ vc_to_type rvc $ tqualified cv rt) t
 
@@ -552,6 +590,14 @@ Module decltype.
                          let* '(rvc, rt) := gl_or_ptr t in
                          let* _ := guard (bvc = rvc \/ (bvc = Lvalue /\ rvc = Xvalue)) in
                          let* _ := check_list rt ls bt in
+                         mret $ vc_to_type rvc $ tqualified cv rt) t
+
+        | Cderived2vbase t =>
+            let* '(bvc, bt) := gl_or_ptr base in
+            qual_norm (fun cv t =>
+                         let* '(rvc, rt) := gl_or_ptr t in
+                         let* _ := guard (bvc = rvc \/ (bvc = Lvalue /\ rvc = Xvalue)) in
+                         let* _ := check_vbase bt rt in
                          mret $ vc_to_type rvc $ tqualified cv rt) t
 
         | Cintegral t => mret t
@@ -626,6 +672,7 @@ Module decltype.
                 let* gd := global cls in
                 match gd with
                 | Gstruct st => field_type fld st.(s_fields)
+                | Gvstruct vs => field_type fld vs.(vs_struct).(s_fields)
                 | Gunion un => field_type fld un.(u_fields)
                 | _ => throw ("global scope is not an aggregate "%bs, cls, gd)
                 end
@@ -663,7 +710,9 @@ Module decltype.
         match e return M decltype with
         | Eparam X => mret $ Tresult_param X
         | Eunresolved_global on => mret $ Tresult_global on
-        | Eunresolved_sizeof_pack _ t => const Tsize_t <$> guard (t = Tsize_t)
+        | Eunresolved_sizeof_pack _ t =>
+            let* size_t := ask_size_t in
+            const size_t <$> guard (t = size_t)
         | Eunresolved_unop o e => Tresult_unop o <$> of_expr e
         | Eunresolved_binop o l r => Tresult_binop o <$> of_expr l <*> of_expr r
         | Eunresolved_call on es => Tresult_call on <$> traverse (T:=eta list) of_expr es
@@ -889,7 +938,8 @@ Module decltype.
                               (* TODO NAMES TYPING: the expression can refer to a field. *)
               end
             in
-            const Tsize_t <$> guard (t = Tsize_t)
+            let* size_t := ask_size_t in
+            const size_t <$> guard (t = size_t)
         | Etypeid te t =>
             let* _ :=
               match te with
@@ -1003,9 +1053,12 @@ Module decltype.
             let* afty := require_functype alloc_ty in
             let* _ :=
               let* _ := guard (afty.(ft_return) = Tptr Tvoid) in
+              let* size_t := ask_size_t in
               let* params :=
                 match afty.(ft_params) return M (list decltype) with
-                | Tsize_t :: params => mret params
+                | t :: params =>
+                    if bool_decide (t = size_t) then mret params
+                    else trace (Bad_allocation_function_args afty.(ft_params)) $ mfail
                 | args => trace (Bad_allocation_function_args args) $ mfail
                 end
               in
@@ -1059,8 +1112,9 @@ Module decltype.
             mret Tvoid
         | Earrayloop_init n e level _ e2 t =>
             let* _ := of_expr e in
+            let* size_t := ask_size_t in
             let* _ :=
-              with_var (localname.arrayloop_index level) Tsize_t $
+              with_var (localname.arrayloop_index level) size_t $
                        with_var (localname.opaque n) t $
                 of_expr e2 in
             mret t
@@ -1303,7 +1357,8 @@ Module decltype.
 
   Definition tu_to_ext (tu : translation_unit) : internal.ext_tu :=
     {| internal.ext_symbols nm := fmap (M:=fun t => option t) type_of_value $ tu.(symbols) !! nm
-    ; internal.ext_types nm := types tu !! nm |}.
+    ; internal.ext_types nm := types tu !! nm
+    ; internal.ext_abi := tu.(abi) |}.
 
   Definition of_expr (tu : translation_unit) (e : Expr) : trace.M Error.t decltype :=
      readerT.run (internal.of_expr e) (tu_to_ext tu, Tvoid, None, []).

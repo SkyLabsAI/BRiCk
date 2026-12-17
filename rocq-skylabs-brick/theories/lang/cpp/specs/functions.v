@@ -30,7 +30,8 @@ Definition SFunction `{Σ : cpp_logic} {cc : calling_conv} {ar : function_arity}
    ; fs_arguments := targs
    ; fs_spec      := wp_specD PQ |}.
 
-(* A specification for a constructor *)
+(* A specification for a constructor. For a class with virtual bases, use
+   [SVConstructor]. *)
 Definition SConstructor `{Σ : cpp_logic, resolve : genv} {cc : calling_conv} {ar : function_arity}
     (class : globname) (targs : list type) (PQ : ptr -> SPEC)
     : function_spec :=
@@ -45,11 +46,35 @@ Definition SDestructor `{Σ : cpp_logic, resolve : genv} {cc : calling_conv}
     (class : globname) (PQ : ptr -> SPEC)
     : function_spec :=
   let this_type := Tmut (Tnamed class) in
-  (** ^ NOTE the size of an object might be different in the presence
-      of virtual base classes. *)
+  (** ^ NOTE for a class with virtual bases, use [SVDestructor]. *)
   SFunction (cc:=cc) (Tmut Tvoid) (Tconst (Tptr this_type) :: nil)
            (\arg{this} "this" this
             \exact add_post (_at this (tblockR (Tnamed class) 1$m)) (PQ this)).
+
+(** A specification for a constructor of a class with virtual bases.
+    The caller gives only the storage of the non-virtual part of the
+    object: the constructor of the most-derived class constructs the
+    virtual bases. [PQ] states what the constructor needs for the virtual
+    bases (with [vbase_ptr]). *)
+Definition SVConstructor `{Σ : cpp_logic, resolve : genv} {cc : calling_conv} {ar : function_arity}
+    (class : globname) (targs : list type) (PQ : ptr -> SPEC)
+    : function_spec :=
+  let this_type := Tmut (Tnamed class) in
+  SFunction (cc:=cc) (Tmut Tvoid) (Tconst (Tptr this_type) :: targs) (ar:=ar)
+            (\arg{this : ptr} "this" this
+             \pre this |-> nv_tblockR class 1$m
+             \exact PQ this).
+
+(** A specification for a destructor of a class with virtual bases. The
+    destructor gives back only the storage of the non-virtual part of the
+    object. *)
+Definition SVDestructor `{Σ : cpp_logic, resolve : genv} {cc : calling_conv}
+    (class : globname) (PQ : ptr -> SPEC)
+    : function_spec :=
+  let this_type := Tmut (Tnamed class) in
+  SFunction (cc:=cc) (Tmut Tvoid) (Tconst (Tptr this_type) :: nil)
+           (\arg{this} "this" this
+            \exact add_post (_at this (nv_tblockR class 1$m)) (PQ this)).
 
 (* A specification for a method *)
 (** Sometimes, especially after a virtual function resolution,
@@ -282,6 +307,146 @@ Section with_cpp.
         (SDestructor (cc:=cc) class).
     Proof. intros ???. apply SFunction_proper. repeat f_equiv. Qed.
   End SDestructor.
+
+  Section SVConstructor.
+    Import disable_proofmode_telescopes.
+    Context {cc : calling_conv} {ar : function_arity}.
+    Context (class : globname) (targs : list type).
+    Implicit Types (wpp : ptr → WpSpec mpredI ptr ptr).
+
+    Lemma SVConstructor_mono wpp1 wpp2 :
+      (forall this, wpspec_entails (wpp1 this) (wpp2 this)) ->
+      fs_entails
+        (SVConstructor (cc:=cc) class targs (ar:=ar) wpp1)
+        (SVConstructor (cc:=cc) class targs (ar:=ar) wpp2).
+    Proof.
+      rewrite /wpspec_entails/wp_specD/=.
+      intros Hwpp; apply SFunction_mono => /=.
+      iIntros (vs K) "[%this wpp] /="; iExists this.
+      rewrite /exact_spec 2!pre_ok -/([]++[this]) 2!arg_ok.
+      iDestruct "wpp" as "[$ (% & % & wpp)]".
+      iExists _; iFrame; iSplit; [done|].
+      by iApply Hwpp.
+    Qed.
+    #[global] Instance: Params (@SVConstructor) 7 := {}.
+
+    Lemma SVConstructor_mono_fupd wpp1 wpp2 :
+      (forall this, wpspec_entails_fupd (wpp1 this) (wpp2 this)) ->
+      fs_entails_fupd
+        (SVConstructor (cc:=cc) class targs (ar:=ar) wpp1)
+        (SVConstructor (cc:=cc) class targs (ar:=ar) wpp2).
+    Proof.
+      (* (FM-2648) TODO duplicated from [SVConstructor_mono] *)
+      rewrite /wpspec_entails_fupd/wp_specD/=.
+      intros Hwpp; apply SFunction_mono_fupd => /=.
+      iIntros (vs K) "[%this wpp] /="; iExists this.
+      rewrite /exact_spec 2!pre_ok -/([]++[this]) 2!arg_ok.
+      iDestruct "wpp" as "[$ (% & % & wpp)]".
+      iExists _; iFrame; iSplitR; [done|].
+      by iApply Hwpp.
+    Qed.
+
+    #[global] Instance SVConstructor_mono' :
+      Proper (pointwise_relation _ wpspec_entails ==> fs_entails)
+        (SVConstructor (cc:=cc) class targs (ar:=ar)).
+    Proof. repeat intro. by apply SVConstructor_mono. Qed.
+
+    #[global] Instance SVConstructor_flip_mono' :
+      Proper (flip (pointwise_relation _ wpspec_entails) ==> flip fs_entails)
+        (SVConstructor (cc:=cc) class targs (ar:=ar)).
+    Proof. solve_proper. Qed.
+
+    #[global] Instance SVConstructor_mono_fupd' :
+      Proper (pointwise_relation _ wpspec_entails_fupd ==> fs_entails_fupd)
+        (SVConstructor (cc:=cc) class targs (ar:=ar)).
+    Proof. repeat intro. by apply SVConstructor_mono_fupd. Qed.
+
+    #[global] Instance SVConstructor_flip_mono_fupd' :
+      Proper (flip (pointwise_relation _ wpspec_entails_fupd) ==> flip fs_entails_fupd)
+        (SVConstructor (cc:=cc) class targs (ar:=ar)).
+    Proof. solve_proper. Qed.
+
+    #[global] Instance SVConstructor_ne n :
+      Proper (pointwise_relation _ (dist n) ==> dist n)
+        (SVConstructor (cc:=cc) class targs (ar:=ar)).
+    Proof. intros ???. apply SFunction_ne. repeat f_equiv. Qed.
+    #[global] Instance SVConstructor_proper :
+      Proper (pointwise_relation _ equiv ==> equiv)
+        (SVConstructor (cc:=cc) class targs (ar:=ar)).
+    Proof. intros ???. apply SFunction_proper. repeat f_equiv. Qed.
+  End SVConstructor.
+
+  Section SVDestructor.
+    Import disable_proofmode_telescopes.
+    Context {cc : calling_conv} (class : globname).
+    Implicit Types (wpp : ptr → WpSpec mpredI ptr ptr).
+
+    Lemma SVDestructor_mono wpp1 wpp2 :
+      (forall this, wpspec_entails (wpp1 this) (wpp2 this)) ->
+      fs_entails
+        (SVDestructor (cc:=cc) class wpp1)
+        (SVDestructor (cc:=cc) class wpp2).
+    Proof.
+      rewrite /wpspec_entails/wp_specD/=/SVDestructor.
+      intros Hwpp; apply SFunction_mono.
+      iIntros (vs K) "[%this wpp] /="; iExists this.
+      rewrite -/([]++[λ _: ptr, _]) 2!post_ok.
+      rewrite -/([]++[this])%list 2!arg_ok.
+      iDestruct "wpp" as "(% & % & wpp)".
+      iExists _; iFrame; iSplit; [done|].
+      by iApply Hwpp.
+    Qed.
+    #[global] Instance: Params (@SVDestructor) 5 := {}.
+
+    Lemma SVDestructor_mono_fupd wpp1 wpp2 :
+      (forall this, wpspec_entails_fupd (wpp1 this) (wpp2 this)) ->
+      fs_entails_fupd
+        (SVDestructor (cc:=cc) class wpp1)
+        (SVDestructor (cc:=cc) class wpp2).
+    Proof.
+      (* (FM-2648) TODO duplicated from [SVDestructor_mono] *)
+      rewrite /wpspec_entails_fupd/wp_specD/=/SVDestructor.
+      intros Hwpp; apply SFunction_mono_fupd.
+      iIntros (vs K) "[%this wpp] /="; iExists this.
+      rewrite -/([]++[λ _: ptr, _]) 2!post_ok.
+      rewrite -/([]++[this])%list 2!arg_ok.
+      iDestruct "wpp" as "(% & % & wpp)".
+      iExists _; iFrame; iSplitR; [done|].
+      iMod (Hwpp with "wpp") as "H". iIntros "!>".
+      iApply (spec_internal_frame with "[] H").
+      iIntros (r) "H tb".
+      iMod "H". by iApply ("H" with "tb").
+    Qed.
+
+    #[global] Instance SVDestructor_mono' :
+      Proper (pointwise_relation _ wpspec_entails ==> fs_entails)
+        (SVDestructor (cc:=cc) class).
+    Proof. repeat intro. by apply SVDestructor_mono. Qed.
+
+    #[global] Instance SVDestructor_flip_mono' :
+      Proper (flip(pointwise_relation _ wpspec_entails) ==> flip fs_entails)
+        (SVDestructor (cc:=cc) class).
+    Proof. solve_proper. Qed.
+
+    #[global] Instance SVDestructor_mono_fupd' :
+      Proper (pointwise_relation _ wpspec_entails_fupd ==> fs_entails_fupd)
+        (SVDestructor (cc:=cc) class).
+    Proof. repeat intro. by apply SVDestructor_mono_fupd. Qed.
+
+    #[global] Instance SVDestructor_flip_mono_fupd' :
+      Proper (flip (pointwise_relation _ wpspec_entails_fupd) ==> flip fs_entails_fupd)
+        (SVDestructor (cc:=cc) class).
+    Proof. solve_proper. Qed.
+
+    #[global] Instance SVDestructor_ne n :
+      Proper (pointwise_relation _ (dist n) ==> dist n)
+        (SVDestructor (cc:=cc) class).
+    Proof. intros ???. apply SFunction_ne. repeat f_equiv. Qed.
+    #[global] Instance SVDestructor_proper :
+      Proper (pointwise_relation _ equiv ==> equiv)
+        (SVDestructor (cc:=cc) class).
+    Proof. intros ???. apply SFunction_proper. repeat f_equiv. Qed.
+  End SVDestructor.
 
   Section SMethod.
     Import disable_proofmode_telescopes.

@@ -3,4 +3,9 @@
  (name Lens.tests)
  (generate_project_file)
  (flags (:standard -test-mode))
- (theories Stdlib stdpp elpi elpi_elpi elpi.apps.derive Lens Lens.Elpi))
+ (theories
+  rocq-stdpp
+  rocq-elpi
+  rocq-elpi.apps.derive
+  rocq-lens
+  rocq-lens-elpi))

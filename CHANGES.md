@@ -10,9 +10,148 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.16: `cpp2v` no longer prunes the function definitions that each object
+file has, like it already does for variables. For example, a function that is not
+inline is kept when its file is included, also if the main file does not use it.
+
+2026.12.16: `cpp2v` no longer misses the declaration of a function or variable
+without a definition if its first declaration is in the body of a pruned
+function (for example `std::terminate`), or is a specialization that Clang
+creates (for example `std::getline`, also with `--no-pruning`).
+
+2026.12.15: `cpp2v` prunes the declarations that are not reachable from the main
+file, which makes the generated files much smaller. The roots are the
+declarations of the main file, and, in the whole translation unit, the explicit
+template instantiation definitions (not `extern template`) and the variables
+that each object file has (for example the ones with a dynamic initialization).
+If the main file only has preprocessor directives then nothing is pruned. As a
+consequence, if the source of `b` includes the source of `a`, then
+`sub_module a b` only holds when `b` uses everything in `a`. The former output is
+available with `--no-pruning`. Inline `cpp.prog` programs are pruned as well.
+
+2026.12.10: `CPP_LOGIC` has the `Rep`s `func_atR`, `method_atR`, `ctor_atR`
+and `dtor_atR` in place of the `mpred`s `code_at`, `method_at`, `ctor_at` and
+`dtor_at`. Write `p |-> func_atR f` where `code_at f p` was. The laws are on
+the `Rep`: `func_atR_persistent`, `_affine`, `_timeless`, `func_atR_live`
+(was `code_at_live`) and `func_atR_mono` (was `code_at_mono`, no pointer
+argument). The laws on the pointer, because `strict_valid_ptr` is an `mpred`,
+are `_at_func_atR_strict_valid` (was `code_at_strict_valid`) and
+`_at_func_atR_valid` (was `code_at_valid`). The axioms of `compile.v` are
+`_at_func_atR_ok` (was `code_at_ok`) with `p |-> func_atR f` as premise. The
+same holds for `method`, `ctor` and `dtor`. `denoteSymbol` uses `func_atR f`
+without `as_Rep`. The model supplies the four `Rep`s as definitions.
+
+2026.12.10: `CPP_LOGIC` has the `Rep` `liveR` in place of the `mpred`
+`live_ptr`. Write `p |-> liveR` where `live_ptr p` was. The laws are
+`_at_liveR_nullptr` (was `nullptr_live`), `tptstoR_live`, `structR_live` and
+`unionR_live` (were `tptsto_live`, `struct_padding_live`, `union_padding_live`),
+and `code_at_live` and its siblings with `p |-> liveR` on the right.
+`LiveRep R` is now `R ⊢ <absorb> liveR`. `live_ptr_offset` is
+`_at_liveR_offset`, `live_ptr_offset_valid` is `_at_liveR_offset_valid` and
+`live_has_alloc_id` is `_at_liveR_has_alloc_id`. The lemma `_at_liveR` unfolds
+`liveR`. The model supplies `liveR` (a definition) and the laws.
+
+2026.12.11: `CPP_LOGIC` has the `Rep`s `structR` and `unionR` in place of the
+`mpred`s `struct_padding` and `union_padding`. Write `p |-> structR cls q`
+where `struct_padding p cls q` was, and `p |-> unionR cls q i` where
+`union_padding p cls q i` was. The definitions `structR` and `unionR` of
+`heap_pred` and their `unlock` lemmas are removed. The laws are on the `Rep`
+(`structR_timeless`, `structR_fractional`, `structR_frac_valid`,
+`union_timeless`, `union_fractional`, `union_frac_valid`, `unionR_agree`),
+or on the pointer when they need `type_ptr`: `_at_structR_type_ptr_observe`
+(was `struct_padding_type_ptr_observe`) and `_at_unionR_type_ptr_observe`
+(was `union_padding_type_ptr_observe`).
+
+2026.12.11: `CPP_LOGIC` has the `Rep` `derivationR` in place of the `mpred`
+`mdc_path`. Write `p |-> derivationR cls mdc q` where `mdc_path cls mdc q p`
+was. `derivationR.unlock` is removed. The laws are `derivationR_timeless`,
+`derivationR_cfractional`, `derivationR_cfrac_valid`, `derivationR_agree`,
+`derivationR_forget` and `derivationR_not_null` (were `mdc_path_*`), and
+`_at_derivationR_strict_valid` (was `mdc_path_strict_valid`).
+
+2026.12.11: `CPP_LOGIC` has the `Rep` `tptstoR` in place of the `mpred`
+`tptsto`. Write `p |-> tptstoR ty q v` where `tptsto ty q p v` was. The laws
+on the `Rep` keep the names of the old instances of `tptstoR`, except
+`tptstoR_agree` (was `tptstoR_observe_agree`) and `tptstoR_cfrac_valid` (was
+`tptstoR_observe_cfrac_valid`). The laws on the pointer are
+`_at_tptstoR_reference_to`, `_at_tptstoR_realigned`,
+`_at_tptstoR_same_address_frac`, `_at_tptstoR_type_ptr` and
+`_at_tptstoR_ptr_congP_transport` (were `tptsto_*`). `_at_tptstoR_type_ptr` is
+not an instance; `tptstoR_type_ptrR` is. The axiom `tptsto_nonnull` is now the
+lemma `_at_tptstoR_nonnull`. `tptsto_disjoint` and `tptsto_same_address_excl`
+are `tptstoR_disjoint` and `_at_tptstoR_same_address_excl`. The accessors
+`*_tptsto_acc` are `*_tptstoR_acc`. `_at_tptstoR`, `tptstoR_tptsto_acc` and
+`tptstoR.unlock` are removed.
+
+2026.12.11: `Rep` and its theory are generic in the pointer interface.
+`rep_defs.v` has the module type `REP_DEFS` and `rep.v` has the module type
+`REP_THEORY`; `CPP_LOGIC` takes the definitions of `Rep` as a parameter. The
+instances for the axiomatic pointers are the exported modules `rep_defs.REP`
+and `rep.RT`. Short names do not change. Qualified names gain the module name:
+`rep_defs.INTERNAL` is `rep_defs.REP.INTERNAL`.
+
+2026.12.02: `CPP_LOGIC` has a new axiom, `tptsto_same_address_frac`: two
+`tptsto` facts at the same address have fractions that add up to at most 1.
+Models of `CPP_LOGIC` must supply it. The lemma `tptsto_same_address_excl`
+derives `False` from full mutable ownership.
+
+2026.12.02: the liveness clause of `ptr_comparable_def` is now
+`<absorb> live_ptr p1 ∧ <absorb> live_ptr p2` (was `live_ptr p1 ∧ live_ptr p2`).
+Proofs that unfold `ptr_comparable_def` must introduce `<absorb>`. In an
+affine logic, the two forms are equivalent.
+
+2026.12.02: `CPP_LOGIC` has two new axioms, `struct_padding_live` and
+`union_padding_live`: ownership of the padding of an aggregate gives
+`live_ptr p ** True`, like `tptsto_live`. Models of `CPP_LOGIC` must supply
+them. The new class `LiveRep R` (`logic/heap_pred/live.v`) gives
+`<absorb> live_ptr p` from `p |-> R`, with instances for the core `Rep`s.
+
+2026.12.01: The sizes of integer ranks come from the ABI (for 32-bit targets,
+SkyLabsAI/BRiCk#595). `abi.t` has the size of `long` and the ranks of
+`size_t` and `ptrdiff_t`. `int_rank.bitsize`, `bytesN`, `bitsN` and their
+notations take the ABI as first argument. A client with a concrete
+translation unit `tu` uses `abi tu`, which computes. The rules of BRiCk are
+for an abstract `genv` σ and use `genv_abi σ`.
+`GlobDecl_size_of`, `GlobDecl_align_of`, `GlobDecl_valid_align_of`,
+`float_bits_compatible`, `bitfield_expr.info_ok`, `std_initlist_ctor(_of)`
+and `delete_operator.type_for`/`classify` also take the ABI. The notations
+`Tsize_t` and `Tptrdiff_t` are removed: use `abi.size_t_type` and
+`abi.ptrdiff_t_type`. A pointer difference now has the type `ptrdiff_t` of
+the ABI (`long` on x86_64 and aarch64 Linux), not `long long`. The template
+parser gives an unresolved type to a pointer difference without a type.
+`genv_abi_tu` gives `genv_abi σ = abi tu` from `tu ⊧ σ`.
+`has_type_prop_bswap64_long` becomes `has_type_prop_bswap_long`.
+
+2026.12.01: `VStruct` has two new last fields. `vs_nonpublic_vbases` lists
+the virtual bases that are not public bases of the class (no path to them has
+only public steps). `vs_mixed_access_vbases` lists the virtual bases that a
+public path and a non-public path both reach. Code that builds a `VStruct`
+needs the new fields. `dyncast_in` and
+`dyncast` now give a `dyncast_result`, not an `offset`: `DcOffset off` is the
+result at the static offset `off` from the operand, as before, and
+`DcPhase phase src tgt` is a result that is located through a virtual base.
+The three `dynamic_cast` rules continue with `dyncast_at`, which asks the client
+for the `vbase_ptr` facts and the `[phase]` path in the `DcPhase` case.
+A cast whose result depends on the access of a virtual base in
+`vs_mixed_access_vbases` is undetermined (`None`).
+`public_path` and `base_paths` also accept classes with virtual bases.
+
 2026.11.25: cpp2v keeps `[[clang::trivial_abi]]` classes with bit-fields
 `Dunsupported`, instead of exposing them as opaque records. Their argument
 lifetime is unsupported even when their field layout is hidden.
+
+2026.11.24: `Cast` has a new constructor `Cderived2vbase (END : type)`, a
+derived-to-base conversion to a virtual base class (see `syntax/core.v`). cpp2v
+prints it for conversions to a virtual base, which were `Cunsupported`; a
+conversion to a base of a virtual base is a `Cderived2base` of a
+`Cderived2vbase`, and conversions to non-virtual bases of a class with virtual
+bases are now `Cderived2base`/`Cbase2derived`. Exhaustive matches
+on `Cast` need a new case. The rules for `Cderived2vbase` read the vtable
+pointer, owned through the new `vptrR cls q`: a constructor of a class with
+virtual bases gets `this |-> vptrR cls 1` after initializing its non-virtual
+bases, and its destructor gives it back, so such specifications return it in
+their postcondition (destructors: take it in their precondition), as part of
+the `Rep` of the non-virtual part.
 
 2026.11.24: `global_ptr_nonnull`, `global_ptr_nonnull_aid` and
 `global_ptr_nonnull_addr` (and `_global_nonnull`) now require
@@ -99,6 +238,29 @@ is now a disjunction: the existing copy (`anyR` of the destination plus
 self-assignment (`wp_union_self_copy` in `logic/func.v`), which takes full
 ownership of the union's active member as raw bytes (`unionR`, `rawsR`) and
 gives it back unchanged. Proofs of such copies now pick a disjunct first.
+
+2026.11.17: Classes with virtual base classes are no longer `Gunsupported`.
+- `GlobDecl` has a new constructor `Gvstruct (_ : VStruct)`; cpp2v emits
+  `Dvstruct` for a complete, non-dependent class with a (direct or indirect)
+  virtual base. Exhaustive matches on `GlobDecl` need a new case.
+- `wp_init_constructor` and `wp_init_inherited_constructor` now match on
+  `glob_def σ cls`: the existing premise applies to `Gstruct`, `Gunion` and
+  `Gopaque`, a `Gvstruct` goes through `wp_init_complete_vstruct`, and
+  anything else is an `ERROR`. Previously, constructing an object of a class without a size
+  (e.g. `Gunsupported`) was vacuously provable. Clients of these axioms must
+  show which kind of class they construct: `wp_init_constructor_plain` and
+  `wp_init_inherited_constructor_plain` take the old premise for a class that
+  `is_plain_class` in the translation unit.
+- New: `vbase_ptr`, `vbaseR`, `nv_tblockR`, and the `Gvstruct` cases of
+  `wp_ctor`, `wp_dtor`, and `wp_destroy_named`.
+- `nv_tblockR`, the storage of the non-virtual part, is abstract like
+  `tblockR` at class types, so the logic does not need the size of the
+  non-virtual part; `VStruct` records only its alignment.
+- Complete objects of such classes are constructed and destroyed only when
+  `vstruct_layout_ok` accepts their layout: the data of the virtual bases
+  and of the non-virtual part must be pairwise disjoint, but each may
+  overlap the tail padding of another (e.g. empty virtual bases, or a
+  virtual base in the tail padding of a base class).
 
 2026.11.05: Add Clang 23 support for the `cpp2v` binary.
 

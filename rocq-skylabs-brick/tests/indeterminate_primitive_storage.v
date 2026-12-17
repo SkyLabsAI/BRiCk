@@ -58,20 +58,20 @@ Section concrete_model.
   Lemma physical_indeterminate_bool p q a :
     type_ptr Tbool p ∗ mem_inj_own p (Some a) ∗
     bytes a [Rundef] q ∗ vbytes a [Rundef] q ⊢
-    tptsto Tbool q p Vundef.
+    p |-> tptstoR Tbool q Vundef.
   Proof.
     iIntros "(T & M & B & V)".
-    iApply (tptsto_physical_intro Tbool q p Vundef a [Rundef]); first done.
+    iApply (_at_tptstoR_physical_intro Tbool q p Vundef a [Rundef]); first done.
     iFrame. iSplit; first done. by iRight.
   Qed.
 
   Lemma physical_indeterminate_pointer ty p q a :
     type_ptr (Tptr (erase_qualifiers ty)) p ∗ mem_inj_own p (Some a) ∗
     bytes a pointer_poison q ∗ vbytes a pointer_poison q ⊢
-    tptsto (Tptr (erase_qualifiers ty)) q p Vundef.
+    p |-> tptstoR (Tptr (erase_qualifiers ty)) q Vundef.
   Proof.
     iIntros "(T & M & B & V)".
-    iApply (tptsto_physical_intro (Tptr (erase_qualifiers ty)) q p Vundef a pointer_poison).
+    iApply (_at_tptstoR_physical_intro (Tptr (erase_qualifiers ty)) q p Vundef a pointer_poison).
     { rewrite /is_heap_type /= erase_qualifiers_idemp bool_decide_true; done. }
     iFrame. iSplit; first done. by iRight.
   Qed.
@@ -79,10 +79,10 @@ Section concrete_model.
   Lemma physical_indeterminate_nullptr p q a :
     type_ptr Tnullptr p ∗ mem_inj_own p (Some a) ∗
     bytes a pointer_poison q ∗ vbytes a pointer_poison q ⊢
-    tptsto Tnullptr q p Vundef.
+    p |-> tptstoR Tnullptr q Vundef.
   Proof.
     iIntros "(T & M & B & V)".
-    iApply (tptsto_physical_intro Tnullptr q p Vundef a pointer_poison); first done.
+    iApply (_at_tptstoR_physical_intro Tnullptr q p Vundef a pointer_poison); first done.
     iFrame. iSplit; first done. by iRight.
   Qed.
 End concrete_model.

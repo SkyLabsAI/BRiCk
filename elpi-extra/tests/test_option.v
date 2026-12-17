@@ -29,3 +29,7 @@ Succeed Elpi Query lp:{{ det (option.of_term {{ my_opt }} badof-nondet O), check
 
 Fail Elpi Query lp:{{ option.as_term (some 1) {{ N }} badas-fail T }}.
 Succeed Elpi Query lp:{{ det (option.as_term (some 42) {{ N }} badas-nondet T), check {{ Some 1 }} T }}.
+
+Succeed Elpi Query lp:{{ sigma O\
+  det (option.of_term {{ @Some N 42 }} int.of_N O), check (some 42) O
+}}.

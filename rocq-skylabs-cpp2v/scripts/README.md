@@ -55,10 +55,13 @@ With `--output FILE`, the workspace is recorded **relative to the physical
 directory containing `FILE`**, so a checkout can move as long as its directory
 layout is preserved. `cpp2v-run` resolves it from the configuration's physical
 location (following symlinks to the file, e.g. from a Dune sandbox), never from
-the caller's working directory. Generate the file at its final location: a Dune
-rule using `--output` needs `(sandbox none)`. Without `--output` (standard
-output), the configuration's location is unknown and the workspace is recorded
-as an absolute path.
+the caller's working directory. The relation between the workspace and output
+must be the same while generating and consuming the file. In a normal in-tree
+Dune build, `--workspace %{workspace_root}/../..` preserves this relation across
+the sandbox and final build tree. This assumes that the build directory is a
+direct child of the source workspace. Without `--output` (standard output), the
+configuration's location is unknown and the workspace is recorded as an
+absolute path.
 
 `cpp2v-toolchain copy SOURCE DESTINATION` copies a configuration, preserving
 its selected mode, image ID, and platform, and rebases a relative workspace so
@@ -89,12 +92,12 @@ Generate configuration once per consumer, with environment dependencies declared
  (target cpp-environment)
  (deps
   (universe)
-  (sandbox none)
   (env_var CPP2V_DOCKER_ENABLED)
   (env_var CPP2V_DOCKER_IMAGE)
   (env_var CPP2V_DOCKER_USER))
  (action
-  (run %{bin:cpp2v-toolchain} configure --output %{target}
+  (run %{bin:cpp2v-toolchain} configure
+   --workspace %{workspace_root}/../.. --output %{target}
    --default-image IMAGE --opam)))
 
 (rule
@@ -187,30 +190,30 @@ that compiler to be installed for Docker mode:
 ```lisp
 (rule
  (target cxx-tool)
- (deps (universe) (sandbox none))
+ (deps (universe))
  (action
   (progn
    (with-stdout-to %{target}
     (run %{bin:cpp2v-toolchain} wrapper
-     --runner %{bin:cpp2v-run} --config %{dep:cpp-environment}
+     --runner %{bin:cpp2v-run} --config-from-argument
      --host-tool clang++ --container-tool clang++))
    (run chmod +x %{target}))))
 ```
 
-The generator shell-quotes paths and records hashes of the host tool, runner,
-and configuration. `universe` and `sandbox none` ensure recorded absolute paths
-come from the current build tree rather than another checkout's shared cache.
-`wrapper --config-from-argument` generates a shared adapter whose first argument
-is the configuration, rather than capturing `--config` at generation time. The
-two options are mutually exclusive. This form requires an executable host tool
-and verifies the recorded runner/native tool identities on invocation, including
-when relocating an installed adapter. The inline Rocq command uses this form;
-its imported version fingerprint tracks the shared adapter while each quotation
-tracks its own configuration.
+The generator shell-quotes paths and records hashes of the host tool and runner.
+`universe` ensures their identities are refreshed rather than taken from a
+shared cache. `wrapper --config-from-argument` generates a shared adapter whose
+first argument is the configuration, rather than capturing a sandbox-local
+`--config` path at generation time. It resolves recorded tools directly when
+available, or accepts byte-identical installed tools from `PATH` after sandbox
+or installation relocation. This form requires an executable host tool. The
+inline Rocq command uses it; its imported version fingerprint tracks the shared
+adapter while each quotation tracks its own configuration.
 
 Invoke the adapter explicitly, or call the runner directly:
 
 ```sh
+./cxx-tool cpp-environment -c source.cpp -o source.o
 cpp2v-run --config cpp-environment -- clang++ -c source.cpp -o source.o
 cpp2v-run --config cpp-environment -- python3 check.py
 cpp2v-run --config cpp-environment -- ./tests

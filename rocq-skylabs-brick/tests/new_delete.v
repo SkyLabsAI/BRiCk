@@ -72,6 +72,14 @@ Example class_new_alignment :
   new_storage_alignment source "D::operator new(unsigned long)" 4%N = 4%N.
 Proof. vm_compute. reflexivity. Qed.
 
+(** A global allocation function without an alignment parameter can be
+    called for a type with new-extended alignment (for example, a placement
+    form). Then the storage must have the alignment of the type
+    (bk63, auto's [tests/unsound] row 84). *)
+Example global_new_overaligned_alignment :
+  new_storage_alignment source "operator new(unsigned long)" 64%N = 64%N.
+Proof. vm_compute. reflexivity. Qed.
+
 Example aligned_new_alignment :
   new_storage_alignment source "operator new(unsigned long, enum std::align_val_t)" 64%N = 64%N.
 Proof. vm_compute. reflexivity. Qed.

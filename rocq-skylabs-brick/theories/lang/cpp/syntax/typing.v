@@ -125,13 +125,16 @@ Module decltype.
               | _ => mfail
               end
             in
-            requireGL base >>= qual_norm k
+            (* An aligned typedef of an array type gives an array object a
+               [Trealigned] type. *)
+            requireGL base >>= fun base => qual_norm k (unrealign_head base)
         | Cfun2ptr => Tptr <$> requireL base
         | Cint2ptr t
         | Cptr2int t => mret t
         | Cptr2bool => mret Tbool
         | Cderived2base _ ty
-        | Cbase2derived _ ty => mret ty
+        | Cbase2derived _ ty
+        | Cderived2vbase ty => mret ty
         | Cintegral t => mret t
         | Cint2bool => mret Tbool
         | Cfloat2bool => mret Tbool
@@ -232,6 +235,9 @@ Module decltype.
         let* t1 := of_expr e1 in
         let* t2 := of_expr e2 in
         let arithmetic t := guard (Is_true $ is_arithmetic t) in
+        (* An aligned typedef of an array type gives an array object a
+           [Trealigned] type. *)
+        let array_type t := array_type (unrealign_head t) in
         match drop_qualifiers t1 , drop_qualifiers t2 with
         | Tref aty , other => const (tref QM) <$> arithmetic other <*> array_type aty
         | Trv_ref aty , other => const (trv_ref QM) <$> arithmetic other <*> array_type aty

@@ -5,11 +5,12 @@
  *)
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.any.
 
-Import rep_defs.INTERNAL. (* for access to [unfold_at] *)
+Import rep_defs.REP.INTERNAL. (* for access to [unfold_at] *)
 
 
 #[local] Set Printing Coercions.
@@ -78,6 +79,14 @@ Section with_cpp.
     assert (TCEq (zero_sized_array Tbyte) false) by done.
     apply _.
   Qed.
+  (** A non-empty block owns its first byte. *)
+  #[global] Instance blockR_live_rep n q :
+    TCLt (0 ?= n)%N -> LiveRep (blockR n q).
+  Proof.
+    rewrite TCLt_N blockR_eq/blockR_def.
+    destruct (N.to_nat n) eqn:Hn; [ lia | ] => {Hn} /= _.
+    apply sepR_live_rep_r, sepR_live_rep_l, _.
+  Qed.
   #[global] Instance blockR_valid_ptr sz q : Observe validR (blockR sz q).
   Proof.
     rewrite blockR_eq/blockR_def.
@@ -114,15 +123,11 @@ class's data size, which cpp2v does not record. The full-size definition
 used before ([blockR sz q ** alignedR al]) satisfies all of these axioms. *)
 Parameter tblockR : forall `{Σ : cpp_logic} {σ : genv} (ty : Rtype) (q : cQp.t), Rep.
 
-(** Types whose [tblockR] is plain bytes: types that contain no class,
-    looking through arrays and qualifiers. Arrays of classes are described
-    element-wise by [tblockR_array_unfold]. *)
-Fixpoint tblockR_raw_type (ty : type) : bool :=
-  match ty with
-  | Tnamed _ => false
-  | Tarray t _ | Tqualified _ t => tblockR_raw_type t
-  | _ => true
-  end.
+(** Types whose [tblockR] is plain bytes: types that contain no class type
+    ([class_free_type]). [tblockR_array_unfold] describes arrays of classes
+    element by element. *)
+Definition tblockR_raw_type : type -> bool := class_free_type.
+#[global] Arguments tblockR_raw_type _ /.
 
 Section tblockR.
   Context `{Σ : cpp_logic} {σ : genv}.
@@ -169,4 +174,17 @@ Section tblockR.
 
   #[global] Instance tblockR_as_cfractional ty : AsCFractional0 (tblockR ty).
   Proof. solve_as_cfrac. Qed.
+  (** Only the storage of class-free types is described in bytes. Class
+      types have no instance: the storage of a potentially-overlapping
+      subobject can be empty. *)
+  #[global] Instance tblockR_live_rep ty q n :
+    TCSimpl (tblockR_raw_type ty) true ->
+    SizeOf ty n -> TCLt (0 ?= n)%N ->
+    LiveRep (tblockR ty q).
+  Proof.
+    intros Hr%TCSimpl_eq Hsz Hn.
+    have := tblockR_raw_eq ty q ltac:(by rewrite Hr). rewrite /tblockR_raw size_of_spec.
+    case: align_of => [al|] ->; apply _.
+  Qed.
+
 End tblockR.

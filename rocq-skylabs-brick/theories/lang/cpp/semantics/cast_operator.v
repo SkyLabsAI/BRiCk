@@ -23,7 +23,6 @@ Require Import skylabs.lang.cpp.semantics.cast.
 
     The static (type-level) promotion semantics of binary operators
   *)
-Notation Tptrdiff_t := Tlonglong (only parsing).
 
 Definition supported_float_type (ty : type) : option float_type.t :=
   match drop_qualifiers ty with
@@ -84,7 +83,7 @@ Definition convert_type_op (tu : translation_unit) (b : BinOp) (ty1 ty2 : type)
   if is_pointer ty1 && is_pointer ty2 then
     (* pointer-pointer operations *)
     match b with
-    | Bsub => Some (ty1, ty2, Tptrdiff_t)
+    | Bsub => Some (ty1, ty2, abi.ptrdiff_t_type tu.(abi))
     | _ => None
     end
   else if is_pointer ty1 && is_arithmetic ty2 then
@@ -121,7 +120,7 @@ Definition convert_type_op (tu : translation_unit) (b : BinOp) (ty1 ty2 : type)
         | Badd | Bsub | Bmul | Bdiv | Bmod
         | Band | Bor | Bxor =>
           (* homogeneous operators *)
-          match promote_arith ity1 ity2 with
+          match promote_arith tu.(abi) ity1 ity2 with
           | Some to => Some (to, to, to)
           | _ => None
           end
@@ -141,7 +140,7 @@ Definition convert_type_op (tu : translation_unit) (b : BinOp) (ty1 ty2 : type)
             Some (drop_qualifiers ty1, drop_qualifiers ty2, Tbool)
           else
             (* homogeneous operators *)
-            match promote_arith ity1 ity2 with
+            match promote_arith tu.(abi) ity1 ity2 with
             | Some to => Some (to, to, to)
             | _ => None
             end

@@ -27,18 +27,20 @@ Section concrete_model.
     intros Haid Haddr. rewrite /_valid_ptr. iIntros "B". iRight.
     iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
-    iPureIntro. apply (raw_path_valid_nil _ _ _ _ va); try done. left; lia.
+    iPureIntro. apply path_valid_raw; first solve_path_uniform.
+    apply (raw_path_valid_nil _ _ _ _ va); try done. left; lia.
   Qed.
 
   Lemma allocated_one_past_valid aid :
     aid <> null_alloc_id ->
+    cpp_ghost.(strides) "unsigned char"%cpp_type = Some 1%N ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
     _valid_ptr pred.Relaxed (alloc_ptr aid 8 ,, o_sub σ "unsigned char"%cpp_type 1).
   Proof.
-    intros Haid. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hst. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
-    iPureIntro.
+    iPureIntro. apply path_valid_raw; first solve_path_uniform.
     change (raw_path_valid pred.Relaxed (alloc_ptr_ aid 8) 0 1
       ([] ++ [(o_sub_ "unsigned char"%cpp_type 1, 1%Z)])).
     apply (raw_path_valid_snoc _ _ _ _ _ _ 1%Z 9%N); try done.
@@ -85,14 +87,15 @@ Section concrete_model.
   (** Defined zero-sized layouts remain distinct from missing layouts. *)
   Lemma allocated_zero_sized_subscript_valid aid :
     aid <> null_alloc_id ->
+    cpp_ghost.(strides) "unsigned char[0]"%cpp_type = Some 0%N ->
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
     _valid_ptr pred.Strict
       (alloc_ptr aid 8 ,, o_sub σ "unsigned char[0]"%cpp_type 1).
   Proof.
-    intros Haid. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
+    intros Haid Hst. rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
     iIntros "B". iRight. iExists 0%Z, 1%Z. iFrame "B".
     iSplit; first (iPureIntro; exists aid; split; done).
-    iPureIntro.
+    iPureIntro. apply path_valid_raw; first solve_path_uniform.
     change (raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1
       ([] ++ [(o_sub_ "unsigned char[0]"%cpp_type 1, 0%Z)])).
     apply (raw_path_valid_snoc _ _ _ _ _ _ 0%Z 8%N); try done.

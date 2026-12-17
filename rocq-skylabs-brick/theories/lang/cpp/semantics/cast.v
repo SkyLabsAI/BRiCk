@@ -67,13 +67,13 @@ Definition conv_int {σ : genv} (tu : translation_unit) (from to : type) (v v' :
       end
   | Tnum _ _ , Tnum sz Unsigned =>
       match v with
-      | Vint v => v' = Vint (to_unsigned (int_rank.bitsize sz) v)
+      | Vint v => v' = Vint (to_unsigned (int_rank.bitsize (genv_abi σ) sz) v)
       | _ => False
       end
   | Tnum _ _ , Tnum sz Signed =>
       if lang_version.le lang_version.Cpp20 (language_version tu) then
         match v with
-        | Vint v => v' = Vint (to_signed (int_rank.bitsize sz) v)
+        | Vint v => v' = Vint (to_signed (int_rank.bitsize (genv_abi σ) sz) v)
         | _ => False
         end
       else
@@ -89,12 +89,12 @@ Definition conv_int {σ : genv} (tu : translation_unit) (from to : type) (v v' :
   | Tnum sz sgn , Tchar_ ct =>
       match v with
       | Vint v =>
-          v' = Vchar (to_char (int_rank.bitsN sz) sgn (char_type.bitsN ct) v)
+          v' = Vchar (to_char (int_rank.bitsN (genv_abi σ) sz) sgn (char_type.bitsN ct) v)
       | _ => False
       end
   | Tchar_ ct , Tnum sz sgn =>
       match v with
-      | Vchar v => v' = Vint (of_char (char_type.bitsN ct) (signedness_of_char σ ct) (int_rank.bitsN sz) sgn v)
+      | Vchar v => v' = Vint (of_char (char_type.bitsN ct) (signedness_of_char σ ct) (int_rank.bitsN (genv_abi σ) sz) sgn v)
       | _ => False
       end
   | Tchar_ ct , Tchar_ ct' =>
@@ -111,6 +111,35 @@ Definition conv_int {σ : genv} (tu : translation_unit) (from to : type) (v v' :
   end.
 Arguments conv_int !_ !_ _ _ /.
 
+(** Conversions to an enumeration whose underlying type is not fixed.
+
+    [conv_int] converts to an enumeration through its underlying type. That is
+    correct if the underlying type is fixed. Otherwise, the value is unchanged
+    if it is in the range of the values of the enumeration, and the behavior is
+    undefined if it is not (https://eel.is/c++draft/expr.static.cast#8).
+
+    [enum_conv_ok tu from to v] holds unless [to] is an enumeration whose
+    underlying type is not fixed and the value [v] of type [from] is not in the
+    range of the values of [to] ([enum_value_range]). For a value in the range,
+    the result of [conv_int] is the value, because the range is a subset of the
+    values of the underlying type.
+ *)
+Definition enum_conv_ok {σ : genv} (tu : translation_unit) (from to : type) (v : val) : Prop :=
+  match drop_qualifiers to with
+  | Tenum nm =>
+      match enum_value_range tu nm with
+      | Some (lo, hi) =>
+          match representation_type tu from , v with
+          | (Tbool | Tnum _ _) , Vint z => (lo <= z <= hi)%Z
+          | Tchar_ ct , Vchar n => (lo <= char_to_Z_for_float σ ct n <= hi)%Z
+          | _ , _ => False
+          end
+      | None => True
+      end
+  | _ => True
+  end.
+Arguments enum_conv_ok _ _ _ !_ _ /.
+
 Section conv_int.
   Context `{Hmod : tu ⊧ σ}.
 
@@ -124,9 +153,9 @@ Section conv_int.
       case_match => //.
       case_match => //.
       eapply has_type_prop_enum in H.
-      destruct H as [?[?[?[?[??]]]]].
+      destruct H as (tu' & ty' & ls' & r' & Htu' & Hlook' & Hraw & Hty).
       subst.
-      generalize (enum_compat (ODR Hmod H _ _ _ H0 H2)); intro; subst.
+      generalize (enum_compat (ODR Hmod Htu' _ _ _ H0 Hlook')); intro; subst.
       tauto. }
     { intros.
       apply has_type_prop_qual_iff in H.
@@ -143,14 +172,14 @@ Section conv_int.
         case_match => //.
         case_match => //.
         eapply has_type_prop_enum in H0.
-        destruct H0 as [?[?[?[?[??]]]]].
+        destruct H0 as (tu' & ty' & ls' & r' & Htu' & Hlook' & Hraw & Hty).
         subst.
-        generalize (enum_compat (ODR Hmod H0 _ _ _ H1 H3)); intro; subst.
+        generalize (enum_compat (ODR Hmod Htu' _ _ _ H1 Hlook')); intro; subst.
         tauto. }
       { unfold underlying_type in H0.
         case_match; simpl in *; eauto.
         case_match; simpl in *; eauto.
-        apply has_type_prop_enum. do 3 eexists; split; eauto. } }
+        apply has_type_prop_enum. do 4 eexists; split; eauto. } }
     { intros.
       apply IHty in H.
       rewrite -has_type_prop_qual_iff. apply H. }
@@ -162,6 +191,8 @@ Section conv_int.
        conv_int tu ty ty' v v' ->
        has_type_prop v ty /\ has_type_prop v' ty'.
   Proof using Hmod.
+    (* The definition under proof mentions [genv_abi]. *)
+    have HAbi := GenvAbi_refl σ.
     rewrite /conv_int.
     destruct (representation_type tu ty) eqn:src_ty; rewrite /=; try tauto;
     destruct (representation_type tu ty') eqn:dst_ty; rewrite /=; try tauto;
@@ -176,32 +207,32 @@ Section conv_int.
         | H : representation_type _ ?ty = ?ty2 |- has_type_prop _ ?ty =>
             eapply has_type_prop_representation_type_not_raw => /=; try congruence; try rewrite H
         end; subst; eauto.
-    { eapply has_int_type. apply to_signed_bounded. }
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)). apply to_signed_bounded. }
     { destruct v; simpl; try tauto.
       eapply has_int_type' in H2.
       destruct H2 as [[?[??]] | [?[??]]]; congruence. }
-    { eapply has_int_type.
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)).
       red; rewrite /=/bitsize.max_val/trim.
-      generalize (Z_mod_lt z (2 ^ int_rank.bitsN sz0) ltac:(lia)).
-      destruct sz0 => /=; lia. }
+      generalize (Z_mod_lt z (2 ^ int_rank.bitsN (genv_abi σ) sz0) ltac:(lia)).
+      destruct sz0 => /=; try case: (abi.long_size (genv_abi σ)) => /=; lia. }
     { eapply has_type_prop_char.
       eexists; split; eauto.
       rewrite to_char.unlock.
       generalize (Z_mod_lt z (2 ^ char_type.bitsN t) ltac:(lia)).
       destruct t; try lia. }
     { eapply has_bool_type. case_match; lia. }
-    { eapply has_int_type.
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)).
       eapply has_type_prop_char' in H0.
       red.
-      generalize (of_char_bounded (char_type.bitsN t) (signedness_of_char σ t) (int_rank.bitsN sz) sgn n
-                    ltac:(destruct sz; simpl; lia)
+      generalize (of_char_bounded (char_type.bitsN t) (signedness_of_char σ t) (int_rank.bitsN (genv_abi σ) sz) sgn n
+                    ltac:(destruct sz; simpl; try case: (abi.long_size (genv_abi σ)) => /=; lia)
                     ltac:(destruct t; simpl; lia)).
       rewrite /bitsize.min_val/bitsize.max_val.
-      destruct sgn, sz; simpl; lia. }
+      destruct sgn, sz; simpl; try case: (abi.long_size (genv_abi σ)) => /=; lia. }
     { apply has_type_prop_char'.
       split; first apply N.le_0_l. apply char_to_char_bounded. }
     { eapply has_bool_type; case_match; lia. }
-    { eapply has_int_type. red; destruct sz, sgn, b => /=; lia. }
+    { apply/(has_int_type _ (HA:=GenvAbiFor_lookup _ _ _ HAbi)). red; destruct sz, sgn, b => /=; try case: (abi.long_size (genv_abi σ)) => /=; lia. }
     { eapply has_type_prop_char'. destruct t => /=; lia. }
     { eapply has_type_prop_char; eexists; split; eauto. destruct t => /=; lia. }
     { eapply has_type_prop_bool in H0.
@@ -231,7 +262,7 @@ Section conv_int.
       destruct Hty as [(? & -> & Hty) | (? & -> & ?)]; last done.
       move: Hty. rewrite /bitsize.bound/bitsize.min_val/bitsize.max_val. intros.
       rewrite to_unsigned_id//.
-      destruct sz; simpl in *; lia. }
+      destruct sz; simpl in *; try destruct (abi.long_size (genv_abi σ)); simpl in *; lia. }
   Qed.
 
   (* conversion is deterministic *)

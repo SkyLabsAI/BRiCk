@@ -216,6 +216,21 @@ Section defs.
   Qed.
 
 
+  (** A version of [fs_impl] and [fs_entails] with [fupd].
+    These are used in stating strong wp properties for [cptrR],
+    like [cptrR_fs_impl_fupd] and [cptrR_fs_entails_fupd] (see below).
+   *)
+  Definition fs_impl_fupd (Q P : function_spec) : mpred :=
+    [| type_of_spec P = type_of_spec Q |] ∗
+    □ ∀ vs K, P.(fs_spec) vs K -∗ |={top}=> Q.(fs_spec) vs (λ v, |={top}=> K v).
+  Definition fs_entails_fupd (P Q : function_spec) : Prop := |-- fs_impl_fupd P Q.
+End defs.
+
+Module Type CPTR_F (Import WPE : WPE_SIG).
+
+Section defs.
+  Context `{Σ : cpp_logic}.
+
   (* this is the core definition that the program logic will be based on.
      it is really an assertion about assembly.
    *)
@@ -230,15 +245,6 @@ Section defs.
   Definition cptrR_eq : @cptrR = _ := cptrR_aux.(seal_eq).
 
   #[global] Hint Opaque cptrR : typeclass_instances.
-
-  (** A version of [fs_impl] and [fs_entails] with [fupd].
-    These are used in stating strong wp properties for [cptrR],
-    like [cptrR_fs_impl_fupd] and [cptrR_fs_entails_fupd] (see below).
-   *)
-  Definition fs_impl_fupd (Q P : function_spec) : mpred :=
-    [| type_of_spec P = type_of_spec Q |] ∗
-    □ ∀ vs K, P.(fs_spec) vs K -∗ |={top}=> Q.(fs_spec) vs (λ v, |={top}=> K v).
-  Definition fs_entails_fupd (P Q : function_spec) : Prop := |-- fs_impl_fupd P Q.
 End defs.
 
 #[global] Instance: Params (@cptrR) 4 := {}.
@@ -327,3 +333,11 @@ End with_cpp.
   Persistent (_at p (cptrR s)) := _.
 #[global] Instance Affine_spec `{cpp_logic} {resolve:genv} p s :
   Affine (_at p (cptrR s)) := _.
+
+End CPTR_F.
+
+(** The instance for BRiCk. [Include] of a module type declares its
+    parameters and axioms, and defines the rest. *)
+Module Export cptr <: CPTR_F WPE.
+  Include CPTR_F WPE.
+End cptr.

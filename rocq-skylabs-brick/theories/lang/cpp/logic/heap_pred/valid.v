@@ -35,7 +35,7 @@ Section with_cpp.
   #[global] Instance validR_affine : Affine validR.
   Proof. rewrite validR_eq; refine _. Qed.
 
-  Import rep_defs.INTERNAL.
+  Import rep_defs.REP.INTERNAL.
 
   Lemma _at_validR (p : ptr) : _at p validR -|- valid_ptr p.
   Proof. by rewrite validR_eq _at_eq. Qed.

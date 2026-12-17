@@ -300,11 +300,18 @@ Definition record_or_dup_fields (n : globname) (fs : list Member) (r : GlobDecl)
 Definition Dstruct (n : globname) (f : option Struct) : K :=
   _types n $ if f is Some f then record_or_dup_fields n f.(s_fields) (Gstruct f) else Gtype.
 
+(** A struct with virtual base classes; see [VStruct]. *)
+Definition Dvstruct (n : globname) (vs : VStruct) : K :=
+  _types n $ record_or_dup_fields n vs.(vs_struct).(s_fields) (Gvstruct vs).
+
 Definition Dunion (n : globname) (f : option Union) : K :=
   _types n $ if f is Some f then record_or_dup_fields n f.(u_fields) (Gunion f) else Gtype.
 
-Definition Denum (n : globname) (u : type) (cs : list ident) : K :=
-  _types n $ Genum u cs.
+(** [bits] is [None] if the underlying type is fixed, otherwise the
+    arguments of [enum_range_of_bits]. *)
+Definition Denum (n : globname) (u : type) (cs : list ident)
+    (bits : option (N * N)) : K :=
+  _types n $ Genum u cs ((fun '(pos, neg) => enum_range_of_bits pos neg) <$> bits).
 
 Definition Denum_constant (n : globname)
     (gn : globname) (ut : exprtype) (v : N + Z) (init : option Expr) : K :=

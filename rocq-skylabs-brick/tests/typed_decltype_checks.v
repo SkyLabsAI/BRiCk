@@ -64,8 +64,8 @@ Goal trace.runO (typed.decltype.of_expr source
 Proof. vm_compute. reflexivity. Qed.
 
 Goal trace.runO (typed.decltype.of_expr source
-       (Esizeof (inr (Eglobal C_field_f Tint)) Tsize_t)) =
-     Some Tsize_t.
+       (Esizeof (inr (Eglobal C_field_f Tint)) (abi.size_t_type source.(abi)))) =
+     Some (abi.size_t_type source.(abi)).
 Proof. vm_compute. reflexivity. Qed.
 
 Goal trace.runO (typed.decltype.of_expr source (Eglobal missing_global Tint)) = None.

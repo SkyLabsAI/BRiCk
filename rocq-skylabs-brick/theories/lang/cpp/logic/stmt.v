@@ -16,9 +16,89 @@ Require Import skylabs.lang.cpp.logic.heap_pred.
 Require Import skylabs.lang.cpp.logic.destroy.
 Require Import skylabs.lang.cpp.logic.wp.
 Require Import skylabs.lang.cpp.logic.initializers.
+Require Import skylabs.lang.cpp.logic.const.
 Require Import skylabs.iris.extra.bi.errors.
 
-Module Type Stmt.
+Definition pre_stmt (init : option Stmt) (decl : option VarDecl) : option (list Stmt) :=
+  match init , decl with
+  | None , None      => None
+  | Some s , None    => Some [s]
+  | None , Some vd   => Some [Sdecl [vd]]
+  | Some s , Some vd => Some [s; Sdecl [vd]]
+  end.
+
+(* compute the [Prop] that is known if this switch branch is taken *)
+Definition wp_switch_branch (s : SwitchBranch) (v : Z) : Prop :=
+  match s with
+  | Exact i => v = i
+  | Range low high => low <= v <= high
+  end%Z.
+
+Fixpoint get_cases (ls : list Stmt) : list SwitchBranch :=
+  match ls with
+  | Scase sb :: ls =>
+    sb :: get_cases ls
+  | _ :: ls => get_cases ls
+  | nil => nil
+  end.
+
+Definition default_from_cases (ls : list SwitchBranch) (v : Z) : Prop :=
+  (fold_right (fun sb P => ~wp_switch_branch sb v /\ P) True ls).
+
+(** apply the [wp] calculation to the body of a switch
+
+    NOTE that the semantics of [switch] statements is *very* conservative in the
+    current setup. In particular.
+
+      1. We do not support using a [case] to jump over a variable declaration
+      2. We do not support [case] statements that jump into the bodies of loops,
+         i.e. Duft's device.
+
+    Supporting 1 should not be difficult in principle.
+    Full support for 2 seems to require a more sophisticated setup for [wp].
+    In other work, this sort of thing is handled as essentially unstructured
+    programs.
+
+    We interpret the semantics of [wp_switch_block] by el
+ *)
+Fixpoint wp_switch_block (Ldef : option (Z -> Prop)) (ls : list Stmt)
+  : option (list ((Z -> Prop) * list Stmt)) :=
+  match ls with
+  | Scase sb :: ls =>
+    (fun x => (wp_switch_branch sb, ls) :: x) <$> wp_switch_block Ldef ls
+  | Sdefault :: ls =>
+    match Ldef with
+    | None =>
+      (* NOTE in this case there were multiple [default] statements which is
+         not legal *)
+      None
+    | Some def =>
+      (fun x => (def, ls) :: x) <$> wp_switch_block None ls
+    end
+  | s :: ls' =>
+    (* NOTE for a declaration, labeled or not, this check ensures that we
+       never case past it, which could be problematic from a soundness
+       point of view. *)
+    if (if is_decl s then no_case (Sseq ls') else no_case s) then
+      wp_switch_block Ldef ls'
+    else
+      None
+  | nil =>
+    match Ldef with
+    | None => Some nil
+    | Some def => Some ((def, nil) :: nil)
+    end
+  end.
+
+(** [STMT_DEFS] has the definitions of [Stmt], and no rule of [wp]. Its only
+    assumptions are the parameter [static_initialized] and the instances
+    for it. A model instantiates [STMT_DEFS] to state the rules that it
+    proves. *)
+Module Type STMT_DEFS
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY).
   #[local] Arguments wp_test [_ _ _ _] _ _ _.
 
   (** weakest pre-condition for statements
@@ -85,21 +165,6 @@ Module Type Stmt.
       all: iApply interp_frame; iApply "X".
     Qed.
 
-    (** * Attribute Evaluation *)
-
-    (* NOTE: this assumes that attributes do not have a semantic
-       impact on the code. There are some attributes, e.g. <<OMP::for>>
-       that have a semantic impact on the code, but Clang chooses to
-       represent these using different AST nodes. *)
-    Axiom wp_attr : forall ρ attrs s Q,
-        wp ρ s Q |-- wp ρ (Sattr attrs s) Q.
-
-    (** * Expression Evaluation *)
-
-    Axiom wp_expr : forall ρ e Q,
-        |> wp_discard tu ρ e (fun free => interp free (Q Normal))
-        |-- wp ρ (Sexpr e) Q.
-
     (** * Declarations *)
 
     (* This definition performs allocation of local variables.
@@ -159,6 +224,8 @@ Module Type Stmt.
           iIntros (??). by iApply IHds. } }
     Qed.
 
+    (* [static_initialized] is in [STMT_DEFS]: it is the state of static
+       variables, not a rule of [wp]. [wp_decl] uses it. *)
     (* [static_initialized gn b] is ownership of the initialization
        state of the global [gn].
 
@@ -832,83 +899,6 @@ Module Type Stmt.
       rewrite/AddModal. by rewrite fupd_frame_r bi.wand_elim_r fupd_wp_block.
     Qed.
 
-    Axiom wp_seq : forall ρ Q ss,
-        wp_block ρ ss Q |-- wp ρ (Sseq ss) Q.
-
-    (** ** Derived rules for a labeled statement heading a block
-
-        [s] is labeled and heads a block; [ss] follows it. In each rule, a
-        <<goto>> to a label of [s] from [s] or from what follows it
-        continues as the first argument of [Klabel]. *)
-
-    (** Unrolling: the jump runs the block from [s] again. *)
-    Lemma wp_block_label_unroll ρ s ss Q :
-      head_labels s <> nil ->
-      wp_block_head ρ s ss (Klabel (head_labels s) (wp_block ρ (s :: ss) Q) Q)
-      |-- wp_block ρ (s :: ss) Q.
-    Proof.
-      intros Hls.
-      trans (wp_block_head ρ s ss (Klabels (wp ρ (Sseq (s :: ss))) s Q));
-        last by rewrite wp_block_unfold.
-      rewrite /Klabels. destruct (head_labels s) as [|l ls]; first done.
-      rewrite Kagain_eq. iIntros "H". iApply (wp_block_head_frame with "[] H").
-      iIntros (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
-      iApply wp_seq.
-    Qed.
-
-    (** No jump comes back. *)
-    Lemma wp_block_label_once ρ s ss Q :
-      head_labels s <> nil ->
-      wp_block_head ρ s ss (Klabel (head_labels s) False Q)
-      |-- wp_block ρ (s :: ss) Q.
-    Proof.
-      intros Hls. rewrite -wp_block_label_unroll //.
-      iIntros "H". iApply (wp_block_head_frame with "[] H").
-      iIntros (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
-      by iIntros "[]".
-    Qed.
-
-    (** The invariant rule, by Löb induction, as [wp_while_inv] for
-        <<while>>: [P] holds on reaching [s], and the jump has to
-        re-establish it. The later that the induction needs comes from the
-        step a block takes before each statement
-        ([wp_block_head_later_frame]) and, for the user, from [wp_goto]. *)
-    Lemma wp_block_label_inv (P : mpred) ρ s ss Q :
-      head_labels s <> nil ->
-      P ** □ (P -* wp_block_head ρ s ss (Klabel (head_labels s) P Q))
-      |-- wp_block ρ (s :: ss) Q.
-    Proof.
-      intros Hls. iIntros "[P #H]".
-      iAssert (□ (P -* wp_block ρ (s :: ss) Q))%I with "[]" as "#PW"; last by iApply "PW".
-      iLöb as "IH". iIntros "!> P". iApply wp_block_label_unroll; first done.
-      iApply (wp_block_head_later_frame with "[] (H P)").
-      iIntros "!>" (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
-      iApply "IH".
-    Qed.
-
-    (** * <<if>> *)
-
-    Definition pre_stmt (init : option Stmt) (decl : option VarDecl) : option (list Stmt) :=
-      match init , decl with
-      | None , None      => None
-      | Some s , None    => Some [s]
-      | None , Some vd   => Some [Sdecl [vd]]
-      | Some s , Some vd => Some [s; Sdecl [vd]]
-      end.
-
-    Axiom wp_if : forall ρ init decl e thn els Q,
-        match pre_stmt init decl with
-        | None =>
-        |> letI* c , free := Unfold WPE.wp_test (wp_test tu ρ e) in
-           interp free $
-             if c
-             then wp ρ thn Q
-             else wp ρ els Q
-        | Some ss =>
-            wp ρ (Sseq (ss ++ [Sif None None e thn els])) Q
-        end
-      |-- wp ρ (Sif init decl e thn els) Q.
-
     (* The loops are phrased using 1-step unfoldings and invariant rules are
        proved using Löb induction.
 
@@ -934,37 +924,6 @@ Module Type Stmt.
 
     Definition while_unroll ρ decl test body :=
       wp ρ (Sif None decl test body Sbreak).
-
-    Axiom wp_while_unroll : forall ρ decl test body Q,
-            while_unroll ρ decl test body (Kloop (|> wp ρ (Swhile decl test body) Q) Q)
-        |-- wp ρ (Swhile decl test body) Q.
-
-    Theorem wp_while_inv I : forall ρ decl test body Q,
-        I |-- while_unroll ρ decl test body (Kloop (|> I) Q) ->
-        I |-- wp ρ (Swhile decl test body) Q.
-    Proof.
-      intros.
-      iLöb as "IH".
-      iIntros "I".
-      iApply wp_while_unroll.
-      rewrite {2}H.
-      iRevert "I"; iApply wp_frame; first reflexivity.
-      iIntros (rt) "K"; destruct rt; simpl; eauto.
-      - iApply "IH"; eauto.
-      - iApply "IH"; eauto.
-    Qed.
-
-    (* for backwards compatibility *)
-    Lemma wp_while_inv_nolater I : forall ρ decl test body Q,
-        I |-- Unfold while_unroll (while_unroll ρ decl test body (Kloop I Q)) ->
-        I |-- wp ρ (Swhile decl test body) Q.
-    Proof.
-      intros.
-      iApply wp_while_inv.
-      rewrite {1}H.
-      iApply wp_frame; first reflexivity.
-      iIntros (rt); destruct rt; simpl; eauto.
-    Qed.
 
     (** * <<for>> *)
     Definition Kpost_inner I Q (rt : ReturnType) :=
@@ -1026,6 +985,188 @@ Module Type Stmt.
       - iApply for_body_unroll_frame. iApply "HQ".
     Qed.
 
+    (** * <<do>> *)
+
+    Definition do_unroll ρ body test (Q : Kpred) :=
+      wp ρ body (Kpost (Unfold WPE.wp_test (wp_test tu ρ test (fun c free => interp free $ if c then Q Continue else Q Break))) Q).
+
+    (** * <<switch>> *)
+
+    Definition Kswitch_inner (k : Kpred) (rt : ReturnType) : mpred :=
+      match rt with
+      | Break => k Normal
+      | rt => k rt
+      end.
+    #[global] Arguments Kswitch_inner _ !rt /.
+
+    Definition Kswitch (k : Kpred) : Kpred :=
+      KP $ Kswitch_inner k.
+
+    Lemma Kswitch_idemp Q :
+      Kswitch (Kswitch Q) -|- Kswitch Q.
+    Proof. by constructor => -[]. Qed.
+
+    Lemma fupd_Kswitch Q :
+      (|={⊤}=> Kswitch Q)
+     -|- Kswitch (|={⊤}=> Q).
+    Proof.
+      by constructor; case => /= *;
+         rewrite !monPred_at_fupd /=.
+    Qed.
+
+    (* An error to say that a `switch` block with [body] is not supported *)
+    Record switch_block (body : list Stmt) : Prop := {}.
+
+  End with_resolver.
+
+  (* ideally, we would like to use the following line, but [cbn] does not seem to
+       like the !.
+      Arguments wp_decl_var _ _ _ _ !_ _ /. *)
+  #[global] Arguments wp_decl_var _ _ _ _ _ _ _ _ _ /.
+  #[global] Arguments wp_decl _ _ _ _ _ _ _ /. (* ! should occur on [d] *)
+
+
+End STMT_DEFS.
+
+(** [STMT_RULES] has the axioms of [Stmt] and the lemmas that use them. *)
+Module Type STMT_RULES
+    (Import WPE : WPE_SIG)
+    (Import CONST : CONST_SIG)
+    (Import DESTROY : DESTROY_F WPE CONST)
+    (Import INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY)
+    (Import D : STMT_DEFS WPE CONST DESTROY INITIALIZERS).
+  #[local] Arguments wp_test [_ _ _ _] _ _ _.
+
+  Section with_resolver.
+    Context `{Σ : cpp_logic} {σ : genv}.
+    Variable (tu : translation_unit).
+
+    #[local] Notation wp := (wp tu).
+    #[local] Notation interp := (interp tu).
+    #[local] Notation wp_initialize := (wp_initialize tu).
+    #[local] Notation wp_block := (wp_block tu).
+    #[local] Notation wp_block_head := (wp_block_head tu).
+    #[local] Notation while_unroll := (while_unroll tu).
+    #[local] Notation for_unroll := (for_unroll tu).
+    #[local] Notation do_unroll := (do_unroll tu).
+
+    Implicit Types Q : Kpred.
+
+    (** * Attribute Evaluation *)
+
+    (* NOTE: this assumes that attributes do not have a semantic
+       impact on the code. There are some attributes, e.g. <<OMP::for>>
+       that have a semantic impact on the code, but Clang chooses to
+       represent these using different AST nodes. *)
+    Axiom wp_attr : forall ρ attrs s Q,
+        wp ρ s Q |-- wp ρ (Sattr attrs s) Q.
+
+    (** * Expression Evaluation *)
+
+    Axiom wp_expr : forall ρ e Q,
+        |> wp_discard tu ρ e (fun free => interp free (Q Normal))
+        |-- wp ρ (Sexpr e) Q.
+
+    Axiom wp_seq : forall ρ Q ss,
+        wp_block ρ ss Q |-- wp ρ (Sseq ss) Q.
+
+    (** ** Derived rules for a labeled statement heading a block
+
+        [s] is labeled and heads a block; [ss] follows it. In each rule, a
+        <<goto>> to a label of [s] from [s] or from what follows it
+        continues as the first argument of [Klabel]. *)
+
+    (** Unrolling: the jump runs the block from [s] again. *)
+    Lemma wp_block_label_unroll ρ s ss Q :
+      head_labels s <> nil ->
+      wp_block_head ρ s ss (Klabel (head_labels s) (wp_block ρ (s :: ss) Q) Q)
+      |-- wp_block ρ (s :: ss) Q.
+    Proof.
+      intros Hls.
+      trans (wp_block_head ρ s ss (Klabels (wp ρ (Sseq (s :: ss))) s Q));
+        last by rewrite wp_block_unfold.
+      rewrite /Klabels. destruct (head_labels s) as [|l ls]; first done.
+      rewrite Kagain_eq. iIntros "H". iApply (wp_block_head_frame with "[] H").
+      iIntros (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+      iApply wp_seq.
+    Qed.
+
+    (** No jump comes back. *)
+    Lemma wp_block_label_once ρ s ss Q :
+      head_labels s <> nil ->
+      wp_block_head ρ s ss (Klabel (head_labels s) False Q)
+      |-- wp_block ρ (s :: ss) Q.
+    Proof.
+      intros Hls. rewrite -wp_block_label_unroll //.
+      iIntros "H". iApply (wp_block_head_frame with "[] H").
+      iIntros (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+      by iIntros "[]".
+    Qed.
+
+    (** The invariant rule, by Löb induction, as [wp_while_inv] for
+        <<while>>: [P] holds on reaching [s], and the jump has to
+        re-establish it. The later that the induction needs comes from the
+        step a block takes before each statement
+        ([wp_block_head_later_frame]) and, for the user, from [wp_goto]. *)
+    Lemma wp_block_label_inv (P : mpred) ρ s ss Q :
+      head_labels s <> nil ->
+      P ** □ (P -* wp_block_head ρ s ss (Klabel (head_labels s) P Q))
+      |-- wp_block ρ (s :: ss) Q.
+    Proof.
+      intros Hls. iIntros "[P #H]".
+      iAssert (□ (P -* wp_block ρ (s :: ss) Q))%I with "[]" as "#PW"; last by iApply "PW".
+      iLöb as "IH". iIntros "!> P". iApply wp_block_label_unroll; first done.
+      iApply (wp_block_head_later_frame with "[] (H P)").
+      iIntros "!>" (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+      iApply "IH".
+    Qed.
+
+    (** * <<if>> *)
+
+    Axiom wp_if : forall ρ init decl e thn els Q,
+        match pre_stmt init decl with
+        | None =>
+        |> letI* c , free := Unfold WPE.wp_test (wp_test tu ρ e) in
+           interp free $
+             if c
+             then wp ρ thn Q
+             else wp ρ els Q
+        | Some ss =>
+            wp ρ (Sseq (ss ++ [Sif None None e thn els])) Q
+        end
+      |-- wp ρ (Sif init decl e thn els) Q.
+
+    Axiom wp_while_unroll : forall ρ decl test body Q,
+            while_unroll ρ decl test body (Kloop (|> wp ρ (Swhile decl test body) Q) Q)
+        |-- wp ρ (Swhile decl test body) Q.
+
+    Theorem wp_while_inv I : forall ρ decl test body Q,
+        I |-- while_unroll ρ decl test body (Kloop (|> I) Q) ->
+        I |-- wp ρ (Swhile decl test body) Q.
+    Proof.
+      intros.
+      iLöb as "IH".
+      iIntros "I".
+      iApply wp_while_unroll.
+      rewrite {2}H.
+      iRevert "I"; iApply wp_frame; first reflexivity.
+      iIntros (rt) "K"; destruct rt; simpl; eauto.
+      - iApply "IH"; eauto.
+      - iApply "IH"; eauto.
+    Qed.
+
+    (* for backwards compatibility *)
+    Lemma wp_while_inv_nolater I : forall ρ decl test body Q,
+        I |-- Unfold (@D.while_unroll) (while_unroll ρ decl test body (Kloop I Q)) ->
+        I |-- wp ρ (Swhile decl test body) Q.
+    Proof.
+      intros.
+      iApply wp_while_inv.
+      rewrite {1}H.
+      iApply wp_frame; first reflexivity.
+      iIntros (rt); destruct rt; simpl; eauto.
+    Qed.
+
     Axiom wp_for_unroll : forall ρ decl test incr body Q,
         for_unroll ρ decl test incr body
           (Kloop (|> wp ρ (Sfor None decl test incr body) Q) Q)
@@ -1044,7 +1185,7 @@ Module Type Stmt.
 
     (* for backwards compatibility *)
     Lemma wp_for_inv_nolater I : forall ρ decl test incr body Q,
-        I |-- Unfold for_unroll (for_unroll ρ decl test incr body (Kloop (|> I) Q)) ->
+        I |-- Unfold (@D.for_unroll) (for_unroll ρ decl test incr body (Kloop (|> I) Q)) ->
         I |-- wp ρ (Sfor None decl test incr body) Q.
     Proof. intros * H. apply wp_for_inv. exact H. Qed.
 
@@ -1052,11 +1193,6 @@ Module Type Stmt.
     Axiom wp_for_init : forall ρ init decl test incr body Q,
         wp ρ (Sseq [init; Sfor None decl test incr body]) Q
         |-- wp ρ (Sfor (Some init) decl test incr body) Q.
-
-    (** * <<do>> *)
-
-    Definition do_unroll ρ body test (Q : Kpred) :=
-      wp ρ body (Kpost (Unfold WPE.wp_test (wp_test tu ρ test (fun c free => interp free $ if c then Q Continue else Q Break))) Q).
 
     Axiom wp_do_unroll : forall ρ body test Q,
             do_unroll ρ body test (Kloop (|> wp ρ (Sdo body test) Q) Q)
@@ -1082,7 +1218,7 @@ Module Type Stmt.
     Qed.
 
     Lemma wp_do_inv_nolater I : forall ρ body test Q,
-        I |-- Unfold do_unroll (do_unroll ρ body test (Kloop I Q)) ->
+        I |-- Unfold (@D.do_unroll) (do_unroll ρ body test (Kloop I Q)) ->
         I |-- wp ρ (Sdo body test) Q.
     Proof.
       intros.
@@ -1171,97 +1307,6 @@ Module Type Stmt.
     Axiom wp_labeled : forall ρ l s Q,
         wp ρ s Q |-- wp ρ (Slabeled l s) Q.
 
-    (** * <<switch>> *)
-
-    (* compute the [Prop] that is known if this switch branch is taken *)
-    Definition wp_switch_branch (s : SwitchBranch) (v : Z) : Prop :=
-      match s with
-      | Exact i => v = i
-      | Range low high => low <= v <= high
-      end%Z.
-
-    Fixpoint get_cases (ls : list Stmt) : list SwitchBranch :=
-      match ls with
-      | Scase sb :: ls =>
-        sb :: get_cases ls
-      | _ :: ls => get_cases ls
-      | nil => nil
-      end.
-
-    Definition default_from_cases (ls : list SwitchBranch) (v : Z) : Prop :=
-      (fold_right (fun sb P => ~wp_switch_branch sb v /\ P) True ls).
-
-
-    (** apply the [wp] calculation to the body of a switch
-
-        NOTE that the semantics of [switch] statements is *very* conservative in the
-        current setup. In particular.
-
-          1. We do not support using a [case] to jump over a variable declaration
-          2. We do not support [case] statements that jump into the bodies of loops,
-             i.e. Duft's device.
-
-        Supporting 1 should not be difficult in principle.
-        Full support for 2 seems to require a more sophisticated setup for [wp].
-        In other work, this sort of thing is handled as essentially unstructured
-        programs.
-
-        We interpret the semantics of [wp_switch_block] by el
-     *)
-    Fixpoint wp_switch_block (Ldef : option (Z -> Prop)) (ls : list Stmt)
-      : option (list ((Z -> Prop) * list Stmt)) :=
-      match ls with
-      | Scase sb :: ls =>
-        (fun x => (wp_switch_branch sb, ls) :: x) <$> wp_switch_block Ldef ls
-      | Sdefault :: ls =>
-        match Ldef with
-        | None =>
-          (* NOTE in this case there were multiple [default] statements which is
-             not legal *)
-          None
-        | Some def =>
-          (fun x => (def, ls) :: x) <$> wp_switch_block None ls
-        end
-      | s :: ls' =>
-        (* NOTE for a declaration, labeled or not, this check ensures that we
-           never case past it, which could be problematic from a soundness
-           point of view. *)
-        if (if is_decl s then no_case (Sseq ls') else no_case s) then
-          wp_switch_block Ldef ls'
-        else
-          None
-      | nil =>
-        match Ldef with
-        | None => Some nil
-        | Some def => Some ((def, nil) :: nil)
-        end
-      end.
-
-    Definition Kswitch_inner (k : Kpred) (rt : ReturnType) : mpred :=
-      match rt with
-      | Break => k Normal
-      | rt => k rt
-      end.
-    #[global] Arguments Kswitch_inner _ !rt /.
-
-    Definition Kswitch (k : Kpred) : Kpred :=
-      KP $ Kswitch_inner k.
-
-    Lemma Kswitch_idemp Q :
-      Kswitch (Kswitch Q) -|- Kswitch Q.
-    Proof. by constructor => -[]. Qed.
-
-    Lemma fupd_Kswitch Q :
-      (|={⊤}=> Kswitch Q)
-     -|- Kswitch (|={⊤}=> Q).
-    Proof.
-      by constructor; case => /= *;
-         rewrite !monPred_at_fupd /=.
-    Qed.
-
-    (* An error to say that a `switch` block with [body] is not supported *)
-    Record switch_block (body : list Stmt) : Prop := {}.
-
     Axiom wp_switch : forall ρ init decl e b Q,
         match pre_stmt init decl with
         | None =>
@@ -1286,13 +1331,6 @@ Module Type Stmt.
 
   End with_resolver.
 
-  (* ideally, we would like to use the following line, but [cbn] does not seem to
-       like the !.
-      Arguments wp_decl_var _ _ _ _ !_ _ /. *)
-  #[global] Arguments wp_decl_var _ _ _ _ _ _ _ _ _ /.
-  #[global] Arguments wp_decl _ _ _ _ _ _ _ /. (* ! should occur on [d] *)
-
-
   #[global,deprecated(since="20240204",note="use [wp_for_inv_nolater].")]
   Notation wp_for := wp_for_inv_nolater (only parsing).
   #[global,deprecated(since="20240204",note="use [wp_do_inv_nolater].")]
@@ -1300,8 +1338,15 @@ Module Type Stmt.
   #[global,deprecated(since="20240204",note="use [wp_while_inv_nolater].")]
   Notation wp_while := wp_while_inv_nolater (only parsing).
 
-End Stmt.
+End STMT_RULES.
 
-Declare Module S : Stmt.
+Module Type Stmt
+    (WPE : WPE_SIG)
+    (CONST : CONST_SIG)
+    (DESTROY : DESTROY_F WPE CONST)
+    (INITIALIZERS : INITIALIZERS_F WPE CONST DESTROY) :=
+  STMT_DEFS WPE CONST DESTROY INITIALIZERS <+ STMT_RULES WPE CONST DESTROY INITIALIZERS.
+
+Declare Module S : Stmt WPE const destroy initializers.
 
 Export S.

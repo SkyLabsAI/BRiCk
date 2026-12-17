@@ -16,13 +16,19 @@ namespace pair {
   Implementation
   */
 
-  of_prod T F G O :-
+  of_prod T F G O :- of_prod.decode tt T F G O.
+
+  % Pass the fields to the callbacks. Do not make a temporary view.
+  pred of_prod.decode i:bool, i:term, i:(pred i:term, o:A), i:(pred i:term, o:B), o:pair A B.
+  of_prod.decode _ {{ lib:core.prod.intro lp:TA lp:TB }} F G O :- !,
+    std.assert! (F TA A) "pair.of_prod.1",
+    std.assert! (G TB B) "pair.of_prod.2",
+    O = pr A B.
+  of_prod.decode tt T F G O :- !,
     coq.eval_whd_all T Tred,
-    ( Tred = {{ lib:core.prod.intro lp:TA lp:TB }}, !,
-      std.assert! (F TA A) "pair.of_prod.1",
-      std.assert! (G TB B) "pair.of_prod.2",
-      O = pr A B
-    ; coq.error "pair.of_prod:" {coq.term->string Tred} ).
+    of_prod.decode ff Tred F G O.
+  of_prod.decode ff T _ _ _ :- coq.error "pair.of_prod:" {coq.term->string T}.
+
   as_prod (pr A B) TyA TyB F G O :-
     std.assert! (F A TA) "pair.as_prod.1",
     std.assert! (G B TB) "pair.as_prod.2",

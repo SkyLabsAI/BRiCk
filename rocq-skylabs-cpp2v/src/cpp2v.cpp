@@ -62,12 +62,15 @@ static cl::opt<bool> Comment("comment", cl::desc("include name comments"),
 
 static cl::opt<bool> NoElaborate(
     "no-elaborate",
-    cl::desc("Do not force generation of implicit member functions."),
+    cl::desc("Do not declare the implicit special member functions, and do "
+             "not define the defaulted ones that the program does not use."),
     cl::Optional, cl::cat(Cpp2V));
 
 static cl::opt<bool> Elaborate(
     "elaborate",
-    cl::desc("Elaborate templates and un-forced definitions. This is unsafe in general and can cause segfaults."),
+    cl::desc("No effect (the default). cpp2v declares the implicit special "
+             "member functions, and defines the defaulted ones that the "
+             "program does not use when the definition is valid."),
     cl::Optional, cl::cat(Cpp2V));
 
 static cl::opt<bool> Version("cpp2v-version",
@@ -82,6 +85,12 @@ static cl::opt<bool>
     NoTemplates("no-templates",
                 cl::desc("Do not include templates in the -o output"),
                 cl::Optional, cl::cat(Cpp2V));
+
+static cl::opt<bool> NoPruning(
+    "no-pruning",
+    cl::desc("Do not prune declarations that are unreachable from the main "
+             "source file"),
+    cl::Optional, cl::cat(Cpp2V));
 
 static cl::opt<bool>
     NoSystem("no-system",
@@ -153,20 +162,18 @@ public:
         if (Compiler.getDiagnostics().getNumErrors() > 0) {
             return nullptr;
         }
-        bool should_elaborate = true; // TODO: change the default to false!
+        bool should_elaborate = true;
         if (Elaborate) {
             should_elaborate = true;
         }
         if (NoElaborate) {
             should_elaborate = false;
         }
-        auto *result =
-            new ToCoqConsumer(&Compiler, to_opt(VFileOutput),
-                              to_opt(Templates), to_opt(NameTest),
-                              Trace::fromBits(TraceBits.getBits()), Comment,
-                              !NoSharing, CheckTypes, !NoTemplates,
-                              should_elaborate, !NoAliases, to_opt(Interactive),
-                              to_opt(Attributes));
+        auto *result = new ToCoqConsumer(
+            &Compiler, to_opt(VFileOutput), to_opt(Templates), to_opt(NameTest),
+            Trace::fromBits(TraceBits.getBits()), Comment, !NoSharing,
+            CheckTypes, !NoTemplates, !NoPruning, should_elaborate, !NoAliases,
+            to_opt(Interactive), to_opt(Attributes));
         return std::unique_ptr<clang::ASTConsumer>(result);
     }
 

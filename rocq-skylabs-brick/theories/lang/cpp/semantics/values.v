@@ -30,7 +30,7 @@ Implicit Types (σ : genv).
 
 (* TODO: improve our axiomatic support for raw values - including "shattering"
    non-raw values into their constituent raw pieces - to enable deriving
-   [tptsto_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
+   [_at_tptstoR_ptr_congP_transport] from [tptsto_raw_ptr_congP_transport].
  *)
 Module Type RAW_BYTES.
   (** * Raw bytes
@@ -236,7 +236,7 @@ Module Type RAW_BYTES_VAL
       NOTE: We only need this for [sz = W8]
       *)
       raw_bytes_of_val σ (Tnum sz sgn) (Vint z) rs ->
-      int_rank.bound sz sgn z.
+      int_rank.bound (genv_abi σ) sz sgn z.
 
   Axiom raw_bytes_of_val_sizeof : forall {σ ty v rs},
       raw_bytes_of_val σ ty v rs -> size_of σ ty = Some (N.of_nat $ length rs).
@@ -498,11 +498,19 @@ Module Type RAW_BYTES_MIXIN
   #[global] Instance val_related_flip_proper : PROPER genv_eq iff.
   Proof. intros σ1 σ2 [??]; repeat intro. split; exact: val_related_mono. Qed.
 
+  (** [raw_bytes_of_val_int_bound_abi] is the axiom
+      [raw_bytes_of_val_int_bound] with the ABI from [GenvAbiFor]. *)
+  Lemma raw_bytes_of_val_int_bound_abi {σ sz} {info} {HA : GenvAbiFor σ sz info} {sgn z rs} :
+      raw_bytes_of_val σ (Tnum sz sgn) (Vint z) rs ->
+      int_rank.bound info sz sgn z.
+  Proof. destruct HA as [[<-]]. exact: raw_bytes_of_val_int_bound. Qed.
+
   (** TODO: Arguably misplaced *)
-  Lemma raw_bytes_of_val_uint_length {σ} v rs sz sgn :
+  Lemma raw_bytes_of_val_uint_length {σ} v rs sz {info} {HA : GenvAbiFor σ sz info} sgn :
     raw_bytes_of_val σ (Tnum sz sgn) v rs ->
-    length rs = int_rank.bytesNat sz.
+    length rs = int_rank.bytesNat info sz.
   Proof.
+    destruct HA as [[<-]].
     move => /raw_bytes_of_val_sizeof/=.
     rewrite /int_rank.bytesN /bitsize.bytesN.
     inversion 1. lia.
@@ -607,15 +615,15 @@ Module Type HAS_TYPE (Import P : PTRS) (Import R : RAW_BYTES) (Import V : VAL_MI
        raw values), raw values are not well typed at the enumeration type. *)
     Axiom has_type_prop_enum : forall v nm,
         has_type_prop v (Tenum nm) <->
-        exists tu ty ls,
-          tu ⊧ σ /\ tu.(types) !! nm = Some (Genum ty ls) /\
+        exists tu ty ls r,
+          tu ⊧ σ /\ tu.(types) !! nm = Some (Genum ty ls r) /\
           ~~ is_raw v /\ has_type_prop v (drop_qualifiers ty).
 
     (** Note in the case of [Tuchar], the value [v] could be a
         raw value. *)
     Axiom has_int_type' : forall sz sgn v,
         has_type_prop v (Tnum sz sgn) <->
-          (exists z, v = Vint z /\ bitsize.bound (int_rank.bitsize sz) sgn z) \/
+          (exists z, v = Vint z /\ bitsize.bound (int_rank.bitsize (genv_abi σ) sz) sgn z) \/
           (exists r, v = Vraw r /\ Tnum sz sgn = Tuchar).
 
   End with_genv.
@@ -648,9 +656,12 @@ Module Type HAS_TYPE_MIXIN (Import P : PTRS) (Import R : RAW_BYTES) (Import V : 
         destruct b; simplify_eq; lia.
     Qed.
 
-    Lemma has_int_type : forall sz (sgn : signed) z,
-        bitsize.bound (int_rank.bitsize sz) sgn z <-> has_type_prop (Vint z) (Tnum sz sgn).
-    Proof. move => *. rewrite has_int_type'. naive_solver. Qed.
+    (** The premise [GenvAbiFor σ sz info] gives [genv_abi σ] for a rank
+        other than [long]; then the size computes. For [long] it needs the
+        ABI of a translation unit. *)
+    Lemma has_int_type sz {info} {HA : GenvAbiFor σ sz info} (sgn : signed) z :
+        bitsize.bound (int_rank.bitsize info sz) sgn z <-> has_type_prop (Vint z) (Tnum sz sgn).
+    Proof. destruct HA as [[<-]]. rewrite has_int_type'. naive_solver. Qed.
 
     Lemma has_type_byte_bound (n : N) :
       has_type_prop (Vn n) Tbyte <-> (n < 256)%N.
@@ -703,7 +714,7 @@ Module Type HAS_TYPE_MIXIN (Import P : PTRS) (Import R : RAW_BYTES) (Import V : 
       rewrite has_int_type'; naive_solver.
       rewrite -has_type_prop_char; naive_solver.
       { (* Needs well-founded induction on types and [genv]! *)
-        rewrite has_type_prop_enum => -[?] [?] [?]. }
+        rewrite has_type_prop_enum => -[?] [?] [?] [?]. }
       rewrite has_type_prop_bool; naive_solver.
       { simpl in G. tauto. }
       rewrite has_type_prop_nullptr; naive_solver.

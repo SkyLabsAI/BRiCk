@@ -22,8 +22,10 @@ Require Import skylabs.lang.cpp.syntax.
     [ObjValue_le]).
 
     The motivating case is <<#include>>: if the source of [b] includes the
-    source of [a], then [sub_module a b] is meant to hold. That is the
-    intent behind these orders, and it is not proved or tested here. The
+    source of [a], and <<cpp2v>> runs with <<--no-pruning>>, then
+    [sub_module a b] is meant to hold. That is the intent behind these orders,
+    and it is not proved or tested here. By default, <<cpp2v>> prunes what the
+    main file does not reach, so [b] only has the parts of [a] that it uses. The
     relation does not require an <<#include>>: it only compares the two
     translation units' contents.
  *)
@@ -87,19 +89,20 @@ End compat_le.
 Definition GlobDecl_le (a b : GlobDecl) : bool :=
   match a , b with
   | Gtype , Gtype
-  | Gtype , Genum _ _
+  | Gtype , Genum _ _ _
   | Gtype , Gunion _
   | Gtype , Gstruct _
   | Gtype , Gunsupported _
-  | Gtype , Gopaque _ => true
+  | Gtype , Gopaque _
+  | Gtype , Gvstruct _ => true
   | Gunion _ , Gtype
   | Gstruct _ , Gtype => false
   | Gunion u , Gunion u' =>
     bool_decide (u = u')
   | Gstruct s , Gstruct s' =>
     bool_decide (s = s')
-  | Genum e _ , Genum e' _ =>
-    bool_decide (e = e')
+  | Genum e _ r , Genum e' _ r' =>
+    bool_decide (e = e') && bool_decide (r = r')
   | Gconstant t (Some e) , Gconstant t' (Some e') =>
     bool_decide (t = t') && bool_decide (e = e')
   | Gconstant t (Some _) , Gconstant t' None => false
@@ -112,6 +115,8 @@ Definition GlobDecl_le (a b : GlobDecl) : bool :=
   | Gunsupported m , Gunsupported m' => bool_decide (m = m')
   (* An opaque record is only compatible with itself. *)
   | Gopaque o , Gopaque o' => bool_decide (o = o')
+  (* Like a struct, a struct with virtual bases is only compatible with itself. *)
+  | Gvstruct s , Gvstruct s' => bool_decide (s = s')
   | _ , _ => false
   end.
 Definition GlobDecl_ler := λ g1 g2, Is_true $ GlobDecl_le g1 g2.
@@ -160,14 +165,20 @@ Proof. left. reflexivity. Qed.
 Proof. red. rewrite /GlobDecl_compat; destruct 1; tauto. Qed.
 
 (** TODO: consolidate with other definitions *)
-Lemma enum_compat {t1 t2 a b} :
-  GlobDecl_compat (Genum t1 a) (Genum t2 b) ->
+Lemma enum_compat {t1 t2 a b r1 r2} :
+  GlobDecl_compat (Genum t1 a r1) (Genum t2 b r2) ->
   t1 = t2.
 Proof.
   rewrite /GlobDecl_compat/GlobDecl_ler/=.
-  destruct 1.
-  case_bool_decide; eauto; contradiction.
-  case_bool_decide; eauto; contradiction.
+  destruct 1; smash.
+Qed.
+
+Lemma enum_range_compat {t1 t2 a b r1 r2} :
+  GlobDecl_compat (Genum t1 a r1) (Genum t2 b r2) ->
+  r1 = r2.
+Proof.
+  rewrite /GlobDecl_compat/GlobDecl_ler/=.
+  destruct 1; smash.
 Qed.
 
 
@@ -332,7 +343,8 @@ End DtorBody_ler.
     defined with type [t']. [basic.link] lets array declarations differ in the
     presence of a major array bound, as in <<extern int a[];>> against
     <<int a[3];>>; cpp2v puts cv-qualifiers on the element type. The array must
-    not be zero-sized, since [init_validR] only gives those [validR]. *)
+    not be zero-sized: [reference_to] at a zero-sized array type gives only
+    validity, less than at an incomplete array type. *)
 Definition var_type_le (t t' : type) : bool :=
   match t , t' with
   | Tincomplete_array e , Tarray e' _ => bool_decide (e = e') && negb (zero_sized_array t')
@@ -727,6 +739,15 @@ Proof.
   destruct g2 => //=. intros; do_bool_decide; subst; smash.
 Qed.
 
+Lemma sub_module_preserves_gvstruct m1 m2 gn vs :
+  sub_module m1 m2 ->
+  m1.(types) !! gn = Some (Gvstruct vs) ->
+  m2.(types) !! gn = Some (Gvstruct vs).
+Proof.
+  move=> Hsub /(sub_module_preserves_globdecl Hsub) {Hsub m1 m2} [g2 [->]].
+  destruct g2 => //=. intros; do_bool_decide; subst; smash.
+Qed.
+
 Lemma sub_module_preserves_gunion m1 m2 gn un :
   sub_module m1 m2 ->
   m1.(types) !! gn = Some (Gunion un) ->
@@ -747,10 +768,10 @@ Qed.
 
 (* For enums, [names1] and [names2] need not be related, as specified by [GlobDecl_le].
 TODO: https://eel.is/c++draft/basic.def.odr#13 restricts this to anonymous enums. *)
-Lemma sub_module_preserves_genum m1 m2 gn ty names1 :
+Lemma sub_module_preserves_genum m1 m2 gn ty names1 r :
   sub_module m1 m2 ->
-  m1.(types) !! gn = Some (Genum ty names1) ->
-  exists names2, m2.(types) !! gn = Some (Genum ty names2).
+  m1.(types) !! gn = Some (Genum ty names1 r) ->
+  exists names2, m2.(types) !! gn = Some (Genum ty names2 r).
 Proof.
   move=> Hsub /(sub_module_preserves_globdecl Hsub) {Hsub m1 m2} [g2 [->]].
   destruct g2 => //=; smash.

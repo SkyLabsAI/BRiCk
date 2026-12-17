@@ -6,6 +6,7 @@
 Require Import skylabs.lang.cpp.logic.heap_pred.prelude.
 Require Import skylabs.lang.cpp.logic.heap_pred.simple.
 Require Import skylabs.lang.cpp.logic.heap_pred.valid.
+Require Import skylabs.lang.cpp.logic.heap_pred.live.
 Require Import skylabs.lang.cpp.logic.heap_pred.null.
 Require Import skylabs.lang.cpp.logic.heap_pred.tptsto.
 Require Import skylabs.lang.cpp.logic.heap_pred.uninit.
@@ -109,13 +110,13 @@ Section with_cpp.
     initializedR ty q v ** [| has_type_prop v ty |].
   Proof. apply: observe_elim. Qed.
 
-  Lemma initializedR_tptsto_acc p ty q v :
+  Lemma initializedR_tptstoR_acc p ty q v :
     p |-> initializedR ty q v |--
-      Exists v', [| val_related ty v v' |] ** tptsto ty q p v' **
-      (Forall p' q' v', [| val_related ty v v' |] -* tptsto ty q' p' v' -* p' |-> initializedR ty q' v).
+      Exists v', [| val_related ty v v' |] ** p |-> tptstoR ty q v' **
+      (Forall p' q' v', [| val_related ty v v' |] -* p' |-> tptstoR ty q' v' -* p' |-> initializedR ty q' v).
   Proof.
     setoid_rewrite _at_initializedR. iIntros "(#T & R)".
-    iDestruct (tptsto_fuzzyR_tptsto_acc with "R") as "(%v' & %Hval & R & HR)".
+    iDestruct (tptsto_fuzzyR_tptstoR_acc with "R") as "(%v' & %Hval & R & HR)".
     iExists v'. iFrame (Hval) "R T". iFrame "HR".
   Qed.
 
@@ -240,13 +241,13 @@ Section with_cpp.
     primR ty q v ** [| has_type_prop v ty |].
   Proof. apply: observe_elim. Qed.
 
-  Lemma primR_tptsto_acc p ty q v :
+  Lemma primR_tptstoR_acc p ty q v :
     p |-> primR ty q v |--
-      Exists v', [| val_related ty v v' |] ** tptsto ty q p v' **
-      (Forall p' q' v', [| val_related ty v v' |] -* tptsto ty q' p' v' -* p' |-> primR ty q' v).
+      Exists v', [| val_related ty v v' |] ** p |-> tptstoR ty q v' **
+      (Forall p' q' v', [| val_related ty v v' |] -* p' |-> tptstoR ty q' v' -* p' |-> primR ty q' v).
   Proof.
     setoid_rewrite _at_primR. iIntros "(%Hraw & #T & R)".
-    iDestruct (tptsto_fuzzyR_tptsto_acc with "R") as "(%v' & %Hval & R & HR)".
+    iDestruct (tptsto_fuzzyR_tptstoR_acc with "R") as "(%v' & %Hval & R & HR)".
     iExists v'. iFrame (Hval Hraw) "R T". iFrame "HR".
   Qed.
 
@@ -408,5 +409,10 @@ Section with_cpp.
         as "[A I]"; first by iPureIntro.
       by iFrame "∗%".
   Qed.
+
+  #[global] Instance initializedR_live_rep ty q v : LiveRep (initializedR ty q v).
+  Proof. rewrite initializedR.unlock. apply _. Qed.
+  #[global] Instance primR_live_rep ty q v : LiveRep (primR ty q v).
+  Proof. rewrite primR.unlock. apply _. Qed.
 
 End with_cpp.

@@ -24,7 +24,16 @@ Require Import skylabs.lang.cpp.semantics.values.
  *)
 Definition underlying_type (tu : translation_unit) (nm : globname) : option type :=
   match tu.(types) !! nm with
-  | Some (Genum ty _) => Some $ drop_qualifiers ty
+  | Some (Genum ty _ _) => Some $ drop_qualifiers ty
+  | _ => None
+  end.
+
+(** [enum_value_range tu nm] is the range of the values of [Tenum nm] if its
+    underlying type is not fixed (see [enum_range]).
+ *)
+Definition enum_value_range (tu : translation_unit) (nm : globname) : option (Z * Z) :=
+  match tu.(types) !! nm with
+  | Some (Genum _ _ r) => r
   | _ => None
   end.
 
@@ -45,7 +54,7 @@ Lemma drop_qualifiers_underlying_type tu nm rty :
   drop_qualifiers rty = rty.
 Proof.
   rewrite /underlying_type.
-  case: (tu.(types) !! nm) => [[]|] // ty _ [<-].
+  case: (tu.(types) !! nm) => [[]|] // ty _ _ [<-].
   by rewrite drop_qualifiers_idemp.
 Qed.
 
@@ -74,7 +83,7 @@ Definition underlying_unqual_type (tu : translation_unit) (ty : type) : type :=
   match ty' with
   | Tenum nm as ty =>
       match tu.(types) !! nm with
-      | Some (Genum ty _) => ty
+      | Some (Genum ty _ _) => ty
       | _ => ty'
       end
   | _ => ty'
@@ -92,8 +101,8 @@ Definition fully_representable (info : abi.t) (a b : type) : bool :=
     | _ => None
     end
   in
-  let min ty := (fun '(integral_type.mk sz sgn) => int_rank.min_val sz sgn) <$> to_equiv ty in
-  let max ty := (fun '(integral_type.mk sz sgn) => int_rank.max_val sz sgn) <$> to_equiv ty in
+  let min ty := (fun '(integral_type.mk sz sgn) => int_rank.min_val info sz sgn) <$> to_equiv ty in
+  let max ty := (fun '(integral_type.mk sz sgn) => int_rank.max_val info sz sgn) <$> to_equiv ty in
   match min a , min b , max a , max b with
   | Some an , Some bn , Some ax , Some bx =>
       bool_decide (bn <= an /\ ax <= bx)%Z
@@ -238,25 +247,34 @@ Succeed Example promote_schar : forall {σ : genv} tu,
   This computes a "join" on the types of the two arguments to an arithmetic
   operator.
 
-  https://eel.is/c++draft/expr.arith.conv#1.3
+  https://eel.is/c++draft/expr.arith.conv#1.5
 
-  (1.3.1) If both operands have the same type, no further conversion is needed.
-  (1.3.2) Otherwise, if both operands have signed integer types or both have
-          unsigned integer types, the operand with the type of lesser integer
-          conversion rank is converted to the type of the operand with greater
-          rank.
-  (1.3.3) Otherwise, if the operand that has unsigned integer type has rank
-          greater than or equal to the rank of the type of the other operand,
-          the operand with signed integer type is converted to the type of the
-          operand with unsigned integer type.
-  (1.3.4) Otherwise, if the type of the operand with signed integer type can
-          represent all of the values of the type of the operand with unsigned
-          integer type, the operand with unsigned integer type is converted to
-          the type of the operand with signed integer type.
-  (1.3.5) Otherwise, both operands are converted to the unsigned integer type
-          corresponding to the type of the operand with signed integer type.
+  (1.5) Otherwise, each operand is converted to a common type C. The integral
+        promotion rules ([conv.prom]) are used to determine a type T1 and type
+        T2 for each operand. Then the following rules are applied to determine
+        C:
+  (1.5.1) If T1 and T2 are the same type, C is that type.
+  (1.5.2) Otherwise, if T1 and T2 are both signed integer types or are both
+          unsigned integer types, C is the type with greater rank.
+  (1.5.3) Otherwise, let U be the unsigned integer type and S be the signed
+          integer type.
+  (1.5.3.1) If U has rank greater than or equal to the rank of S, C is U.
+  (1.5.3.2) Otherwise, if S can represent all of the values of U, C is S.
+  (1.5.3.3) Otherwise, C is the unsigned integer type corresponding to S.
+
+  The two tests of (1.5.3) are different by design:
+  - (1.5.3.1) compares ranks, with "greater than or equal": [t_le ssz usz].
+  - (1.5.3.2) is about values, not ranks. S has one sign bit. Thus S can
+    represent all of the values of U if and only if U has strictly fewer
+    bits than S: [bitsN info usz < bitsN info ssz].
+
+  A smaller rank does not imply fewer bits. For example, [unsigned long] has
+  a smaller rank than [long long], and both have 64 bits. Thus [long long]
+  cannot represent all of the values of [unsigned long], and the result is
+  [unsigned long long] (1.5.3.3). A comparison of ranks in (1.5.3.2) is
+  always true after (1.5.3.1) fails; then (1.5.3.3) is dead.
   *)
-Definition promote_arith (ty1 ty2 : type) : option type :=
+Definition promote_arith (info : abi.t) (ty1 ty2 : type) : option type :=
   match ty1 , ty2 with
   | Tnum sz1 sgn1 , Tnum sz2 sgn2 =>
       if bool_decide (sgn1 = sgn2) then
@@ -268,15 +286,26 @@ Definition promote_arith (ty1 ty2 : type) : option type :=
                           end
         in
         if bool_decide (int_rank.t_le ssz usz) then
+          (* (1.5.3.1) *)
           Some $ Tnum usz Unsigned
-        else if bool_decide (int_rank.t_le usz ssz) then
+        else if bool_decide (int_rank.bitsN info usz < int_rank.bitsN info ssz)%N then
+          (* (1.5.3.2) *)
           Some $ Tnum ssz Signed
         else
+          (* (1.5.3.3) *)
           Some $ Tnum ssz Unsigned
   | _ , _ => None
   end.
 
 (* Test cases *)
-Succeed Example promote_int_long : promote_arith Tint Tlong = Some Tlong := eq_refl.
-Succeed Example promote_int_ulong : promote_arith Tint Tulong = Some Tulong := eq_refl.
-Succeed Example promote_uint_long : promote_arith Tuint Tlong = Some Tlong := eq_refl.
+Succeed Example promote_int_long : promote_arith abi.x64_linux Tint Tlong = Some Tlong := eq_refl.
+Succeed Example promote_int_ulong : promote_arith abi.x64_linux Tint Tulong = Some Tulong := eq_refl.
+Succeed Example promote_uint_long : promote_arith abi.x64_linux Tuint Tlong = Some Tlong := eq_refl.
+Succeed Example promote_long_uint : promote_arith abi.x64_linux Tlong Tuint = Some Tlong := eq_refl.
+Succeed Example promote_uint_longlong : promote_arith abi.x64_linux Tuint Tlonglong = Some Tlonglong := eq_refl.
+Succeed Example promote_longlong_ulong : promote_arith abi.x64_linux Tlonglong Tulong = Some Tulonglong := eq_refl.
+Succeed Example promote_ulong_longlong : promote_arith abi.x64_linux Tulong Tlonglong = Some Tulonglong := eq_refl.
+(* On arm32, [long] has 32 bits: [long long] can represent [unsigned long]. *)
+Succeed Example promote_ulong_longlong_arm32 :
+  promote_arith abi.arm32_linux Tulong Tlonglong = Some Tlonglong := eq_refl.
+Succeed Example promote_ulonglong_long : promote_arith abi.x64_linux Tulonglong Tlong = Some Tulonglong := eq_refl.

@@ -1,5 +1,5 @@
-(lang dune 3.22)
-(using rocq 0.12)
+(lang dune 3.26)
+(using rocq 0.15)
 (name rocq-skylabs-brick-cpp-prog)
 
 (generate_opam_files)
@@ -25,6 +25,7 @@
  (name rocq-skylabs-brick-cpp-prog)
  (synopsis "Rocq plugin providin access to BRiCk's cpp2v frontend")
  (depends
+  ocamlfind
   rocq-skylabs-brick
   rocq-skylabs-cpp2v
   rocq-tools))

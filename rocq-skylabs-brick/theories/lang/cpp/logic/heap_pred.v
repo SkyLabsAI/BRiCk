@@ -29,6 +29,7 @@ Require Export skylabs.lang.cpp.logic.heap_pred.simple.
 Require Export skylabs.lang.cpp.logic.heap_pred.tptsto.
 Require Export skylabs.lang.cpp.logic.heap_pred.uninit.
 Require Export skylabs.lang.cpp.logic.heap_pred.valid.
+Require Export skylabs.lang.cpp.logic.heap_pred.vbase.
 
 #[local] Set Printing Coercions.
 
@@ -106,9 +107,10 @@ Section with_cpp.
 End with_cpp.
 
 Notation uninitR := uninit.uninitR.
-Notation tptstoR := tptsto.tptstoR.
 Notation tptsto_fuzzyR := tptsto.tptsto_fuzzyR.
 Notation blockR := block.blockR.
 Notation primR := prim.primR.
 Notation anyR := any.anyR.
 Notation tblockR := block.tblockR.
+
+Require Export skylabs.lang.cpp.logic.heap_pred.live.

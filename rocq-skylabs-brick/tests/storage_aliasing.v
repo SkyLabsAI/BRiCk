@@ -69,32 +69,19 @@ Section concrete_model.
     {Hlogic : SimpleCPP.cpp_logic thread_info Σ}.
   #[local] Existing Instance Hlogic.
   Context {σ : genv}.
+  (** The program's stride for bytes. *)
+  Context (Hst : cpp_ghost.(strides) Tbyte = Some 1%N).
 
   Lemma root_byte_typed aid :
     aid <> null_alloc_id -> blocks_own (alloc_ptr aid 8) 0 1 ⊢
     type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8).
   Proof.
-    intros Haid. iIntros "#B". rewrite /type_ptr.
-    iSplit.
-    { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
-      simpl in E. injection E as E. contradiction. }
-    iSplit.
-    { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
-    iSplit; first (iPureIntro; by exists 1%N).
-    rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
-    have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
-    { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
-    iSplit.
-    - iRight. iExists 0%Z, 1%Z. iFrame "B".
-      iSplit; first (iPureIntro; exists aid; split; done).
-      iPureIntro. exact Hroot.
-    - iRight. iExists 0%Z, 1%Z. iFrame "B".
-      iSplit; first (iPureIntro; exists aid; split; done).
-      iPureIntro.
-      change (raw_path_valid pred.Relaxed (alloc_ptr_ aid 8) 0 1
-        ([] ++ [(o_sub_ "unsigned char"%cpp_type 1,1%Z)])).
-      apply (raw_path_valid_snoc _ _ _ _ _ _ 1%Z 9%N); try done.
-      right; done.
+    intros Haid. iIntros "#B". iApply type_ptr_byte_intro; first exact Hst.
+    rewrite /_valid_ptr /=.
+    iRight. iExists 0%Z, 1%Z. iFrame "B".
+    iSplit; first (iPureIntro; exists aid; split; done).
+    iPureIntro. apply path_valid_raw; first solve_path_uniform.
+    apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia.
   Qed.
 
   Lemma zero_field_byte_typed aid f :
@@ -102,31 +89,16 @@ Section concrete_model.
     blocks_own (alloc_ptr aid 8) 0 1 ⊢
     type_ptr "unsigned char"%cpp_type (alloc_ptr aid 8 ,, o_field σ f).
   Proof.
-    intros Haid Hf. iIntros "#B". rewrite /type_ptr.
-    iSplit.
-    { iPureIntro. intros E. apply (f_equal ptr_alloc_id) in E.
-      rewrite _dot.unlock /DOT_dot /= in E. injection E as E. contradiction. }
-    iSplit.
-    { iPureIntro. exists 1%N. split; [apply align_of_uchar|apply aligned_ptr_min]. }
-    iSplit; first (iPureIntro; by exists 1%N).
+    intros Haid Hf. iIntros "#B". iApply type_ptr_byte_intro; first exact Hst.
     rewrite /_valid_ptr _dot.unlock /DOT_dot /=.
-    have Hroot : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [].
-    { apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia. }
-    have Hfield : raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 [(o_field_ f,0%Z)].
-    { change (raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 ([] ++ [(o_field_ f,0%Z)])).
-      apply (raw_path_valid_snoc _ _ _ _ _ _ 0%Z 8%N); try done.
-      left; lia. }
-    iSplit.
-    - iRight. iExists 0%Z, 1%Z. iFrame "B".
-      iSplit; first (iPureIntro; exists aid; split; done).
-      iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=. exact Hfield.
-    - iRight. iExists 0%Z, 1%Z. iFrame "B".
-      iSplit; first (iPureIntro; exists aid; split; done).
-      iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
-      change (raw_path_valid pred.Relaxed (alloc_ptr_ aid 8) 0 1
-        ([(o_field_ f,0%Z)] ++ [(o_sub_ "unsigned char"%cpp_type 1,1%Z)])).
-      apply (raw_path_valid_snoc _ _ _ _ _ _ 1%Z 9%N); try done.
-      right; done.
+    iRight. iExists 0%Z, 1%Z. iFrame "B".
+    iSplit; first (iPureIntro; exists aid; split; done).
+    iPureIntro. rewrite /o_field /mkOffset /mk_offset_seg /= Hf /=.
+    apply path_valid_raw; first solve_path_uniform.
+    change (raw_path_valid pred.Strict (alloc_ptr_ aid 8) 0 1 ([] ++ [(o_field_ f,0%Z)])).
+    apply (raw_path_valid_snoc _ _ _ _ _ _ 0%Z 8%N); try done.
+    - apply (raw_path_valid_nil _ _ _ _ 8%N); try done. left; lia.
+    - left; lia.
   Qed.
 
   Lemma zero_field_typed_congruence aid f :
@@ -144,12 +116,12 @@ Section concrete_model.
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) None ∗
     val_ (alloc_ptr aid 8) v q ∗ has_type_or_undef v Tbyte ⊢
-    tptsto Tbyte q (alloc_ptr aid 8 ,, o_field σ f) v.
+    (alloc_ptr aid 8 ,, o_field σ f) |-> tptstoR Tbyte q v.
   Proof.
     intros Haid Hf. iIntros "(#B & M & V & Hv)".
     iDestruct (zero_field_typed_congruence aid f Haid Hf with "B") as "C".
-    iApply (tptsto_ptr_congP_transport with "C").
-    iApply tptsto_ghost_intro; first done.
+    iApply (_at_tptstoR_ptr_congP_transport with "C").
+    iApply _at_tptstoR_ghost_intro; first done.
     iFrame "M V Hv". by iApply root_byte_typed.
   Qed.
 
@@ -158,38 +130,41 @@ Section concrete_model.
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
     blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) (Some a) ∗
     encodes Tbyte v vs ∗ bytes a vs q ∗ vbytes a vs (cfrac.cQp.frac q) ∗ has_type_or_undef v Tbyte ⊢
-    tptsto Tbyte q (alloc_ptr aid 8 ,, o_field σ f) v.
+    (alloc_ptr aid 8 ,, o_field σ f) |-> tptstoR Tbyte q v.
   Proof.
     intros Haid Hf. iIntros "(#B & M & E & Bytes & VBytes & Hv)".
     iDestruct (zero_field_typed_congruence aid f Haid Hf with "B") as "C".
-    iApply (tptsto_ptr_congP_transport with "C").
-    iApply (tptsto_physical_intro Tbyte q (alloc_ptr aid 8) v a vs); first done.
+    iApply (_at_tptstoR_ptr_congP_transport with "C").
+    iApply (_at_tptstoR_physical_intro Tbyte q (alloc_ptr aid 8) v a vs); first done.
     iFrame "M E Bytes VBytes Hv". by iApply root_byte_typed.
   Qed.
 
-  Lemma ghost_alias_write aid f before after :
+  Lemma ghost_alias_write aid f before after m :
     aid <> null_alloc_id -> o_field_off σ f = Some 0%Z ->
+    ghost_mem_auth m ∗
     blocks_own (alloc_ptr aid 8) 0 1 ∗ mem_inj_own (alloc_ptr aid 8) None ∗
     val_ (alloc_ptr aid 8) before 1$m ∗ has_type_or_undef before Tbyte ∗
     has_type_or_undef after Tbyte ⊢
-    |==> tptsto Tbyte 1$m (alloc_ptr aid 8 ,, o_field σ f) after.
+    |==> ∃ m', ghost_mem_auth m' ∗
+      (alloc_ptr aid 8 ,, o_field σ f) |-> tptstoR Tbyte 1$m after.
   Proof.
-    intros Haid Hf. iIntros "(#B & #M & V & Hbefore & Hafter)".
+    intros Haid Hf. iIntros "(A & #B & #M & V & Hbefore & Hafter)".
     iDestruct (ghost_alias_cell aid f 1$m before Haid Hf with "[$B $M $V $Hbefore]") as "T".
-    iApply (tptsto_ghost_update with "[$T $Hafter M]").
-    rewrite /mem_inj_own -(zero_field_storage_key aid f Hf). iExact "M".
+    iMod (_at_tptstoR_ghost_update _ _ _ after false with "[$A $T $Hafter M]") as "[A T]".
+    { rewrite /mem_inj_own -(zero_field_storage_key aid f Hf). iExact "M". }
+    iModIntro. iExists _. iFrame.
   Qed.
 
   Lemma alias_byte_value_agree p1 p2 q1 q2 v1 v2 :
     ptr_cong σ p1 p2 ->
-    tptsto Tbyte q1 p1 v1 ∗ tptsto Tbyte q2 p2 v2 ⊢ ⌜v1 = v2⌝.
+    p1 |-> tptstoR Tbyte q1 v1 ∗ p2 |-> tptstoR Tbyte q2 v2 ⊢ ⌜v1 = v2⌝.
   Proof.
     intros Hcong. iIntros "(T1 & T2)".
-    iDestruct (tptsto_type_ptr with "T1") as "#P1".
-    iDestruct (tptsto_type_ptr with "T2") as "#P2".
+    iDestruct (_at_tptstoR_type_ptr with "T1") as "#P1".
+    iDestruct (_at_tptstoR_type_ptr with "T2") as "#P2".
     iAssert (ptr_congP σ p1 p2) as "C".
     { iFrame "P1 P2". done. }
-    iDestruct (tptsto_ptr_congP_transport with "C T1") as "T1".
-    iDestruct (tptsto_agree with "T1 T2") as %E. done.
+    iDestruct (_at_tptstoR_ptr_congP_transport with "C T1") as "T1".
+    iDestruct (_at_tptstoR_agree with "T1 T2") as %E. done.
   Qed.
 End concrete_model.

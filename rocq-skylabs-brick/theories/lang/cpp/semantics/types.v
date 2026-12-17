@@ -9,29 +9,31 @@ Require Export skylabs.prelude.option.
 Require Import skylabs.lang.cpp.syntax.
 Require Import skylabs.lang.cpp.semantics.genv.
 
-Definition GlobDecl_size_of (g : GlobDecl) : option N :=
+Definition GlobDecl_size_of (info : abi.t) (g : GlobDecl) : option N :=
   match g with
   | Gstruct s => Some s.(s_size)
   | Gunion u => Some u.(u_size)
   | Gopaque o => Some o.(o_size)
-  | Genum t _ =>
+  | Gvstruct vs => Some vs.(vs_struct).(s_size)
+  | Genum t _ _ =>
     match drop_qualifiers t with
     | Tchar_ sz => Some $ char_type.bytesN sz
-    | Tnum sz _ => Some $ int_rank.bytesN sz
+    | Tnum sz _ => Some $ int_rank.bytesN info sz
     | Tbool => Some 1%N
     | _ => None
     end
   | _ => None
   end.
-Definition GlobDecl_align_of (g : GlobDecl) : option N :=
+Definition GlobDecl_align_of (info : abi.t) (g : GlobDecl) : option N :=
   match g with
   | Gstruct s => Some s.(s_alignment)
   | Gunion u => Some u.(u_alignment)
   | Gopaque o => Some o.(o_alignment)
-  | Genum t _ =>
+  | Gvstruct vs => Some vs.(vs_struct).(s_alignment)
+  | Genum t _ _ =>
     match drop_qualifiers t with
     | Tchar_ sz => Some $ char_type.bytesN sz
-    | Tnum sz _ => Some $ int_rank.bytesN sz
+    | Tnum sz _ => Some $ int_rank.bytesN info sz
     | Tbool => Some 1%N
     | _ => None
     end
@@ -63,40 +65,44 @@ Qed.
 (** Only validated metadata may determine semantic alignment. Invalid or
     absent metadata leaves [align_of] abstract, just as an incomplete type
     does; [None] here does not assert that the type has no alignment. *)
-Definition GlobDecl_valid_align_of (g : GlobDecl) : option N :=
-  match GlobDecl_size_of g, GlobDecl_align_of g with
+Definition GlobDecl_valid_align_of (info : abi.t) (g : GlobDecl) : option N :=
+  match GlobDecl_size_of info g, GlobDecl_align_of info g with
   | Some sz, Some al =>
       if bool_decide (valid_alignment sz al) then Some al else None
   | _, _ => None
   end.
 
-Lemma GlobDecl_valid_align_of_spec (g : GlobDecl) (al : N) :
-  GlobDecl_valid_align_of g = Some al ->
-  exists sz, GlobDecl_size_of g = Some sz /\
-    GlobDecl_align_of g = Some al /\ valid_alignment sz al.
+Lemma GlobDecl_valid_align_of_spec info (g : GlobDecl) (al : N) :
+  GlobDecl_valid_align_of info g = Some al ->
+  exists sz, GlobDecl_size_of info g = Some sz /\
+    GlobDecl_align_of info g = Some al /\ valid_alignment sz al.
 Proof.
   rewrite /GlobDecl_valid_align_of.
-  destruct (GlobDecl_size_of g) as [sz|] eqn:Hsz; cbn; last done.
-  destruct (GlobDecl_align_of g) as [a|] eqn:Hal; cbn; last done.
+  destruct (GlobDecl_size_of info g) as [sz|] eqn:Hsz; cbn; last done.
+  destruct (GlobDecl_align_of info g) as [a|] eqn:Hal; cbn; last done.
   case_bool_decide; naive_solver.
 Qed.
 
 
-#[global] Instance proper_GlobDecl_size_of: Proper (GlobDecl_ler ==> Roption_leq eq) GlobDecl_size_of.
+#[global] Instance proper_GlobDecl_size_of info : Proper (GlobDecl_ler ==> Roption_leq eq) (GlobDecl_size_of info).
 Proof.
   rewrite /GlobDecl_size_of/GlobDecl_ler/GlobDecl_le => x y Heq.
   do 2 case_match; subst; try contradiction; try constructor.
   case_bool_decide; subst; eauto. contradiction.
   case_bool_decide; subst; eauto. contradiction.
-  case_bool_decide; subst; eauto. case_match; constructor; eauto. contradiction.  case_bool_decide; subst; eauto. contradiction.
+  case_bool_decide; subst; eauto. case_match; constructor; eauto. contradiction.
+  case_bool_decide; subst; eauto. contradiction.
+  case_bool_decide; subst; eauto. contradiction.
 Qed.
-#[global] Instance proper_GlobDecl_align_of: Proper (GlobDecl_ler ==> Roption_leq eq) GlobDecl_align_of.
+#[global] Instance proper_GlobDecl_align_of info : Proper (GlobDecl_ler ==> Roption_leq eq) (GlobDecl_align_of info).
 Proof.
   rewrite /GlobDecl_size_of/GlobDecl_ler/GlobDecl_le => x y Heq.
   do 2 case_match; subst; try contradiction; try constructor.
   case_bool_decide; subst; eauto. contradiction.
   case_bool_decide; subst; eauto. contradiction.
-  case_bool_decide; subst; eauto. simpl. case_match; constructor; eauto. contradiction.  case_bool_decide; subst; eauto. contradiction.
+  case_bool_decide; subst; eauto. simpl. case_match; constructor; eauto. contradiction.
+  case_bool_decide; subst; eauto. contradiction.
+  case_bool_decide; subst; eauto. contradiction.
 Qed.
 
 (** * sizeof *)
@@ -147,7 +153,7 @@ Definition realign_ok (t : type) (sz : N) : bool :=
 Fixpoint size_of (resolve : genv) (t : type) : option N :=
   match t with
   | Tptr _ | Tref _ | Trv_ref _ => Some (pointer_size resolve)
-  | Tnum sz _ => Some (int_rank.bytesN sz)
+  | Tnum sz _ => Some (int_rank.bytesN (genv_abi resolve) sz)
   | Tchar_ ct => Some (char_type.bytesN ct)
   | Tvoid => Some 1
   | Tarray t n =>
@@ -160,8 +166,8 @@ Fixpoint size_of (resolve : genv) (t : type) : option N :=
     end
   | Tincomplete_array _ => None
   | Tvariable_array _ _ => None
-  | Tnamed nm => glob_def resolve nm ≫= GlobDecl_size_of
-  | Tenum nm => glob_def resolve nm ≫= GlobDecl_size_of
+  | Tnamed nm => glob_def resolve nm ≫= GlobDecl_size_of (genv_abi resolve)
+  | Tenum nm => glob_def resolve nm ≫= GlobDecl_size_of (genv_abi resolve)
   | Tfunction _ => None
   | Tbool => Some 1
   | Tmember_pointer _ _ => Some (member_pointer_size resolve)
@@ -196,7 +202,9 @@ Proof. by []. Abort.
 #[global] Instance Proper_size_of
   : Proper (genv_leq ==> eq ==> Roption_leq eq) (@size_of).
 Proof.
-  intros ?? Hle ? t ->; induction t; simpl; (try constructor) => //.
+  intros ?? Hle ? t ->.
+  have Habi := genv_abi_proper _ _ Hle.
+  induction t; simpl; rewrite ?Habi; (try constructor) => //.
   all: try exact: pointer_size_proper.
   all: try exact: member_pointer_size_proper.
   - move: IHt. rewrite /=.
@@ -231,6 +239,28 @@ Proof.
   - by destruct osz; constructor.
 Qed.
 
+(** [class_free_type ty] holds when [ty] contains no class type. It looks
+    through arrays and qualifiers. An object of such a type is never a base
+    subobject. The ABI does not reuse its tail. So the object owns
+    [size_of σ ty] bytes at each position.
+
+    A class object can own fewer bytes. This occurs when it is a
+    potentially-overlapping subobject: a base, or a <<[[no_unique_address]]>>
+    member (<https://eel.is/c++draft/expr.sizeof#1>,
+    <https://eel.is/c++draft/intro.object#7>). Thus laws that give an object
+    [size_of] bytes from its type alone apply only to these types. See
+    <<agent-docs/sizeof.md>>.
+
+    [Trealigned] can wrap a class type: cpp2v prints it for an aligned
+    typedef of a class, and [type_ptr_realigned] holds for each type. Thus
+    this function looks through [Trealigned]. *)
+Fixpoint class_free_type (ty : type) : bool :=
+  match ty with
+  | Tnamed _ => false
+  | Tarray t _ | Tqualified _ t | Trealigned _ t => class_free_type t
+  | _ => true
+  end.
+
 (** [RealignOk σ ty] says that [ty]'s size, if any, is a multiple of the
     alignment [ty] states through [Trealigned]. It excludes over-aligned types
     such as [Trealigned 32 Tint]. Pointer arithmetic on [ty] requires it:
@@ -255,9 +285,9 @@ Lemma RealignOk_of_ok σ ty sz :
   size_of σ ty = Some sz -> realign_ok ty sz = true -> RealignOk ty.
 Proof. intros H1 H2 sz' H3. rewrite H1 in H3. by injection H3 as <-. Qed.
 
-Theorem size_of_int : forall {c : genv} s w,
-    @size_of c (Tnum w s) = Some (int_rank.bytesN w).
-Proof. reflexivity. Qed.
+Theorem size_of_int {c : genv} s w {info} {HA : GenvAbiFor c w info} :
+    @size_of c (Tnum w s) = Some (int_rank.bytesN info w).
+Proof. by destruct HA as [[<-]]. Qed.
 Theorem size_of_char : forall {c : genv} s,
     @size_of c (Tchar_ s) = Some (char_type.bytesN s).
 Proof. reflexivity. Qed.
@@ -339,8 +369,8 @@ might need to inline the proof. *)
 Lemma size_of_genv_compat tu σ gn st
       (Hσ : tu ⊧ σ)
       (Hl : tu.(types) !! gn = Some (Gstruct st)) :
-  size_of σ (Tnamed gn) = GlobDecl_size_of (Gstruct st).
-Proof. by rewrite /= (glob_def_genv_compat_struct st Hl). Qed.
+  size_of σ (Tnamed gn) = GlobDecl_size_of tu.(abi) (Gstruct st).
+Proof. by rewrite -(genv_abi_tu _ _ Hσ) /= (glob_def_genv_compat_struct st Hl). Qed.
 
 Lemma realigned_head_erase_qualifiers ty :
   realigned_head (erase_qualifiers ty) = realigned_head ty.
@@ -459,9 +489,9 @@ Proof. done. Qed.
 Proof. done. Qed.
 
 (* TODO?: consider using [SizeOf (Tnum sz sgn) (bytesN sz)]. *)
-#[global] Instance int_size_of {σ : genv} sz sgn n :
-  TCEq (int_rank.bytesN sz) n -> SizeOf (Tnum sz sgn) n.
-Proof. by rewrite /SizeOf TCEq_eq=><-. Qed.
+#[global] Instance int_size_of {σ : genv} sz sgn {info} {HA : GenvAbiFor σ sz info} n :
+  TCEq (int_rank.bytesN info sz) n -> SizeOf (Tnum sz sgn) n.
+Proof. destruct HA as [[<-]]. by rewrite /SizeOf TCEq_eq=><-. Qed.
 
 (* TODO?: consider using [SizeOf (Tnum sz sgn) (char_type.bytesN ct)]. *)
 #[global] Instance char_size_of {σ' : genv} ct n :
@@ -562,6 +592,10 @@ Definition offset_of (σ : genv) (t : globname) (f : atomic_name) : option Z :=
     find_assoc_list f (List.map (fun m => (m.(mem_name),m.(mem_layout).(li_offset) / 8)) s.(s_fields))
   | Some (Gunion u) =>
     find_assoc_list f (List.map (fun m => (m.(mem_name),m.(mem_layout).(li_offset) / 8)) u.(u_fields))
+  (* The fields of a class with virtual bases live in its non-virtual part,
+     at offsets that do not depend on the most-derived class. *)
+  | Some (Gvstruct vs) =>
+    find_assoc_list f (List.map (fun m => (m.(mem_name),m.(mem_layout).(li_offset) / 8)) vs.(vs_struct).(s_fields))
   | _ => None
   end.
 
@@ -576,11 +610,16 @@ Proof.
   destruct gd => //; intros H.
   - erewrite (glob_def_genv_compat_union (Hσ := Hcompat)); eauto.
   - erewrite (glob_def_genv_compat_struct (Hσ := Hcompat)); eauto.
+  - erewrite (glob_def_genv_compat_vstruct (Hσ := Hcompat)); eauto.
 Qed.
 
 Definition parent_offset_tu (tu : translation_unit) (derived : name) (base : name) : option Z :=
   match tu.(types) !! derived with
   | Some (Gstruct s) => find_assoc_list base (List.map (fun '(s,l) => (s,l.(li_offset) / 8)) s.(s_bases))
+  (* Only the direct _non-virtual_ bases of a class with virtual bases have
+     a static offset; the virtual bases are deliberately absent here. *)
+  | Some (Gvstruct vs) =>
+    find_assoc_list base (List.map (fun '(s,l) => (s,l.(li_offset) / 8)) vs.(vs_struct).(s_bases))
   | _ => None
   end.
 (* We hide whether [genv_tu] exists. *)
@@ -604,7 +643,8 @@ Lemma parent_offset_genv_compat {σ tu derived base z} {Hσ : tu ⊧ σ} :
 Proof.
   rewrite parent_offset.unlock /parent_offset_tu -/(glob_def σ derived).
   case E: (tu.(types) !! derived) => [ gd //= | // ]; destruct gd => //.
-  by erewrite glob_def_genv_compat_struct.
+  - by erewrite glob_def_genv_compat_struct.
+  - by erewrite glob_def_genv_compat_vstruct.
 Qed.
 
 (** Base layout is likewise preserved independently of the pointer model. *)
@@ -685,8 +725,13 @@ Section with_genv.
      that the type has no alignment: pointers to these types are still valid.
      Invalid metadata likewise leaves [align_of] abstract. *)
   Axiom align_of_named : forall nm al,
-    glob_def σ nm ≫= GlobDecl_valid_align_of = Some al ->
+    glob_def σ nm ≫= GlobDecl_valid_align_of (genv_abi σ) = Some al ->
     align_of (Tnamed nm) = Some al.
+  (** [align_of_named_abi] is the axiom [align_of_named] with the ABI from [GenvAbi]. *)
+  Lemma align_of_named_abi {info} {HA : GenvAbi σ info} : forall nm al,
+    glob_def σ nm ≫= GlobDecl_valid_align_of info = Some al ->
+    align_of (Tnamed nm) = Some al.
+  Proof. destruct HA as [<-]. exact: align_of_named. Qed.
 
   Axiom align_of_array : forall (ty : type) n,
       align_of (Tarray ty n) = align_of ty.
@@ -697,6 +742,13 @@ Section with_genv.
 
   Axiom align_of_erase_qualifiers : ∀ t,
       align_of (erase_qualifiers t) = align_of t.
+
+  (** Function types have no size, so the axioms above leave their alignment
+      open. Function addresses need no alignment, so take the minimum. This
+      lets [reference_to] hold for function designators (auto's
+      [wp_f2p_gvar]). It does not make C++ <<alignof>> of a function type
+      well-formed. *)
+  Axiom align_of_function : forall ft, align_of (Tfunction ft) = Some 1%N.
 
   Lemma align_of_char : align_of Tchar = Some 1%N.
   Proof.
@@ -713,19 +765,39 @@ Section with_genv.
     destruct (align_of_size_of' Tschar 1 (size_of_int _ _)) as [?[->[?Hd]]].
     by f_equal; eapply N.divide_1_r.
   Qed.
+  Lemma align_of_bool : align_of Tbool = Some 1%N.
+  Proof.
+    destruct (align_of_size_of' Tbool 1 size_of_bool) as [?[->[?Hd]]].
+    by f_equal; eapply N.divide_1_r.
+  Qed.
   Lemma align_of_void : align_of Tvoid = Some 1%N.
   Proof.
     destruct (align_of_size_of' Tvoid 1 size_of_void) as [?[->[?Hd]]].
     by f_equal; eapply N.divide_1_r.
   Qed.
 
-  (* NOTE: the following three axioms equate the size and alignment of
-     certain fundamental types. This does not seem to be sanctioned by
-     the standard, but does seem to be true in practice.
+  (* NOTE: the following axioms equate the size and alignment of
+     certain fundamental types. The standard does not require this, and
+     some ABIs break it:
+     - [UNSAFE_align_is_size_int]:
+       - i386 SysV (in scope): <<long long>> and <<unsigned long long>> have
+         size 8 and alignment 4;
+       - m68k (out of scope): <<int>> and <<long>> have size 4 and
+         alignment 2.
+     - [align_is_size_char]:
+       - m68k (out of scope): <<char16_t>>, <<char32_t>> and <<wchar_t>>
+         have alignment 2.
+       It holds on x86-64, AArch64 and i386.
+     - [align_is_size_ptr]:
+       - m68k (out of scope): pointers have size 4 and alignment 2;
+       - AVR (out of scope): pointers have size 2 and alignment 1.
+       It holds on x86-64, AArch64 and i386.
    *)
   Axiom UNSAFE_align_is_size_int : forall sz sgn, align_of (Tnum sz sgn) = size_of σ (Tnum sz sgn).
-  Axiom UNSAFE_align_is_size_char : forall c, align_of (Tchar_ c) = size_of σ (Tchar_ c).
-  Axiom UNSAFE_align_is_size_ptr : forall t, align_of (Tptr t) = size_of σ (Tptr t).
+  Axiom align_is_size_char : forall c, align_of (Tchar_ c) = size_of σ (Tchar_ c).
+  Axiom align_is_size_ptr : forall t, align_of (Tptr t) = size_of σ (Tptr t).
+  (** <<std::nullptr_t>> has the size and alignment of a pointer. *)
+  Axiom align_of_nullptr : align_of Tnullptr = size_of σ Tnullptr.
 
   Lemma align_of_qualified : ∀ t q,
       align_of (Tqualified q t) = align_of t.
@@ -741,9 +813,9 @@ Section with_genv.
         (Hσ : tu ⊧ σ)
         (Hl : tu.(types) !! gn = Some (Gstruct st)) :
     valid_alignment st.(s_size) st.(s_alignment) ->
-    align_of (Tnamed gn) = GlobDecl_align_of (Gstruct st).
+    align_of (Tnamed gn) = GlobDecl_align_of tu.(abi) (Gstruct st).
   Proof.
-    intros Hvalid. apply align_of_named.
+    intros Hvalid. rewrite -(genv_abi_tu _ _ Hσ). apply align_of_named.
     rewrite (glob_def_genv_compat_struct st Hl) /GlobDecl_valid_align_of /=.
     by rewrite bool_decide_true.
   Qed.
@@ -754,9 +826,9 @@ Section with_genv.
         (Hσ : tu ⊧ σ)
         (Hl : tu.(types) !! gn = Some (Gopaque o)) :
     valid_alignment o.(o_size) o.(o_alignment) ->
-    align_of (Tnamed gn) = GlobDecl_align_of (Gopaque o).
+    align_of (Tnamed gn) = GlobDecl_align_of tu.(abi) (Gopaque o).
   Proof.
-    intros Hvalid. apply align_of_named.
+    intros Hvalid. rewrite -(genv_abi_tu _ _ Hσ). apply align_of_named.
     rewrite (glob_def_genv_compat_opaque o Hl) /GlobDecl_valid_align_of /=.
     by rewrite bool_decide_true.
   Qed.
@@ -771,8 +843,16 @@ Section with_genv.
   Qed.
 End with_genv.
 
+#[deprecated(since="2026-12-02", note="Use align_is_size_char.")]
+Notation UNSAFE_align_is_size_char := align_is_size_char (only parsing).
+#[deprecated(since="2026-12-02", note="Use align_is_size_ptr.")]
+Notation UNSAFE_align_is_size_ptr := align_is_size_ptr (only parsing).
+
 (** Sufficient metadata for projecting complete-object pointer typing to a base.
-    This concerns pointer extent and alignment, not ownership of base bytes. *)
+    This concerns the base's address and alignment, not ownership of base bytes.
+    It does not bound the base's [sizeof] by the derived class's: a base may
+    own fewer bytes than its [sizeof], and its past-the-end pointer may lie
+    outside the derived object (SkyLabsAI/BRiCk#572). *)
 Definition base_layout_compatible (σ : genv) (derived base : name) : Prop :=
   exists dsz bsz dal bal z,
     size_of σ (Tnamed derived) = Some dsz /\
@@ -781,19 +861,42 @@ Definition base_layout_compatible (σ : genv) (derived base : name) : Prop :=
     @align_of σ (Tnamed base) = Some bal /\
     parent_offset σ derived base = Some z /\
     (bal | dal)%N /\ (Z.of_N bal | z)%Z /\
-    (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N dsz)%Z /\
-    (z + Z.of_N bsz <= Z.of_N dsz)%Z.
+    (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N dsz)%Z.
+
+(** [struct_dims g] is the size and alignment of a class [g], with or
+    without virtual bases: [sizeof] and [alignof] of complete objects. *)
+Definition struct_dims (g : GlobDecl) : option Struct :=
+  match g with
+  | Gstruct st => Some st
+  | Gvstruct vs => Some vs.(vs_struct)
+  | _ => None
+  end.
+
+Lemma struct_dims_genv_compat {σ tu} {Hσ : tu ⊧ σ} gn st :
+  tu.(types) !! gn ≫= struct_dims = Some st ->
+  size_of σ (Tnamed gn) = Some st.(s_size) /\
+  (valid_alignment st.(s_size) st.(s_alignment) ->
+   @align_of σ (Tnamed gn) = Some st.(s_alignment)).
+Proof.
+  destruct (tu.(types) !! gn) as [[]|] eqn:E => //= [= <-]; split.
+  - by rewrite /= (glob_def_genv_compat_struct _ E).
+  - intros Hv. apply align_of_named.
+    by rewrite (glob_def_genv_compat_struct _ E) /GlobDecl_valid_align_of /= bool_decide_true.
+  - by rewrite /= (glob_def_genv_compat_vstruct _ E).
+  - intros Hv. apply align_of_named.
+    by rewrite (glob_def_genv_compat_vstruct _ E) /GlobDecl_valid_align_of /= bool_decide_true.
+Qed.
 
 Definition tu_base_layout_compatible (tu : translation_unit) (derived base : name) : bool :=
-  match tu.(types) !! derived, tu.(types) !! base, parent_offset_tu tu derived base with
-  | Some (Gstruct ds), Some (Gstruct bs), Some z =>
+  match tu.(types) !! derived ≫= struct_dims, tu.(types) !! base ≫= struct_dims,
+        parent_offset_tu tu derived base with
+  | Some ds, Some bs, Some z =>
       bool_decide (
         valid_alignment ds.(s_size) ds.(s_alignment) /\
         valid_alignment bs.(s_size) bs.(s_alignment) /\
         (bs.(s_alignment) | ds.(s_alignment))%N /\
         (Z.of_N bs.(s_alignment) | z)%Z /\
-        (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N ds.(s_size))%Z /\
-        (z + Z.of_N bs.(s_size) <= Z.of_N ds.(s_size))%Z)
+        (0 <= z)%Z /\ (z = 0 \/ z < Z.of_N ds.(s_size))%Z)
   | _, _, _ => false
   end.
 
@@ -802,18 +905,16 @@ Lemma tu_base_layout_compatible_sound {σ tu} {Hσ : tu ⊧ σ} derived base :
   base_layout_compatible σ derived base.
 Proof.
   rewrite /tu_base_layout_compatible.
-  destruct (tu.(types) !! derived) as [gd|] eqn:Hd; last discriminate.
-  destruct gd as [| |ds| | | | |]; try discriminate.
-  destruct (tu.(types) !! base) as [gb|] eqn:Hb; last discriminate.
-  destruct gb as [| |bs| | | | |]; try discriminate.
+  destruct (tu.(types) !! derived ≫= struct_dims) as [ds|] eqn:Hd; last discriminate.
+  destruct (tu.(types) !! base ≫= struct_dims) as [bs|] eqn:Hb; last discriminate.
   destruct (parent_offset_tu tu derived base) as [z|] eqn:Hz; last discriminate.
   intros Hcheck. apply bool_decide_eq_true in Hcheck.
-  destruct Hcheck as (Hda & Hba & Hdiv & Hdz & Hnonneg & Hstrict & Hbound).
+  destruct Hcheck as (Hda & Hba & Hdiv & Hdz & Hnonneg & Hstrict).
+  destruct (struct_dims_genv_compat (Hσ:=Hσ) _ _ Hd) as [Hds Hdal].
+  destruct (struct_dims_genv_compat (Hσ:=Hσ) _ _ Hb) as [Hbs Hbal].
   exists ds.(s_size), bs.(s_size), ds.(s_alignment), bs.(s_alignment), z.
   repeat split; try assumption.
-  - exact (size_of_genv_compat tu σ derived ds Hσ Hd).
-  - exact (size_of_genv_compat tu σ base bs Hσ Hb).
-  - exact (align_of_genv_compat tu derived ds Hσ Hd Hda).
-  - exact (align_of_genv_compat tu base bs Hσ Hb Hba).
+  - by apply Hdal.
+  - by apply Hbal.
   - exact (parent_offset_genv_compat Hz).
 Qed.
