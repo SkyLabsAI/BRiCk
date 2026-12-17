@@ -35,7 +35,7 @@ cpp.prog source prog cpp:{{
 
 (** In a complete [G], the overrider is [L::f], in the [L] subobject of [G],
     which is not on the path. This refutes a dispatch that walks only the
-    path (it would give [VB::f]): witness 1 of doc/cpp/vbases-with-vtables.md.
+    path (it would give [VB::f]): witness 1 of agent-docs/vbases-with-vtables.md.
     [resolve_G_f] below gives [this] as [pg ,, o_base G L], the offset in [G],
     not in a complete [L] (witness 4). *)
 Example G_f : vd ["G"; "VB"] "VB::f()" =

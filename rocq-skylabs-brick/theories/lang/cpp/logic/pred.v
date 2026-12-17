@@ -772,7 +772,7 @@ Module Type CPP_LOGIC
                                             For example, a base subobject does not contain its
                                             virtual bases. Its last bytes can be after the end
                                             of the complete object.
-                                            See <<noimport/doc/cpp/sizeof.md>>. *)
+                                            See <<agent-docs/sizeof.md>>. *)
             size_of σ ty = Some sz -> (* 1) [ty] has some byte-size [sz] *)
             (i < sz)%N ->             (* 2) by (1), [sz] is nonzero and [i] is a
                                             byte-offset into the object rooted at [p ,, o]

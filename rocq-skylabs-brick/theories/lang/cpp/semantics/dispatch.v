@@ -56,7 +56,7 @@ Section dispatch.
       or, for a class with virtual bases, its non-virtual part, but only if
       [below] is not one of its virtual bases. A step to a virtual base has no
       static offset, and the final overrider through it may be in a class
-      that is not on the path (doc/cpp/vbases-with-vtables.md, section 3):
+      that is not on the path (agent-docs/vbases-with-vtables.md, section 3):
       [vdispatch] below does dispatch through it. *)
   Definition override_step (g : GlobDecl) (below : list globname) : option Struct :=
     match g with
@@ -193,7 +193,7 @@ End dispatch.
     destructor set the identity last, and goes down to a subobject. Its first
     step can go to a virtual base [vb] of [phase] (a path
     [phase :: vb :: rest]). All its other steps go to non-virtual bases
-    (doc/cpp/vbases-with-vtables.md, section "Decisions").
+    (agent-docs/vbases-with-vtables.md, section "Decisions").
 
     The functions below read the classes from a translation unit [tu]. The
     logic uses them with the whole program, [genv_tu σ]. The [_ok] lemmas let

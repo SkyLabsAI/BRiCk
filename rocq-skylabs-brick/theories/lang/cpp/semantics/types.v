@@ -249,7 +249,7 @@ Qed.
     member (<https://eel.is/c++draft/expr.sizeof#1>,
     <https://eel.is/c++draft/intro.object#7>). Thus laws that give an object
     [size_of] bytes from its type alone apply only to these types. See
-    <<noimport/doc/cpp/sizeof.md>>.
+    <<agent-docs/sizeof.md>>.
 
     [Trealigned] can wrap a class type: cpp2v prints it for an aligned
     typedef of a class, and [type_ptr_realigned] holds for each type. Thus
