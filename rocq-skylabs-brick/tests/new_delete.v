@@ -64,8 +64,7 @@ void test_new_v() { delete new V; }
     (<https://eel.is/c++draft/basic.stc.dynamic.allocation#3>). *)
 
 Example global_new_alignment :
-  new_storage_alignment source "operator new(unsigned long)" 4%N =
-    STDCPP_DEFAULT_NEW_ALIGNMENT.
+  new_storage_alignment source "operator new(unsigned long)" 4%N = 16%N.
 Proof. vm_compute. reflexivity. Qed.
 
 Example class_new_alignment :
@@ -83,6 +82,70 @@ Proof. vm_compute. reflexivity. Qed.
 Example aligned_new_alignment :
   new_storage_alignment source "operator new(unsigned long, enum std::align_val_t)" 64%N = 64%N.
 Proof. vm_compute. reflexivity. Qed.
+
+(** <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>> comes from the ABI of the translation
+    unit: it depends on the target and on <<-fnew-alignment>>. *)
+cpp.prog new_align8 flags "-std=c++17 --target=x86_64-linux-gnu -fnew-alignment=8" prog cpp:{{
+struct alignas(16) A16 { int x; };
+void test_new() { delete new A16{0}; }
+}}.
+
+cpp.prog new_align32 flags "-std=c++17 --target=x86_64-linux-gnu -fnew-alignment=32" prog cpp:{{
+struct alignas(32) A32 { int x; };
+void test_new() { delete new A32{0}; }
+}}.
+
+Example default_new_alignment_by_abi :
+  (STDCPP_DEFAULT_NEW_ALIGNMENT source.(abi),
+   STDCPP_DEFAULT_NEW_ALIGNMENT new_align8.(abi),
+   STDCPP_DEFAULT_NEW_ALIGNMENT new_align32.(abi)) = (16, 8, 32)%N.
+Proof. vm_compute. reflexivity. Qed.
+
+Example new_align8_alignment :
+  (new_storage_alignment new_align8 "operator new(unsigned long)" 4%N,
+   new_storage_alignment new_align8 "operator new(unsigned long)" 8%N,
+   new_storage_alignment new_align8 "operator new(unsigned long)" 16%N) = (8, 8, 16)%N.
+Proof. vm_compute. reflexivity. Qed.
+
+Example new_align32_alignment :
+  (new_storage_alignment new_align32 "operator new(unsigned long)" 4%N,
+   new_storage_alignment new_align32 "operator new(unsigned long)" 32%N,
+   new_storage_alignment new_align32 "operator new(unsigned long)" 64%N) = (32, 32, 64)%N.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [simpl] reduces [new_storage_alignment] for a concrete translation unit
+    and a numeral alignment. *)
+Example new_align32_alignment_simpl :
+  new_storage_alignment new_align32 "operator new(unsigned long)" 4%N = 32%N.
+Proof. simpl. lazymatch goal with |- 32%N = 32%N => reflexivity end. Qed.
+
+(** The allocation function in the AST of [test_new()] agrees with the
+    value of the ABI. *)
+Ltac new_of tu f :=
+  let b := eval vm_compute in (tu.(symbols) !! f) in
+  lazymatch b with
+  | context [Enew ?fn _ ?pa _ _ _] => constr:((fn.1, pa))
+  end.
+
+(** With <<-fnew-alignment=8>>, [A16] has new-extended alignment (16 > 8):
+    Clang calls the overload with an [align_val_t] parameter. *)
+Example new_align8_overload : True.
+Proof.
+  let r := new_of new_align8 "test_new()"%cpp_name in
+  assert (r = ("operator new(unsigned long, enum std::align_val_t)"%cpp_name,
+               new_form.Allocating true)) by reflexivity.
+  exact I.
+Qed.
+
+(** With <<-fnew-alignment=32>>, [A32] does not have new-extended alignment:
+    Clang calls the overload without an [align_val_t] parameter. *)
+Example new_align32_overload : True.
+Proof.
+  let r := new_of new_align32 "test_new()"%cpp_name in
+  assert (r = ("operator new(unsigned long)"%cpp_name, new_form.Allocating false))
+    by reflexivity.
+  exact I.
+Qed.
 
 (** ** Deallocation function of a delete-expression
 
