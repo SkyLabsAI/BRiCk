@@ -10,6 +10,10 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.16: `cpp2v` no longer prunes the function definitions that each object
+file has, like it already does for variables. For example, a function that is not
+inline is kept when its file is included, also if the main file does not use it.
+
 2026.12.16: `cpp2v` no longer misses the declaration of a function or variable
 without a definition if its first declaration is in the body of a pruned
 function (for example `std::terminate`), or is a specialization that Clang
