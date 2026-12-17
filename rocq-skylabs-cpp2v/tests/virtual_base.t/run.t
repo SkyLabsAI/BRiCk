@@ -15,14 +15,15 @@ file type-checks.
 No conversion here is unsupported: the copy constructors convert to the
 virtual base VB, and those of F and G also to their non-virtual bases M, L and
 R; X converts to and from NB; LA converts to A0, a base of its virtual base
-VA. Without elaboration only the members the test uses are defined.
+VA. Also without elaboration, cpp2v defines the defaulted members that clang
+declares, so the counts include the conversions in these members.
 
   $ cpp2v --no-elaborate -vv -o sites.v test.cpp -- -std=c++17 2>&1 | grep 'unsupported cast'
   [1]
   $ grep -o 'C\(derived2base\|base2derived\|derived2vbase\|unsupported\)' sites.v | sort | uniq -c
         2 Cbase2derived
-        9 Cderived2base
-        9 Cderived2vbase
+       32 Cderived2base
+       41 Cderived2vbase
 
 The conversions of LA to A0 (by reference and by pointer) are a Cderived2base
 of a Cderived2vbase.
@@ -49,7 +50,7 @@ included. cpp2v prints it as a member call; BRiCk's
   $ grep -c 'Eunsupported "CXXMemberCallExpr"' dtor.v
   0
   [1]
-  $ grep -c 'Emember_call' dtor.v
+  $ grep -A2 'Emember_call' dtor.v | grep -c '(Evar "d"'
   1
 
 The two last lists of a Build_VStruct hold the virtual bases that are not
@@ -66,5 +67,5 @@ both kinds of path reach it.
   > EOF
   $ cpp2v --no-elaborate -o access.v access.cpp -- -std=c++17
   $ grep -A16 '(Dvstruct' access.v | grep -o '^ *(n[0-9].*nil)))$'
-          (n1 :: n5 :: nil) (nil)))
-          (n5 :: nil) (n1 :: nil)))
+          (n1 :: n8 :: nil) (nil)))
+          (n8 :: nil) (n1 :: nil)))
