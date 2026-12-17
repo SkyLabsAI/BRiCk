@@ -108,6 +108,20 @@ The constructors and destructors of <code>L</code>, <code>R</code> and <code>G</
 back <code>VB</code> with its own identity, <span class="inlinecode"><span class="id" title="var">VB_preR</span></span> <span class="inlinecode">[]</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> <span class="inlinecode"><span class="id" title="var">v</span></span> (see "Virtual bases at
 constructor and destructor boundaries" in <span class="inlinecode"><span class="id" title="var">identity.v</span></span>).
 
+<div class="paragraph"> </div>
+
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.vbase.html#completeR"><span class="id" title="axiom">completeR</span></a></span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.logic.lib.dfrac_agree.html#dfrac_agree.G"><span class="id" title="record">G</span></a>&quot;</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.q"><span class="id" title="variable">q</span></a></span> in <span class="inlinecode"><span class="id" title="var">GR</span></span> tells that the object is a complete <code>G</code>, not a
+<code>G</code> base subobject of a larger object. The construction of a complete
+<code>G</code> gives it (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.func.html#FUNC_F.wp_init_complete_vstruct"><span class="id" title="definition">wp_init_complete_vstruct</span></a></span>). The destruction of a complete
+<code>G</code> takes it (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.destroy.html#DESTROY_F.wp_destroy_vstruct"><span class="id" title="definition">wp_destroy_vstruct</span></a></span>): at the end of the scope of a <code>G</code>
+variable, at <code>delete</code>, and at an explicit destructor call. So the
+specification of a function that destroys a <code>G</code> that it gets, such as
+<code>void destroy(G* p) { delete p; }</code>, takes <span class="inlinecode"><span class="id" title="var">GR</span></span>. A function that only uses
+a complete <code>G</code> can state <span class="inlinecode"><span class="id" title="var">GR</span></span> with <span class="inlinecode">\<span class="id" title="var">prepost</span></span>. A <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.rep_defs.html#REP_DEFS.Rep"><span class="id" title="definition">Rep</span></a></span> of a base
+subobject, such as <span class="inlinecode"><span class="id" title="var">L_preR</span></span> <span class="inlinecode"><span class="id" title="var">mdc</span></span> at the <code>L</code> base of a <code>G</code>, never contains
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.vbase.html#completeR"><span class="id" title="axiom">completeR</span></a></span>, and the specifications of constructors and destructors do not
+mention it.
+
 </div>
 <div class="code">
 
