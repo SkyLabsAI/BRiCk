@@ -38,10 +38,11 @@ Section with_prop.
     ; add_args : list ARG -> spec_car -> spec_car
     }.
 
+  Universes post_result post_data.
   (** Let each instance choose the universe of its postcondition binders. *)
   #[universes(polymorphic=yes)]
-  Class WithPost@{binder +} {RESULT : Type} : Type :=
-    { post_car : Type
+  Class WithPost@{binder} {RESULT : Type@{post_result}} : Type :=
+    { post_car : Type@{post_data}
     ; start_post : post_car -> spec_car
     ; post_with : forall T : Type@{binder}, (T -> post_car) -> PrimString.string -> dummy_prop -> post_car
     ; post_ret : RESULT -> PROP -> post_car
