@@ -7,12 +7,36 @@ Require Import skylabs.prelude.base.
 Require Export skylabs.lang.cpp.syntax.
 Require Export skylabs.lang.cpp.semantics.sub_module.
 
-(* NOTE:
-    This constant should be provided by the C++ compiler / runtime.
-    It defines the minimal alignment, and it must be at least as
-    aligned as pointers.
-  *)
-Definition STDCPP_DEFAULT_NEW_ALIGNMENT : N := 16.
+(** <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>> of the ABI [info]
+    (<https://eel.is/c++draft/cpp.predefined#1.8>). The value depends on the
+    target and on <<-fnew-alignment>>. For example, Clang uses 16 on x86-64
+    and 8 on i386. Use the ABI of a concrete translation unit
+    ([tu.(abi)]), or the [info] of a [GenvAbi σ info] premise: then the value
+    computes. *)
+Definition STDCPP_DEFAULT_NEW_ALIGNMENT (info : abi.t) : N :=
+  info.(abi.new_alignment).
+
+(** [N_is_power_of_two n] decides if [n] is a power of two. [simpl] reduces it
+    for a numeral [n]: unlike [N.modulo] and [N.pow], it is not [simpl never]. *)
+Fixpoint pos_is_power_of_two (p : positive) : bool :=
+  match p with
+  | xH => true
+  | xO p => pos_is_power_of_two p
+  | xI _ => false
+  end.
+Definition N_is_power_of_two (n : N) : bool :=
+  match n with
+  | N0 => false
+  | Npos p => pos_is_power_of_two p
+  end.
+
+Lemma N_is_power_of_two_spec n :
+  N_is_power_of_two n = true -> exists m, n = (2 ^ m)%N.
+Proof.
+  case: n => [//|p] /=.
+  elim: p => [p _ //=|p IH /= /IH [m Hm]|_]; last by exists 0%N.
+  exists (N.succ m). by rewrite N.pow_succ_r' -Hm.
+Qed.
 
 (**
 A [genv] describes the dynamic semantics of a potentially incomplete program,
