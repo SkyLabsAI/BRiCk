@@ -10,6 +10,20 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
+defaulted copy/move operations, gives the bytes of the copied member the
+ownership `(mut_type m q).1`, as `union_defR` does: `cQp.c q` for a `const`
+member, and `q` for any other member. This holds for the source (in a union
+owned with `q`) and for the destination (`q := 1$m`). Before, the destination
+got `rawsR 1$m` also for a `const` member, and a write to that member
+verified; such a write is undefined behavior. Proofs that copy a union with a
+`const` member now give the source's bytes with `cQp.c q` and get the
+destination's bytes with `1$c`. Members that are not `const` are not affected.
+cpp2v gives no body to the defaulted copy/move constructors of a union with a
+member that is not `const` but has a `const` subobject (an array of `const`
+elements, or a class with `const` members): one `rawsR` cannot give different
+ownership to different bytes.
+
 2026.12.16: `cpp2v` no longer prunes the function definitions that each object
 file has, like it already does for variables. For example, a function that is not
 inline is kept when its file is included, also if the main file does not use it.
