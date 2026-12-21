@@ -29,6 +29,19 @@ Proof.
 Qed.
 
 
+(** An ordinary call consumes the postcondition as a wand. Keep its
+    reduced form alongside the predicate so that [\post{y}[r] P] still
+    computes to [∀ y, P -∗ K r] without an intermediate result equality. *)
+Record SelectedPost {SI : sidx} (PROP : bi) (R : Type) : Type@{universes.Logic} :=
+  { selected_pred : R -> PROP
+  ; selected_wand : (R -> PROP) -> PROP
+  ; selected_wand_ok : forall K,
+      (∀ r, selected_pred r -∗ K r) ⊣⊢ selected_wand K }.
+
+#[global] Arguments selected_pred {_ _ _} _ _.
+#[global] Arguments selected_wand {_ _ _} _ _.
+#[global] Arguments selected_wand_ok {_ _ _} _ _.
+
 Section with_prop.
   Context {SI : sidx} {PROP : bi} {ARG : Type} {RESULT : Type}.
 
@@ -61,35 +74,35 @@ Section with_prop.
          All of these use a deep embedding of a monoid to avoid introducing trivial
          assertions such as [emp].
        *)
-      spec_internal : forall (acc_arg : list ARG) (acc_pre : list PROP) (acc_post : list (RESULT -> PROP)),
-        list ARG -> (RESULT -> PROP) -> PROP
-    ; spec_internal_frame : forall args' P Q args K K',
-        (∀ r, K r -∗ K' r) ⊢ spec_internal args' P Q args K -∗ spec_internal args' P Q args K'
-      (* the following three fields formally capture the meaning of the accumulators
-       *)
+      spec_run : list ARG -> list PROP -> list (RESULT -> PROP) ->
+        list ARG -> (SelectedPost PROP RESULT -> PROP) -> PROP
+    ; spec_run_frame : forall a P Q args F G,
+        (∀ post, F post -∗ G post) ⊢ spec_run a P Q args F -∗ spec_run a P Q args G
     ; arg_ok : forall acc_args acc_pre acc_post A args K,
-            spec_internal (acc_args ++ [A]) acc_pre acc_post args K
-        ⊣⊢ (∃ aa, [| args = A :: aa |] ∗ spec_internal acc_args acc_pre acc_post aa K)
+            spec_run (acc_args ++ [A]) acc_pre acc_post args (fun post => selected_wand post K)
+        ⊣⊢ (∃ aa, [| args = A :: aa |] ∗ spec_run acc_args acc_pre acc_post aa (fun post => selected_wand post K))
     ; pre_ok : forall acc_args acc_pre acc_post P args K,
-            spec_internal acc_args (P :: acc_pre) acc_post args K
-        ⊣⊢ P ∗ spec_internal acc_args acc_pre acc_post args K
+            spec_run acc_args (P :: acc_pre) acc_post args (fun post => selected_wand post K)
+        ⊣⊢ P ∗ spec_run acc_args acc_pre acc_post args (fun post => selected_wand post K)
     ; post_ok : forall acc_args acc_pre acc_post P args K,
-            spec_internal acc_args acc_pre (acc_post ++ [P]) args K
-        ⊣⊢ spec_internal acc_args acc_pre acc_post args (fun x => P x -∗ K x)
-    (** [spec_post] hands the whole selected postcondition to [F]. Keep
-        the direct interpreter above for reduction in existing proofs. *)
-    ; spec_post : list ARG -> list PROP -> list (RESULT -> PROP) ->
-        list ARG -> ((RESULT -> PROP) -> PROP) -> PROP
-    ; spec_post_frame : forall a P Q args F G,
-        (∀ post, F post -∗ G post) ⊢ spec_post a P Q args F -∗ spec_post a P Q args G
-    ; spec_post_agree : forall a P Q args K,
-        spec_post a P Q args (fun post => ∀ r, post r -∗ K r)
-        ⊣⊢ spec_internal a P Q args K
+            spec_run acc_args acc_pre (acc_post ++ [P]) args (fun post => selected_wand post K)
+        ⊣⊢ spec_run acc_args acc_pre acc_post args (fun post => selected_wand post (fun x => P x -∗ K x))
     }.
+
+  Abbreviation spec_internal wp a P Q args K :=
+    (spec_run wp a P Q args (fun post => selected_wand post K)) (only parsing).
+
+  Lemma spec_internal_frame wp a P Q args K K' :
+      (∀ r, K r -∗ K' r) ⊢ spec_internal wp a P Q args K -∗ spec_internal wp a P Q args K'.
+  Proof.
+    iIntros "H S". iApply (spec_run_frame with "[H] S").
+    iIntros (post). rewrite -!selected_wand_ok.
+    iIntros "W" (r) "P". iApply "H". by iApply "W".
+  Qed.
 
   Lemma spec_internal_proper wp (K K' : _ → PROP) (a : list _) x y z :
       (forall x, K x ⊣⊢ K' x) ->
-      wp.(spec_internal) x y z a K ⊣⊢ wp.(spec_internal) x y z a K'.
+      spec_internal wp x y z a K ⊣⊢ spec_internal wp x y z a K'.
   Proof.
     split'.
     - iIntros "X"; iRevert "X"; iApply spec_internal_frame.
@@ -99,8 +112,8 @@ Section with_prop.
   Qed.
 
   Lemma args_ok : forall wp A acc_args acc_pre acc_post args K,
-           wp.(spec_internal) (acc_args ++ A) acc_pre acc_post args K
-      ⊣⊢ (∃ aa, [| args = rev A ++ aa |] ∗ (wp.(spec_internal) acc_args acc_pre acc_post aa K)).
+           spec_internal wp (acc_args ++ A) acc_pre acc_post args K
+      ⊣⊢ (∃ aa, [| args = rev A ++ aa |] ∗ (spec_internal wp acc_args acc_pre acc_post aa K)).
   Proof.
     induction A; simpl; intros.
     - rewrite ex_eq. rewrite app_nil_r. done.
@@ -118,8 +131,8 @@ Section with_prop.
   Qed.
 
   Lemma pres_ok : forall wp acc_args acc_pre acc_post P args K,
-          wp.(spec_internal) acc_args (P ++ acc_pre) acc_post args K
-      ⊣⊢ ([∗] P) ∗ wp.(spec_internal) acc_args acc_pre acc_post args K.
+          spec_internal wp acc_args (P ++ acc_pre) acc_post args K
+      ⊣⊢ ([∗] P) ∗ spec_internal wp acc_args acc_pre acc_post args K.
   Proof.
     intros.
     induction P; simpl.
@@ -128,8 +141,8 @@ Section with_prop.
   Qed.
 
   Lemma posts_ok : forall wp P acc_args acc_pre acc_post args K,
-          wp.(spec_internal) acc_args acc_pre (acc_post ++ P) args K
-      ⊣⊢ wp.(spec_internal) acc_args acc_pre acc_post args (fun x => ([∗list] p ∈ P, p x) -∗ K x).
+          spec_internal wp acc_args acc_pre (acc_post ++ P) args K
+      ⊣⊢ spec_internal wp acc_args acc_pre acc_post args (fun x => ([∗list] p ∈ P, p x) -∗ K x).
   Proof.
     induction P; simpl; intros.
     - rewrite app_nil_r. apply spec_internal_proper.
@@ -169,9 +182,9 @@ Section with_prop.
   Qed.
 
   Lemma spec_internal_denote wp acc_arg acc_pre acc_post args K :
-        wp.(spec_internal) acc_arg acc_pre acc_post args K
+        spec_internal wp acc_arg acc_pre acc_post args K
     ⊣⊢ ([∗list] P ∈ acc_pre, P) ∗
-           ∃ aa, [| args = rev acc_arg ++ aa |] ∗ wp.(spec_internal) [] [] [] aa (fun x => ([∗list] P ∈ acc_post, P x) -∗ K x).
+           ∃ aa, [| args = rev acc_arg ++ aa |] ∗ spec_internal wp [] [] [] aa (fun x => ([∗list] P ∈ acc_post, P x) -∗ K x).
   Proof.
     have {1}->: (acc_pre = acc_pre ++ []); first by rewrite app_nil_r.
     rewrite pres_ok.
@@ -184,20 +197,25 @@ Section with_prop.
 
   (** The meaning of a [WpSpec] as a weakest pre-condition. *)
   Definition wp_specD (wpp : WpSpec) : list ARG -> (RESULT -> PROP) -> PROP :=
-    wpp.(spec_internal) nil nil nil.
+    fun args K => spec_internal wpp nil nil nil args K.
 
   (** Observe the postcondition before choosing a return witness. The
       ordinary [WpSpecO] equivalence only compares [wp_specD] observations. *)
   Definition wp_spec_post (wp : WpSpec) : list ARG -> ((RESULT -> PROP) -> PROP) -> PROP :=
-    wp.(spec_post) [] [] [].
+    fun args F => wp.(spec_run) [] [] [] args (fun post => F post.(selected_pred)).
 
   Lemma wp_spec_post_frame wp args F G :
       (∀ post, F post -∗ G post) ⊢ wp_spec_post wp args F -∗ wp_spec_post wp args G.
-  Proof. apply spec_post_frame. Qed.
+  Proof.
+    iIntros "H S". iApply (spec_run_frame with "[H] S"). iIntros (post). iApply "H".
+  Qed.
 
   Lemma wp_spec_post_agree wp args K :
       wp_spec_post wp args (fun post => ∀ r, post r -∗ K r) ⊣⊢ wp_specD wp args K.
-  Proof. apply spec_post_agree. Qed.
+  Proof.
+    split'; iIntros "S"; iApply (spec_run_frame with "[] S");
+      iIntros (post); rewrite selected_wand_ok; iIntros "$".
+  Qed.
 
   Lemma wp_spec_post_proper wp args F G :
       (forall post, F post ⊣⊢ G post) ->
@@ -214,6 +232,8 @@ Section with_prop.
   Qed.
 
 End with_prop.
+Abbreviation spec_internal wp a P Q args K :=
+  (spec_run wp a P Q args (fun post => selected_wand post K)) (only parsing).
 #[global,deprecated(since="2022-02-28",note="use [wp_specD_frame].")]
 Notation wpp_frame := (wp_specD_frame) (only parsing).
 
@@ -348,11 +368,10 @@ Section with_AR.
 
   (** [add_with T wpp] adds [T] as logical variable to [wpp] *)
   #[program] Definition add_with {T : Type@{universes.Quant}} (wpp : T -> WPP) (name : PrimString.string) (_ : dummy_prop) : WPP :=
-    {| spec_internal := funI args' P Q args K => ∃ x : NamedBinder T name, (wpp x).(spec_internal) args' P Q args K
-     ; spec_post := funI args' P Q args K => ∃ x : NamedBinder T name, (wpp x).(spec_post) args' P Q args K |}.
+    {| spec_run := funI args' P Q args K => ∃ x : NamedBinder T name, (wpp x).(spec_run) args' P Q args K |}.
   Next Obligation.
     intros. simpl.
-    iIntros "A B"; iDestruct "B" as (b) "B"; iExists b; iRevert "B"; iApply spec_internal_frame; iAssumption.
+    iIntros "A B"; iDestruct "B" as (b) "B"; iExists b; iRevert "B"; iApply spec_run_frame; iAssumption.
   Qed.
   Next Obligation.
     simpl; intros.
@@ -365,40 +384,33 @@ Section with_AR.
     simpl; intros.
     rewrite bi.sep_exist_l.
     apply bi.exist_proper; intro.
-    by rewrite pre_ok.
+    apply pre_ok.
   Qed.
   Next Obligation.
     simpl; intros.
     apply bi.exist_proper; intro.
-    by rewrite post_ok.
+    apply post_ok.
   Qed.
-  Next Obligation.
-    intros. iIntros "H S". iDestruct "S" as (x) "S".
-    iExists x. iApply (spec_post_frame with "H S").
-  Qed.
-  Next Obligation. intros. apply bi.exist_proper. intro. apply spec_post_agree. Qed.
 
   (** [add_pre P wpp] adds [P] as a pre-condition to [wpp] *)
   #[program] Definition add_pre (P : PROP) (wpp : WPP) : WPP :=
-    {| spec_internal := funI args' PRE Q args K =>
-         wpp.(spec_internal) args' (P :: PRE) Q args K
-     ; spec_post := funI args' PRE Q args K =>
-         wpp.(spec_post) args' (P :: PRE) Q args K |}.
+    {| spec_run := funI args' PRE Q args K =>
+         wpp.(spec_run) args' (P :: PRE) Q args K |}.
   Next Obligation.
-    intros; simpl; iIntros "A B"; iRevert "B"; iApply spec_internal_frame; iAssumption.
+    intros; simpl; iIntros "A B"; iRevert "B"; iApply spec_run_frame; iAssumption.
   Qed.
   Next Obligation.
-    simpl; intros. by rewrite -arg_ok.
+    simpl; intros. apply arg_ok.
   Qed.
   Next Obligation.
-    simpl; intros. do 3 rewrite pre_ok.
+    intros. change (spec_internal wpp acc_args (P :: P0 :: acc_pre) acc_post args K
+      ⊣⊢ P0 ∗ spec_internal wpp acc_args (P :: acc_pre) acc_post args K).
+    do 3 rewrite pre_ok.
     rewrite assoc (comm _ P) -assoc. done.
   Qed.
   Next Obligation.
-    simpl; intros. by rewrite post_ok.
+    simpl; intros. apply post_ok.
   Qed.
-  Next Obligation. intros. apply spec_post_frame. Qed.
-  Next Obligation. intros. apply spec_post_agree. Qed.
 
   (** [add_post_with P wpp] adds [P result] as a post-condition to [wpp]
 
@@ -406,25 +418,21 @@ Section with_AR.
       magic wand, which is much nicer to deal with.
    *)
   #[program] Definition add_post_with (P : R -> PROP) (wpp : WPP) : WPP :=
-    {| spec_internal := funI args' PRE Q =>
-         wpp.(spec_internal) args' PRE (P :: Q)
-     ; spec_post := funI args' PRE Q =>
-         wpp.(spec_post) args' PRE (P :: Q) |}.
+    {| spec_run := funI args' PRE Q =>
+         wpp.(spec_run) args' PRE (P :: Q) |}.
   Next Obligation.
     simpl; intros.
-    iIntros "A"; by iApply spec_internal_frame.
+    iIntros "A"; by iApply spec_run_frame.
   Qed.
   Next Obligation.
-    simpl; intros. by rewrite arg_ok.
+    simpl; intros. apply arg_ok.
   Qed.
   Next Obligation.
-    simpl; intros; by rewrite pre_ok.
+    simpl; intros; apply pre_ok.
   Qed.
   Next Obligation.
-    simpl; intros. by rewrite -post_ok.
+    simpl; intros. exact (post_ok wpp acc_args acc_pre (P :: acc_post) P0 args K).
   Qed.
-  Next Obligation. intros. apply spec_post_frame. Qed.
-  Next Obligation. intros. apply spec_post_agree. Qed.
 
   (** [add_post P wpp] adds [P : PROP] as a post-condition to [wpp]
    *)
@@ -461,61 +469,51 @@ Section list_arg.
       the beginning of [wpp].
    *)
   #[program] Definition add_arg {R} (v : A) (wpp : WPP R) : WPP R :=
-    {| spec_internal := funI args' Q =>
-         wpp.(spec_internal) (v :: args') Q
-     ; spec_post := funI args' Q =>
-         wpp.(spec_post) (v :: args') Q |}.
+    {| spec_run := funI args' Q =>
+         wpp.(spec_run) (v :: args') Q |}.
   Next Obligation.
     simpl; intros.
-    iIntros "A"; destruct args'; by iApply spec_internal_frame.
+    apply spec_run_frame.
   Qed.
   Next Obligation.
-    simpl; intros. by rewrite -arg_ok.
+    simpl; intros. exact (arg_ok wpp (v :: acc_args) acc_pre acc_post A0 args K).
   Qed.
   Next Obligation.
-    simpl; intros. by rewrite pre_ok.
+    simpl; intros. apply pre_ok.
   Qed.
   Next Obligation.
-    simpl; intros. by rewrite post_ok.
+    simpl; intros. apply post_ok.
   Qed.
-  Next Obligation. intros. apply spec_post_frame. Qed.
-  Next Obligation. intros. apply spec_post_agree. Qed.
 
   Lemma add_arg_nil_contra {R} (v : A) (wpp : WPP R) (PQ : R -> PROP) :
         add_arg v wpp [] PQ ⊢ False.
   Proof.
-    iIntros "A"; unfold add_arg.
-    destruct wpp; cbn.
-    rewrite -(app_nil_l [v]) arg_ok0.
+    change (spec_internal wpp ([] ++ [v]) [] [] [] PQ ⊢ False).
+    rewrite arg_ok. iIntros "A".
     iDestruct "A" as (?) "[%CONTRA _]".
     iPureIntro.
     discriminate.
   Qed.
 
   #[program] Definition add_args {R} (vs : list A) (wpp : WPP R) : WPP R :=
-    {| spec_internal := funI args' Q =>
-                          wpp.(spec_internal) (rev_append vs args') Q
-     ; spec_post := funI args' Q =>
-                          wpp.(spec_post) (rev_append vs args') Q |}.
+    {| spec_run := funI args' Q =>
+                          wpp.(spec_run) (rev_append vs args') Q |}.
   Next Obligation.
     simpl. intros.
-    iIntros "A"; by iApply spec_internal_frame.
+    iIntros "A"; by iApply spec_run_frame.
   Qed.
   Next Obligation.
     simpl; intros.
     change (rev_append vs (acc_args ++ [A0])) with (List.rev_append vs (acc_args ++ [A0])).
     rewrite rev_append_rev assoc.
-    rewrite arg_ok.
-    rewrite -rev_append_rev. done.
+    rewrite -rev_append_rev. apply arg_ok.
   Qed.
   Next Obligation.
-    simpl; intros. by rewrite pre_ok.
+    simpl; intros. apply pre_ok.
   Qed.
   Next Obligation.
-    simpl; intros; by rewrite post_ok.
+    simpl; intros; apply post_ok.
   Qed.
-  Next Obligation. intros. apply spec_post_frame. Qed.
-  Next Obligation. intros. apply spec_post_agree. Qed.
 
   #[global] Instance WpSpec_WithArg {R} : WithArg (WPP R) A :=
     {| classy.add_arg := @add_arg _
@@ -621,14 +619,18 @@ Section post_val.
       + iIntros "H" (v) "[-> P]". by iApply "H".
   Qed.
 
+  Definition select_post (p : _post) (ls : list (RESULT -> PROP)) : SelectedPost PROP RESULT :=
+    {| selected_pred := post_pred p ls
+     ; selected_wand := _postD p ls
+     ; selected_wand_ok := post_pred_wand p ls |}.
+
   #[program] Definition start_post_list (P : _post) : WpSpec PROP ARG RESULT :=
-    {| spec_internal args' PRE POST :=
-      funI args K => [| args = rev_append args' nil |] ∗ list_sep_into PRE (_postD P POST K)
-     ; spec_post args' PRE POST :=
-      funI args F => [| args = rev_append args' nil |] ∗ list_sep_into PRE (F (post_pred P POST)) |}.
+    {| spec_run args' PRE POST :=
+      funI args K => [| args = rev_append args' nil |] ∗ list_sep_into PRE (K (select_post P POST))
+    |}.
   Next Obligation.
     simpl; intros.
-    iIntros "A [$ B]"; iRevert "B"; iApply list_sep_into_frame; iApply _postD_frame; eauto.
+    iIntros "A [$ B]"; iRevert "B"; iApply list_sep_into_frame; iApply "A".
   Qed.
   Next Obligation.
     simpl; intros.
@@ -662,13 +664,6 @@ Section post_val.
       rewrite list_sep_into_take; symmetry; rewrite list_sep_into_take.
       rewrite (comm _ _ (P0 r)) assoc. done.
   Qed.
-  Next Obligation.
-    intros. iIntros "H [$ S]". iRevert "S". iApply list_sep_into_frame. iApply "H".
-  Qed.
-  Next Obligation.
-    intros. simpl. apply bi.sep_proper; first done.
-    rewrite list_sep_into_take. symmetry. rewrite list_sep_into_take post_pred_wand. done.
-  Qed.
 
   #[program,global] Instance WpSpec_WithPost : WithPost PROP (WpSpec PROP ARG RESULT) RESULT :=
     {| classy.start_post := start_post_list
@@ -679,6 +674,21 @@ End post_val.
 
 Section bind.
   Context {PROP : bi} {ARG ARG' RESULT RESULT' : Type}.
+
+  (** The intermediate result and both sets of return witnesses are
+      private to the composed postcondition. *)
+  #[program] Definition bind_post (p : SelectedPost PROP RESULT)
+      (cont : RESULT -> @_post PROP RESULT') (ls : list (RESULT' -> PROP)) :
+      SelectedPost PROP RESULT' :=
+    {| selected_pred v := (∃ r, p.(selected_pred) r ∗ post_pred (cont r) ls v)%I
+     ; selected_wand K := p.(selected_wand) (fun r => _postD (cont r) ls K) |}.
+  Next Obligation.
+    intros. simpl. rewrite -selected_wand_ok. split'.
+    - iIntros "H" (r) "Qr". rewrite -post_pred_wand. iIntros (v) "P".
+      iApply "H". iExists r. iFrame.
+    - iIntros "H" (v) "S". iDestruct "S" as (r) "[Qr P]".
+      iSpecialize ("H" $! r with "Qr"). rewrite -post_pred_wand. by iApply "H".
+  Qed.
 
   (** [wp_spec_bind wp a K] effectively forwards to the specification of [wp]
       evaluated with the arguments [a] and binds the result of the call passing
@@ -700,17 +710,13 @@ Section bind.
   #[program] Definition wp_spec_bind (wp : WpSpec PROP ARG RESULT) (a : list ARG)
              (cont : RESULT -> @_post PROP RESULT')
     : WpSpec PROP ARG' RESULT' :=
-    {| spec_internal := funI args PRE POST args' K => [| rev_append args nil = args' |] ∗
-                          list_sep_into PRE ((wp a) (fun r => _postD (cont r) POST K))
-     ; spec_post := funI args PRE POST args' F =>
-        [| rev_append args nil = args' |] ∗
-        list_sep_into PRE (wp_spec_post wp a (fun Q =>
-          F (fun v => ∃ r, Q r ∗ post_pred (cont r) POST v))) |}.
+    {| spec_run := funI args PRE POST args' K => [| rev_append args nil = args' |] ∗
+                          list_sep_into PRE (wp.(spec_run) [] [] [] a (fun p => K (bind_post p cont POST)))
+    |}.
   Next Obligation.
     simpl. intros.
     iIntros "A [$ B]"; iRevert "B"; iApply list_sep_into_frame.
-    iApply spec_internal_frame.
-    iIntros (?); iApply _postD_frame. done.
+    iApply spec_run_frame. iIntros (p). iApply "A".
   Qed.
   Next Obligation.
     simpl; intros.
@@ -746,21 +752,6 @@ Section bind.
       split'.
       + iIntros "[[$ $] $]".
       + iIntros "[[$ $] $]".
-  Qed.
-  Next Obligation.
-    intros. iIntros "H [$ S]". iRevert "S". iApply list_sep_into_frame.
-    iApply wp_spec_post_frame. iIntros (post). iApply "H".
-  Qed.
-  Next Obligation.
-    intros. simpl.
-    apply bi.sep_proper; first done.
-    rewrite list_sep_into_take. symmetry. rewrite list_sep_into_take.
-    apply bi.sep_proper; last done.
-    rewrite -wp_spec_post_agree. apply wp_spec_post_proper. intro post. split'.
-    - iIntros "H" (v) "S". iDestruct "S" as (r) "[Qr P]".
-      iSpecialize ("H" $! r with "Qr"). rewrite -post_pred_wand. by iApply "H".
-    - iIntros "H" (r) "Qr". rewrite -post_pred_wand. iIntros (v) "P".
-      iApply "H". iExists r. iFrame.
   Qed.
 
   Lemma wp_spec_bind_add_post (P : PROP) spec aargs aas aps aqs args K KONT :
@@ -918,7 +909,7 @@ Proof. repeat red; intros ?? H ??? ???; subst; by apply H. Qed.
 
 Lemma add_with_equiv {PROP : bi} {ARG RESULT : Type} : forall T name i (PQ : T -> WpSpec PROP ARG RESULT) args K,
     add_with PQ name i args K ⊣⊢ (∃ x, wp_specD (PQ x) args K).
-Proof. split'; intros; iIntros "A"; iDestruct "A" as (x) "A"; iExists x; iApply "A". Qed.
+Proof. intros. split'; iIntros "A"; iDestruct "A" as (x) "A"; iExists x; iApply "A". Qed.
 Lemma spec_add_with {PROP : bi} {ARG RESULT : Type} : forall T name i (PQ : T -> WpSpec PROP ARG RESULT) args K,
     (∃ x : NamedBinder _ name, wp_specD (PQ x) args K) ⊢ add_with PQ name i args K.
 Proof. intros; by rewrite add_with_equiv. Qed.
@@ -950,7 +941,7 @@ Proof. intros; by rewrite add_arg_equiv. Qed.
 Lemma add_pre_equiv {PROP : bi} {ARG RESULT : Type} : forall P (PQ : WpSpec PROP ARG RESULT) args K,
     add_pre P PQ args K ⊣⊢ P ∗ PQ args K.
 Proof.
-  intros; rewrite /wp_specD/=; rewrite pre_ok. done.
+  intros. exact (pre_ok PQ [] [] [] P args K).
 Qed.
 Lemma spec_add_pre {PROP : bi} {ARG RESULT : Type} : forall P (PQ : WpSpec PROP ARG RESULT) args K,
     P ∗ PQ args K ⊢ add_pre P PQ args K.
@@ -961,7 +952,7 @@ Lemma add_post_equiv {PROP : bi} {ARG RESULT : Type} : forall P (PQ : WpSpec PRO
 Proof.
   intros. rewrite /wp_specD/=.
   change [fun _ => P] with ([] ++ [fun _ : RESULT => P]).
-  rewrite post_ok. done.
+  exact (post_ok PQ [] [] [] (fun _ => P) args K).
 Qed.
 Lemma spec_add_post {PROP : bi} {ARG RESULT : Type} : forall P (PQ : WpSpec PROP ARG RESULT) args K,
     PQ args (fun res => P -∗ K res) ⊢ add_post P PQ args K.

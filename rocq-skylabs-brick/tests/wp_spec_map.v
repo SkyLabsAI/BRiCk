@@ -42,6 +42,17 @@ Section map.
     \pre P x
     \post{y}[y] R x y.
 
+  (** Ordinary calls still reduce to a wand at the specified result.
+      Observers receive the whole predicate, including the return witness. *)
+  Example step_call (args : list nat) (K : nat -> PROP) :
+    step args K = (∃ x, [| args = [x] |] ∗ P x ∗ (∀ y, R x y -∗ K y))%I.
+  Proof. reflexivity. Qed.
+
+  Example step_observe (args : list nat) (F : (nat -> PROP) -> PROP) :
+    wp_spec_post step args F =
+      (∃ x, [| args = [x] |] ∗ P x ∗ F (fun v => ∃ y, [| v = y |] ∗ R x y))%I.
+  Proof. reflexivity. Qed.
+
   Lemma prepare_step x : P x ⊢ prepare step x (R x).
   Proof.
     iIntros "P". iExists x. iSplitR; first done. iFrame.
