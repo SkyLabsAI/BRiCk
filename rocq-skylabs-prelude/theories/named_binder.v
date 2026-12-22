@@ -23,7 +23,9 @@ Require Ltac2.Pstring.
  *)
 Definition NamedBinder (A:Type) (name : string) := A.
 #[global] Arguments NamedBinder : simpl never.
-#[global] Hint Opaque NamedBinder : typeclass_instances sl_opacity.
+#[global] Hint Opaque NamedBinder : typeclass_instances.
+(* Allow separation-logic hints to match annotated and unannotated binder types. *)
+#[global] Hint Transparent NamedBinder : sl_opacity.
 
 Module Binder.
   Import Ltac2.
