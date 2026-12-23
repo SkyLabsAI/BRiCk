@@ -29,6 +29,14 @@ Definition union_member_bodies (tu : translation_unit) (cls : globname) :
 Eval vm_compute in union_member_bodies src_cpp.source "U".
 (** [N]'s have no body. *)
 Eval vm_compute in union_member_bodies src_cpp.source "N".
+(** [K] and [R] have a [const] member: their copy/move constructors are
+    [Defaulted]. *)
+Eval vm_compute in union_member_bodies src_cpp.source "K".
+Eval vm_compute in union_member_bodies src_cpp.source "R".
+(** [A] and [Q] have a member with [const] subobjects: their copy/move
+    constructors have no body. *)
+Eval vm_compute in union_member_bodies src_cpp.source "A".
+Eval vm_compute in union_member_bodies src_cpp.source "Q".
 
 Goal True.
 Proof.
