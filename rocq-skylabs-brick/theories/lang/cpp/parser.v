@@ -11,7 +11,7 @@ Require Import skylabs.prelude.uint63.
 Require Export Stdlib.Strings.PrimString.
 Require Import skylabs.prelude.avl.
 Require Export skylabs.lang.cpp.syntax. (* NOTE: too much *)
-Require skylabs.lang.cpp.semantics.sub_module.
+Require skylabs.lang.cpp.semantics.decl_le.
 Require Export skylabs.lang.cpp.parser.stmt.
 Require Import skylabs.lang.cpp.parser.lang.
 Require Import skylabs.lang.cpp.parser.type.
@@ -99,9 +99,9 @@ Module Import translation_unit.
     translation_unit * dup_info.
 
   Definition merge_obj_value (a b : ObjValue) : option ObjValue :=
-    if sub_module.ObjValue_le a b then
+    if decl_le.ObjValue_le a b then
       Some b
-    else if sub_module.ObjValue_le b a then Some a
+    else if decl_le.ObjValue_le b a then Some a
          else None.
 
   (** Constructs a [translation_unit.t] with _one_ symbol, mapping [n] to [v].
@@ -119,9 +119,9 @@ Module Import translation_unit.
                   end
       end.
   Definition merge_glob_decl (a b : GlobDecl) : option GlobDecl :=
-    if sub_module.GlobDecl_le a b then
+    if decl_le.GlobDecl_le a b then
       Some b
-    else if sub_module.GlobDecl_le b a then Some a
+    else if decl_le.GlobDecl_le b a then Some a
          else None.
 
   (** A type whose name may not identify one entity ([has_unsupportedN]) is

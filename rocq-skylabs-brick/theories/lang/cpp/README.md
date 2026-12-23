@@ -20,6 +20,7 @@ primitive operators.
 
 - [ptrs.v](semantics/ptrs.v) contains the abstract model of pointers and offsets (address arithmetic).
 - [values.v](semantics/values.v) contains a notion of values.
+- [decl_le.v](semantics/decl_le.v) contains the boolean comparisons of two declarations of one name. The parser uses them, so each generated AST depends on this file.
 - [sub_module.v](semantics/sub_module.v) contains definitions related to compatibility of compilation units, used for supporting `#include` files
 - [operator.v](semantics/operator.v) contains definitions of primitive operators.
 - [intensional.v](semantics/intensional.v) contains some definitions used for dealing with intensional parts of our AST

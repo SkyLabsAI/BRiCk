@@ -10,6 +10,11 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.23: `GlobDecl_le`, `ObjValue_le`, `OrDefault_le`, `DtorBody_le` and
+`var_type_le` moved from `semantics/sub_module.v` to `semantics/decl_le.v`.
+`sub_module.v` exports the new file, so only names qualified with `sub_module.`
+need a change.
+
 2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
 defaulted copy/move operations, gives the bytes of the copied member the
 ownership `(mut_type m q).1`, as `union_defR` does: `cQp.c q` for a `const`
