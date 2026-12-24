@@ -9,6 +9,10 @@ Declare ML Module "rocq-tc-db-info.plugin".
 
 Require Import Ltac2.Ltac2.
 
+(** Fail if [db] contains hints indexed by [head]. *)
+Ltac2 @ external assert_no_hints : ident -> Std.reference -> unit :=
+  "tc_db_info" "assert_no_hints".
+
 (* [tc_db_info o_ts_db dbs classes] checks the typeclass databases [dbs] for
    [Hint Transparent] terms appearing in hints for typeclasses [classes].
 

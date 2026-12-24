@@ -438,11 +438,46 @@ let db_opacity_info dbs o_opacity_db clss =
   List.iter (go_db clss o_ts) dbs
 
 
+(* Keep only the last successful check. Hint databases are persistent, so
+   changing a hint or restoring an earlier state invalidates the fast path.
+   A weak reference avoids retaining an obsolete database after undo. *)
+let assert_no_hints =
+  let last_db = Weak.create 1 in
+  let last_head = ref None in
+  fun name head ->
+    let env = Global.env () in
+    let head = Environ.QGlobRef.canonize env head in
+    let db =
+      try Hints.searchtable_map (Names.Id.to_string name)
+      with Not_found ->
+        CErrors.user_err Pp.(str "Unknown hint database " ++ Names.Id.print name)
+    in
+    match Weak.get last_db 0, !last_head with
+    | Some prev, Some h when prev == db && Names.GlobRef.CanOrd.equal h head -> ()
+    | _ ->
+      (* [map_all] also returns unindexed hints for every head. *)
+      let secvars = Names.Id.Pred.full in
+      let generic = Hints.Hint_db.map_none ~secvars db in
+      let hints = Hints.Hint_db.map_all env ~secvars head db in
+      match List.filter (fun h -> not (List.memq h generic)) hints with
+      | [] ->
+        Weak.set last_db 0 (Some db);
+        last_head := Some head
+      | bad ->
+        let open Pp in
+        CErrors.user_err
+          (str "Unexpected hints for " ++ Printer.pr_global head ++ str " in "
+           ++ Names.Id.print name ++ str ":" ++ fnl ()
+           ++ prlist_with_sep fnl pr_hint bad)
+
 open Ltac2_plugin
 open Tac2ffi
 open Tac2externals
 
 let define s = define { mltac_plugin = "tc_db_info"; mltac_tactic = s }
+
+let () =
+  define "assert_no_hints" (ident @-> reference @-> ret unit) assert_no_hints
 
 let () =
   define "db_opacity_info" (option ident @-> list ident @-> list reference @-> ret unit) @@

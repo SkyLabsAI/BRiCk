@@ -4,6 +4,10 @@ The rocq-tc-db-info package provides tools for analyzing hint databases, especia
 
 Currently, it provides:
 - a vernacular command to report transparent terms in hint/typeclass patterns.
+- `Assert No Hints For C In db.` checks that no hints are indexed by
+  `C` in `db`. Modes and unindexed hints are allowed. The Ltac2 equivalent
+  is `tc_db_info.assert_no_hints @db reference:(C)`. Both reuse the last
+  successful check while the database and head are unchanged.
 
 Motivation
 =============
