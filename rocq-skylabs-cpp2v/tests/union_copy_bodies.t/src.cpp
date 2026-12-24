@@ -13,6 +13,30 @@ struct S { [[no_unique_address]] N n; char c; };
 
 static_assert(sizeof(N) == 8 && __builtin_offsetof(S, c) == 5);
 
+// A [const] member is a const object in every object of the union. The
+// logic gives its bytes [const] ownership, so the constructors of [K] and
+// [R] are [Defaulted]. Their assignment operators are deleted.
+struct P { const int i; int j; };
+union K { const int a; };
+union R { const P p; };
+
+// The members of [A] and [Q] are not [const], but have [const] subobjects.
+// The logic has one ownership for all the bytes of the copied member, so
+// these constructors get no body.
+union A { const int a[2]; int x; };
+union Q { P p; int x; };
+
+void test_const(K &k, R &r, A &a, Q &q) {
+  K k2{k};
+  K k3{static_cast<K &&>(k)};
+  R r2{r};
+  R r3{static_cast<R &&>(r)};
+  A a2{a};
+  A a3{static_cast<A &&>(a)};
+  Q q2{q};
+  Q q3{static_cast<Q &&>(q)};
+}
+
 void test(U &u, U &v, S &s, S &o) {
   U w{u};
   U x{static_cast<U &&>(u)};

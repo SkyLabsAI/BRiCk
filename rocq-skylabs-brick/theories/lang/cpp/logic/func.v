@@ -320,6 +320,12 @@ active member [i] with the same bytes (full ownership). The caller
 supplies the memory of [dst] separately: the previous object for
 assignment, or the object's block for construction.
 
+The ownership of the member's bytes follows [mut_type], as in [union_defR]:
+in a union that is owned with [q], a <<const>> member is owned with
+[cQp.c q], and any other member with [q]. A member declared <<const>> is a
+const object in every object of the union (C++ [basic.type.qualifier]/1),
+also in one that is not <<const>>.
+
 Soundness. The prover chooses [i], [m], [q] and [rs], so each choice must
 be harmless:
 - [i] and [m] are fixed by [src]'s [unionR] and [u_fields].
@@ -337,6 +343,15 @@ be harmless:
 - [dst] gets full ownership of these bytes and of [unionR], which the
   caller paid for with the whole of [dst]'s storage ([anyR] or [tblockR]
   at full fraction); [src] gets back exactly what it lent.
+- Mutable ownership ([1$m]) of bytes permits a write to them, and a write
+  to a const object is undefined behavior (C++ [dcl.type.cv]/4). So the
+  bytes of a <<const>> member are owned with [1$c], which is also what the
+  member initializer of a constructor gives. One [rawsR] has one ownership
+  for all its bytes, so the rule cannot describe a member that is not
+  <<const>> but has <<const>> subobjects (an array of <<const>> elements,
+  or a class with <<const>> members). cpp2v gives no body to the copy/move
+  operations of unions with such members, so this rule never applies to
+  them.
 This rule needs separate ownership of [src] and [dst], which the full
 [anyR] of [dst] rules out when they are the same object; self-assignment
 is [wp_union_self_copy].
@@ -347,10 +362,11 @@ Definition wp_union_copy `{Σ : cpp_logic, σ : genv} (cls : globname) (un : dec
     [| un.(u_fields) !! i = Some m |] **
     let f := o_field σ (Field cls m.(mem_name)) in
     let mty := erase_qualifiers m.(mem_type) in
+    let mq (q : cQp.t) : cQp.t := (mut_type m q).1 in
     [| size_of σ mty = Some (lengthN rs) |] **
-    src |-> unionR cls q (Some i) ** src ,, f |-> rawsR q rs **
-    (src |-> unionR cls q (Some i) -* src ,, f |-> rawsR q rs -*
-     dst |-> unionR cls 1$m (Some i) -* dst ,, f |-> (type_ptrR mty ** rawsR 1$m rs) -*
+    src |-> unionR cls q (Some i) ** src ,, f |-> rawsR (mq q) rs **
+    (src |-> unionR cls q (Some i) -* src ,, f |-> rawsR (mq q) rs -*
+     dst |-> unionR cls 1$m (Some i) -* dst ,, f |-> (type_ptrR mty ** rawsR (mq 1$m%cQp) rs) -*
      Q).
 #[global] Arguments wp_union_copy : simpl never.
 
@@ -384,7 +400,10 @@ Soundness. The prover chooses [i], [m] and [rs]:
   is exactly [size_of mty] bytes, as in [wp_union_copy], and [unionR] at
   full fraction covers the union's remaining bytes (its padding).
 Only assignment uses this rule: a self copy-construction reads the
-storage it is about to initialize.
+storage it is about to initialize. A union with a <<const>> member never
+meets the precondition (the member is owned with [1$c], see
+[wp_union_copy]); its copy/move assignment operators are deleted (C++
+[class.copy.assign]/7).
 *)
 Definition wp_union_self_copy `{Σ : cpp_logic, σ : genv} (cls : globname) (un : decl.Union)
     (p : ptr) (Q : mpred) : mpred :=
