@@ -1,0 +1,63 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
+"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1" />
+<link href="coqdoc.css" rel="stylesheet" type="text/css" />
+<title>tc_db_info_tests.no_hints</title>
+</head>
+
+<body>
+
+<div id="page">
+
+<div id="header">
+</div>
+
+<div id="main">
+
+<h1 class="libtitle">Library tc_db_info_tests.no_hints</h1>
+
+<div class="code">
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">tc_db_info.tc_db_info</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">Ltac2.Ltac2</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Create HintDb</span> <span class="id" title="var">checked</span> <span class="id" title="var">discriminated</span>.<br/>
+<span class="id" title="keyword">Class</span> <a id="C" class="idref" href="#C"><span class="id" title="record">C</span></a> (<a id="n:1" class="idref" href="#n:1"><span class="id" title="binder">n</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#nat"><span class="id" title="inductive">nat</span></a>) := <span class="id" title="var">MkC</span> {}.<br/>
+<span class="id" title="keyword">Class</span> <a id="D" class="idref" href="#D"><span class="id" title="record">D</span></a> (<a id="n:3" class="idref" href="#n:3"><span class="id" title="binder">n</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#nat"><span class="id" title="inductive">nat</span></a>) := <span class="id" title="var">MkD</span> {}.<br/>
+<span class="id" title="keyword">Definition</span> <a id="d" class="idref" href="#d"><span class="id" title="definition">d</span></a> : <a class="idref" href="tc_db_info_tests.no_hints.html#D"><span class="id" title="class">D</span></a> 0 := <a class="idref" href="tc_db_info_tests.no_hints.html#MkD"><span class="id" title="constructor">MkD</span></a> 0.<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Hint</span> <span class="id" title="keyword">Resolve</span> <span class="id" title="var">d</span> : <span class="id" title="var">checked</span>.<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Hint</span> <span class="id" title="var">Mode</span> <a class="idref" href="tc_db_info_tests.no_hints.html#C"><span class="id" title="class">C</span></a> + : <span class="id" title="var">checked</span>.<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Hint</span> <span class="id" title="keyword">Extern</span> 10 =&gt; <span class="id" title="tactic">fail</span> : <span class="id" title="var">checked</span>.<br/>
+
+<br/>
+<span class="id" title="var">Assert</span> <span class="id" title="var">No</span> <span class="id" title="var">Hints</span> <span class="id" title="var">For</span> <span class="id" title="var">C</span> <span class="id" title="var">In</span> <span class="id" title="var">checked</span>.<br/>
+<span class="id" title="keyword">Ltac2</span> <span class="id" title="keyword">Eval</span> <span class="id" title="var">assert_no_hints</span> @<span class="id" title="var">checked</span> <span class="id" title="var">reference</span>:(<span class="id" title="var">C</span>).<br/>
+<span class="id" title="var">Fail</span> <span class="id" title="var">Assert</span> <span class="id" title="var">No</span> <span class="id" title="var">Hints</span> <span class="id" title="var">For</span> <span class="id" title="var">D</span> <span class="id" title="var">In</span> <span class="id" title="var">checked</span>.<br/>
+<span class="id" title="var">Fail</span> <span class="id" title="var">Assert</span> <span class="id" title="var">No</span> <span class="id" title="var">Hints</span> <span class="id" title="var">For</span> <span class="id" title="var">C</span> <span class="id" title="var">In</span> <span class="id" title="var">nonexistent</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Section</span> <a id="LocalHint" class="idref" href="#LocalHint"><span class="id" title="section">LocalHint</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Variable</span> <a id="LocalHint.n" class="idref" href="#LocalHint.n"><span class="id" title="variable">n</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#nat"><span class="id" title="inductive">nat</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="c" class="idref" href="#c"><span class="id" title="definition">c</span></a> : <a class="idref" href="tc_db_info_tests.no_hints.html#C"><span class="id" title="class">C</span></a> <a class="idref" href="tc_db_info_tests.no_hints.html#LocalHint.n"><span class="id" title="variable">n</span></a> := <a class="idref" href="tc_db_info_tests.no_hints.html#MkC"><span class="id" title="constructor">MkC</span></a> <a class="idref" href="tc_db_info_tests.no_hints.html#LocalHint.n"><span class="id" title="variable">n</span></a>.<br/>
+&nbsp;&nbsp;#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Hint</span> <span class="id" title="keyword">Resolve</span> <span class="id" title="var">c</span> : <span class="id" title="var">checked</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="var">Fail</span> <span class="id" title="var">Ltac2</span> <span class="id" title="keyword">Eval</span> <span class="id" title="var">assert_no_hints</span> @<span class="id" title="var">checked</span> <span class="id" title="var">reference</span>:(<span class="id" title="var">C</span>).<br/>
+&nbsp;&nbsp;<span class="id" title="var">Fail</span> <span class="id" title="var">Assert</span> <span class="id" title="var">No</span> <span class="id" title="var">Hints</span> <span class="id" title="var">For</span> <span class="id" title="var">C</span> <span class="id" title="var">In</span> <span class="id" title="var">checked</span>.<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="tc_db_info_tests.no_hints.html#LocalHint"><span class="id" title="section">LocalHint</span></a>.<br/>
+
+<br/>
+<span class="id" title="var">Assert</span> <span class="id" title="var">No</span> <span class="id" title="var">Hints</span> <span class="id" title="var">For</span> <span class="id" title="var">C</span> <span class="id" title="var">In</span> <span class="id" title="var">checked</span>.<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Hint</span> <span class="id" title="keyword">Extern</span> 0 (<a class="idref" href="tc_db_info_tests.no_hints.html#C"><span class="id" title="class">C</span></a> <span class="id" title="var">_</span>) =&gt; <span class="id" title="tactic">fail</span> : <span class="id" title="var">checked</span>.<br/>
+<span class="id" title="var">Fail</span> <span class="id" title="var">Assert</span> <span class="id" title="var">No</span> <span class="id" title="var">Hints</span> <span class="id" title="var">For</span> <span class="id" title="var">C</span> <span class="id" title="var">In</span> <span class="id" title="var">checked</span>.<br/>
+</div>
+</div>
+
+<div id="footer">
+<hr/><a href="index.html">Index</a><hr/>This page has been generated by <a href="http://rocq-prover.org/">coqdoc</a>
+</div>
+
+</div>
+
+</body>
+</html>

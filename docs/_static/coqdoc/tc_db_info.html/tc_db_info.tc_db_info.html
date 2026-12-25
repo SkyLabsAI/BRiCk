@@ -27,6 +27,16 @@
 <span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">Ltac2.Ltac2</span>.<br/>
 
 <br/>
+</div>
+
+<div class="doc">
+Fail if <span class="inlinecode"><span class="id" title="var">db</span></span> contains hints indexed by <span class="inlinecode"><span class="id" title="var">head</span></span>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Ltac2</span> @ <span class="id" title="var">external</span> <span class="id" title="var">assert_no_hints</span> : <span class="id" title="var">ident</span> -&gt; <span class="id" title="var">Std.reference</span> -&gt; <span class="id" title="var">unit</span> :=<br/>
+&nbsp;&nbsp;"tc_db_info" "assert_no_hints".<br/>
+
+<br/>
 <span class="id" title="keyword">Ltac2</span> @ <span class="id" title="var">external</span> <span class="id" title="var">tc_db_info</span> : <span class="id" title="var">ident</span> <span class="id" title="var">option</span> -&gt; <span class="id" title="var">ident</span> <span class="id" title="var">list</span> -&gt; <span class="id" title="var">Std.reference</span> <span class="id" title="var">list</span> -&gt; <span class="id" title="var">unit</span> := "tc_db_info" "db_opacity_info".<br/>
 
 <br/>
