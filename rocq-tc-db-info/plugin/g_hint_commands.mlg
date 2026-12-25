@@ -16,6 +16,9 @@ open Stdarg
 }
 
 VERNAC COMMAND EXTEND Db_commands_extension CLASSIFIED AS QUERY
+| [ "Assert" "No" "Hints" "For" reference(cls) "In" ident(db) ] -> {
+    Main.assert_no_hints db (Nametab.locate cls)
+  }
 | [ "HintDb" "Opacity" "Info" ident_list_sep(ids,",")
   "For" reference_list_sep(refs,",") ] -> {
     let refs = List.map Nametab.locate refs in

@@ -1,0 +1,20 @@
+- : unit = ()
+File "./fmdeps/BRiCk/rocq-tc-db-info/tests/no_hints.v", line 14, characters 0-38:
+The command has indeed failed with message:
+Unexpected hints for D in checked:
+Hint Resolve [Exact] (exact d)
+File "./fmdeps/BRiCk/rocq-tc-db-info/tests/no_hints.v", line 15, characters 0-42:
+The command has indeed failed with message:
+Unknown hint database nonexistent
+File "./fmdeps/BRiCk/rocq-tc-db-info/tests/no_hints.v", line 21, characters 2-57:
+The command has indeed failed with message:
+Unexpected hints for C in checked:
+Hint Resolve [Exact] (exact c)
+File "./fmdeps/BRiCk/rocq-tc-db-info/tests/no_hints.v", line 22, characters 2-40:
+The command has indeed failed with message:
+Unexpected hints for C in checked:
+Hint Resolve [Exact] (exact c)
+File "./fmdeps/BRiCk/rocq-tc-db-info/tests/no_hints.v", line 27, characters 0-38:
+The command has indeed failed with message:
+Unexpected hints for C in checked:
+Hint Extern ((*external*) fail0 ())
