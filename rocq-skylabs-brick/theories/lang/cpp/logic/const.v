@@ -27,14 +27,14 @@ Section defs.
   then it needs to descend under <<const>>
   *)
   #[local] Notation "|={ E }=> P" := (|={E}=> P)%I (only parsing).
-  #[local] Definition wp_const_body (wp_const : cQp.t -> cQp.t -> ptr -> decltype -> epred -> mpred)
+  #[local] Definition wp_const_body (E : coPset) (wp_const : cQp.t -> cQp.t -> ptr -> decltype -> epred -> mpred)
       (tu : translation_unit) (from to : cQp.t)  (addr : ptr) (ty : decltype) (Q : epred) : mpred :=
     let '(cv, rty) := decompose_type ty in
-    let Q := |={top}=> Q in
+    let Q := |={E}=> Q in
     if q_const cv then Q
     else
       let UNSUPPORTED Q := wp_const from to addr ty Q in
-      |={top}=>
+      |={E}=>
       match rty with
       | Tptr _
       | Tnum _ _
@@ -133,6 +133,13 @@ Section defs.
       | Tauto
       | Tresult_parenlist _ _ => False
       end%I.
+  (** The recursive calls run at a fixed mask. In particular, when an
+      invariant spans several members, no recursive call may restore the
+      outer mask before the other members have been exchanged. *)
+  Definition const_intro_at (E : coPset) (tu : translation_unit)
+      (cast : cQp.t -> cQp.t -> ptr -> decltype -> epred -> mpred) : Prop :=
+    forall f t a ty Q,
+      Reduce (wp_const_body E cast tu f t a ty Q) |-- cast f t a ty Q.
 End defs.
 
 Module Type CONST_BASE.
@@ -169,8 +176,15 @@ Section defs.
      to be conservative.
    *)
   Axiom wp_const_intro : forall tu f t a ty Q,
-    Reduce (wp_const_body (wp_const tu) tu f t a ty Q)
+    Reduce (wp_const_body ⊤ (wp_const tu) tu f t a ty Q)
     |-- wp_const tu f t a ty Q.
+
+  (** Open invariants once around the entire exchange. The premise must
+      work for any recursive interpretation satisfying the body at ∅. *)
+  Axiom wp_const_atomic_intro : forall tu f t a ty Q (P : mpred),
+    (forall cast, const_intro_at ∅ tu cast ->
+       P |-- |={⊤,∅}=> cast f t a ty (|={∅,⊤}=> Q)) ->
+    P |-- wp_const tu f t a ty Q.
 End defs.
 End CONST_BASE.
 
@@ -180,7 +194,12 @@ Section defs.
   Context `{Σ : cpp_logic, σ : genv}.
   Implicit Types (ty : decltype) (Q : epred).
 
-  Lemma wp_const_value_type_intro tu from to (p : ptr) ty Q :
+  Section masked.
+  Context (E : coPset) (tu : translation_unit)
+    (cast : cQp.t -> cQp.t -> ptr -> decltype -> epred -> mpred)
+    (Hcast : const_intro_at E tu cast).
+
+  Lemma wp_const_value_type_intro_at from to (p : ptr) ty Q :
     is_value_type ty ->
     (
       if qual_norm (fun cv _ => q_const cv) ty then Q
@@ -189,19 +208,19 @@ Section defs.
         let R q := p |-> tptstoR (erase_qualifiers ty) q v in
         R from ** (R to -* Q)
     )
-    |-- wp_const tu from to p ty Q.
-  Proof.
+    |-- cast from to p ty Q.
+  Proof using Hcast.
     rewrite is_value_type_decompose_type qual_norm_decompose_type.
     rewrite erase_qualifiers_decompose_type.
     have := is_qualified_decompose_type ty.
-    rewrite -wp_const_intro.
+    rewrite -Hcast.
     destruct (decompose_type ty) as [cv rty]; cbn=>??.
     case_match; first by rewrite -fupd_intro. destruct rty; try done.
     all: by iIntros "(% & R & HQ) !>"; iExists _; iFrame "R";
       iIntros "R !>"; iApply ("HQ" with "R").
   Qed.
 
-  Lemma primR_wp_const_val tu from to (p : ptr) ty Q :
+  Lemma primR_wp_const_val_at from to (p : ptr) ty Q :
     is_value_type ty ->
     (
       if qual_norm (fun cv _ => q_const cv) ty
@@ -211,16 +230,16 @@ Section defs.
         let R q := p |-> primR (erase_qualifiers ty) q v in
         R from ** (R to -* Q)
     )
-    |-- wp_const tu from to p ty Q.
-  Proof.
-    intros. rewrite -wp_const_value_type_intro//.
+    |-- cast from to p ty Q.
+  Proof using Hcast.
+    intros. rewrite -wp_const_value_type_intro_at//.
     case_match; first done. iIntros "(%v & R & HQ)".
     iDestruct (primR_tptstoR_acc with "R") as "(%v' & V & R & HR)".
     iExists v'. iFrame "R". iIntros "R".
     iApply "HQ". iApply ("HR" with "V R").
   Qed.
 
-  Lemma primR_wp_const_ref tu from to (p : ptr) ty Q :
+  Lemma primR_wp_const_ref_at from to (p : ptr) ty Q :
     is_reference_type ty ->
     (
       if qual_norm (fun cv _ => q_const cv) ty then Q
@@ -229,17 +248,28 @@ Section defs.
         let R q := p |-> primR (Tref $ erase_qualifiers $ as_ref ty) q v in
         R from ** (R to -* Q)
     )
-    |-- wp_const tu from to p ty Q.
-  Proof.
+    |-- cast from to p ty Q.
+  Proof using Hcast.
     cbn. rewrite is_reference_type_decompose_type.
     rewrite qual_norm_decompose_type as_ref_decompose_type.
     have := is_qualified_decompose_type ty.
-    rewrite -wp_const_intro.
+    rewrite -Hcast.
     destruct (decompose_type ty) as [cv rty]; cbn=>??.
     case_match; first by rewrite -fupd_intro. destruct rty; first [done | cbn].
     all: iIntros "(% & R & HQ) !>"; iExists _; iFrame "R";
       iIntros "R !>"; iApply ("HQ" with "R").
   Qed.
+
+  End masked.
+
+  Definition wp_const_value_type_intro (tu : translation_unit) :=
+    wp_const_value_type_intro_at ⊤ tu (wp_const tu) (wp_const_intro tu).
+
+  Definition primR_wp_const_val (tu : translation_unit) :=
+    primR_wp_const_val_at ⊤ tu (wp_const tu) (wp_const_intro tu).
+
+  Definition primR_wp_const_ref (tu : translation_unit) :=
+    primR_wp_const_ref_at ⊤ tu (wp_const tu) (wp_const_intro tu).
 
   (* Sanity check the [_frame] property *)
   Lemma fold_left_frame : forall B (l : list B) (f f' : epred -> B -> mpred) (Q Q' : epred),
@@ -255,7 +285,7 @@ Section defs.
   Lemma wp_const_body_frame CAST tu q q' p ty Q Q' :
     Q -* Q'
     |-- □ (Forall a b p ty Q Q', (Q -* Q') -* CAST a b p ty Q -* CAST a b p ty Q') -*
-        wp_const_body CAST tu q q' p ty Q -* wp_const_body CAST tu q q' p ty Q'.
+        wp_const_body ⊤ CAST tu q q' p ty Q -* wp_const_body ⊤ CAST tu q q' p ty Q'.
   Proof.
     rewrite /wp_const_body/=; intros.
     destruct (decompose_type ty) as [cv t].
