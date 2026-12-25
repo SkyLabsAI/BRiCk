@@ -172,7 +172,7 @@ The only ways to prove [GenvAbi σ info] are:
   with the same reduction.
 - an assumption [GenvAbi σ info] in the context.
 
-[GenvAbi] adds no assumption: [GenvAbi_tu] is a proved equality. *)
+[GenvAbi] adds no assumption: [GenvAbi_tu_eq] is a proved equality. *)
 (* A record, not a definitional class: a solver for equalities must not
    prove [GenvAbi σ ?info] by reflexivity. *)
 Class GenvAbi (σ : genv) (info : abi.t) : Prop :=
@@ -181,6 +181,15 @@ Class GenvAbi (σ : genv) (info : abi.t) : Prop :=
 
 Lemma GenvAbi_tu tu σ : tu ⊧ σ -> GenvAbi σ tu.(translation_unit.abi).
 Proof. constructor. exact: genv_abi_tu. Qed.
+
+(** Like [GenvAbi_tu], but the type of the proof contains [info] itself, and not
+    [abi tu]. [solve_GenvAbi] needs this. If a term contains the proof, then
+    unification can compare the type of the proof with [GenvAbi σ info]. This
+    comparison must not unfold [tu], because [tu] can be opaque in the
+    typeclass search. *)
+Lemma GenvAbi_tu_eq tu σ info :
+  tu ⊧ σ -> tu.(translation_unit.abi) = info -> GenvAbi σ info.
+Proof. intros ? <-. exact: GenvAbi_tu. Qed.
 
 (** Use [rewrite -(GenvAbi_eq HA)] to replace [info] by [genv_abi σ] in the
     proof of a lemma. *)
@@ -198,7 +207,7 @@ Ltac solve_GenvAbi :=
           unify i info;
           (* The kernel checks [abi tu ≡ info] with a head reduction of
              [abi tu]. *)
-          exact_no_check (GenvAbi_tu tu σ H)
+          exact_no_check (GenvAbi_tu_eq tu σ info H eq_refl)
       end
   end.
 #[global] Hint Extern 0 (GenvAbi _ _) => solve_GenvAbi : typeclass_instances.
