@@ -62,14 +62,14 @@ A header may declare an array variable without its major bound
 <br/>
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">header</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
-&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">a</span></a><a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">[];</span></a><br/>
-&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">extern</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">const</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">int</span></a> <span class="id" title="var">ca</span>[];<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">a</span>[];<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">const</span> <span class="id" title="var">int</span> <span class="id" title="var">ca</span>[];<br/>
 &nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">m</span>[][2];<br/>
-&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">b</span>[3];<br/>
-}}.<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">b</span></a><a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">[3];</span></a><br/>
+<a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">}}</span></a>.<br/>
 
 <br/>
-#[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
+<a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">#[</span></a><a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">duplicates</span></a>(<span class="id" title="var">error</span>)]<br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">source</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">a</span>[];<br/>
 &nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">const</span> <span class="id" title="var">int</span> <span class="id" title="var">ca</span>[];<br/>
@@ -77,7 +77,7 @@ A header may declare an array variable without its major bound
 &nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">b</span>[3];<br/>
 &nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">a</span>[3] = {1, 2, 3};<br/>
 &nbsp;&nbsp;<span class="id" title="var">const</span> <span class="id" title="var">int</span> <span class="id" title="var">ca</span>[] = {1, 2};<br/>
-&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">m</span><a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">[1][2]</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">=</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">{</span></a>{1, 2}};<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">m</span>[1][2] = {{1, 2}};<br/>
 &nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">b</span>[3];<br/>
 }}.<br/>
 
@@ -92,14 +92,14 @@ A header may declare an array variable without its major bound
 The relation is directional: a bound in the declaration is not dropped. 
 </div>
 <div class="code">
-#[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
+<a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">#[</span></a><a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">duplicates</span></a>(<span class="id" title="var">error</span>)]<br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">bounded</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">a</span>[3];<br/>
 }}.<br/>
 
 <br/>
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
-<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unbounded</span> <a class="idref" href="skylabs_brick.tests.sub_module_incomplete_array.html#__cpp_prog"><span class="id" title="section">prog</span></a> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unbounded</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">a</span>[];<br/>
 }}.<br/>
 

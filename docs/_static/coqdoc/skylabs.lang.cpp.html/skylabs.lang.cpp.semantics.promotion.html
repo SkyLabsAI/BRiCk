@@ -46,7 +46,7 @@
 </div>
 
 <div class="doc">
-<a id="lab388"></a><h1 class="section">Type-level semantics of type promotions</h1>
+<a id="lab393"></a><h1 class="section">Type-level semantics of type promotions</h1>
 
 
 <div class="paragraph"> </div>
@@ -76,7 +76,7 @@
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.promotion.html#underlying_type"><span class="id" title="definition">underlying_type</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#exprtype.exprtype.tu"><span class="id" title="variable">tu</span></a></span> <span class="inlinecode"><span class="id" title="var">nm</span></span> is the type that underlies <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tenum"><span class="id" title="constructor">Tenum</span></a></span> <span class="inlinecode"><span class="id" title="var">nm</span></span>.
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.promotion.html#underlying_type"><span class="id" title="definition">underlying_type</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#exprtype.exprtype.tu"><span class="id" title="variable">tu</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#nm"><span class="id" title="section">nm</span></a></span> is the type that underlies <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tenum"><span class="id" title="constructor">Tenum</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#nm"><span class="id" title="section">nm</span></a></span>.
  
 </div>
 <div class="code">
@@ -90,7 +90,7 @@
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.promotion.html#enum_value_range"><span class="id" title="definition">enum_value_range</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#exprtype.exprtype.tu"><span class="id" title="variable">tu</span></a></span> <span class="inlinecode"><span class="id" title="var">nm</span></span> is the range of the values of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tenum"><span class="id" title="constructor">Tenum</span></a></span> <span class="inlinecode"><span class="id" title="var">nm</span></span> if its
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.promotion.html#enum_value_range"><span class="id" title="definition">enum_value_range</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.typed.html#exprtype.exprtype.tu"><span class="id" title="variable">tu</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#nm"><span class="id" title="section">nm</span></a></span> is the range of the values of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tenum"><span class="id" title="constructor">Tenum</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#nm"><span class="id" title="section">nm</span></a></span> if its
     underlying type is not fixed (see <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#enum_range"><span class="id" title="abbreviation">enum_range</span></a></span>).
  
 </div>
@@ -210,7 +210,7 @@
 </div>
 
 <div class="doc">
-<a id="lab389"></a><h2 class="section">Integral Promotion</h2>
+<a id="lab394"></a><h2 class="section">Integral Promotion</h2>
 
     This is used to promote a type to a type that supports arithmetic operators.
     For example, it converts types smaller than `int` to `int` (of some signedness).
@@ -354,7 +354,7 @@
 </div>
 
 <div class="doc">
-<a id="lab390"></a><h2 class="section">Arithmetic Promotion</h2>
+<a id="lab395"></a><h2 class="section">Arithmetic Promotion</h2>
 
   This computes a "join" on the types of the two arguments to an arithmetic
   operator.

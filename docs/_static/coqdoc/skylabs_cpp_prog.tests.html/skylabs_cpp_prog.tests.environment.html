@@ -54,10 +54,10 @@
 <br/>
 <span class="comment">(*&nbsp;Configured&nbsp;native&nbsp;mode&nbsp;uses&nbsp;the&nbsp;shared&nbsp;adapter,&nbsp;with&nbsp;the&nbsp;normal&nbsp;frontend<br/>
 &nbsp;&nbsp;&nbsp;attributes&nbsp;and&nbsp;flags.&nbsp;No&nbsp;Docker&nbsp;daemon&nbsp;or&nbsp;installed-tool&nbsp;symlink&nbsp;is&nbsp;needed.&nbsp;*)</span><br/>
-#[<span class="id" title="var">environment</span>="native_environment"<a class="idref" href="skylabs_cpp_prog.tests.environment.html#__cpp_prog"><span class="id" title="section">,</span></a> <a class="idref" href="skylabs_cpp_prog.tests.environment.html#__cpp_prog"><span class="id" title="section">elaborate</span></a>, <span class="id" title="var">check_types</span>]<br/>
+#[<span class="id" title="var">environment</span>="native_environment", <span class="id" title="var">elaborate</span>, <span class="id" title="var">check_types</span>]<br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">configured_source</span> <span class="id" title="var">flags</span> "-std=c++20" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">value</span>; };<br/>
-&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">configured_test</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">S</span>{42}.<span class="id" title="var">value</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <a class="idref" href="skylabs_cpp_prog.tests.environment.html#__cpp_prog"><span class="id" title="section">configured_test</span></a>() { <span class="id" title="keyword">return</span> <span class="id" title="var">S</span>{42}.<span class="id" title="var">value</span>; }<br/>
 }}.<br/>
 <span class="id" title="keyword">Goal</span> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">configured_source</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">configured_source</span></a>. <span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
 

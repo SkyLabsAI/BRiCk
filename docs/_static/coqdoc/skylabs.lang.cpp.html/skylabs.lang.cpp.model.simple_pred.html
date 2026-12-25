@@ -819,7 +819,7 @@ Check every stored path prefix against the same allocation range. Only
 </div>
 
 <div class="doc">
-<a id="lab193"></a><h2 class="section">Strides and past-the-end validity</h2>
+<a id="lab194"></a><h2 class="section">Strides and past-the-end validity</h2>
 
 
 <div class="paragraph"> </div>
@@ -966,7 +966,7 @@ Past-the-end validity follows the pointer's path
 </div>
 
 <div class="doc">
-<a id="lab194"></a><h3 class="section">Subscript families</h3>
+<a id="lab195"></a><h3 class="section">Subscript families</h3>
 
         <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.name_notation.printer.html#prefix"><span class="id" title="definition">prefix</span></a></span> <span class="inlinecode">++</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.inductive_pointers.html#PTRS_IMPL.raw_offset_collapse"><span class="id" title="definition">raw_offset_collapse</span></a></span> <span class="inlinecode">[(<a class="idref" href="skylabs.lang.cpp.model.inductive_pointers2.html#PTRS_IMPL.o_sub_"><span class="id" title="constructor">o_sub_</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.T"><span class="id" title="variable">T</span></a></span> <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.n"><span class="id" title="variable">n</span></a>+<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a>),</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.z"><span class="id" title="variable">z</span></a></span> <span class="inlinecode">+</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.with_cpp.subscript_family.sz"><span class="id" title="variable">sz</span></a></span> <span class="inlinecode">*</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a>)]</span> is
         element <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.x"><span class="id" title="variable">x</span></a></span> of a family of subscripts (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.inductive_pointers.html#PTRS_IMPL.offset_subscript_decompose"><span class="id" title="lemma">offset_subscript_decompose</span></a></span>). 
@@ -2320,7 +2320,7 @@ The past-the-end pointer of a strictly valid pointer follows its path.
 </div>
 
 <div class="doc">
-<a id="lab195"></a><h2 class="section">Subobjects</h2>
+<a id="lab196"></a><h2 class="section">Subobjects</h2>
 
         <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.subobj"><span class="id" title="inductive">subobj</span></a></span> <span class="inlinecode">σ</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init.ty"><span class="id" title="variable">ty</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.o"><span class="id" title="variable">o</span></a></span> <span class="inlinecode"><span class="id" title="var">ty'</span></span> says that an object of (normalized, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.inductive_pointers.html#PTRS_IMPL.sub_type"><span class="id" title="definition">sub_type</span></a></span>)
         type <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.wp.html#WPE_DERIVED.with_cpp.wp_init.ty"><span class="id" title="variable">ty</span></a></span> has a subobject of type <span class="inlinecode"><span class="id" title="var">ty'</span></span> at offset <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.pred_paradoxes.html#with_cpp.type_ptr_object_representation_full_is_unsound.o"><span class="id" title="variable">o</span></a></span>: itself, an
@@ -2522,7 +2522,7 @@ Every subobject is strictly valid, and the program's stride for its
 </div>
 
 <div class="doc">
-<a id="lab196"></a><h2 class="section">Building <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.type_ptr"><span class="id" title="definition">type_ptr</span></a></span></h2>
+<a id="lab197"></a><h2 class="section">Building <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.type_ptr"><span class="id" title="definition">type_ptr</span></a></span></h2>
 
         Converses of the projections (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#VALID_PTR.type_ptr_o_base"><span class="id" title="lemma">type_ptr_o_base</span></a></span>, <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#VALID_PTR.type_ptr_o_sub"><span class="id" title="lemma">type_ptr_o_sub</span></a></span>,
         <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.type_ptr_obj_repr_byte"><span class="id" title="lemma">type_ptr_obj_repr_byte</span></a></span>): an object's <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.type_ptr"><span class="id" title="definition">type_ptr</span></a></span> follows from its
@@ -2667,7 +2667,7 @@ this allows you to forget an object derivation, necessary for doing
 </div>
 
 <div class="doc">
-<a id="lab197"></a><h3 class="section">The location of virtual bases</h3>
+<a id="lab198"></a><h3 class="section">The location of virtual bases</h3>
  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.simple_pred.html#SimpleCPP.is_class_step"><span class="id" title="definition">is_class_step</span></a></span> <span class="inlinecode"><span class="id" title="var">os</span></span> is true when <span class="inlinecode"><span class="id" title="var">os</span></span> is a base-class step or a
         derived-class step. 
 </div>

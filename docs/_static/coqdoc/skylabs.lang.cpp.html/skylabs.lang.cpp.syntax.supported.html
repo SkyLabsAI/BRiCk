@@ -63,7 +63,7 @@
 </div>
 
 <div class="doc">
-<a id="lab463"></a><h2 class="section">Supported Check</h2>
+<a id="lab468"></a><h2 class="section">Supported Check</h2>
 
 
 <div class="paragraph"> </div>
@@ -1067,7 +1067,7 @@ No extension: the gaps of the semantics only.
 </div>
 
 <div class="doc">
-<a id="lab464"></a><h2 class="section">Per-entity report</h2>
+<a id="lab469"></a><h2 class="section">Per-entity report</h2>
 
 
 <div class="paragraph"> </div>
@@ -1166,18 +1166,19 @@ A name the <span class="inlinecode"><span class="id" title="var">cpp.spec</span>
 </div>
 
 <div class="doc">
-<a id="lab465"></a><h2 class="section">Dropped symbols</h2>
+<a id="lab470"></a><h2 class="section">Dropped symbols</h2>
 
 
 <div class="paragraph"> </div>
 
       <span class="inlinecode"><span class="id" title="var">cpp.prog</span></span> drops every symbol whose name may denote several entities
-      (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#has_unsupportedN"><span class="id" title="definition">has_unsupportedN</span></a></span>), and records its name in <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#dropped_symbols"><span class="id" title="projection">dropped_symbols</span></a></span>. Each
+      (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#has_unsupportedN"><span class="id" title="definition">has_unsupportedN</span></a></span>, or a name with two link names), and records its
+      name in <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#dropped_symbols"><span class="id" title="projection">dropped_symbols</span></a></span>. Each
       gets the verdict "unsupported", since no fact about it is available. 
 </div>
 <div class="code">
 &nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="report.dropped_gap" class="idref" href="#report.dropped_gap"><span class="id" title="definition">dropped_gap</span></a> : <span class="id" title="var">PrimString.string</span> :=<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;"name may denote several entities (it contains an unsupported part): cpp.prog dropped it".<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;"name may denote several entities: cpp.prog dropped it".<br/>
 
 <br/>
 &nbsp;&nbsp;<span class="id" title="keyword">Definition</span> <a id="report.dropped_entry" class="idref" href="#report.dropped_entry"><span class="id" title="definition">dropped_entry</span></a> (<a id="input:223" class="idref" href="#input:223"><span class="id" title="binder">input</span></a> : <span class="id" title="var">PrimString.string</span>) (<a id="n:224" class="idref" href="#n:224"><span class="id" title="binder">n</span></a> : <a class="idref" href="skylabs.lang.cpp.syntax.core.html#name"><span class="id" title="inductive">name</span></a>) : <a class="idref" href="skylabs.lang.cpp.syntax.supported.html#report.entry"><span class="id" title="record">entry</span></a> :=<br/>
@@ -1469,7 +1470,7 @@ The entry for entity <span class="inlinecode"><a class="idref" href="skylabs.lan
 </div>
 
 <div class="doc">
-<a id="lab466"></a><h2 class="section"><span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.supported.html#report.closure"><span class="id" title="definition">closure</span></a></span> computes the whole closure</h2>
+<a id="lab471"></a><h2 class="section"><span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.supported.html#report.closure"><span class="id" title="definition">closure</span></a></span> computes the whole closure</h2>
 
 </div>
 <div class="code">

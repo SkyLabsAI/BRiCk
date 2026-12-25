@@ -1,0 +1,795 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.link_check</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.semantics.link_check</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab25"></a><h1 class="section">Link-time checks</h1>
+
+
+<div class="paragraph"> </div>
+
+    Each test links units of a program with <span class="inlinecode"><span class="id" title="library">link_check</span></span>. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="keyword">Definition</span> <a id="link_of" class="idref" href="#link_of"><span class="id" title="definition">link_of</span></a> (<a id="tu:1" class="idref" href="#tu:1"><span class="id" title="binder">tu</span></a> : <span class="id" title="record">translation_unit</span>) (<a id="n:2" class="idref" href="#n:2"><span class="id" title="binder">n</span></a> : <span class="id" title="definition">obj_name</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="record">link_info</span> :=<br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#snd"><span class="id" title="definition">snd</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <span class="id" title="definition">List.find</span> (<span class="id" title="keyword">fun</span> <a id="p:3" class="idref" href="#p:3"><span class="id" title="binder">p</span></a> =&gt; <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.decidable.html#bool_decide"><span class="id" title="definition">bool_decide</span></a> (<a class="idref" href="skylabs_brick.tests.link_check.html#p:3"><span class="id" title="variable">p</span></a><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#:::x_'.1'"><span class="id" title="notation">.1</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#n:2"><span class="id" title="variable">n</span></a>)) <a class="idref" href="skylabs_brick.tests.link_check.html#tu:1"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">symbol_links</span>).<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">use_unit</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">x</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">arr</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">[];</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">int</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">f</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">(</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">int</span></a>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">g</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">f</span>(<span class="id" title="var">x</span>) + <span class="id" title="var">arr</span>[0]; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">def_unit</span></a> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">int</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">x</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">=</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">1;</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">arr</span>[2] = {1, 2};<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">f</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">(</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">int</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">a</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">)</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">return</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">a</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">;</span></a> }<br/>
+}<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">}</span></a>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A matching pair: each declaration has a compatible definition, and the
+    array declared without a bound is defined with one. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="matching_pair" class="idref" href="#matching_pair"><span class="id" title="definition">matching_pair</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#use_unit"><span class="id" title="definition">use_unit</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">Proof</span></a>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="matching_pair_reversed" class="idref" href="#matching_pair_reversed"><span class="id" title="definition">matching_pair_reversed</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#use_unit"><span class="id" title="definition">use_unit</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">vm_compute</span></a>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A missing definition. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="missing_definitions" class="idref" href="#missing_definitions"><span class="id" title="definition">missing_definitions</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#use_unit"><span class="id" title="definition">use_unit</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">[</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">Lmissing_definition</span></a> "f(int)"<span class="id" title="notation">;</span> <span class="id" title="constructor">Lmissing_definition</span> "x"<span class="id" title="notation">;</span> <span class="id" title="constructor">Lmissing_definition</span> "arr"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A type mismatch: the declaration says <code>long</code>, the definition <code>int</code>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">long_unit</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">long</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">x</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">;</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">long</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">h</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">()</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">{</span></a> <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="type_mismatch" class="idref" href="#type_mismatch"><span class="id" title="definition">type_mismatch</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#long_unit"><span class="id" title="definition">long_unit</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lsymbol_mismatch</span> "x"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">Qed</span></a>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+An under-aligned definition: the declaration assumes the alignment of
+    <code>int</code>, while the definition is aligned to 1 byte. cpp2v prints its type
+    as <span class="inlinecode"><span class="id" title="constructor">Trealigned</span></span> <span class="inlinecode">1</span> <span class="inlinecode"><span class="id" title="abbreviation">Tint</span></span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">aligned_use</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">z</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">read_z</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">z</span>; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">underaligned_def</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">int1</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(1)));<br/>
+&nbsp;&nbsp;<span class="id" title="var">int1</span> <span class="id" title="var">z</span> = 0;<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="underaligned_type" class="idref" href="#underaligned_type"><span class="id" title="definition">underaligned_type</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#underaligned_def"><span class="id" title="definition">underaligned_def</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "z"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Ovar</span> (<span class="id" title="constructor">Trealigned</span> 1 <span class="id" title="abbreviation">Tint</span>) (<span class="id" title="constructor">global_init.Init</span> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">(</span></a><span class="id" title="constructor">Eint</span> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">0</span></a> <span class="id" title="abbreviation">Tint</span>))).<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="underaligned_definition" class="idref" href="#underaligned_definition"><span class="id" title="definition">underaligned_definition</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#aligned_use"><span class="id" title="definition">aligned_use</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#underaligned_def"><span class="id" title="definition">underaligned_def</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lsymbol_mismatch</span> "z"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Two units define an inline function differently. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">inline_zero</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">inline</span> <span class="id" title="var">int</span> <span class="id" title="var">c</span>() { <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">inline_one</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">{</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">inline</span></a> <span class="id" title="var">int</span> <span class="id" title="var">c</span>() { <span class="id" title="keyword">return</span> 1; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="conflicting_definitions" class="idref" href="#conflicting_definitions"><span class="id" title="definition">conflicting_definitions</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#inline_zero"><span class="id" title="definition">inline_zero</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#inline_one"><span class="id" title="definition">inline_one</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lsymbol_mismatch</span> "c()"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="equal_definitions" class="idref" href="#equal_definitions"><span class="id" title="definition">equal_definitions</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#inline_zero"><span class="id" title="definition">inline_zero</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#inline_zero"><span class="id" title="definition">inline_zero</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Two units disagree on a class. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">class_int</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; };<br/>
+&nbsp;&nbsp;<span class="id" title="var">S</span> <span class="id" title="var">s</span>;<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">class_long</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">long</span> <span class="id" title="var">a</span>; };<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">S</span> <span class="id" title="var">s</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">long</span> <span class="id" title="var">get</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">s.a</span>; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="class_mismatch" class="idref" href="#class_mismatch"><span class="id" title="definition">class_mismatch</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#class_int"><span class="id" title="definition">class_int</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#class_long"><span class="id" title="definition">class_long</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Ltype_mismatch</span> "S"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Link names: cpp2v records the mangled name of each symbol. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="mangled_name" class="idref" href="#mangled_name"><span class="id" title="definition">mangled_name</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="projection">li_symbol</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#link_of"><span class="id" title="definition">link_of</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a> "f(int)"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "_Z1fi"%<span class="id" title="var">pstring</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+An alias and an ifunc take their storage or code from another symbol.
+    cpp2v prints the alias <span class="inlinecode"><span class="id" title="var">alias_v</span></span> as a definition with its own storage,
+    so only its link information shows that its storage is that of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.with_args.v"><span class="id" title="variable">v</span></a></span>. The
+    asm label of <span class="inlinecode"><span class="id" title="var">w</span></span> gives it the link name of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.with_args.v"><span class="id" title="variable">v</span></a></span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">redirects</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">v</span> = 0;<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">extern</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">int</span></a> <span class="id" title="var">w</span> <span class="id" title="var">__asm__</span>("v");<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">alias_v</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">alias</span>("v")));<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">impl</span></a><a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">()</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#__cpp_prog"><span class="id" title="section">return</span></a> 0; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> ( *<span class="id" title="var">resolve</span>())() { <span class="id" title="keyword">return</span> <span class="id" title="var">impl</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">chosen</span>() <span class="id" title="var">__attribute__</span>((<span class="id" title="var">ifunc</span>("resolve")));<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">use</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">w</span> + <span class="id" title="var">alias_v</span> + <span class="id" title="var">chosen</span>(); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="redirected_names" class="idref" href="#redirected_names"><span class="id" title="definition">redirected_names</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#redirects"><span class="id" title="definition">redirects</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="constructor">Lredirected</span> "chosen" (<span class="id" title="constructor">LTifunc</span> "resolve")<span class="id" title="notation">;</span> <span class="id" title="constructor">Lredirected</span> "alias_v" (<span class="id" title="constructor">LTalias</span> "v")<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">Lmissing_definition</span> "w"<span class="id" title="notation">;</span> <span class="id" title="constructor">Lmissing_definition</span> "chosen"<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">Llink_name_clash</span> "v" "v" "w"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+An asm label that both units give: the link names agree. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">label_use</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">counter</span> <span class="id" title="var">__asm__</span>("my_counter");<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">read</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">counter</span>; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">label_def</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">counter</span> <span class="id" title="var">__asm__</span>("my_counter");<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">counter</span> = 0;<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">nolabel_def</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">counter</span> = 0;<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="same_label" class="idref" href="#same_label"><span class="id" title="definition">same_label</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#label_use"><span class="id" title="definition">label_use</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#label_def"><span class="id" title="definition">label_def</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+An asm label in one unit only: the linker does not bind the declaration
+    to the definition of the other unit. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="label_in_one_unit" class="idref" href="#label_in_one_unit"><span class="id" title="definition">label_in_one_unit</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#label_use"><span class="id" title="definition">label_use</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#nolabel_def"><span class="id" title="definition">nolabel_def</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Llink_name_mismatch</span> "counter"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+SkyLabsAI/auto tests/unsound row 66 (<span class="inlinecode"><a class="idref" href="skylabs_brick.tests.link_check.html#asm_label_weak_def"><span class="id" title="definition">asm_label_weak_def</span></a></span>): unit b gives
+    <span class="inlinecode"><span class="id" title="var">g</span></span> the link name <span class="inlinecode"><span class="id" title="var">f</span></span>, so the linker uses unit a's <span class="inlinecode"><span class="id" title="var">f</span></span> for calls to <span class="inlinecode"><span class="id" title="var">g</span></span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">row66_a</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">f</span>() { <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">row66_b</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">g</span>() <span class="id" title="var">__asm__</span>("f");<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">__attribute__</span>((<span class="id" title="var">weak</span>)) <span class="id" title="var">int</span> <span class="id" title="var">g</span>() { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">test</span>() { <span class="id" title="keyword">if</span> (<span class="id" title="var">g</span>()) { <span class="id" title="var">while</span> (<span class="id" title="var">true</span>) { } } }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="asm_label_weak_def" class="idref" href="#asm_label_weak_def"><span class="id" title="definition">asm_label_weak_def</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#row66_a"><span class="id" title="definition">row66_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#row66_b"><span class="id" title="definition">row66_b</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Llink_name_clash</span> "f" "f" "g"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+SkyLabsAI/auto tests/unsound row 67 (<span class="inlinecode"><a class="idref" href="skylabs_brick.tests.link_check.html#mangled_extern_c_comdat"><span class="id" title="definition">mangled_extern_c_comdat</span></a></span>): the
+    <code>extern "C"</code> function <span class="inlinecode"><span class="id" title="var">_Z1gv</span></span> has the link name of <span class="inlinecode"><span class="id" title="var">g</span>()</span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">row67_a</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">inline</span> <span class="id" title="var">int</span> <span class="id" title="var">_Z1gv</span>() { <span class="id" title="keyword">return</span> 0; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> ( *<span class="id" title="var">keep</span>)() = <span class="id" title="var">_Z1gv</span>;<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">row67_b</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">inline</span> <span class="id" title="var">int</span> <span class="id" title="var">g</span>() { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">test</span>() { <span class="id" title="keyword">if</span> (<span class="id" title="var">g</span>()) { <span class="id" title="var">while</span> (<span class="id" title="var">true</span>) { } } }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="mangled_extern_c_comdat" class="idref" href="#mangled_extern_c_comdat"><span class="id" title="definition">mangled_extern_c_comdat</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#row67_a"><span class="id" title="definition">row67_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#row67_b"><span class="id" title="definition">row67_b</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="constructor">Llink_name_clash</span> "_Z1gv" "_Z1gv" "g()"<span class="id" title="notation">;</span> <span class="id" title="constructor">Lreserved_link_name</span> "_Z1gv" "_Z1gv"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Internal linkage: each unit has its own <span class="inlinecode"><span class="id" title="var">counter</span></span> and <span class="inlinecode"><span class="id" title="var">helper</span>()</span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">static_a</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">counter</span> = 0;<br/>
+&nbsp;&nbsp;<span class="id" title="var">namespace</span> { <span class="id" title="var">int</span> <span class="id" title="var">helper</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">counter</span>; } }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">a</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">helper</span>(); }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">static_b</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">counter</span> = 0;<br/>
+&nbsp;&nbsp;<span class="id" title="var">namespace</span> { <span class="id" title="var">int</span> <span class="id" title="var">helper</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">counter</span> + 1; } }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">b</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">helper</span>(); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="static_internal" class="idref" href="#static_internal"><span class="id" title="definition">static_internal</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="projection">li_internal</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#link_of"><span class="id" title="definition">link_of</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#static_a"><span class="id" title="definition">static_a</span></a> "counter"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The two <span class="inlinecode"><span class="id" title="var">helper</span>()</span>s also differ, so the program has no single entry for
+    them. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="internal_shared" class="idref" href="#internal_shared"><span class="id" title="definition">internal_shared</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#static_a"><span class="id" title="definition">static_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#static_b"><span class="id" title="definition">static_b</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="constructor">Lsymbol_mismatch</span> "(anonymous namespace)::helper()"<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">Linternal_shared</span> "(anonymous namespace)::helper()"<span class="id" title="notation">;</span> <span class="id" title="constructor">Linternal_shared</span> "counter"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="internal_alone" class="idref" href="#internal_alone"><span class="id" title="definition">internal_alone</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#static_a"><span class="id" title="definition">static_a</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Weak symbols. A weak declaration that no unit defines is at address 0.
+    A strong definition in another unit replaces a weak definition. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">weak_decl</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">hook</span>() <span class="id" title="var">__attribute__</span>((<span class="id" title="var">weak</span>));<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">call</span>() { <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="undefined_weak" class="idref" href="#undefined_weak"><span class="id" title="definition">undefined_weak</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#weak_decl"><span class="id" title="definition">weak_decl</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lundefined_weak</span> "hook()"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">weak_def</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">__attribute__</span>((<span class="id" title="var">weak</span>)) <span class="id" title="var">int</span> <span class="id" title="var">h</span>() { <span class="id" title="keyword">return</span> 1; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">strong_def</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">h</span>() { <span class="id" title="keyword">return</span> 2; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="weak_replaced" class="idref" href="#weak_replaced"><span class="id" title="definition">weak_replaced</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#weak_def"><span class="id" title="definition">weak_def</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#strong_def"><span class="id" title="definition">strong_def</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lsymbol_mismatch</span> "h()"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="weak_alone" class="idref" href="#weak_alone"><span class="id" title="definition">weak_alone</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="projection">li_weak</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#link_of"><span class="id" title="definition">link_of</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#weak_def"><span class="id" title="definition">weak_def</span></a> "h()"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a> <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#weak_def"><span class="id" title="definition">weak_def</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">split</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A declaration says <code>noexcept</code>, and the definition does not. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">noexcept_decl</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">k</span>() <span class="id" title="var">noexcept</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">call_k</span>() { <span class="id" title="var">k</span>(); }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">throwing_def</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">k</span>() { }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="exception_mismatch" class="idref" href="#exception_mismatch"><span class="id" title="definition">exception_mismatch</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#noexcept_decl"><span class="id" title="definition">noexcept_decl</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#throwing_def"><span class="id" title="definition">throwing_def</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lexception_mismatch</span> "k()"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+An <code>extern "C"</code> variable declared in a namespace is the global
+    variable of that name (<span class="inlinecode"><span class="id" title="var">dcl.link</span></span>/7), while BRiCk names it after the
+    namespace. So no unit defines <span class="inlinecode"><span class="id" title="var">ns</span>::<span class="id" title="var">shared</span></span> either. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">extern_c_ns</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">namespace</span> <span class="id" title="var">ns</span> { <span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">shared</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">read_shared</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">ns</span>::<span class="id" title="var">shared</span>; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">extern_c_global</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">shared</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">shared</span> = 0;<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="extern_c_namespace" class="idref" href="#extern_c_namespace"><span class="id" title="definition">extern_c_namespace</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#extern_c_ns"><span class="id" title="definition">extern_c_ns</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#extern_c_global"><span class="id" title="definition">extern_c_global</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="constructor">Lmissing_definition</span> "ns::shared"<span class="id" title="notation">;</span> <span class="id" title="constructor">Llink_name_clash</span> "shared" "shared" "ns::shared"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+In one unit, a structured name with two different link names denotes two
+    entities, so the parser drops the symbol (<span class="inlinecode"><span class="id" title="projection">dropped_symbols</span></span>). These decls
+    stand for cpp2v output that gives two entities one structured name. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Definition</span> <a id="clash_unit" class="idref" href="#clash_unit"><span class="id" title="definition">clash_unit</span></a> : <span class="id" title="record">translation_unit</span> :=<br/>
+&nbsp;&nbsp;<a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#:::x_'.1'"><span class="id" title="notation">(</span></a><span class="id" title="definition">skylabs.lang.cpp.parser.translation_unit.list_decls</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="definition">Dvariable</span> "x"%<span class="id" title="var">cpp_name</span> <span class="id" title="abbreviation">Tint</span> <span class="id" title="constructor">global_init.NoInit</span><span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="definition">Dlink</span> "x"%<span class="id" title="var">cpp_name</span> "x_one" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="definition">Dlink</span> "x"%<span class="id" title="var">cpp_name</span> "x_two" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><span class="id" title="notation">]</span> <span class="id" title="definition">abi.abi_default</span><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#:::x_'.1'"><span class="id" title="notation">).1</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="clash_dropped" class="idref" href="#clash_dropped"><span class="id" title="definition">clash_dropped</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#clash_unit"><span class="id" title="definition">clash_unit</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "x"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.link_check.html#clash_unit"><span class="id" title="definition">clash_unit</span></a>.(<span class="id" title="projection">dropped_symbols</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span>"x"%<span class="id" title="var">cpp_name</span><span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">split</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The compiler gives the base-object constructor of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.instances.html#with_cpp.Qp.A"><span class="id" title="variable">A</span></a></span> the link name
+    <code>_ZN1AC2Ev</code>, and the units do not record it. Unit <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.link_check.html#base_ctor_b"><span class="id" title="definition">base_ctor_b</span></a></span>
+    replaces it with an <code>extern "C"</code> function of that name. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">base_ctor_a</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">A</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; <span class="id" title="var">A</span>() : <span class="id" title="var">x</span>(1) {} };<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">B</span> : <span class="id" title="var">A</span> { <span class="id" title="var">B</span>() {} };<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">test</span>() { <span class="id" title="var">B</span> <span class="id" title="var">b</span>; <span class="id" title="keyword">return</span> <span class="id" title="var">b.x</span>; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">base_ctor_b</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">void</span> <span class="id" title="var">_ZN1AC2Ev</span>(<span class="id" title="var">void</span>*) { }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="base_ctor_mangled" class="idref" href="#base_ctor_mangled"><span class="id" title="definition">base_ctor_mangled</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="projection">li_mangled</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#link_of"><span class="id" title="definition">link_of</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#base_ctor_a"><span class="id" title="definition">base_ctor_a</span></a> "A::A()"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="base_ctor_replaced" class="idref" href="#base_ctor_replaced"><span class="id" title="definition">base_ctor_replaced</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#base_ctor_a"><span class="id" title="definition">base_ctor_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#base_ctor_b"><span class="id" title="definition">base_ctor_b</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lreserved_link_name</span> "_ZN1AC2Ev" "_ZN1AC2Ev"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The parser drops <span class="inlinecode"><span class="id" title="var">X</span>&lt;<span class="id" title="var">int</span>&gt;::<span class="id" title="var">f</span>()</span>, which has two link names, and keeps
+    both of them for the link-time checks. Unit <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_b"><span class="id" title="definition">dropped_b</span></a></span> defines an
+    <code>extern "C"</code> function with one of them. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">dropped_a</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span>&lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span> {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">f</span>() <span class="id" title="var">requires</span> (<span class="id" title="var">sizeof</span>(<span class="id" title="var">T</span>) == 4) { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">f</span>() { <span class="id" title="keyword">return</span> 2; }<br/>
+&nbsp;&nbsp;};<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span>&lt;<span class="id" title="var">int</span>&gt;;<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">dropped_b</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">inline</span> <span class="id" title="var">int</span> <span class="id" title="var">_ZN1XIiE1fEv</span>() { <span class="id" title="keyword">return</span> 5; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">main</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">_ZN1XIiE1fEv</span>(); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="dropped_link_name" class="idref" href="#dropped_link_name"><span class="id" title="definition">dropped_link_name</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_a"><span class="id" title="definition">dropped_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#dropped_b"><span class="id" title="definition">dropped_b</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="constructor">Llink_name_clash</span> "_ZN1XIiE1fEv" "_ZN1XIiE1fEv" "X&lt;int&gt;::f()"<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">Lreserved_link_name</span> "_ZN1XIiE1fEv" "_ZN1XIiE1fEv"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+In one unit, the asm label of the internal <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#a"><span class="id" title="definition">a</span></a></span> binds <span class="inlinecode"><span class="id" title="var">b</span></span> to <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#a"><span class="id" title="definition">a</span></a></span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">internal_label</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">a</span> <span class="id" title="var">__asm__</span>("s") = 1;<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">b</span> <span class="id" title="var">__asm__</span>("s");<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">test</span>() { <span class="id" title="var">a</span> = 1; <span class="id" title="var">b</span> = 2; <span class="id" title="keyword">return</span> <span class="id" title="var">a</span>; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="internal_label_clash" class="idref" href="#internal_label_clash"><span class="id" title="definition">internal_label_clash</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#internal_label"><span class="id" title="definition">internal_label</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lmissing_definition</span> "b"<span class="id" title="notation">;</span> <span class="id" title="constructor">Llink_name_clash</span> "s" "a" "b"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The clash is found whichever of the two functions has the link name <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.instances.html#foo"><span class="id" title="definition">foo</span></a></span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">dropped_label_first</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span>&lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span> {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">f</span>() <span class="id" title="var">__asm__</span>("foo") { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">f</span>() <span class="id" title="var">requires</span> (<span class="id" title="var">sizeof</span>(<span class="id" title="var">T</span>) == 4) { <span class="id" title="keyword">return</span> 2; }<br/>
+&nbsp;&nbsp;};<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span>&lt;<span class="id" title="var">int</span>&gt;;<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">dropped_label_last</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span>&lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span> {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">f</span>() <span class="id" title="var">requires</span> (<span class="id" title="var">sizeof</span>(<span class="id" title="var">T</span>) == 4) { <span class="id" title="keyword">return</span> 2; }<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">f</span>() <span class="id" title="var">__asm__</span>("foo") { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;};<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span>&lt;<span class="id" title="var">int</span>&gt;;<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">foo_unit</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">inline</span> <span class="id" title="var">int</span> <span class="id" title="var">foo</span>() { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">use_foo</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">foo</span>(); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="dropped_label" class="idref" href="#dropped_label"><span class="id" title="definition">dropped_label</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">List.In</span> (<span class="id" title="constructor">Llink_name_clash</span> "foo" "foo" "X&lt;int&gt;::f()") (<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_label_first"><span class="id" title="definition">dropped_label_first</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#foo_unit"><span class="id" title="definition">foo_unit</span></a><span class="id" title="notation">]</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="definition">List.In</span> (<span class="id" title="constructor">Llink_name_clash</span> "foo" "foo" "X&lt;int&gt;::f()") (<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_label_last"><span class="id" title="definition">dropped_label_last</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#foo_unit"><span class="id" title="definition">foo_unit</span></a><span class="id" title="notation">]</span>).<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">tauto</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Unit <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_a"><span class="id" title="definition">dropped_a</span></a></span> drops <span class="inlinecode"><span class="id" title="var">X</span>&lt;<span class="id" title="var">int</span>&gt;::<span class="id" title="var">f</span>()</span>, so nothing compares it with the
+    definition in this unit. The linker can choose either. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">dropped_other</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span>&lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span> {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">int</span> <span class="id" title="var">f</span>() { <span class="id" title="keyword">return</span> 3; }<br/>
+&nbsp;&nbsp;};<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span>&lt;<span class="id" title="var">int</span>&gt;;<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="dropped_shared" class="idref" href="#dropped_shared"><span class="id" title="definition">dropped_shared</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">List.In</span> (<span class="id" title="constructor">Lunsupported_symbol</span> "X&lt;int&gt;::f()") (<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_a"><span class="id" title="definition">dropped_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#dropped_other"><span class="id" title="definition">dropped_other</span></a><span class="id" title="notation">]</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_a"><span class="id" title="definition">dropped_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#dropped_a"><span class="id" title="definition">dropped_a</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">tauto</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+cpp2v rejects the function <span class="inlinecode"><span class="id" title="var">f</span></span> of unit <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.link_check.html#unsupported_def"><span class="id" title="definition">unsupported_def</span></a></span>, which replaces
+    the weak <span class="inlinecode"><span class="id" title="var">f</span></span> of the other unit. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unsupported_def</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; };<br/>
+&nbsp;&nbsp;<span class="id" title="var">typedef</span> <span class="id" title="var">S</span> <span class="id" title="var">US</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(1)));<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">f</span>(<span class="id" title="var">US</span>) { <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">weak_f</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">__attribute__</span>((<span class="id" title="var">weak</span>)) <span class="id" title="var">int</span> <span class="id" title="var">f</span>() { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">call_f</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">f</span>(); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="unsupported_definition" class="idref" href="#unsupported_definition"><span class="id" title="definition">unsupported_definition</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#unsupported_def"><span class="id" title="definition">unsupported_def</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#weak_f"><span class="id" title="definition">weak_f</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lunsupported_symbol</span> "f"<span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#weak_f"><span class="id" title="definition">weak_f</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#unsupported_def"><span class="id" title="definition">unsupported_def</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lunsupported_symbol</span> "f"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">split</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The prefix <code>\01</code> of an asm label is not part of the link name. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">raw_label</span> <span class="id" title="var">flags</span> "-std=c++23 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">g</span>() <span class="id" title="var">__asm__</span>("\01f");<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">__attribute__</span>((<span class="id" title="var">weak</span>)) <span class="id" title="var">int</span> <span class="id" title="var">g</span>() { <span class="id" title="keyword">return</span> 1; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="raw_label_clash" class="idref" href="#raw_label_clash"><span class="id" title="definition">raw_label_clash</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#row66_a"><span class="id" title="definition">row66_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#raw_label"><span class="id" title="definition">raw_label</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Llink_name_clash</span> "f" "f" "g"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The assembler reads the label <code>f@@V1</code> as the default version of <span class="inlinecode"><span class="id" title="var">f</span></span>,
+    which replaces the weak <span class="inlinecode"><span class="id" title="var">f</span></span> of the other unit. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">version_label</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">f2</span>() <span class="id" title="var">__asm__</span>("f@@V1");<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">f2</span>() { <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="version_label_unsupported" class="idref" href="#version_label_unsupported"><span class="id" title="definition">version_label_unsupported</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#version_label"><span class="id" title="definition">version_label</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#weak_f"><span class="id" title="definition">weak_f</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lunsupported_link_name</span> "f2" "f@@V1"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+For <code>target_clones</code>, clang emits the default version of <span class="inlinecode"><span class="id" title="var">clone_f</span></span> as
+    <code>clone_f.default.1</code>, which replaces the weak <span class="inlinecode"><span class="id" title="var">clone_g</span></span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">clones_unit</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">__attribute__</span>((<span class="id" title="var">target_clones</span>("avx2","default"))) <span class="id" title="var">int</span> <span class="id" title="var">clone_f</span>() { <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">clone_label</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">int</span> <span class="id" title="var">clone_g</span>() <span class="id" title="var">__asm__</span>("clone_f.default.1");<br/>
+&nbsp;&nbsp;<span class="id" title="var">extern</span> "C" <span class="id" title="var">__attribute__</span>((<span class="id" title="var">weak</span>)) <span class="id" title="var">int</span> <span class="id" title="var">clone_g</span>() { <span class="id" title="keyword">return</span> 1; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="clone_label_unsupported" class="idref" href="#clone_label_unsupported"><span class="id" title="definition">clone_label_unsupported</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#clones_unit"><span class="id" title="definition">clones_unit</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#clone_label"><span class="id" title="definition">clone_label</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="constructor">Lunsupported_link_name</span> "clone_g" "clone_f.default.1"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+clang gives the label of a destructor to its deleting variant too, so
+    <code>delete p</code> does not call <span class="inlinecode"><span class="id" title="var">L</span>::<span class="id" title="library">operator</span></span> <span class="inlinecode"><span class="id" title="constructor">delete</span></span>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">dtor_label</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">L</span> {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">virtual</span> ~<span class="id" title="var">L</span>() <span class="id" title="var">__asm__</span>("ldtor");<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span>* <span class="id" title="var">p</span>) { }<br/>
+&nbsp;&nbsp;};<br/>
+&nbsp;&nbsp;<span class="id" title="var">L</span>::~<span class="id" title="var">L</span>() { }<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">destroy</span>(<span class="id" title="var">L</span>* <span class="id" title="var">p</span>) { <span class="id" title="var">delete</span> <span class="id" title="var">p</span>; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="dtor_label_unsupported" class="idref" href="#dtor_label_unsupported"><span class="id" title="definition">dtor_label_unsupported</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#dtor_label"><span class="id" title="definition">dtor_label</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lunsupported_link_name</span> "L::~L()" "ldtor"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Unit <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_static"><span class="id" title="definition">dropped_static</span></a></span> has two internal functions with one name, so the
+    parser drops it, and the reference in <span class="inlinecode"><span class="id" title="var">call_static</span></span> would get the facts of
+    the external <span class="inlinecode"><span class="id" title="var">f</span>(<span class="id" title="var">int</span>*</span> <span class="inlinecode">)</span> of the other unit. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">dropped_static</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">obj</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>(<span class="id" title="var">int</span> *<span class="id" title="var">const</span> <span class="id" title="var">p</span>) { }<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">call_static</span>() { <span class="id" title="var">f</span>(&amp;<span class="id" title="var">obj</span>); }<br/>
+&nbsp;&nbsp;<span class="id" title="var">static</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>(<span class="id" title="var">int</span> *<span class="id" title="var">const</span> <span class="id" title="var">p</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">pass_object_size</span>(0)))) { <span class="id" title="keyword">for</span> (;;) { } }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">external_overload</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">inline</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>(<span class="id" title="var">int</span> *<span class="id" title="var">const</span> <span class="id" title="var">p</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">pass_object_size</span>(0)))) { <span class="id" title="keyword">for</span> (;;) { } }<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">call_external</span>() { <span class="id" title="var">int</span> <span class="id" title="var">x</span> = 0; <span class="id" title="var">f</span>(&amp;<span class="id" title="var">x</span>); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="dropped_static_shared" class="idref" href="#dropped_static_shared"><span class="id" title="definition">dropped_static_shared</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#dropped_static"><span class="id" title="definition">dropped_static</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#external_overload"><span class="id" title="definition">external_overload</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lunsupported_symbol</span> "f(int*)"<span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#external_overload"><span class="id" title="definition">external_overload</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#dropped_static"><span class="id" title="definition">dropped_static</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lunsupported_symbol</span> "f(int*)"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">split</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The units have different ABIs. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">arm_unit</span> <span class="id" title="var">flags</span> "-std=c++20 --target=aarch64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">on_arm</span>() { <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="abi_mismatch" class="idref" href="#abi_mismatch"><span class="id" title="definition">abi_mismatch</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#arm_unit"><span class="id" title="definition">arm_unit</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Labi_mismatch</span><span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Three units: each error about link names is reported once. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="three_units" class="idref" href="#three_units"><span class="id" title="definition">three_units</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#row67_a"><span class="id" title="definition">row67_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#row67_b"><span class="id" title="definition">row67_b</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#row67_a"><span class="id" title="definition">row67_a</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#row67_a"><span class="id" title="definition">row67_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#row67_b"><span class="id" title="definition">row67_b</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#static_a"><span class="id" title="definition">static_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#static_a"><span class="id" title="definition">static_a</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#static_a"><span class="id" title="definition">static_a</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="constructor">Linternal_shared</span> "(anonymous namespace)::helper()"<span class="id" title="notation">;</span> <span class="id" title="constructor">Linternal_shared</span> "counter"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">split</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A declaration that no unit uses does not stop the lemmas: the units are
+    still <span class="inlinecode"><span class="id" title="definition">link_compatible</span></span>, and <span class="inlinecode"><span class="id" title="var">f</span>(<span class="id" title="var">int</span>)</span> has a definition. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unused_decl</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">never_called</span>();<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">f</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">call_f</span>(<span class="id" title="var">int</span> <span class="id" title="var">a</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">f</span>(<span class="id" title="var">a</span>); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="unused_declaration" class="idref" href="#unused_declaration"><span class="id" title="definition">unused_declaration</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Lmissing_definition</span> "never_called()"<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="compatible_units" class="idref" href="#compatible_units"><span class="id" title="definition">compatible_units</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="record">sub_module</span> <a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a> (<span class="id" title="definition">link_program</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">]</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#a883bdd010993579f99d60b3775bcf54"><span class="id" title="notation">exists</span></a> <a id="tu:4" class="idref" href="#tu:4"><span class="id" title="binder">tu</span></a> <a id="o:5" class="idref" href="#o:5"><span class="id" title="binder">o</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#a883bdd010993579f99d60b3775bcf54"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#tu:4"><span class="id" title="variable">tu</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2a78afea1eeed082be084d2a55e1605c"><span class="id" title="notation">∈</span></a> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#tu:4"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "f(int)"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="skylabs_brick.tests.link_check.html#o:5"><span class="id" title="variable">o</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="definition">ObjValue_is_definition</span> <a class="idref" href="skylabs_brick.tests.link_check.html#o:5"><span class="id" title="variable">o</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="var">have</span> <span class="id" title="var">Hok</span> : <span class="id" title="definition">link_compatible</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <span class="id" title="tactic">by</span> <span class="id" title="keyword">vm_compute</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="var">have</span> <span class="id" title="var">Hin</span> : <a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2a78afea1eeed082be084d2a55e1605c"><span class="id" title="notation">∈</span></a> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">]</span> <span class="id" title="tactic">by</span> <span class="id" title="tactic">apply</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.list_basics.html#list.elem_of_cons"><span class="id" title="lemma">elem_of_cons</span></a>; <span class="id" title="tactic">left</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">split</span>; <span class="id" title="tactic">first</span> <span class="id" title="tactic">exact</span>: <span class="id" title="lemma">link_check_sub_module</span> <span class="id" title="var">Hok</span> <span class="id" title="var">_</span> <span class="id" title="var">Hin</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">destruct</span> (<a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "f(int)"%<span class="id" title="var">cpp_name</span>) <span class="id" title="keyword">as</span> [<span class="id" title="var">o</span>|] <span class="id" title="var">eqn</span>:<span class="id" title="var">Ho</span>; <span class="id" title="var">last</span> <span class="id" title="tactic">by</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <span class="id" title="var">Ho</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="var">have</span> <span class="id" title="var">Hp</span> : <span class="id" title="definition">program_defines</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.link_check.html#unused_decl"><span class="id" title="definition">unused_decl</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.link_check.html#def_unit"><span class="id" title="definition">def_unit</span></a><span class="id" title="notation">]</span> "f(int)" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <span class="id" title="tactic">by</span> <span class="id" title="keyword">vm_compute</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="var">have</span> [<span class="id" title="var">tu</span> [<span class="id" title="var">o'</span> [? [? [? <span class="id" title="var">_</span>]]]]] := <span class="id" title="lemma">link_check_definition</span> <span class="id" title="var">_</span> <span class="id" title="var">Hok</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">Hin</span> <span class="id" title="var">Ho</span> <span class="id" title="var">Hp</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">by</span> <span class="id" title="tactic">exists</span> <span class="id" title="var">tu</span>, <span class="id" title="var">o'</span>.<br/>
+<span class="id" title="keyword">Qed</span>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

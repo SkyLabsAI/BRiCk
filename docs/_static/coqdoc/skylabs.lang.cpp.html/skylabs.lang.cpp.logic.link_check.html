@@ -1,0 +1,107 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs.lang.cpp.logic.link_check</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+</div>
+
+<div class="doc">
+<a id="lab77"></a><h1 class="section">Link-time checks in the logic</h1>
+
+
+<div class="paragraph"> </div>
+
+    See <span class="inlinecode"><span class="id" title="library">semantics</span>/<span class="id" title="var">link_check.v</span></span> for the checks. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.prelude.base</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.syntax.html#"><span class="id" title="library">skylabs.lang.cpp.syntax</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.semantics.html#"><span class="id" title="library">skylabs.lang.cpp.semantics</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Export</span> <a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#"><span class="id" title="library">skylabs.lang.cpp.semantics.link_check</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.logic.pred.html#"><span class="id" title="library">skylabs.lang.cpp.logic.pred</span></a>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="skylabs.lang.cpp.logic.translation_unit.html#"><span class="id" title="library">skylabs.lang.cpp.logic.translation_unit</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">Section</span> <a id="with_cpp" class="idref" href="#with_cpp"><span class="id" title="section">with_cpp</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Context</span> `{<a id="43a705d40096ef54c52f70536b49dc5b" class="idref" href="#43a705d40096ef54c52f70536b49dc5b"><span class="id" title="variable">Σ</span></a> : <a class="idref" href="skylabs.lang.cpp.logic.mpred.html#LC.cpp_logic"><span class="id" title="class">cpp_logic</span></a>} {<a id="0b1d3f605c206c3f68b5282befa8ad5b" class="idref" href="#0b1d3f605c206c3f68b5282befa8ad5b"><span class="id" title="variable">σ</span></a> : <a class="idref" href="skylabs.lang.cpp.semantics.genv.html#genv"><span class="id" title="class">genv</span></a>}.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+If the units <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#link_compatible.tus"><span class="id" title="variable">tus</span></a></span> pass the link-time checks, except for missing
+      definitions, a symbol of one unit that the program defines gets its facts
+      from the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.translation_unit.html#denoteModule"><span class="id" title="definition">denoteModule</span></a></span> of a unit that defines it. 
+</div>
+<div class="code">
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="denoteModule_link_check" class="idref" href="#denoteModule_link_check"><span class="id" title="lemma">denoteModule_link_check</span></a> <a id="tus:5" class="idref" href="#tus:5"><span class="id" title="binder">tus</span></a> <a id="tu:6" class="idref" href="#tu:6"><span class="id" title="binder">tu</span></a> <a id="n:7" class="idref" href="#n:7"><span class="id" title="binder">n</span></a> <a id="o:8" class="idref" href="#o:8"><span class="id" title="binder">o</span></a> :<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#link_compatible"><span class="id" title="definition">link_compatible</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tus:5"><span class="id" title="variable">tus</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Notations.html#::type_scope:x_'-&gt;'_x"><span class="id" title="notation">-&gt;</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tu:6"><span class="id" title="variable">tu</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2a78afea1eeed082be084d2a55e1605c"><span class="id" title="notation">∈</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tus:5"><span class="id" title="variable">tus</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Notations.html#::type_scope:x_'-&gt;'_x"><span class="id" title="notation">-&gt;</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tu:6"><span class="id" title="variable">tu</span></a>.(<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#symbols"><span class="id" title="projection">symbols</span></a>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#n:7"><span class="id" title="variable">n</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#o:8"><span class="id" title="variable">o</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Notations.html#::type_scope:x_'-&gt;'_x"><span class="id" title="notation">-&gt;</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#program_defines"><span class="id" title="definition">program_defines</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tus:5"><span class="id" title="variable">tus</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#n:7"><span class="id" title="variable">n</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Notations.html#::type_scope:x_'-&gt;'_x"><span class="id" title="notation">-&gt;</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#a883bdd010993579f99d60b3775bcf54"><span class="id" title="notation">exists</span></a> <a id="tu':9" class="idref" href="#tu':9"><span class="id" title="binder">tu'</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#a883bdd010993579f99d60b3775bcf54"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tu':9"><span class="id" title="variable">tu'</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2a78afea1eeed082be084d2a55e1605c"><span class="id" title="notation">∈</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tus:5"><span class="id" title="variable">tus</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a> <a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defines_symbol"><span class="id" title="definition">defines_symbol</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tu':9"><span class="id" title="variable">tu'</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#n:7"><span class="id" title="variable">n</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs.lang.cpp.logic.translation_unit.html#denoteModule"><span class="id" title="definition">denoteModule</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#tu':9"><span class="id" title="variable">tu'</span></a> <span class="id" title="notation">|--</span> <a class="idref" href="skylabs.lang.cpp.logic.translation_unit.html#denoteSymbol"><span class="id" title="definition">denoteSymbol</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#n:7"><span class="id" title="variable">n</span></a> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#o:8"><span class="id" title="variable">o</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">)</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">move</span>=&gt; <span class="id" title="var">Hok</span> <span class="id" title="var">Htu</span> <span class="id" title="var">Hn</span> <span class="id" title="var">Hp</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">have</span> [<span class="id" title="var">tu'</span> [<span class="id" title="var">o'</span> [<span class="id" title="var">Htu'</span> [<span class="id" title="var">Hn'</span> [<span class="id" title="var">Hdef</span> <span class="id" title="var">Hle</span>]]]]] := <a class="idref" href="skylabs.lang.cpp.semantics.link_check.html#link_check_definition"><span class="id" title="lemma">link_check_definition</span></a> <span class="id" title="var">tus</span> <span class="id" title="var">Hok</span> <span class="id" title="var">tu</span> <span class="id" title="var">n</span> <span class="id" title="var">o</span> <span class="id" title="var">Htu</span> <span class="id" title="var">Hn</span> <span class="id" title="var">Hp</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">exists</span> <span class="id" title="var">tu'</span>. <span class="id" title="var">split_and</span>!; [<span class="id" title="var">done</span>|<span class="id" title="tactic">by</span> <span class="id" title="tactic">rewrite</span> /<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defines_symbol"><span class="id" title="definition">defines_symbol</span></a> <span class="id" title="var">Hn'</span>|].<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">etrans</span>; <span class="id" title="var">last</span> <span class="id" title="tactic">exact</span>: <a class="idref" href="skylabs.lang.cpp.logic.translation_unit.html#denoteSymbol_weaken"><span class="id" title="lemma">denoteSymbol_weaken</span></a> <span class="id" title="var">Hle</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">exact</span>: <a class="idref" href="skylabs.lang.cpp.logic.translation_unit.html#denoteModule_denoteSymbol"><span class="id" title="lemma">denoteModule_denoteSymbol</span></a> <span class="id" title="var">Hn'</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="skylabs.lang.cpp.logic.link_check.html#with_cpp"><span class="id" title="section">with_cpp</span></a>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>
