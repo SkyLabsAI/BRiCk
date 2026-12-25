@@ -79,14 +79,14 @@
         ("P::P(const P&)"%pstring, "supported"%pstring, [], [], [], []);
         ("long_double_ptr(?Builtin long double*)"%pstring,
          "unsupported"%pstring,
-         ["name may denote several entities (it contains an unsupported part): cpp.prog dropped it"%pstring],
+         ["name may denote several entities: cpp.prog dropped it"%pstring],
          [], [], []);
         ("anon_ptr(?record*)"%pstring, "unsupported"%pstring,
-         ["name may denote several entities (it contains an unsupported part): cpp.prog dropped it"%pstring],
+         ["name may denote several entities: cpp.prog dropped it"%pstring],
          [], [], []);
         ("long_double_ptr(?Builtin long double*)"%pstring,
          "unsupported"%pstring,
-         ["name may denote several entities (it contains an unsupported part): cpp.prog dropped it"%pstring],
+         ["name may denote several entities: cpp.prog dropped it"%pstring],
          [], [], []);
         (""%pstring, "missing"%pstring, [], [], [], []);
         ("ns_get(NS*)"%pstring, "supported"%pstring, [], [], [], []);

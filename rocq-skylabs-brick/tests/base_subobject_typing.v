@@ -21,7 +21,7 @@ Definition bad_derived_struct : Struct :=
   Build_Struct [("Base"%cpp_name, {| li_offset := 16 |})]
     [] [] [] "Derived::~Derived()"%cpp_name true None POD 1 1 [].
 Definition bad_base_env : genv :=
-  {| genv_tu := makeTranslationUnit ∅
+  {| genv_tu := makeTranslationUnit [] ∅
        {[ "Base"%cpp_name := Gstruct bad_base_struct;
           "Derived"%cpp_name := Gstruct bad_derived_struct ]}
        ∅ [] [] abi.abi_default ∅ ∅ ∅ ∅ [];
@@ -91,7 +91,7 @@ Example bad_base_guard_rejected :
 Proof. vm_compute. reflexivity. Qed.
 
 Definition base_fixture_env (z : Z) (dsz dal bsz bal : N) : genv :=
-  {| genv_tu := makeTranslationUnit ∅
+  {| genv_tu := makeTranslationUnit [] ∅
        {[ "Base"%cpp_name := Gstruct
           (Build_Struct [] [] [] [] "Base::~Base()"%cpp_name true None POD bsz bal []);
           "Derived"%cpp_name := Gstruct

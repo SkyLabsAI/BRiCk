@@ -288,7 +288,6 @@ Example agree_all :
      "CM::CM(const CM&)";
      "MC::MC(const MC&)";
      "MU::MU(MU&&)";
-     "HQ::HQ(const HQ&)";
      "X2::X2(const X2&)";
      "EX::EX(const EX&)"; "XE::XE(const XE&)";
      "NU::NU(const NU&)"; "NU::NU(NU&&)"]%cpp_name = true.
@@ -303,16 +302,21 @@ Example unsupported_all :
      "VM::VM(const VM&)";
      "XC::XC(const XC&)"; "YC::YC(const YC&)"; "XC3::XC3(XC3&&)";
      "LD::LD(const LD&)"; "KX::KX(KX&)";
-     "X2::X2(X2&&)"; "XE::XE(XE&&)"]%cpp_name = true.
+     "X2::X2(X2&&)"; "XE::XE(XE&&)";
+     (* The parser drops [Q<int>::Q(const Q<int>&)] (see [twins_dropped]),
+        so the copy of [HQ] has no constructor to call. *)
+     "HQ::HQ(const HQ&)"]%cpp_name = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Example twin_no_body :
-  match noelab.(symbols) !! "Q<int>::Q(const Q<int>&)"%cpp_name,
-        elab.(symbols) !! "Q<int>::Q(const Q<int>&)"%cpp_name with
-  | Some (Oconstructor c), Some (Oconstructor c') => c.(c_body) = None /\ c'.(c_body) = None
-  | _, _ => False
-  end.
-Proof. vm_compute. split; reflexivity. Qed.
+(** Twins that differ only by their constraints have one structured name but
+    two mangled names, so the parser drops the name ([dropped_symbols]). *)
+Example twins_dropped :
+  forallb (fun tu => forallb (fun n =>
+      bool_decide (tu.(symbols) !! n = None) &&
+      bool_decide (n ∈ tu.(dropped_symbols)))
+    ["Q<int>::Q(const Q<int>&)"; "DQ<int>::~DQ()"; "A3<int>::f(int)"]%cpp_name)
+    [noelab; elab] = true.
+Proof. vm_compute. reflexivity. Qed.
 
 Definition no_body (tu : translation_unit) (n : name) : bool :=
   match tu.(symbols) !! n with
@@ -324,7 +328,7 @@ Definition no_body (tu : translation_unit) (n : name) : bool :=
 
 Example twins_no_body :
   forallb (no_body noelab)
-    ["DQ<int>::~DQ()"; "QW<W>::QW(const QW<W>&)"; "A3<int>::f(int)"]%cpp_name = true.
+    ["QW<W>::QW(const QW<W>&)"]%cpp_name = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example unsatisfied_not_printed :
