@@ -22,6 +22,7 @@ Require Export skylabs.lang.cpp.semantics.sub_module.
 Require Export skylabs.lang.cpp.semantics.genv.
 Require Export skylabs.lang.cpp.semantics.ptrs.
 Require Export skylabs.lang.cpp.semantics.heap_types.
+Require Import skylabs.lang.cpp.model.inductive_pointers.
 
 #[local] Set Printing Coercions.
 #[local] Close Scope nat_scope.
@@ -740,7 +741,11 @@ Module Type VALUES_DEFS (P : PTRS_INTF) := RAW_BYTES <+ VAL_MIXIN P <+ RAW_BYTES
 (* Plug mixins. *)
 Module Type VALUES_INTF_FUNCTOR (P : PTRS_INTF) := VALUES_DEFS P <+ RAW_BYTES_MIXIN P <+ HAS_TYPE_MIXIN P.
 
-Declare Module Export PTRS_INTF_AXIOM : PTRS_INTF.
+(** The pointers of the logic are those of the model [PTRS_IMPL]
+    ([model/inductive_pointers.v]). The module type hides the model: each
+    client sees only [PTRS_INTF]. The model makes the interface consistent
+    by construction, and lets extraction give pointers that compute. *)
+Module Export PTRS_INTF_AXIOM : PTRS_INTF := PTRS_IMPL.
 
 (* Interface for other modules. *)
 Module Export VALUES_INTF_AXIOM <: VALUES_INTF_FUNCTOR PTRS_INTF_AXIOM.
