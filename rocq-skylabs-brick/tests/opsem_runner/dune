@@ -1,0 +1,35 @@
+; The extraction stanza needs each theory that the runner uses, also the
+; theories that the other theories depend on.
+(rocq.extraction
+ (prelude extract)
+ (extracted_files runner_x.ml runner_x.mli)
+ (theories
+  rocq-core
+  rocq-core.ltac2
+  rocq-stdlib
+  rocq-stdpp
+  rocq-upoly
+  rocq-elpi
+  rocq-elpi.files
+  rocq-elpi.apps.locker
+  rocq-elpi.apps.locker.files
+  rocq-elpi.apps.NES
+  rocq-elpi.apps.NES.files
+  rocq-elpi.apps.derive
+  rocq-elpi.apps.derive.files
+  rocq-lens
+  rocq-lens-elpi
+  ltac2-extra
+  rocq-skylabs-prelude
+  rocq-iris
+  rocq-flocq
+  rocq-skylabs-iris
+  rocq-equations.prop
+  rocq-equations.core
+  rocq-skylabs-brick))
+
+(executable
+ (name opsem_runner)
+ (modules hooks runner_x opsem_runner)
+ (flags (:standard -w -a))
+ (libraries zarith rocq-runtime.kernel))
