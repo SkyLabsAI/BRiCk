@@ -80,8 +80,10 @@ Section with_cpp.
     NonExpansive (elaborate ret ts ar vs).
   Proof.
     induction ts; simpl; intros.
-    { case_match; [case_match|]; repeat red; intros; [solve_proper..|].
-      do 5 f_equiv; solve_proper. }
+    { intros x y Hxy. destruct ar.
+      - repeat case_match; eapply wp_spec_bind_ne; done.
+      - eapply add_with_ne; try done. intro. apply add_arg_ne.
+        repeat case_match; eapply wp_spec_bind_ne; done. }
     { case_match; repeat red; intros; repeat f_equiv; done. }
   Qed.
   #[global] Instance elaborate_proper ret ts ar vs :
