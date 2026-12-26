@@ -44,3 +44,15 @@ void BuildHandlerVariableInits(clang::TranslationUnitDecl *tu,
 // The initializer of the variable [var] of a handler: the one in Clang's AST,
 // or else the result of [BuildHandlerVariableInits], or else [nullptr].
 const clang::Expr *HandlerVariableInit(const clang::VarDecl &var);
+
+// The call operator that the static invoker [invoker] of a lambda calls
+// (see [CXXMethodDecl::isLambdaStaticInvoker]): that of its closure type,
+// and for a generic lambda the specialization of the call operator template
+// with the template arguments of the invoker, as in Clang's
+// [CodeGenFunction::EmitLambdaStaticInvokeBody]. [nullptr] if there is none.
+const clang::CXXMethodDecl *
+LambdaInvokerCallOperator(const clang::CXXMethodDecl &invoker);
+
+// Why cpp2v cannot print the body of the static invoker [invoker] of a lambda
+// as a call of its call operator, or [nullptr] if it can.
+const char *UnforwardableLambdaInvoker(const clang::CXXMethodDecl &invoker);

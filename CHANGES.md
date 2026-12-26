@@ -188,6 +188,18 @@ of a `thread_local` one; the bindings of a tuple-like type with static storage
 duration are global variables and do not change.
 Structured bindings with automatic storage duration do not change.
 
+2026.12.26: `cpp2v` prints the body of the static invoker (`__invoke`) of a
+lambda without captures as a call of the function call operator on a closure
+object without captures
+(<https://eel.is/c++draft/expr.prim.lambda.closure#11>). The conversion of the
+lambda to a function pointer returns a pointer to this function, if the call
+operator is not `static`. Before, the body was empty (`Sseq nil`), as in Clang's
+AST. So in the logic a call through the function pointer did nothing, or ended
+without a `return` if the lambda has a result. The body is `Sunsupported` if `cpp2v` cannot
+pass on a parameter or the result (for example, an object of class type), and
+for a variadic invoker. A proof that used the empty body is not valid and must
+change.
+
 2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
 defaulted copy/move operations, gives the bytes of the copied member the
 ownership `(mut_type m q).1`, as `union_defR` does: `cQp.c q` for a `const`
