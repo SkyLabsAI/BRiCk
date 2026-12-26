@@ -10,6 +10,18 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.24: Make generated translation units opaque for hint search: `cpp2v`
+prints a `Hint Opaque` for each unit, for the hint databases `sl_opacity`,
+`workv4_hyps` and `typeclass_instances`. Thus neither the automation nor the
+typeclass search unfolds two different units to compare their tables. The units
+stay transparent for the kernel and for reduction. An alias
+`Definition a := source` still matches `source`, unless `a` is also opaque. To
+relate two different units, use `sub_module`. A hint, an instance, a loop
+invariant or a local hypothesis that contains a term such as `abi source` does
+not match the computed value in a goal, and typeclass search does not compute
+such a term: state it with the computed value, for example with
+`Definition source_abi := Eval vm_compute in abi source`.
+
 2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
 defaulted copy/move operations, gives the bytes of the copied member the
 ownership `(mut_type m q).1`, as `union_defR` does: `cQp.c q` for a `const`
