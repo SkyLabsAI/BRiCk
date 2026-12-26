@@ -156,7 +156,8 @@ a definition here that Clang allocates. So these are unsupported, in source
 order: the access in arrow_over, the access in arr_over, the builtin call in
 void_over, the accesses in redecl_over, extern_over and gnu_over, the member
 access in base_over, the call in vcall_over, the use of the captured parameter
-in capture_over, the access in weak_over, the conversion in vbase_over and the
+in capture_over, the copies of the captured parameter in the copy and move
+constructors of its closure, the access in weak_over, the conversion in vbase_over and the
 delete in delete_over. The accesses after them are supported: Clang allocates
 variables (defined at their declared alignment) and temporaries, and lays out
 records, and BRiCk takes record alignment from Clang. C++ requires every
@@ -175,6 +176,8 @@ alignas declaration is trusted.
   Eunsupported "DeclRefExpr"
   Eunsupported "MemberExpr"
   Eunsupported "CXXMemberCallExpr"
+  Eunsupported "MemberExpr"
+  Eunsupported "MemberExpr"
   Eunsupported "MemberExpr"
   Eunsupported "DeclRefExpr"
   Eunsupported "ImplicitCastExpr"

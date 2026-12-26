@@ -9,6 +9,7 @@
 #include "Formatter.hpp"
 #include "Logging.hpp"
 #include <clang/AST/ASTContext.h>
+#include <clang/AST/ASTLambda.h>
 #include <clang/AST/Attr.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclCXX.h>
@@ -39,9 +40,13 @@ unsigned ClangPrinter::getTypeSize(const BuiltinType *t) const {
 
 std::optional<std::pair<const CXXRecordDecl *, clang::Qualifiers>>
 ClangPrinter::getLambdaClass() const {
-    if (auto md = dyn_cast_or_null<CXXMethodDecl>(getDecl())) {
+    // Only the call operator is the body of the lambda. The other members of
+    // the closure type (its special members) use [this] and the fields as
+    // any class does.
+    if (auto md = dyn_cast_or_null<CXXMethodDecl>(getDecl());
+        md && isLambdaCallOperator(md)) {
         auto lambda = md->getParent();
-        if (lambda->isLambda()) {
+        {
             Qualifiers cv;
             if (md->isConst())
                 cv.addConst();
@@ -757,6 +762,11 @@ fmt::Formatter &ClangPrinter::printCallingConv(CoqPrinter &print,
         logging::die();
     }
     return print.output();
+}
+
+bool ClangPrinter::isDefinableDefault(const clang::FunctionDecl &decl) const {
+    return definableDefaults_ &&
+           definableDefaults_->contains(decl.getCanonicalDecl());
 }
 
 ClangPrinter ClangPrinter::withDecl(const clang::Decl *decl) const {

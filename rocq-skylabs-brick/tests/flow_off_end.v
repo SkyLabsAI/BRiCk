@@ -10,23 +10,23 @@ Require Import skylabs.lang.cpp.logic.
 Section with_cpp.
   Context `{Σ : cpp_logic} {σ : genv}.
 
-  Lemma Kreturn_nonvoid ty (Q : ptr -> mpred) :
-    drop_qualifiers ty <> Tvoid -> Kreturn ty Q Normal |-- False.
+  Lemma Kreturn_nonvoid tu ty (Q : ptr -> mpred) :
+    drop_qualifiers ty <> Tvoid -> Kreturn tu ty Q Normal |-- False.
   Proof.
     move=> H. rewrite /Kreturn /=.
     destruct (drop_qualifiers ty) eqn:E; cbn; try by rewrite ERROR_elim.
     by exfalso; apply H.
   Qed.
 
-  Example Kreturn_int (Q : ptr -> mpred) : Kreturn "int" Q Normal |-- False.
+  Example Kreturn_int tu (Q : ptr -> mpred) : Kreturn tu "int" Q Normal |-- False.
   Proof. by rewrite /Kreturn /= ERROR_elim. Qed.
-  Example Kreturn_class (Q : ptr -> mpred) : Kreturn "S" Q Normal |-- False.
+  Example Kreturn_class tu (Q : ptr -> mpred) : Kreturn tu "S" Q Normal |-- False.
   Proof. by rewrite /Kreturn /= ERROR_elim. Qed.
-  Example Kreturn_void_normal (Q : ptr -> mpred) :
-    Kreturn "void" Q Normal = (Forall p : ptr, p |-> primR "void" 1$m Vvoid -* Q p)%I.
+  Example Kreturn_void_normal tu (Q : ptr -> mpred) :
+    Kreturn tu "void" Q Normal = (Forall p : ptr, p |-> primR "void" 1$m Vvoid -* Q p)%I.
   Proof. done. Qed.
-  Example Kreturn_const_void_normal (Q : ptr -> mpred) :
-    Kreturn "const void" Q Normal = (Forall p : ptr, p |-> primR "void" 1$c Vvoid -* Q p)%I.
+  Example Kreturn_const_void_normal tu (Q : ptr -> mpred) :
+    Kreturn tu "const void" Q Normal = (Forall p : ptr, p |-> primR "void" 1$c Vvoid -* Q p)%I.
   Proof. done. Qed.
 End with_cpp.
 

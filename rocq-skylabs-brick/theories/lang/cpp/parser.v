@@ -389,6 +389,10 @@ Definition Dtype_link (n : globname) (key : PrimString.string) : K :=
 Definition Dstatic_assert (msg : option PrimString.string) (e : Expr) : K :=
   _static_assert msg e.
 
+(** The [Oimplicit_*] placeholders declare an implicit special member that
+    clang did not declare.  cpp2v did not check that the definition of such a
+    member is well-formed, so a placeholder has no body: [Defaulted] would
+    have the meaning of the definition. *)
 Definition Oimplicit_default_ctor (n : globname) : K :=
   let ctor := Oconstructor
                 {| c_class := n
@@ -396,7 +400,7 @@ Definition Oimplicit_default_ctor (n : globname) : K :=
                 ; c_cc := CC_C
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
-                ; c_body := Some Defaulted |} in
+                ; c_body := None |} in
   _symbols (Nscoped n $ Nctor []) ctor.
 
 Definition Oimplicit_copy_ctor (n : globname) (is_const : bool) : K :=
@@ -407,7 +411,7 @@ Definition Oimplicit_copy_ctor (n : globname) (is_const : bool) : K :=
                 ; c_cc := CC_C
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
-                ; c_body := Some Defaulted |} in
+                ; c_body := None |} in
   _symbols (Nscoped n $ Nctor [arg]) ctor.
 
 (** The form is always <<X::X(X&&)>>, in every standard from C++17 (N4659) on
@@ -422,7 +426,7 @@ Definition Oimplicit_move_ctor (n : globname) (_ : bool) : K :=
                 ; c_cc := CC_C
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
-                ; c_body := Some Defaulted |} in
+                ; c_body := None |} in
   _symbols (Nscoped n $ Nctor [arg]) ctor.
 
 (** [is_const] picks the parameter, <<const X&>> or <<X&>>
@@ -441,7 +445,7 @@ Definition Oimplicit_copy_assign (n : globname) (is_const : bool) : K :=
                 ; m_arity := Ar_Definite
                 ; m_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; m_attrs := []
-                ; m_body := Some Defaulted |} in
+                ; m_body := None |} in
   _symbols (Nscoped n $ Nop function_qualifiers.N OOEqual [arg]) ctor.
 
 Definition Oimplicit_move_assign (n : globname) : K :=
@@ -455,7 +459,7 @@ Definition Oimplicit_move_assign (n : globname) : K :=
                 ; m_arity := Ar_Definite
                 ; m_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; m_attrs := []
-                ; m_body := Some Defaulted |} in
+                ; m_body := None |} in
   _symbols (Nscoped n $ Nop function_qualifiers.N OOEqual [Trv_ref arg]) ctor.
 
 Definition Oimplicit_dtor (n : globname) : K :=
@@ -463,7 +467,7 @@ Definition Oimplicit_dtor (n : globname) : K :=
                 {| d_class := n
                 ; d_cc := CC_C
                 ; d_exception := exception_spec.Unknown (* TODO: problematic? *)
-                ; d_body := Some Defaulted |} in
+                ; d_body := None |} in
   _symbols (Nscoped n $ Ndtor) dtor.
 
 Definition Qconst_volatile : type -> type := tqualified QCV.

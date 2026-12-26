@@ -62,15 +62,16 @@ static cl::opt<bool> Comment("comment", cl::desc("include name comments"),
 
 static cl::opt<bool> NoElaborate(
     "no-elaborate",
-    cl::desc("Do not declare the implicit special member functions, and do "
-             "not define the defaulted ones that the program does not use."),
+    cl::desc("Print the defaulted member functions that the translation "
+             "unit does not use as Defaulted when their definition is valid, "
+             "without the definition."),
     cl::Optional, cl::cat(Cpp2V));
 
 static cl::opt<bool> Elaborate(
     "elaborate",
-    cl::desc("No effect (the default). cpp2v declares the implicit special "
-             "member functions, and defines the defaulted ones that the "
-             "program does not use when the definition is valid."),
+    cl::desc("Define the defaulted member functions that the translation "
+             "unit does not use when their definition is valid (the "
+             "default)."),
     cl::Optional, cl::cat(Cpp2V));
 
 static cl::opt<bool> Version("cpp2v-version",

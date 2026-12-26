@@ -12,6 +12,7 @@
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Basic/Version.inc>
 #include <llvm/ADT/ArrayRef.h>
+#include <llvm/ADT/DenseSet.h>
 #include <optional>
 #include <string>
 #include <vector>
@@ -150,10 +151,20 @@ private:
     const bool typedefs_;
     clang::CurrentSourceLocExprScope sourceLocExprScope_;
 
+public:
+    // Canonical declarations of defaulted special members whose definition
+    // is valid in this translation unit, although they have no body (see
+    // [ToCoqConsumer::defineIfValid]).
+    using FunctionSet = llvm::DenseSet<const clang::FunctionDecl *>;
+
+private:
+    const FunctionSet *definableDefaults_{nullptr};
+
     ClangPrinter(const ClangPrinter &from, const clang::Decl *decl)
         : compiler_(from.compiler_), context_(from.context_),
           mangleContext_(from.mangleContext_), trace_(from.trace_), decl_{decl},
           comment_{from.comment_}, typedefs_{from.typedefs_},
+          definableDefaults_{from.definableDefaults_},
           eraseAlignment{from.eraseAlignment} {}
 
 public:
@@ -249,6 +260,11 @@ public:
 
     // Helpers for `--trace`
     bool trace(Trace::Mask m) const { return trace_ & m; }
+
+    void setDefinableDefaults(const FunctionSet *s) { definableDefaults_ = s; }
+    // [decl] is a defaulted special member, and its definition is valid in
+    // this translation unit.
+    bool isDefinableDefault(const clang::FunctionDecl &decl) const;
     llvm::raw_ostream &trace(llvm::StringRef whence, loc::loc);
 
     // Operators

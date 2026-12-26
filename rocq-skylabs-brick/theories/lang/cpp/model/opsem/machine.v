@@ -2585,8 +2585,12 @@ Section with_mem.
           | Tvoid => Atau (Fret (Rstmt ReturnVoid), K)
           | _ => Aloop
           end
+      (* This follows [wp_return]: the machine destroys the temporaries of
+         the operand after it initializes the result object, so it drops the
+         [Eandclean] of the operand. *)
       | Sreturn (Some e) =>
           let rty := get_return_type ρ in
+          let e := match e with Eandclean e => e | e => e end in
           match scalar_type rty with
           | Some (ty, _) =>
               Aalloc ty (fun p => (Finitialize tu ρ rty p e, KFreturn tu p :: K))
