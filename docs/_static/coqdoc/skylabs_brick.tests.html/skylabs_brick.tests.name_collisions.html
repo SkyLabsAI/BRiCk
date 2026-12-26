@@ -1,0 +1,188 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.name_collisions</h1>
+
+<div class="code">
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.fin_maps.html#"><span class="id" title="library">stdpp.fin_maps</span></a>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab26"></a><h1 class="section">Different entities with one structured name</h1>
+
+
+<div class="paragraph"> </div>
+
+Structured names lose some parts of the C++ name: <code>noexcept</code> on a
+function type and a nested <code>__restrict</code>. Two different entities can then get
+one name (SkyLabsAI/BRiCk633). Clang's Itanium mangled name keeps these
+parts, and cpp2v prints it for each symbol ([Dlink]) and each record and enum
+type ([Dtype_link]). If a name has two mangled names in one unit, [cpp.prog]
+drops the symbol (to [dropped_symbols]) or makes the type [Gunsupported]. A
+collision thus gives incompleteness, not wrong facts. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">tu</span> <span class="id" title="var">flags</span> "-std=c++20" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">C</span> {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">f</span>(<span class="id" title="var">void</span> ( *)());<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">f</span>(<span class="id" title="var">void</span> ( *)() <span class="id" title="var">noexcept</span>) { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">int</span> **);<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">int</span> *<span class="id" title="var">__restrict</span> *) { <span class="id" title="keyword">return</span> 2; }<br/>
+&nbsp;&nbsp;};<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">Tag</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; };<br/>
+&nbsp;&nbsp;<span class="id" title="var">Tag</span>&lt;<span class="id" title="var">int</span> **&gt; <span class="id" title="var">u</span>{3};<br/>
+&nbsp;&nbsp;<span class="id" title="var">Tag</span>&lt;<span class="id" title="var">int</span> *<span class="id" title="var">__restrict</span> *&gt; <span class="id" title="var">v</span>{4};<br/>
+&nbsp;&nbsp;<span class="id" title="var">Tag</span>&lt;<span class="id" title="var">void</span> ( *)()&gt; <span class="id" title="var">x</span>{1};<br/>
+&nbsp;&nbsp;<span class="id" title="var">Tag</span>&lt;<span class="id" title="var">void</span> ( *)() <span class="id" title="var">noexcept</span>&gt; <span class="id" title="var">y</span>{2};<br/>
+&nbsp;&nbsp;<span class="id" title="var">Tag</span>&lt;<span class="id" title="var">int</span>&gt; <span class="id" title="var">ok</span>{0};<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">int</span> <span class="id" title="var">r</span>(<span class="id" title="var">T</span>) { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">long</span> <span class="id" title="var">r</span>(<span class="id" title="var">T</span>) { <span class="id" title="keyword">return</span> 2; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="comment">(*pr)(int)&nbsp;=&nbsp;&amp;r&lt;int&gt;;<br/>
+&nbsp;&nbsp;long&nbsp;<span class="comment">(*qr)(int)&nbsp;=&nbsp;&amp;r&lt;int&gt;;<br/>
+<br/>
+&nbsp;&nbsp;__attribute__((target("sse2")))&nbsp;int&nbsp;mv();<br/>
+&nbsp;&nbsp;__attribute__((target("default")))&nbsp;int&nbsp;mv()&nbsp;{&nbsp;return&nbsp;2;&nbsp;}<br/>
+}}.<br/>
+<br/>
+[local] Definition fnptr : type :=
+  Tptr (Tfunction type CC_C Ar_Definite Tvoid []).
+<span class="inlinecode"><span class="id" title="var">local</span></span>&nbsp;Definition&nbsp;C&nbsp;:&nbsp;name&nbsp;:=&nbsp;Nglobal&nbsp;(Nid&nbsp;"C").<br/>
+[local] Definition C_f : name :=
+  Nscoped C (Nfunction function_qualifiers.N "f" [fnptr]).
+<span class="inlinecode"><span class="id" title="var">local</span></span>&nbsp;Definition&nbsp;C_h&nbsp;:&nbsp;name&nbsp;:=<br/>
+&nbsp;&nbsp;Nscoped&nbsp;C&nbsp;(Nfunction&nbsp;function_qualifiers.N&nbsp;"h"&nbsp;<span class="inlinecode"><span class="id" title="var">Tptr</span></span> <span class="inlinecode">(<span class="id" title="var">Tptr</span></span> <span class="inlinecode"><span class="id" title="var">Tint</span>)</span>).<br/>
+[local] Definition Tag (t : type) : name :=
+  Ninst (Nglobal (Nid "Tag")) [Atype t].
+
+(** ** Functions (SkyLabsAI/BRiCk633)<br/>
+<br/>
+The&nbsp;declared&nbsp;<span class="inlinecode"><span class="id" title="var">C</span>::<span class="id" title="var">f</span></span>&nbsp;(with&nbsp;a&nbsp;function-pointer&nbsp;parameter)&nbsp;and&nbsp;the&nbsp;defined<br/>
+<span class="inlinecode"><span class="id" title="var">C</span>::<span class="id" title="var">f</span></span>&nbsp;(with&nbsp;a&nbsp;&lt;&lt;noexcept&gt;&gt;&nbsp;function-pointer&nbsp;parameter)&nbsp;get&nbsp;one&nbsp;name.&nbsp;Without&nbsp;the&nbsp;check,&nbsp;the&nbsp;name&nbsp;gets&nbsp;the&nbsp;body&nbsp;of&nbsp;the&nbsp;defined&nbsp;function,<br/>
+and&nbsp;a&nbsp;call&nbsp;to&nbsp;the&nbsp;declared&nbsp;function&nbsp;uses&nbsp;that&nbsp;body.&nbsp;*)</span><br/>
+Example&nbsp;overloads_dropped&nbsp;:<br/>
+&nbsp;&nbsp;tu.(symbols)&nbsp;!!&nbsp;C_f&nbsp;=&nbsp;None&nbsp;/\&nbsp;tu.(symbols)&nbsp;!!&nbsp;C_h&nbsp;=&nbsp;None.<br/>
+Proof.&nbsp;split;&nbsp;vm_compute;&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+Example&nbsp;overloads_recorded&nbsp;:<br/>
+&nbsp;&nbsp;bool_decide&nbsp;(C_f&nbsp;∈&nbsp;tu.(dropped_symbols))&nbsp;&amp;&amp;<br/>
+&nbsp;&nbsp;bool_decide&nbsp;(C_h&nbsp;∈&nbsp;tu.(dropped_symbols))&nbsp;=&nbsp;true.<br/>
+Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+<span class="comment">(**&nbsp;Function&nbsp;template&nbsp;instances:&nbsp;<span class="inlinecode"><span class="id" title="var">Nfunction</span></span>&nbsp;has&nbsp;no&nbsp;return&nbsp;type<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(SkyLabsAI/BRiCk461), so the instances [r<int>] of the two templates get
+    one name, with two mangled names. *)</span><br/>
+[local] Definition r_int : name :=
+  Ninst (Nglobal (Nfunction function_qualifiers.N "r" [Tint])) [Atype Tint].
+
+Example instances_dropped :
+  tu.(symbols) !! r_int = None /\ bool_decide (r_int ∈ tu.(dropped_symbols)) = true.
+Proof. split; vm_compute; reflexivity. Qed.
+
+(** ** Types
+
+[Tag<int**>] and [Tag<int* __restrict*>] get one name, and their definitions
+are equal. Without the check, BRiCk treats them as one type, so an access to
+one through the other (undefined in C++) has a proof. *)</span><br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="is_unsupported" class="idref" href="#is_unsupported"><span class="id" title="definition">is_unsupported</span></a> (<a id="d:2" class="idref" href="#d:2"><span class="id" title="binder">d</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="abbreviation">GlobDecl</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#bool"><span class="id" title="inductive">bool</span></a> :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">if</span> <a class="idref" href="skylabs_brick.tests.name_collisions.html#d:2"><span class="id" title="variable">d</span></a> <span class="id" title="keyword">is</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Gunsupported</span> <span class="id" title="var">_</span>) <span class="id" title="keyword">then</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <span class="id" title="keyword">else</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="colliding_types_unsupported" class="idref" href="#colliding_types_unsupported"><span class="id" title="definition">colliding_types_unsupported</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.name_collisions.html#is_unsupported"><span class="id" title="definition">is_unsupported</span></a> (<a class="idref" href="skylabs_brick.tests.name_collisions.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.name_collisions.html#Tag"><span class="id" title="definition">Tag</span></a> (<span class="id" title="constructor">Tptr</span> (<span class="id" title="constructor">Tptr</span> <span class="id" title="abbreviation">Tint</span>))) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">&amp;&amp;</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.name_collisions.html#is_unsupported"><span class="id" title="definition">is_unsupported</span></a> (<a class="idref" href="skylabs_brick.tests.name_collisions.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.name_collisions.html#Tag"><span class="id" title="definition">Tag</span></a> <a class="idref" href="skylabs_brick.tests.name_collisions.html#fnptr"><span class="id" title="definition">fnptr</span></a>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A type with one mangled name is kept. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="other_type_kept" class="idref" href="#other_type_kept"><span class="id" title="definition">other_type_kept</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">if</span> <a class="idref" href="skylabs_brick.tests.name_collisions.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.name_collisions.html#Tag"><span class="id" title="definition">Tag</span></a> <span class="id" title="abbreviation">Tint</span> <span class="id" title="keyword">is</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Gstruct</span> <span class="id" title="var">_</span>) <span class="id" title="keyword">then</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#::type_scope:'True'"><span class="id" title="notation">True</span></a> <span class="id" title="keyword">else</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#::type_scope:'False'"><span class="id" title="notation">False</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">exact</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#I"><span class="id" title="constructor">I</span></a>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab27"></a><h2 class="section">Function multiversioning</h2>
+
+
+<div class="paragraph"> </div>
+
+The <code>target</code> versions of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.name_collisions.html#mv"><span class="id" title="definition">mv</span></a>()</span> (a Clang extension) have one mangled name.
+CodeGen gives each version its own symbol, and a resolver selects a version at
+run time. The parser merges the declaration of the <code>sse2</code> version with the
+definition of the <code>default</code> version, so without a check <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.name_collisions.html#mv"><span class="id" title="definition">mv</span></a>()</span> gets the body
+of the <code>default</code> version. cpp2v adds the version attribute to the link name,
+so the name has two link names and <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.name_collisions.html#mv"><span class="id" title="definition">mv</span></a>()</span> is dropped. 
+</div>
+<div class="code">
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="mv" class="idref" href="#mv"><span class="id" title="definition">mv</span></a> : <span class="id" title="inductive">name</span> := <span class="id" title="constructor">Nglobal</span> (<span class="id" title="definition">Nfunction</span> <span class="id" title="constructor">function_qualifiers.N</span> "mv" <span class="id" title="notation">[]</span>).<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="multiversion_dropped" class="idref" href="#multiversion_dropped"><span class="id" title="definition">multiversion_dropped</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.name_collisions.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.name_collisions.html#mv"><span class="id" title="definition">mv</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.decidable.html#bool_decide"><span class="id" title="definition">bool_decide</span></a> (<a class="idref" href="skylabs_brick.tests.name_collisions.html#mv"><span class="id" title="definition">mv</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2a78afea1eeed082be084d2a55e1605c"><span class="id" title="notation">∈</span></a> <a class="idref" href="skylabs_brick.tests.name_collisions.html#tu"><span class="id" title="definition">tu</span></a>.(<span class="id" title="projection">dropped_symbols</span>)) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">split</span>; <span class="id" title="keyword">vm_compute</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>
