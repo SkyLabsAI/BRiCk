@@ -61,6 +61,21 @@ Section variants.
     plan_c (Fexec tu ρ (Sasm a v i o c), K) = Aunsupported.
   Proof. reflexivity. Qed.
 
+  (** A temporary whose lifetime a declaration extends: no variant has a step
+      for it yet, as an lvalue or as an xvalue. *)
+
+  Example extended_temp_incomplete e o :
+    plan_i (Feval VCl tu ρ (Eextended_temp e Lvalue o), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example extended_temp_complete_lval e o :
+    plan_c (Feval VCl tu ρ (Eextended_temp e Lvalue o), K) = Aunsupported.
+  Proof. reflexivity. Qed.
+
+  Example extended_temp_complete_xval e o :
+    plan_c (Feval VCx tu ρ (Eextended_temp e Xvalue o), K) = Aunsupported.
+  Proof. reflexivity. Qed.
+
   (** Exceptions: only the complete machine throws. The incomplete machine
       loops at a throw-expression, and runs a try-block without its handlers
       ([wp_try]); the complete machine keeps them in a frame. *)

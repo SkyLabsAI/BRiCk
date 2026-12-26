@@ -1204,6 +1204,31 @@ Proof.
   abstract (by intros []).
 Defined.
 
+(** ** The owner of a lifetime-extended temporary
+
+    What keeps a temporary alive after its full-expression, when it is bound to
+    a reference (<https://eel.is/c++draft/class.temporary#6>) or, since C++23,
+    when it is in the initializer of a range-based <<for>>
+    (<https://eel.is/c++draft/class.temporary#7>). See [Eextended_temp] in
+    [core.v].
+
+    - [Automatic], [Static], [Thread]: the variable whose initializer contains
+      the temporary, by the storage duration of that variable. The variable can
+      be the reference itself, an object with the reference as a subobject, or
+      the hidden variable of a structured binding or of a range-based <<for>>.
+    - [Member]: the temporary comes from a default member initializer, and Clang
+      does not record the variable that this use of it initializes, if there is
+      one: it records the data member, or the variable of another use. This is
+      also the owner if the use is in the initializer of a variable that does
+      not keep the temporary alive, for example in a function argument. The
+      storage duration is then not known: it depends on the object that the
+      initializer is used for. *)
+Module temp_owner.
+  Variant t : Set := Automatic | Static | Thread | Member.
+  #[global] Instance: EqDecision t := ltac:(solve_decision).
+End temp_owner.
+#[global] Notation temp_owner := (temp_owner.t).
+
 (** ** The way an operator call is desugared *)
 Module operator_impl.
   Import UPoly.

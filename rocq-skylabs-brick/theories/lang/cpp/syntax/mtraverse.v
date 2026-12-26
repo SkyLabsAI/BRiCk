@@ -301,6 +301,7 @@ Module WithAlignment.
       | Edelete a g fn e t => Edelete a g <$> traverseN fn <*> traverseE e <*> traverseT t
       | Eandclean e => Eandclean <$> traverseE e
       | Ematerialize_temp e vc => Ematerialize_temp <$> traverseE e <*> mret vc
+      | Eextended_temp e vc owner => (fun e => Eextended_temp e vc owner) <$> traverseE e
       | Eatomic ao es t => Eatomic ao <$> traverse (T:=eta list) traverseE es <*> ET (traverseT t)
       | Estmt s t => Estmt <$> traverseS s <*> traverseT t
       | Eva_arg e t =>

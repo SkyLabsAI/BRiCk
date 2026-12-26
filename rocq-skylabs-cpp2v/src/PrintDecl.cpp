@@ -2233,6 +2233,7 @@ static fmt::Formatter &printVar(CoqPrinter &print, const VarDecl &decl,
         if (decl.getTLSKind() != VarDecl::TLS_None &&
             (isa<DecompositionDecl>(decl) || decl.isImplicit()))
             return cprint.printUnsupportedBindingInit(print, decl);
+        ClangPrinter::InitializedVar var(cprint, decl, e);
         return cprint.printInitAt(print, e, decl.getType());
     } else if (decl.getTemplateSpecializationKind() ==
                TemplateSpecializationKind::TSK_ImplicitInstantiation) {

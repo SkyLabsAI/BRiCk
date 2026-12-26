@@ -4,8 +4,8 @@
 //
 // The backing array of a <<std::initializer_list>> is a temporary. Where that
 // temporary's lifetime ends with the enclosing full-expression, BRiCk supports
-// the conversion; where it is lifetime-extended (a "scope-extruded temporary")
-// it does not.
+// the conversion; where it is lifetime-extended, cpp2v prints an
+// [Eextended_temp], which has no rule yet.
 
 int sum(std::initializer_list<int> l) {
   int acc = 0;
@@ -48,7 +48,7 @@ int empty_list() {
   return (int)l.size();
 }
 
-// Unsupported: the backing array is lifetime-extended to match <<l>>.
+// No rule yet: the backing array is lifetime-extended to match <<l>>.
 int extended_temporary() {
   std::initializer_list<int> l = {1, 2, 3};
   return (int)l.size();

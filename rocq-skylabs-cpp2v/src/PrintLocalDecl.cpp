@@ -92,6 +92,7 @@ public:
 
         if (auto init = decl->getInit()) {
             print.some();
+            ClangPrinter::InitializedVar var(cprint, *decl, init);
             cprint.printInitAt(print, init, decl->getType(), names);
             print.end_ctor();
         } else {
@@ -140,6 +141,7 @@ public:
         // the compilers can give it less, for example with
         // <<__attribute__((aligned(1))) auto [x, y] = e;>>.
         if (decl->hasLocalStorage() && !cprint.underAlignedBinding(*decl)) {
+            ClangPrinter::InitializedVar var(cprint, *decl, decl->getInit());
             cprint.printExpr(print, decl->getInit(), names);
         } else {
             cprint.printUnsupportedBindingInit(print, *decl);
@@ -159,6 +161,7 @@ public:
                 auto init = var->getInit();
                 always_assert(init &&
                               "binding variables must have initializers");
+                ClangPrinter::InitializedVar holding(cprint, *var, init);
                 cprint.printExprAt(print, init, var->getType(), names);
             } else {
                 // If there is no holding variable, then there is no allocation

@@ -94,6 +94,7 @@ Proof.
      exact "Edelete" |
      exact "Eandclean" |
      exact "Ematerialize_temp" |
+     exact "Eextended_temp" |
      exact "Eatomic" |
      exact "Estmt" |
      exact "Eva_arg" |

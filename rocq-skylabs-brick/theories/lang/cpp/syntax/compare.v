@@ -576,6 +576,21 @@ Module new_cleanup.
   End compare.
 End new_cleanup.
 
+Module temp_owner.
+  Export preliminary.temp_owner.
+
+  Definition tag (x : temp_owner) : positive :=
+    match x with
+    | Automatic => 1
+    | Static => 2
+    | Thread => 3
+    | Member => 4
+    end.
+  Definition compare (x y : temp_owner) : comparison :=
+    Pos.compare (tag x) (tag y).
+End temp_owner.
+#[global] Instance temp_owner_compare : Compare temp_owner := temp_owner.compare.
+
 Module function_type.
 
   Definition compare {type : Set} (compareT : type -> type -> comparison)
@@ -1837,6 +1852,16 @@ Module Expr.
       compare_lex (compareE b1.(box_Ematerialize_temp_0) b2.(box_Ematerialize_temp_0)) $ fun _ =>
       ValCat.compare b1.(box_Ematerialize_temp_1) b2.(box_Ematerialize_temp_1).
 
+    Record box_Eextended_temp : Set := Box_Eextended_temp {
+      box_Eextended_temp_0 : Expr;
+      box_Eextended_temp_1 : ValCat;
+      box_Eextended_temp_2 : temp_owner;
+    }.
+    Definition box_Eextended_temp_compare (b1 b2 : box_Eextended_temp) : comparison :=
+      compare_lex (compareE b1.(box_Eextended_temp_0) b2.(box_Eextended_temp_0)) $ fun _ =>
+      compare_lex (ValCat.compare b1.(box_Eextended_temp_1) b2.(box_Eextended_temp_1)) $ fun _ =>
+      temp_owner.compare b1.(box_Eextended_temp_2) b2.(box_Eextended_temp_2).
+
     Record box_Eatomic : Set := Box_Eatomic {
       box_Eatomic_0 : AtomicOp;
       box_Eatomic_1 : list Expr;
@@ -1979,6 +2004,7 @@ Module Expr.
       | Edelete _ _ _ _ _ => 47
       | Eandclean _ => 48
       | Ematerialize_temp _ _ => 49
+      | Eextended_temp _ _ _ => 83
       | Eatomic _ _ _ => 50
       | Eva_arg _ _ => 51
       | Epseudo_destructor _ _ _ => 52
@@ -2037,6 +2063,7 @@ Module Expr.
       | 47 => box_Edelete
       | 48 => Expr
       | 49 => box_Ematerialize_temp
+      | 83 => box_Eextended_temp
       | 50 => box_Eatomic
       | 51 => box_Ederef
       | 52 => box_Epseudo_destructor
@@ -2140,6 +2167,7 @@ Module Expr.
       | Edelete a g fn e t => Box_Edelete a g fn e t
       | Eandclean e => e
       | Ematerialize_temp e vc => Box_Ematerialize_temp e vc
+      | Eextended_temp e vc owner => Box_Eextended_temp e vc owner
       | Eatomic op es t => Box_Eatomic op es t
       | Estmt s t => Box_Estmt s t
       | Eva_arg e t => Box_Ederef e t
@@ -2196,6 +2224,7 @@ Module Expr.
       | 47 => box_Edelete_compare
       | 48 => compareE
       | 49 => box_Ematerialize_temp_compare
+      | 83 => box_Eextended_temp_compare
       | 50 => box_Eatomic_compare
       | 51 => box_Ederef_compare
       | 52 => box_Epseudo_destructor_compare
@@ -2318,6 +2347,7 @@ Module Expr.
       | Edelete a g fn e t => COMP (Edelete a g fn e t)
       | Eandclean e => COMP (Eandclean e)
       | Ematerialize_temp e vc => COMP (Ematerialize_temp e vc)
+      | Eextended_temp e vc owner => COMP (Eextended_temp e vc owner)
 
       | Eatomic op es t => COMP (Eatomic op es t)
       | Eva_arg e t => COMP (Eva_arg e t)

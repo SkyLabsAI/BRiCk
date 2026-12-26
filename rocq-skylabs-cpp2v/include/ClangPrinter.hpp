@@ -274,6 +274,41 @@ public:
     // restores the set.
     void placePrvalue(const clang::Expr *e, const clang::QualType &object);
 
+    // The variable whose initializer is being printed, if any (also the hidden
+    // variable of a structured binding). Clang shares the nodes of a nested
+    // default member initializer between its uses, and each use can change
+    // the declaration that extends a temporary in them: the declaration says
+    // what destroys the temporary only if it is this one. See
+    // [InitializedVar].
+    const clang::VarDecl *initializedVar{nullptr};
+
+    // The uses of default member initializers in the initializer of
+    // [initializedVar] whose temporaries that variable extends. The initializer
+    // can have other uses that share the nodes. For example, with
+    // <<struct D { const int &r = 5; }; struct N { D d{}; };>>:
+    //
+    //   static Arg t{N{}, g(N{})}; // The first <<N{}>> binds to a reference
+    //                              // member of [t], so its <<d{}>> is here.
+    //
+    // The argument of <<g>> does not live as long as [t], so its <<d{}>> is not
+    // here. [PrintExpr::VisitCXXDefaultInitExpr] clears [initializedVar] there.
+    llvm::SmallPtrSet<const clang::Expr *, 8> extendedDefaultInits;
+
+    // Sets the two fields above while the initializer [init] of [var] is
+    // printed.
+    class InitializedVar {
+        ClangPrinter &cprint;
+        const clang::VarDecl *var;
+        llvm::SmallPtrSet<const clang::Expr *, 8> inits;
+
+    public:
+        InitializedVar(ClangPrinter &cprint, const clang::VarDecl &var,
+                       const clang::Expr *init);
+        ~InitializedVar();
+        InitializedVar(const InitializedVar &) = delete;
+        InitializedVar &operator=(const InitializedVar &) = delete;
+    };
+
     // Set while printing a name: C++ identifies types that differ only in
     // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
     // them without [Trealigned].

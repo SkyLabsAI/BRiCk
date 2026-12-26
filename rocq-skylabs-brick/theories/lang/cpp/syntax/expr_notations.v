@@ -629,6 +629,11 @@ Module ExprNotations.
          ( in custom CPP_expr at level 0
          , e custom CPP_expr at level 200
          , only printing).
+  Notation "e"
+      := (Eextended_temp e _ _)
+         ( in custom CPP_expr at level 0
+         , e custom CPP_expr at level 200
+         , only printing).
 
   (* TODO (JH): [Eatomic] *)
 

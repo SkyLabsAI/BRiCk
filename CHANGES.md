@@ -10,6 +10,22 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2027.01.01: `cpp2v` prints each temporary that a declaration keeps alive
+([class.temporary]/6), for example the one in `const S &s = S{6};`, as the new
+expression `Eextended_temp e vc owner`. Before, it printed `Eunsupported
+"MaterializeTemporaryExpr"`. `owner` says what destroys the temporary: a
+variable with automatic, static or thread storage duration
+(`temp_owner.Automatic`, `temp_owner.Static`, `temp_owner.Thread`), or
+`temp_owner.Member` for a temporary of a default member initializer when Clang
+does not record the variable of that use. The logic has no rule for the node
+yet, so proofs that reach it are stuck, and `supported.v` reports it as
+unsupported in the body of a function. Functions that match on all
+constructors of `Expr` need a new case.
+
+The alignment of these temporaries is checked as for `Ematerialize_temp`. `cpp2v`
+also accepts some references to over-aligned class types that it printed as
+unsupported before, for example through a default member initializer.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and

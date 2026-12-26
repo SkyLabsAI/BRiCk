@@ -2509,8 +2509,8 @@ Module Type EXPR_RULES
        These rules destroy every temporary of [e], which is wrong for
        temporaries whose lifetime is extended
        (<https://eel.is/c++draft/class.temporary#6>). They are sound only
-       because cpp2v emits [Eunsupported] for those; supporting lifetime
-       extension requires revisiting them.
+       because no rule evaluates [Eextended_temp], the node for those;
+       supporting lifetime extension requires revisiting them.
      *)
     Axiom wp_lval_clean : forall e Q,
           wp_lval e (fun p frees => interp frees $ Q p FreeTemps.id)
@@ -2811,8 +2811,7 @@ Module Type EXPR_RULES
         NOTE this covers only backing arrays whose lifetime ends with the
         enclosing full-expression. The lifetime-extended case, e.g.
         <<std::initializer_list<int> il = {1,2,3};>>, additionally requires
-        scope-extruded temporaries, which BRiCk does not yet have; cpp2v emits
-        [Eunsupported] for those. *)
+        rules for [Eextended_temp], which BRiCk does not yet have. *)
     Axiom wp_init_initlist_std : forall cls (base : ptr) cv ty backing aety (n : N) Q,
         decompose_type ty = (cv, Tnamed cls) ->
         drop_qualifiers (drop_reference (type_of backing)) = Tarray aety n ->
