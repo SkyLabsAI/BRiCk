@@ -15,7 +15,8 @@ Compiling the generated Coq files.
           ("B::~B()"%cpp_name, Some Defaulted);
           ("A::~A()"%cpp_name, Some Defaulted)]
        : list (obj_name * option (OrDefault Stmt))
-       = [("T::~T()"%cpp_name, Some Defaulted); ("M::~M()"%cpp_name, None);
+       = [("local()::L::~L()"%cpp_name, Some Defaulted);
+          ("T::~T()"%cpp_name, Some Defaulted); ("M::~M()"%cpp_name, None);
           ("B::~B()"%cpp_name, Some Defaulted);
           ("A::~A()"%cpp_name, Some Defaulted)]
        : list (obj_name * option (OrDefault Stmt))

@@ -439,7 +439,9 @@ Example clone_base_label_unsupported :
 Proof. vm_compute. reflexivity. Qed.
 
 (** clang gives the label of a destructor to its deleting variant too, so
-    <<delete p>> does not call [L::operator delete]. *)
+    <<delete p>> does not call [L::operator delete]. The copy constructor of
+    [L] is not trivial and the unit does not use it. Without elaboration it
+    has no body, so the check also reports it. *)
 cpp.prog dtor_label flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   struct L {
     virtual ~L() __asm__("ldtor");
@@ -450,7 +452,8 @@ cpp.prog dtor_label flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
 }}.
 
 Example dtor_label_unsupported :
-  link_check [dtor_label] = [Lunsupported_link_name "L::~L()" "ldtor"].
+  link_check [dtor_label] =
+    [Lmissing_definition "L::L(const L&)"; Lunsupported_link_name "L::~L()" "ldtor"].
 Proof. vm_compute. reflexivity. Qed.
 
 (** Unit [dropped_static] has two internal functions with one name, so the

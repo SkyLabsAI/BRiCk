@@ -27,4 +27,10 @@ Compiling the generated Coq files.
        : list (obj_name * string)
        = [("Q::Q(Q&&)"%cpp_name, "none"); ("Q::Q(const Q&)"%cpp_name, "none")]
        : list (obj_name * string)
+       = [("N2::operator=(N2&&)"%cpp_name, "none");
+          ("N2::operator=(const N2&)"%cpp_name, "none");
+          ("N2::N2(N2&&)"%cpp_name, "none");
+          ("N2::N2(const N2&)"%cpp_name, "none");
+          ("N2::N2()"%cpp_name, "CompilerProvided")]
+       : list (obj_name * string)
   Success!

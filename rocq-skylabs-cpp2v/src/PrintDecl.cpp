@@ -1415,8 +1415,8 @@ static bool isDefaultedUnionCopyOrMove(const CXXMethodDecl &decl) {
 /// size, and an enclosing object can place other subobjects in the
 /// difference; clang then copies only the data size. Such unions get no
 /// body, so neither the AST's no-op nor the logic's copy applies.
-static bool hasPotentiallyOverlappingField(const CXXMethodDecl &decl) {
-    for (auto f : decl.getParent()->fields())
+static bool hasPotentiallyOverlappingField(const CXXRecordDecl &decl) {
+    for (auto f : decl.fields())
         if (f->isPotentiallyOverlapping())
             return true;
     return false;
@@ -1453,8 +1453,8 @@ static bool hasConstSubobject(QualType type) {
 /// the logic cannot describe a member that is not `const` but has a `const`
 /// subobject (an array of `const` elements, or a class with `const`
 /// members). Such unions get no body.
-static bool hasFieldWithNestedConst(const CXXMethodDecl &decl) {
-    for (auto f : decl.getParent()->fields()) {
+static bool hasFieldWithNestedConst(const CXXRecordDecl &decl) {
+    for (auto f : decl.fields()) {
         auto type = f->getType().getCanonicalType();
         // An array of `const` elements is not `const` in the logic: the
         // qualifier is on its element type.
@@ -1465,21 +1465,44 @@ static bool hasFieldWithNestedConst(const CXXMethodDecl &decl) {
     return false;
 }
 
-/// Print the body of a union's defaulted copy/move operation.
+/// Print the body of a defaulted special member that clang did not define.
+/// cpp2v tries to define every such member at the end of the translation
+/// unit (see `ToCoqConsumer::defineDeferredDefaults`), so its definition is
+/// ill-formed here, or cpp2v did not try it (for example, in a class that is
+/// local to a function).  `Defaulted` has the meaning of the definition, so
+/// print no body.  Two exceptions keep `Defaulted`:
+/// - A trivial member.  Its definition is always well-formed.  Clang never
+///   defines a trivial default constructor or destructor, even when the
+///   program uses it, and the semantics needs the `Defaulted` body of a
+///   destructor to destroy an object.
+/// - A member in a template.  It has no definition yet, and `Defaulted` only
+///   says that it is defaulted.
+static fmt::Formatter &printUndefinedDefault(CoqPrinter &print,
+                                             const FunctionDecl &decl) {
+    if (decl.isTrivial() || decl.isDependentContext())
+        return print.output() << "(Some Defaulted)";
+    return print.none();
+}
+
+/// Print the body of a union's defaulted copy/move operation.  The checks of
+/// the members come first, so that they also apply to a trivial operation
+/// that clang did not define.
 static fmt::Formatter &printDefaultedUnionCopyOrMove(CoqPrinter &print,
                                                      const CXXMethodDecl &decl,
                                                      ClangPrinter &cprint) {
-    if (hasPotentiallyOverlappingField(decl)) {
+    if (hasPotentiallyOverlappingField(*decl.getParent())) {
         unsupported(cprint, loc::of(decl),
                     "copy/move of a union with a [[no_unique_address]] member");
         return print.none();
     }
-    if (hasFieldWithNestedConst(decl)) {
+    if (hasFieldWithNestedConst(*decl.getParent())) {
         unsupported(cprint, loc::of(decl),
                     "copy/move of a union with a member that is not const "
                     "but has a const subobject");
         return print.none();
     }
+    if (!decl.hasBody())
+        return printUndefinedDefault(print, decl);
     return print.output() << "(Some Defaulted)";
 }
 
@@ -1584,7 +1607,7 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
         guard::ctor _(print, orDefaultBodyCtorName(decl));
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
@@ -1725,7 +1748,7 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
         printInitializerList(print, decl, cprint) << fmt::tuple_sep;
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
@@ -1768,7 +1791,7 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
         guard::ctor _(print, "UserDefined");
         return cprint.printStmt(print, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
-        return print.output() << "(Some Defaulted)";
+        return printUndefinedDefault(print, decl);
     } else {
         return print.none();
     }
@@ -2181,6 +2204,20 @@ public:
         declaring the member, so we only catch reference members.
         */
         bool printed = false;
+        // A trivial member has a [Defaulted] body (see <<parser.v>>).  The
+        // logic does not support the copy/move operations of some unions
+        // (see `printDefaultedUnionCopyOrMove`), so they are never trivial
+        // here.
+        bool unsupported_union =
+            decl.isUnion() && (hasPotentiallyOverlappingField(decl) ||
+                               hasFieldWithNestedConst(decl));
+        auto trivial = [&](bool is_trivial) {
+            print.output() << fmt::nbsp;
+            print.boolean(is_trivial);
+        };
+        auto trivial_copy = [&](bool is_trivial) {
+            trivial(is_trivial && !unsupported_union);
+        };
         auto nextImplicit = [&] {
             if (printed && print.templates())
                 print.cons();
@@ -2200,6 +2237,7 @@ public:
             guard::ctor _{print, "Oimplicit_copy_ctor"};
             cprint.printName(print, decl) << fmt::nbsp;
             print.boolean(decl.hasCopyConstructorWithConstParam());
+            trivial_copy(decl.hasTrivialCopyConstructor());
         }
         if (!move_ctor && decl.needsImplicitMoveConstructor() &&
             !decl.defaultedMoveConstructorIsDeleted()) {
@@ -2207,6 +2245,7 @@ public:
             guard::ctor _{print, "Oimplicit_move_ctor"};
             cprint.printName(print, decl) << fmt::nbsp;
             print.boolean(false);
+            trivial_copy(decl.hasTrivialMoveConstructor());
         }
         if (!copy_assign && decl.needsImplicitCopyAssignment() &&
             !decl.hasUserDeclaredCopyConstructor() &&
@@ -2215,18 +2254,21 @@ public:
             guard::ctor _{print, "Oimplicit_copy_assign"};
             cprint.printName(print, decl) << fmt::nbsp;
             print.boolean(decl.hasCopyAssignmentWithConstParam());
+            trivial_copy(decl.hasTrivialCopyAssignment());
         }
         if (!move_assign && decl.needsImplicitMoveAssignment() &&
             decl.hasSimpleMoveAssignment()) {
             nextImplicit();
             guard::ctor _{print, "Oimplicit_move_assign"};
             cprint.printName(print, decl);
+            trivial_copy(decl.hasTrivialMoveAssignment());
         }
         if (!dtor && decl.needsImplicitDestructor() &&
             !decl.defaultedDestructorIsDeleted()) {
             nextImplicit();
             guard::ctor _{print, "Oimplicit_dtor"};
             cprint.printName(print, decl);
+            trivial(decl.hasTrivialDestructor());
         }
         return printed;
     }

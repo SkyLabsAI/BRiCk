@@ -427,6 +427,50 @@ Example deleted_header_sub_module_deleted_elaborated :
   bool_decide (sub_module deleted_header deleted_elaborated) = true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** * Copy/move placeholders of unions
+
+    The logic does not support the copy/move operations of a union with a
+    <<[[no_unique_address]]>> member, or with a member that is not [const]
+    but has a [const] subobject.  cpp2v prints no body for them when clang
+    declares them (see <<union_copy_bodies.t>> in the cpp2v tests), and their
+    placeholders have no body either.  The copy/move placeholders of the other
+    unions are trivial, so they have a [Defaulted] body. *)
+
+#[duplicates(error)]
+cpp.prog union_header prog cpp:{{
+  struct E { E() = default; int a; private: char b; };
+  struct P { const int i; int j; };
+  union U { int a; char b; };
+  union K { const int a; };
+  union N { [[no_unique_address]] E e; int i; };  // overlapping member
+  union A { const int a[2]; int x; };             // array of const elements
+  union Q { P p; int x; };                        // class with a const member
+}}.
+
+(** The constructor [n] is a placeholder with a [Defaulted] body
+    ([defaulted = true]) or with no body ([defaulted = false]). *)
+Definition ctor_placeholder (tu : translation_unit) (defaulted : bool) (n : name) : bool :=
+  match tu.(symbols) !! n with
+  | Some (Oconstructor c) =>
+    match c.(c_body) with
+    | Some Defaulted => defaulted
+    | None => negb defaulted
+    | Some _ => false
+    end
+  | _ => false
+  end.
+
+Example union_placeholders_defaulted :
+  forallb (ctor_placeholder union_header true)
+    ["U::U(const U&)"; "U::U(U&&)"; "K::K(const K&)"; "K::K(K&&)"]%cpp_name = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example union_placeholders_no_body :
+  forallb (ctor_placeholder union_header false)
+    ["N::N(const N&)"; "N::N(N&&)"; "A::A(const A&)"; "A::A(A&&)";
+     "Q::Q(const Q&)"; "Q::Q(Q&&)"]%cpp_name = true.
+Proof. vm_compute. reflexivity. Qed.
+
 (** * Agreement with elaboration
 
     A regression test for the deletion checks above, which rely on clang
@@ -441,10 +485,9 @@ Proof. vm_compute. reflexivity. Qed.
     member that elaboration declares and does not delete, so a rule that clang
     stops recording (e.g. after an LLVM upgrade) shows up here.
 
-    Known gap: clang decides whether a default constructor is deleted only
-    when declaring it, so the header still has placeholders for the deleted
-    default constructors that are not due to reference members (marked [gap]
-    below). *)
+    Clang decides whether a default constructor is deleted only when
+    declaring it, so cpp2v declares the implicit default constructors, also
+    without elaboration. *)
 
 #[duplicates(error)]
 cpp.prog agree_header prog cpp:{{
@@ -487,7 +530,7 @@ cpp.prog agree_header prog cpp:{{
   struct MV { M1 m; };                           // member with deleted move
   struct DD { ~DD() = delete; };
   struct X1 { DD d; };                           // member with deleted destructor;
-                                                 // gap: its default ctor too
+                                                 // its default ctor too
   struct ND { ~ND() {} };
   union X2 { ND n; int i; };                     // non-trivial variant destructor
 
@@ -498,16 +541,16 @@ cpp.prog agree_header prog cpp:{{
   struct D9 { R2 m; };                           // ... bound by R2(): not deleted
   struct F0 { F0() {} };
   struct D3b { const F0 f; };                    // const-default-constructible
-  struct D2 { const int c; };                    // gap: const non-class member
-  struct D3 { const P0 p; };                     // gap: not const-default-constructible
+  struct D2 { const int c; };                    // const non-class member
+  struct D3 { const P0 p; };                     // not const-default-constructible
   struct G0 { G0(int); };
-  struct D5 { G0 g; };                           // gap: member without default ctor
-  struct D6 : G0 { };                            // gap: base without default ctor
-  union D7 { const int a; const int b; };        // gap: all variant members const
+  struct D5 { G0 g; };                           // member without default ctor
+  struct D6 : G0 { };                            // base without default ctor
+  union D7 { const int a; const int b; };        // all variant members const
   struct H0 { H0() {} };
-  union D8 { H0 h; int i; };                     // gap: non-trivial variant member
+  union D8 { H0 h; int i; };                     // non-trivial variant member
   struct PD { private: ~PD(); };
-  struct D10 { PD p; };                          // gap: inaccessible member dtor
+  struct D10 { PD p; };                          // inaccessible member dtor
 }}.
 
 #[duplicates(error), elaborate]
@@ -551,7 +594,7 @@ cpp.prog agree_elaborated prog cpp:{{
   struct MV { M1 m; };                           // member with deleted move
   struct DD { ~DD() = delete; };
   struct X1 { DD d; };                           // member with deleted destructor;
-                                                 // gap: its default ctor too
+                                                 // its default ctor too
   struct ND { ~ND() {} };
   union X2 { ND n; int i; };                     // non-trivial variant destructor
 
@@ -562,16 +605,16 @@ cpp.prog agree_elaborated prog cpp:{{
   struct D9 { R2 m; };                           // ... bound by R2(): not deleted
   struct F0 { F0() {} };
   struct D3b { const F0 f; };                    // const-default-constructible
-  struct D2 { const int c; };                    // gap: const non-class member
-  struct D3 { const P0 p; };                     // gap: not const-default-constructible
+  struct D2 { const int c; };                    // const non-class member
+  struct D3 { const P0 p; };                     // not const-default-constructible
   struct G0 { G0(int); };
-  struct D5 { G0 g; };                           // gap: member without default ctor
-  struct D6 : G0 { };                            // gap: base without default ctor
-  union D7 { const int a; const int b; };        // gap: all variant members const
+  struct D5 { G0 g; };                           // member without default ctor
+  struct D6 : G0 { };                            // base without default ctor
+  union D7 { const int a; const int b; };        // all variant members const
   struct H0 { H0() {} };
-  union D8 { H0 h; int i; };                     // gap: non-trivial variant member
+  union D8 { H0 h; int i; };                     // non-trivial variant member
   struct PD { private: ~PD(); };
-  struct D10 { PD p; };                          // gap: inaccessible member dtor
+  struct D10 { PD p; };                          // inaccessible member dtor
 }}.
 
 Definition only_in (tu tu' : translation_unit) : list name :=
@@ -583,9 +626,7 @@ Example agree_elaborated_only :
   only_in agree_elaborated agree_header = [].
 Proof. vm_compute. reflexivity. Qed.
 
-(* The only extra placeholders are the known gaps *)
+(* No extra placeholders *)
 Example agree_header_only :
-  only_in agree_header agree_elaborated =
-  ["D10::D10()"; "D2::D2()"; "D3::D3()"; "D5::D5()"; "D6::D6()"; "D7::D7()";
-   "D8::D8()"; "X1::X1()"]%cpp_name.
+  only_in agree_header agree_elaborated = [].
 Proof. vm_compute. reflexivity. Qed.

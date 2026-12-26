@@ -4,23 +4,25 @@
  * See the LICENSE-BedRock file in the repository root for details.
  *)
 
-(** A struct's defaulted copy or move constructor that the translation unit
-    does not use has a [Defaulted] body, and [wp_ctor] runs the initializer
-    list [defaulted_copy.inits] (see <<syntax/translation_unit.v>>). With
-    elaboration, clang defines the constructor and cpp2v prints clang's
-    initializer list. The tests below check that the two lists are equal, and
-    that [defaulted_copy.inits] is [None] in the cases it does not support. *)
+(** For a struct's defaulted copy or move constructor with a [Defaulted]
+    body, [wp_ctor] runs the initializer list [defaulted_copy.inits] (see
+    <<syntax/translation_unit.v>>). cpp2v defines every defaulted special
+    member that it can, in every mode, and prints clang's initializer list.
+    The tests below compute [defaulted_copy.inits] for these constructors and
+    check that it is equal to clang's list, and that it is [None] in the cases
+    it does not support. *)
 
 Require Import skylabs.lang.cpp.parser.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
 
-(** The initializer list that [wp_ctor] runs for the [Defaulted] constructor
-    [n]. *)
+(** The initializer list that [wp_ctor] runs for the defaulted constructor
+    [n], if its body is [Defaulted]. The list does not depend on the body. *)
 Definition synth (tu : translation_unit) (n : name) : option (list Initializer) :=
   match tu.(symbols) !! n with
   | Some (Oconstructor c) =>
     match c.(c_body), tu.(types) !! c.(c_class) with
-    | Some Defaulted, Some (Gstruct s) => defaulted_copy.inits tu c.(c_class) s c.(c_params)
+    | Some (Defaulted | CompilerProvided _), Some (Gstruct s) =>
+      defaulted_copy.inits tu c.(c_class) s c.(c_params)
     | _, _ => None
     end
   | _ => None
@@ -37,10 +39,12 @@ Definition elaborated (tu : translation_unit) (n : name) : option (list Initiali
   | _ => None
   end.
 
-(** [Defaulted] in [tu], with a body in [tu'] *)
+(** Defaulted in [tu] ([Defaulted] or clang's body), with clang's body in
+    [tu']. *)
 Definition defaulted_and_defined (tu tu' : translation_unit) (n : name) : bool :=
   match tu.(symbols) !! n, elaborated tu' n with
-  | Some (Oconstructor c), Some _ => if c.(c_body) is Some Defaulted then true else false
+  | Some (Oconstructor c), Some _ =>
+    match c.(c_body) with Some (Defaulted | CompilerProvided _) => true | _ => false end
   | _, _ => false
   end.
 
@@ -50,7 +54,7 @@ Definition agree (tu tu' : translation_unit) (n : name) : bool :=
   bool_decide (is_Some (synth tu n)) &&
   bool_decide (synth tu n = elaborated tu' n).
 
-(** Unsupported: the constructor is [Defaulted] and clang defines it, but
+(** Unsupported: the constructor is defaulted and clang defines it, but
     [defaulted_copy.inits] is [None]. *)
 Definition unsupported (tu tu' : translation_unit) (n : name) : bool :=
   defaulted_and_defined tu tu' n && bool_decide (synth tu n = None).
@@ -337,7 +341,7 @@ Example unsatisfied_not_printed :
      "SE<char>::he()"; "SE<char>::nc()"; "SE<char>::nb()"]%cpp_name = true.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Every [Defaulted] constructor of [noelab] that has a synthesized list and
+(** Every defaulted constructor of [noelab] that has a synthesized list and
     a definition in [elab] has the same list as clang. This also covers the
     constructors that the lists above do not name. *)
 Definition sweep (tu tu' : translation_unit) : bool :=
