@@ -1,0 +1,461 @@
+(*
+ * Copyright (c) 2026 SkyLabs AI, Inc.
+ * This software is distributed under the terms of the BedRock Open-Source License.
+ * See the LICENSE-BedRock file in the repository root for details.
+ *)
+
+(** * The two variants of the machine of [model/opsem/machine.v]
+
+Claude wrote this file.
+
+Each example computes the action of one configuration ([plan]), or gives the
+steps of one action ([run]), for the incomplete machine
+([incomplete_machine], [complete = false]) and for the complete machine
+([complete_machine], [complete = true]). There is at least one example for
+each kind of place where the incomplete machine loops:
+
+- C++ behavior that no variant models ([Agap]);
+- C++ behavior that only the complete machine models ([Adiff]);
+- an AST that is not well typed ([Atyped]);
+- resource exhaustion (the same loop in the two variants);
+- code without a body ([enter_code]);
+- a step that the memory decides ([or_incomplete]);
+- a state that the machine does not expect.
+
+The examples have no proof script that uses the logic: [reflexivity] and
+[done] show that the two variants are terms that compute. *)
+Require Import skylabs.prelude.base.
+Require Import skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.semantics.
+Require Import skylabs.lang.cpp.logic.
+Require Import skylabs.lang.cpp.logic.dispatch.
+Require Import skylabs.lang.cpp.model.opsem.machine.
+
+#[local] Open Scope free_scope.
+
+Section variants.
+  Context {MM : MachineMem} (σ : genv).
+  Context (tu : translation_unit) (ρ : region) (K : list frame).
+
+  #[local] Notation plan_i := (plan (CF:=incomplete_machine) σ) (only parsing).
+  #[local] Notation plan_c := (plan (CF:=complete_machine) σ) (only parsing).
+  #[local] Notation run_i := (run (CF:=incomplete_machine) σ) (only parsing).
+  #[local] Notation run_c := (run (CF:=complete_machine) σ) (only parsing).
+
+  (** ** The default variant is the incomplete machine *)
+
+  Example default_variant : plan σ = plan_i.
+  Proof. reflexivity. Qed.
+
+  (** ** C++ behavior that no variant models
+
+      An <<asm>> statement: the incomplete machine loops. The complete
+      machine stops.
+      The stop is not a loop, not a result, and not the
+      action of undefined behavior ([Astuck]). *)
+
+  Example asm_incomplete a v i o c : plan_i (Fexec tu ρ (Sasm a v i o c), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example asm_complete a v i o c :
+    plan_c (Fexec tu ρ (Sasm a v i o c), K) = Aunsupported.
+  Proof. reflexivity. Qed.
+
+  (** <<goto>>: only the complete machine has steps. A jump forward finds
+      the statement with the label in the block; the frame of a label that
+      the block went past runs the block again from it. *)
+
+  Example goto_incomplete : plan_i (Fexec tu ρ (Sgoto "l"%pstring), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example goto_complete :
+    plan_c (Fexec tu ρ (Sgoto "l"%pstring), K) = Atau (Fret (Rstmt (Goto "l"%pstring)), K).
+  Proof. reflexivity. Qed.
+
+  Example goto_forward s :
+    plan_c (Fret (Rstmt (Goto "l"%pstring)),
+            KFseq tu ρ [Sbreak; Slabeled "l"%pstring s] :: K) =
+    Atau (Fblock tu ρ [Slabeled "l"%pstring s], K).
+  Proof. reflexivity. Qed.
+
+  Example goto_backward ss :
+    plan_c (Fret (Rstmt (Goto "l"%pstring)), KFlabels tu ρ ["l"%pstring] ss :: K) =
+    Atau (Fblock tu ρ ss, K).
+  Proof. reflexivity. Qed.
+
+  Example block_frames_incomplete s ss :
+    plan_i (Fblock tu ρ (Slabeled "l"%pstring (Sexpr s) :: ss), K) =
+    Atau (Fexec tu ρ (Slabeled "l"%pstring (Sexpr s)), KFseq tu ρ ss :: K).
+  Proof. reflexivity. Qed.
+
+  Example unsupported_focus : plan_c (Funsupported, K) = Aunsupported.
+  Proof. reflexivity. Qed.
+
+  Example unsupported_no_step c m c' m' : ~ run_c Aunsupported c m c' m'.
+  Proof. by case. Qed.
+
+  Example unsupported_is_not_stuck : Aunsupported <> Astuck.
+  Proof. by []. Qed.
+
+  (** ** C++ behavior that only the complete machine models *)
+
+  (** <<int *p{};>>: the null pointer. *)
+  Example null_init_incomplete :
+    plan_i (Feval VCo tu ρ (Einitlist nil None (Tptr Tint)), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example null_init_complete :
+    plan_c (Feval VCo tu ρ (Einitlist nil None (Tptr Tint)), K) =
+    Atyped (CF:=complete_machine) (has_type_prop (Vptr nullptr) (Tptr Tint))
+      (Fret (Rval (Vptr nullptr) 1), K).
+  Proof. reflexivity. Qed.
+
+  (** <<double{e}>>: the value of [e]. *)
+  Example float_init_incomplete e :
+    type_of e = Tdouble ->
+    plan_i (Feval VCo tu ρ (Einitlist (e :: nil) None Tdouble), K) = Aloop.
+  Proof. move=> He. by rewrite /= /static_ok /= He. Qed.
+
+  Example float_init_complete e :
+    type_of e = Tdouble ->
+    plan_c (Feval VCo tu ρ (Einitlist (e :: nil) None Tdouble), K) =
+    Atau (Feval VCo tu ρ e, K).
+  Proof. move=> He. by rewrite /= /static_ok /= /Adiff /ty_eq /= He. Qed.
+
+  (** The end of a function whose result type is <<const void>>. *)
+  Example const_void_incomplete :
+    plan_i (Fret Rdone, KFcallee (Tqualified QC Tvoid) Normal :: K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example const_void_complete :
+    plan_c (Fret Rdone, KFcallee (Tqualified QC Tvoid) Normal :: K) =
+    Aalloc Tvoid (fun p => (Fret Rdone, KFcallee (Tqualified QC Tvoid) (ReturnVal p) :: K)).
+  Proof. reflexivity. Qed.
+
+  (** A user-defined conversion as the initializer of a class object: the
+      initializer is the operand. *)
+  Example init_cast_incomplete ty p e :
+    plan_i (Finit tu ρ ty p (Ecast Cuser e), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example init_cast_complete ty p e :
+    plan_c (Finit tu ρ ty p (Ecast Cuser e), K) = Atau (Finit tu ρ ty p e, K).
+  Proof. reflexivity. Qed.
+
+  (** The destruction of a <<const>> object of class type: the object
+      becomes mutable, then it is destroyed as an object of the class. *)
+  Example const_destroy_incomplete cls p :
+    plan_i (Ffree tu (FreeTemps.delete None (Tqualified QC (Tnamed cls)) p), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example const_destroy_complete cls p :
+    plan_c (Ffree tu (FreeTemps.delete None (Tqualified QC (Tnamed cls)) p), K) =
+    Atau (Fconst (cQp.const 1) (cQp.mut 1) p (Tnamed cls),
+          KFthen (Ffree tu (FreeTemps.delete None (Tnamed cls) p)) :: K).
+  Proof. reflexivity. Qed.
+
+  (** The change of constness of the parts of an object, one part at a
+      time. *)
+  Example const_each_complete from to q ty parts :
+    plan_c (Fconst_each from to ((q, ty) :: parts), K) =
+    Atau (Fconst from to q ty, KFthen (Fconst_each from to parts) :: K).
+  Proof. reflexivity. Qed.
+
+  (** <<return x;>> where the copy of [x] can be elided: the machine does
+      not elide it. *)
+  Example nrvo_incomplete x e : plan_i (Fexec tu ρ (Sreturn_nrvo x e), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example nrvo_complete x e :
+    plan_c (Fexec tu ρ (Sreturn_nrvo x e), K) = Atau (Fexec tu ρ (Sreturn (Some e)), K).
+  Proof. reflexivity. Qed.
+
+  (** A builtin function: the read of the argument objects, the value, a
+      new result object. No value is undefined behavior. *)
+  Definition expect : Func :=
+    Build_Func Tlong [("a"%pstring, Tlong); ("b"%pstring, Tlong)] CC_C Ar_Definite
+      exception_spec.MayThrow nil (Some (Builtin "__builtin_expect"%pstring)).
+
+  Example builtin_incomplete p1 p2 :
+    enter_code (CF:=incomplete_machine) σ (Ofunction expect) [p1; p2] K = (Floop, K).
+  Proof. reflexivity. Qed.
+
+  Example builtin_complete p1 p2 :
+    enter_code (CF:=complete_machine) σ (Ofunction expect) [p1; p2] K =
+    (Fbuiltin BOfirst Tlong [(Tlong, p1); (Tlong, p2)] nil, K).
+  Proof. reflexivity. Qed.
+
+  Example builtin_value v1 v2 c' m :
+    run_c (plan_c (Fbuiltin BOfirst Tlong nil [v2; v1], K)) (Fbuiltin BOfirst Tlong nil [v2; v1], K) m c' m <->
+    c' = (Fbuiltin_res Tlong v1, K).
+  Proof.
+    split.
+    - by move=> [[v [-> ->]] _].
+    - move=> ->. split; last done. by exists v1.
+  Qed.
+
+  Example ctz_zero_is_undefined v : ~ m_builtin σ (BOctz int_rank.Iint) [Vint 0] v.
+  Proof. by move=> [? _]. Qed.
+
+  Example unreachable_is_undefined v : ~ m_builtin σ BOunreachable nil v.
+  Proof. exact id. Qed.
+
+  (** ** An AST that is not well typed *)
+
+  (** An integer literal at a pointer type: the static check fails. *)
+  Example ill_typed_incomplete :
+    plan_i (Feval VCo tu ρ (Eint 5 (Tptr Tint)), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example ill_typed_complete :
+    plan_c (Feval VCo tu ρ (Eint 5 (Tptr Tint)), K) = Aunsupported.
+  Proof. reflexivity. Qed.
+
+  (** An integer literal: the value must have the type. The incomplete
+      machine assumes it ([Aassume]: a loop if it does not hold). The
+      complete machine stops ([Funsupported]) if it does not hold. *)
+  Example literal_incomplete :
+    plan_i (Feval VCo tu ρ (Eint 5 Tint), K) =
+    Aassume (has_type_prop (Vint 5) Tint) (Fret (Rval (Vint 5) 1), K).
+  Proof. reflexivity. Qed.
+
+  Example literal_complete :
+    plan_c (Feval VCo tu ρ (Eint 5 Tint), K) =
+    Acheck (has_type_prop (Vint 5) Tint) (Fret (Rval (Vint 5) 1), K).
+  Proof. reflexivity. Qed.
+
+  Example check_stop_complete (φ : Prop) c c1 m :
+    ~ φ -> run_c (Acheck φ c1) c m (Funsupported, c1.2) m.
+  Proof. by right. Qed.
+
+  Example assume_loop_incomplete (φ : Prop) c c1 m :
+    ~ φ -> run_i (Aassume φ c1) c m c m.
+  Proof. by right. Qed.
+
+  (** ** New-expressions and delete-expressions
+
+      The complete machine has steps for the functions of the C++ runtime
+      that allocate and deallocate storage, and for the delete-expression of
+      one object. *)
+
+  Example alloc_storage_loop n k c m : run_c (Aalloc_storage AKnew n k) c m c m.
+  Proof. by right. Qed.
+
+  Example delete_null_complete ty free :
+    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu ty :: K) =
+    Atau (Fret (Rval Vundef free), K).
+  Proof. by rewrite /plan /= bool_decide_true. Qed.
+
+  Example delete_incomplete fn e ty :
+    plan_i (Feval VCo tu ρ (Edelete false false fn e ty), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example end_new_complete ty p f :
+    plan_c (Fend_new ty p f, K) = Aend_new ty p (f, K).
+  Proof. reflexivity. Qed.
+
+  (** A new-expression for an array: the bound first ([KFnew_bound]). A
+      negative bound throws an exception in C++, which the machine does not
+      model. *)
+
+  Example new_array_complete fn es pa aty bound oinit :
+    plan_c (Feval VCo tu ρ (Enew fn es (new_form.Allocating pa) aty (Some bound) oinit), K) =
+    Atau (Feval VCo tu ρ bound, KFnew_bound tu ρ fn es true pa aty oinit :: K).
+  Proof. reflexivity. Qed.
+
+  Example new_array_incomplete fn es pa aty bound oinit :
+    plan_i (Feval VCo tu ρ (Enew fn es (new_form.Allocating pa) aty (Some bound) oinit), K) =
+    Aloop.
+  Proof. reflexivity. Qed.
+
+  Example new_array_negative_bound fn es alloc pa aty oinit free :
+    plan_c (Fret (Rval (Vint (-1)) free), KFnew_bound tu ρ fn es alloc pa aty oinit :: K) =
+    Aunsupported.
+  Proof. reflexivity. Qed.
+
+  Example delete_array_null_complete ety free :
+    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete_arr tu ety :: K) =
+    Atau (Fret (Rval Vundef free), K).
+  Proof. by rewrite /plan /= bool_decide_true. Qed.
+
+  (** ** Unions
+
+      The complete machine has steps on the memory for the start, the end
+      and the copy of an object of a union. The destructor of a union ends
+      the object and does not destroy the active member. *)
+
+  Example initlist_union_incomplete ty p fld oe t :
+    plan_i (Finit tu ρ ty p (Einitlist_union fld oe t), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example open_union_complete cls oi p f :
+    plan_c (Fopen_union cls oi p f, K) = Aopen_union cls oi p (f, K).
+  Proof. reflexivity. Qed.
+
+  Example dtor_union_complete cls p :
+    plan_c (Fret (Rstmt Normal), KFdtor_union cls p :: K) =
+    Aclose_union cls p (Fret Rdone, KFcallee Tvoid Normal :: K).
+  Proof. reflexivity. Qed.
+
+  Example union_copy_complete cls src dst :
+    plan_c (Fucopy cls src dst false, K) =
+    Acopy_union cls src dst (Fret Rdone, KFcallee Tvoid Normal :: K).
+  Proof. reflexivity. Qed.
+
+  (** ** Structured bindings and static local variables *)
+
+  Example decompose_incomplete init x ds :
+    plan_i (Fdecl tu ρ (Ddecompose init x ds), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example decompose_complete init x ds :
+    plan_c (Fdecl tu ρ (Ddecompose init x ds), K) =
+    Atau (Fdecl tu ρ (Dvar x (decltype_of_expr init) (Some init)), KFbindings tu ρ ds :: K).
+  Proof. reflexivity. Qed.
+
+  (** An initialized variable is not initialized again. A declaration that
+      the control enters again during the initialization is undefined
+      behavior: no configuration. *)
+
+  Example static_done nm ty init :
+    static_next (CF:=complete_machine) σ tu ρ nm ty init SSdone K =
+    Some (Fret (Renv ρ FreeTemps.id), K).
+  Proof. reflexivity. Qed.
+
+  Example static_running nm ty init :
+    static_next (CF:=complete_machine) σ tu ρ nm ty init SSrunning K = None.
+  Proof. reflexivity. Qed.
+
+  Example static_incomplete ts nm ty init :
+    plan_i (Fdecl tu ρ (Dinit ts nm ty init), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  (** ** The functions of the C library on the bytes of objects
+
+      A call is a step on the memory ([Amem_fn]). *)
+
+  Example memcpy_decode : builtin_decode "__builtin_memcpy"%pstring = Some (BOmem MFmemcpy).
+  Proof. reflexivity. Qed.
+
+  Example memcpy_complete rty args :
+    plan_c (Fbuiltin (BOmem MFmemcpy) rty nil args, K) =
+    Amem_fn MFmemcpy (rev args) (fun v => (Fbuiltin_res rty v, K)).
+  Proof. reflexivity. Qed.
+
+  (** ** Classes with virtual bases
+
+      The complete machine constructs a complete object in steps: the
+      locations of the virtual bases ([Avbases]), their initializers, then
+      the constructor on the non-virtual part. A conversion to a virtual
+      base reads the location from the memory. *)
+
+  Example vbase_cast_incomplete ty e :
+    plan_i (Feval VCl tu ρ (Ecast (Cderived2vbase (Tref ty)) e), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example vbase_cast_null_complete derived vb ty free :
+    plan_c (Fret (Rval (Vptr nullptr) free), KFvbcast derived vb ty true :: K) =
+    Atau (Fret (Rval (Vptr nullptr) free), K).
+  Proof. by rewrite /plan /= bool_decide_true. Qed.
+
+  Example vb_inits_done_complete : plan_c (Fvb_inits tu ρ nil, K) = Atau (Fret Rdone, K).
+  Proof. reflexivity. Qed.
+
+  Example vb_ident_complete enter cls p f :
+    plan_c (Fvb_ident enter cls p f, K) = Avb_ident enter cls p (f, K).
+  Proof. reflexivity. Qed.
+
+  Example vb_enter_complete cls p free :
+    plan_c (Fret (Rtemps free), KFvb_enter cls p :: K) =
+    Avb_ident true cls p (Fret (Rtemps free), K).
+  Proof. reflexivity. Qed.
+
+  Example vimpl_here_complete tq fty this args c cpath fn :
+    plan_c (Fvimpl tq fty this args (dispatch.VHere c cpath fn), K) =
+    Atau (Fcall (Tmember_func (tqualified tq (Tnamed c)) fty) (_global fn)
+            (this ,, base_to_derived c cpath :: args), K).
+  Proof. reflexivity. Qed.
+
+  (** ** The copy of an array, and the address of a pointer as an integer *)
+
+  Example arrayloop_end_complete ety trg init idxp free :
+    plan_c (Farrloop tu ρ ety trg init idxp nil free, K) =
+    Afree (abi.size_t_type tu.(abi)) idxp (Fret (Rtemps free), K).
+  Proof. reflexivity. Qed.
+
+  Example arrayloop_incomplete ty p oname src level n init aty :
+    plan_i (Finit tu ρ ty p (Earrayloop_init oname src level n init aty), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example ptr2int_complete e ty1 :
+    type_of e = Tptr ty1 ->
+    plan_c (Feval VCo tu ρ (Ecast (Cptr2int Tulong) e), K) =
+    Atau (Feval VCo tu ρ e, KFptr2int int_rank.Ilong Unsigned :: K).
+  Proof. move=> He. by rewrite /plan /= He. Qed.
+
+  (** ** Resource exhaustion: the same loop in the two variants *)
+
+  Example alloc_loop_incomplete ty k c m : run_i (Aalloc ty k) c m c m.
+  Proof. by right. Qed.
+
+  Example alloc_loop_complete ty k c m : run_c (Aalloc ty k) c m c m.
+  Proof. by right. Qed.
+
+  (** ** Code without a body *)
+
+  Definition no_body : Func :=
+    Build_Func Tvoid nil CC_C Ar_Definite exception_spec.MayThrow nil None.
+
+  Example no_body_incomplete args :
+    enter_code (CF:=incomplete_machine) σ (Ofunction no_body) args K = (Floop, K).
+  Proof. reflexivity. Qed.
+
+  Example no_body_complete args :
+    enter_code (CF:=complete_machine) σ (Ofunction no_body) args K =
+    (Funsupported, K).
+  Proof. reflexivity. Qed.
+
+  (** ** A step that the memory decides
+
+      The incomplete machine can always loop. The complete machine has only
+      the step of the memory. *)
+
+  Example typeinfo_incomplete ty t free :
+    plan_i (Ftypeinfo ty t free, K) =
+    Amem (fun m c' =>
+      (exists p, mem_type_info σ m ty t p /\ c' = (Fret (Rloc p free), K)) \/
+      c' = (Floop, K)).
+  Proof. reflexivity. Qed.
+
+  Example typeinfo_complete ty t free :
+    plan_c (Ftypeinfo ty t free, K) =
+    Amem (fun m c' => exists p, mem_type_info σ m ty t p /\ c' = (Fret (Rloc p free), K)).
+  Proof. reflexivity. Qed.
+
+  Example claim_obj_incomplete ty p c1 c m : run_i (Aclaim_obj ty p c1) c m c m.
+  Proof. by right. Qed.
+
+  Example claim_obj_complete ty p c1 c m c' m' :
+    run_c (Aclaim_obj ty p c1) c m c' m' <-> mem_claim_obj σ m ty p m' /\ c' = c1.
+  Proof. reflexivity. Qed.
+
+  Example new_incomplete ty ps k c m : run_i (Anew ty ps k) c m c m.
+  Proof. by right. Qed.
+
+  Example new_complete ty ps k c m c' m' :
+    run_c (Anew ty ps k) c m c' m' <->
+    exists pobj, mem_new_obj σ m ty ps pobj m' /\ c' = k pobj.
+  Proof. reflexivity. Qed.
+
+  (** ** A state that the machine does not expect
+
+      The numbers of parameters and of arguments differ. *)
+
+  Example arity_incomplete p ρ' body ret :
+    plan_i (Fbind nil (p :: nil) ρ' nil body ret, K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example arity_complete p ρ' body ret :
+    plan_c (Fbind nil (p :: nil) ρ' nil body ret, K) = Aunsupported.
+  Proof. reflexivity. Qed.
+End variants.

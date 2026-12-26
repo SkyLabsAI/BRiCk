@@ -41,6 +41,10 @@ These soundness lemmas are admitted (see the [TODO(discrepancy)] comments):
   that is out of the scope of the model.
 The lemma [reference_to_has_type_ref] of [ref_sound.v] is also admitted.
 
+All files are about the incomplete machine ([incomplete_machine] in
+[machine.v], [complete = false]): it loops at each gap ([Agap]). The
+complete machine has no soundness proof.
+
 The machine does not model classes with virtual bases ([Gvstruct]). It
 loops on their construction and destruction, on conversions to a virtual
 base ([Cderived2vbase]), on virtual calls whose object expression is a

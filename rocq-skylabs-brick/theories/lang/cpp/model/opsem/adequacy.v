@@ -11,11 +11,31 @@ A proof in the program logic of BRiCk shows that the abstract machine of
 postcondition. Undefined behavior is a stuck configuration of the machine.
 Thus a verified program has no undefined behavior that the machine detects.
 
-The limits of this statement are:
+The machine has two variants ([MachineVariant] in [machine.v]). All
+definitions and theorems of this file are about the incomplete machine
+([incomplete_machine], [complete = false]): no term of this file gives the
+variant, thus each term takes the default instance. No theorem is about the
+complete machine ([complete_machine], [complete = true]). Adequacy for the
+complete machine needs these changes:
 
-- A form that the machine does not support is a silent loop ([Aloop]). A
-  loop is safe, thus the theorems say nothing about a run that gets to such
-  a form. The plan functions of [machine.v] show the supported forms.
+- A premise that the program is well typed. The complete machine has no
+  loop at an AST that is not well typed: it stops ([Aunsupported]).
+- A statement of safety that permits the stop [Aunsupported], or a premise
+  that excludes each gap that the complete machine does not model yet. That
+  stop has no step and is not a result, but it is not undefined behavior.
+- Laws of the memory for the steps that the incomplete machine can replace
+  with a loop ([or_incomplete]): [StateInterp] must give a step of the
+  memory there.
+- For each gap that only the complete machine models ([Adiff]), a sound rule
+  of the logic for the behavior of the complete machine.
+
+The limits of the statement for the incomplete machine are:
+
+- A gap of the machine (C++ behavior that the machine does not
+  model, an AST that is not well typed, a state that the machine does not
+  expect) is a silent loop ([Aloop]). A loop is safe, thus the theorems say
+  nothing about a run that gets to a gap. The definitions [Agap], [Fgap],
+  [Adiff], [Atyped] and [or_incomplete] of [machine.v] mark each gap.
 - The arithmetic operators are the relations [eval_unop] and
   [eval_binop_pure] of BRiCk and the relation [mem_binop] of the memory. An
   operation without a result is stuck. Thus arithmetic undefined behavior
