@@ -74,7 +74,7 @@ clang declares an implicit special member only once something uses it, and
 </div>
 
 <div class="doc">
-<a id="lab17"></a><h1 class="section">Every placeholder, with the <span class="inlinecode"><span class="id" title="var">const</span></span> forms of the copy members</h1>
+<a id="lab17"></a><h1 class="section">Every placeholder, with the <span class="inlinecode"><span class="id" title="abbreviation">const</span></span> forms of the copy members</h1>
 
 
 <div class="paragraph"> </div>
@@ -90,7 +90,7 @@ clang declares an implicit special member only once something uses it, and
 <li> <span class="inlinecode"><span class="id" title="var">Oimplicit_move_ctor</span></span>
 
 </li>
-<li> <span class="inlinecode"><span class="id" title="var">Oimplicit_copy_assign</span></span> (returning <span class="inlinecode"><span class="id" title="var">S</span>&amp;</span>, not <span class="inlinecode"><span class="id" title="var">const</span></span> <span class="inlinecode"><span class="id" title="var">S</span>&amp;</span>)
+<li> <span class="inlinecode"><span class="id" title="var">Oimplicit_copy_assign</span></span> (returning <span class="inlinecode"><span class="id" title="var">S</span>&amp;</span>, not <span class="inlinecode"><span class="id" title="abbreviation">const</span></span> <span class="inlinecode"><span class="id" title="var">S</span>&amp;</span>)
 
 </li>
 <li> <span class="inlinecode"><span class="id" title="var">Oimplicit_move_assign</span></span>
@@ -157,12 +157,12 @@ clang declares an implicit special member only once something uses it, and
 </div>
 
 <div class="doc">
-<a id="lab18"></a><h1 class="section">The non-<span class="inlinecode"><span class="id" title="var">const</span></span> forms of the copy members</h1>
+<a id="lab18"></a><h1 class="section">The non-<span class="inlinecode"><span class="id" title="abbreviation">const</span></span> forms of the copy members</h1>
 
 
 <div class="paragraph"> </div>
 
-    A member whose copy constructor and copy assignment take a non-<span class="inlinecode"><span class="id" title="var">const</span></span>
+    A member whose copy constructor and copy assignment take a non-<span class="inlinecode"><span class="id" title="abbreviation">const</span></span>
     reference makes the enclosing class's implicit ones do so too
     (https://eel.is/c++draft/class.copy.ctor7,
     https://eel.is/c++draft/class.copy.assign2).  <span class="inlinecode"><span class="id" title="var">M</span></span>'s are user-declared,
@@ -402,7 +402,7 @@ clang declares an implicit special member only once something uses it, and
 </div>
 
 <div class="doc">
-<a id="lab20"></a><h1 class="section">The non-<span class="inlinecode"><span class="id" title="var">const</span></span> forms, from a base class</h1>
+<a id="lab20"></a><h1 class="section">The non-<span class="inlinecode"><span class="id" title="abbreviation">const</span></span> forms, from a base class</h1>
 
 
 <div class="paragraph"> </div>
@@ -561,7 +561,7 @@ clang declares an implicit special member only once something uses it, and
     Some members' implicit special members are defined as deleted: a reference
     member deletes the default constructor (unless it has a default member
     initializer) and both assignments, an rvalue reference member also deletes
-    the copy constructor, and a <span class="inlinecode"><span class="id" title="var">const</span></span> member of non-class type deletes both
+    the copy constructor, and a <span class="inlinecode"><span class="id" title="abbreviation">const</span></span> member of non-class type deletes both
     assignments (https://eel.is/c++draft/class.default.ctor2,
     https://eel.is/c++draft/class.copy.ctor10,
     https://eel.is/c++draft/class.copy.assign7).  clang records all but the
@@ -618,8 +618,8 @@ clang declares an implicit special member only once something uses it, and
 <div class="paragraph"> </div>
 
     The logic does not support the copy/move operations of a union with a
-    <code>[[no_unique_address]]</code> member, or with a member that is not <span class="inlinecode"><span class="id" title="var">const</span></span>
-    but has a <span class="inlinecode"><span class="id" title="var">const</span></span> subobject.  cpp2v prints no body for them when clang
+    <code>[[no_unique_address]]</code> member, or with a member that is not <span class="inlinecode"><span class="id" title="abbreviation">const</span></span>
+    but has a <span class="inlinecode"><span class="id" title="abbreviation">const</span></span> subobject.  cpp2v prints no body for them when clang
     declares them (see <code>union_copy_bodies.t</code> in the cpp2v tests), and their
     placeholders have no body either.  The copy/move placeholders of the other
     unions are trivial, so they have a <span class="inlinecode"><span class="id" title="constructor">Defaulted</span></span> body. 
