@@ -123,7 +123,7 @@ Section with_cpp.
     | CIarg ty e =>
         Forall p, wp_initialize tu ρ ty p e (fun free =>
           Q p (if is_trivially_destructible tu ty then free
-               else (FreeTemps.delete None ty p >*> free)%free))
+               else (FreeTemps.delete_arg ty p >*> free)%free))
     | CIobj arrow e => read_arrow tu ρ arrow e Q
     end.
 
