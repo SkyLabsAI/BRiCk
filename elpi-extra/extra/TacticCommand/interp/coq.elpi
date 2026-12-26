@@ -55,10 +55,25 @@ namespace coq {
     diag.lift! (coq.typecheck Tm Ty),
     diag.lift-oks! (coq.ltac.collect-goals Tm [SealedGoal] [])
       "coq.ltac.solve: Unexpected goal count",
-    diag.lift-ok! (coq.ltac.open (coq.ltac.call Tac Args) SealedGoal [])
-      (ltac.solve.loc Ty Tac Args),
+    ltac.solve.run Ty Tac Args SealedGoal,
   ].
   namespace ltac.solve {
+    /*
+    <<run Ty Tac Args SG D>> runs <<Tac>> on <<SG>>, which it must solve.
+    When <<Tac>> fails, <<D>> carries its error message after the
+    location given by <<loc>>, so that callers can report why.
+    */
+    pred run i:term, i:string, i:list argument, i:sealed-goal, o:diag.
+    run Ty Tac Args SG D :-
+      coq.ltac.open (g\ gs\ coq.ltac.call Tac Args g gs TacD) SG GS, !,
+      ( TacD = error Msg, !, D = diag.error (run.msg Ty Tac Args Msg)
+      ; GS = [], !, D = diag.ok
+      ; D = diag.error (loc Ty Tac Args) ).
+    run Ty Tac Args _ (diag.error (loc Ty Tac Args)).
+
+    pred run.msg i:term, i:string, i:list argument, i:string, o:string.
+    run.msg Ty Tac Args Msg S :- loc Ty Tac Args L, S is L ^ ": " ^ Msg.
+
     pred loc i:term, i:string, i:list argument, o:string.
     loc Ty Tac Args Msg :-
       PP = coq.pp.box (coq.pp.hv 0) [
