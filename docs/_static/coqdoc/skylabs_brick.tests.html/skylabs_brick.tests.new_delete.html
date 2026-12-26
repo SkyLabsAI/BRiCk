@@ -120,8 +120,7 @@ Tests for the new/delete semantics in <span class="inlinecode"><span class="id" 
 
 <br/>
 <span class="id" title="keyword">Example</span> <a id="global_new_alignment" class="idref" href="#global_new_alignment"><span class="id" title="definition">global_new_alignment</span></a> :<br/>
-&nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#source"><span class="id" title="definition">source</span></a> "operator new(unsigned long)" 4%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#source"><span class="id" title="definition">source</span></a> "operator new(unsigned long)" 4%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 16%<span class="id" title="var">N</span>.<br/>
 <span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>
@@ -147,6 +146,104 @@ A global allocation function without an alignment parameter can be
 <span class="id" title="keyword">Example</span> <a id="aligned_new_alignment" class="idref" href="#aligned_new_alignment"><span class="id" title="definition">aligned_new_alignment</span></a> :<br/>
 &nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#source"><span class="id" title="definition">source</span></a> "operator new(unsigned long, enum std::align_val_t)" 64%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 64%<span class="id" title="var">N</span>.<br/>
 <span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<code>__STDCPP_DEFAULT_NEW_ALIGNMENT__</code> comes from the ABI of the translation
+    unit: it depends on the target and on <code>-fnew-alignment</code>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">new_align8</span> <span class="id" title="var">flags</span> "-std=c++17 --target=x86_64-linux-gnu -fnew-alignment=8" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(16) <span class="id" title="var">A16</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; };<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">test_new</span>() { <span class="id" title="var">delete</span> <span class="id" title="var">new</span> <span class="id" title="var">A16</span>{0}; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">new_align32</span> <span class="id" title="var">flags</span> "-std=c++17 --target=x86_64-linux-gnu -fnew-alignment=32" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(32) <span class="id" title="var">A32</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; };<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">test_new</span>() { <span class="id" title="var">delete</span> <span class="id" title="var">new</span> <span class="id" title="var">A32</span>{0}; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="default_new_alignment_by_abi" class="idref" href="#default_new_alignment_by_abi"><span class="id" title="definition">default_new_alignment_by_abi</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">abi</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;<span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align8"><span class="id" title="definition">new_align8</span></a>.(<span class="id" title="projection">abi</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;<span class="id" title="definition">STDCPP_DEFAULT_NEW_ALIGNMENT</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align32"><span class="id" title="definition">new_align32</span></a>.(<span class="id" title="projection">abi</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>16<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> 8<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> 32<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>%<span class="id" title="var">N</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="new_align8_alignment" class="idref" href="#new_align8_alignment"><span class="id" title="definition">new_align8_alignment</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align8"><span class="id" title="definition">new_align8</span></a> "operator new(unsigned long)" 4%<span class="id" title="var">N</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align8"><span class="id" title="definition">new_align8</span></a> "operator new(unsigned long)" 8%<span class="id" title="var">N</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align8"><span class="id" title="definition">new_align8</span></a> "operator new(unsigned long)" 16%<span class="id" title="var">N</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>8<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> 8<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> 16<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>%<span class="id" title="var">N</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="new_align32_alignment" class="idref" href="#new_align32_alignment"><span class="id" title="definition">new_align32_alignment</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align32"><span class="id" title="definition">new_align32</span></a> "operator new(unsigned long)" 4%<span class="id" title="var">N</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align32"><span class="id" title="definition">new_align32</span></a> "operator new(unsigned long)" 32%<span class="id" title="var">N</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align32"><span class="id" title="definition">new_align32</span></a> "operator new(unsigned long)" 64%<span class="id" title="var">N</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>32<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> 32<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> 64<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>%<span class="id" title="var">N</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<span class="inlinecode"><span class="id" title="tactic">simpl</span></span> reduces <span class="inlinecode"><span class="id" title="abbreviation">new_storage_alignment</span></span> for a concrete translation unit
+    and a numeral alignment. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="new_align32_alignment_simpl" class="idref" href="#new_align32_alignment_simpl"><span class="id" title="definition">new_align32_alignment_simpl</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align32"><span class="id" title="definition">new_align32</span></a> "operator new(unsigned long)" 4%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 32%<span class="id" title="var">N</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">simpl</span>. <span class="id" title="keyword">lazymatch</span> <span class="id" title="keyword">goal</span> <span class="id" title="keyword">with</span> |- 32%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 32<a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">%</span></a><a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">N</span></a> <a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">=&gt;</span></a> <a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">reflexivity</span></a> <span class="id" title="keyword">end</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The allocation function in the AST of <span class="inlinecode"><span class="id" title="var">test_new</span>()</span> agrees with the
+    value of the ABI. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Ltac</span> <span class="id" title="var">new_of</span> <span class="id" title="var">tu</span> <span class="id" title="var">f</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">let</span> <span class="id" title="var">b</span> := <span class="id" title="tactic">eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> (<span class="id" title="var">tu</span>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <span class="id" title="var">f</span>) <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">lazymatch</span> <span class="id" title="var">b</span> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;| <span class="id" title="keyword">context</span> [<span class="id" title="constructor">Enew</span> ?<span class="id" title="var">fn</span> <span class="id" title="var">_</span> ?<span class="id" title="var">pa</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span>] =&gt; <span class="id" title="keyword">constr</span>:(<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="var">fn</span><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#:::x_'.1'"><span class="id" title="notation">.1</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="var">pa</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>)<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+With <code>-fnew-alignment=8</code>, <span class="inlinecode"><span class="id" title="var">A16</span></span> has new-extended alignment (16 &gt; 8):
+    Clang calls the overload with an <span class="inlinecode"><span class="id" title="var">align_val_t</span></span> parameter. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="new_align8_overload" class="idref" href="#new_align8_overload"><span class="id" title="definition">new_align8_overload</span></a> : <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#::type_scope:'True'"><span class="id" title="notation">True</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">let</span> <span class="id" title="var">r</span> := <span class="id" title="var">new_of</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align8"><span class="id" title="definition">new_align8</span></a> "test_new()"%<span class="id" title="var">cpp_name</span> <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<span class="id" title="tactic">assert</span> (<span class="id" title="var">r</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"operator new(unsigned long, enum std::align_val_t)"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">new_form.Allocating</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>) <span class="id" title="tactic">by</span> <span class="id" title="tactic">reflexivity</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">exact</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#I"><span class="id" title="constructor">I</span></a>.<br/>
+<span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+With <code>-fnew-alignment=32</code>, <span class="inlinecode"><span class="id" title="var">A32</span></span> does not have new-extended alignment:
+    Clang calls the overload without an <span class="inlinecode"><span class="id" title="var">align_val_t</span></span> parameter. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="new_align32_overload" class="idref" href="#new_align32_overload"><span class="id" title="definition">new_align32_overload</span></a> : <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#::type_scope:'True'"><span class="id" title="notation">True</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">let</span> <span class="id" title="var">r</span> := <span class="id" title="var">new_of</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align32"><span class="id" title="definition">new_align32</span></a> "test_new()"%<span class="id" title="var">cpp_name</span> <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<span class="id" title="tactic">assert</span> (<span class="id" title="var">r</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"operator new(unsigned long)"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="constructor">new_form.Allocating</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">by</span> <span class="id" title="tactic">reflexivity</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">exact</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#I"><span class="id" title="constructor">I</span></a>.<br/>
+<span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>
 </div>
