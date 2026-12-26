@@ -205,15 +205,17 @@ Section with_cpp.
 
   Lemma return_other_sound tu tu' ρ e (Q : Kpred) K Φ :
     sub_module tu tu' -> scalar_type (get_return_type ρ) = None ->
+    let e' := match e with Eandclean e => e | e => e end in
     denoteModule tu' -∗
-    (Forall p, wp_initialize tu ρ (get_return_type ρ) p e
+    (Forall p, wp_initialize tu ρ (get_return_type ρ) p e'
                  (fun frees => interp tu frees (|> Q (ReturnVal p)))) -∗
     (∀ rt, [| may_exit (Sreturn (Some e)) rt |] -∗ Q rt -∗ WPm (Fret (Rstmt rt), K) Φ) -∗
     WPm (Fexec tu' ρ (Sreturn (Some e)), K) Φ.
   Proof.
-    iIntros (Hsub Hs) "#M H HK".
+    intros Hsub Hs e'. iIntros "#M H HK".
     have Hp : plan σ (Fexec tu' ρ (Sreturn (Some e)), K) =
-              plan_return_other tu' ρ (get_return_type ρ) e K by rewrite /= Hs.
+              plan_return_other tu' ρ (get_return_type ρ) e' K by rewrite /= Hs.
+    clearbody e'.
     rewrite /plan_return_other in Hp.
     iAssert (∀ p free, interp tu free (|> Q (ReturnVal p)) -∗
                WPm (Fret (Rtemps free), KFreturn tu' p :: K) Φ)%I with "[HK]" as "Hret".
