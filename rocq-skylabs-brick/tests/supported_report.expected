@@ -423,6 +423,26 @@
           report.unsupported_refs := []
         |};
         {|
+          report.input := "with_try(int)";
+          report.resolved := "with_try(int)";
+          report.status := "partial";
+          report.unsupported := [];
+          report.partial := ["try: the handlers are not modelled"%pstring];
+          report.blocked_by := [];
+          report.unsupported_refs := []
+        |};
+        {|
+          report.input := "with_throw()";
+          report.resolved := "with_throw()";
+          report.status := "unsupported";
+          report.unsupported :=
+            ["unsupported attribute: InferredNoReturn"%pstring;
+             "throw-expression"%pstring];
+          report.partial := [];
+          report.blocked_by := [];
+          report.unsupported_refs := []
+        |};
+        {|
           report.input := "Anon::Anon()";
           report.resolved := "Anon::Anon()";
           report.status := "unsupported";
@@ -526,6 +546,8 @@
         ("use_union(U)"%pstring, "partial"%pstring);
         ("volatile_local()"%pstring, "unsupported"%pstring);
         ("whole_union_assign(U*, U*)"%pstring, "supported"%pstring);
+        ("with_throw()"%pstring, "unsupported"%pstring);
+        ("with_try(int)"%pstring, "partial"%pstring);
         ("write_through(U*)"%pstring, "supported"%pstring);
         ("operator delete(void*)"%pstring, "supported"%pstring);
         ("operator delete(void*, unsigned long)"%pstring, "supported"%pstring);
@@ -668,7 +690,8 @@
         "inline assembly"%pstring;
         "switch: case or default nested in a statement or after a declaration"%pstring;
         "static local variable"%pstring; "volatile object"%pstring;
-        "indirect member initialization"%pstring]
+        "unsupported attribute: InferredNoReturn"%pstring;
+        "throw-expression"%pstring; "indirect member initialization"%pstring]
      : check.M
 UNSUPPORTED_persistent: Persistent3 ...
 UNSUPPORTED_elim': ..., ...
@@ -719,6 +742,7 @@ wp_ctor_intro: ..., ...
 wp_ctor_elim: ..., ...
 wp_ctor.unlock: ... = ...
 wp_base_ctor_call.unlock: ... = ...
+wp_try: ..., ...
 init_state_initialized_pers: ..., ...
 init_state_initialized_affine: ..., ...
 init_state_timeless: Timeless5 ...

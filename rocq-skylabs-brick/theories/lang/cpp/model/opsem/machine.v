@@ -1312,6 +1312,9 @@ Section with_mem.
     | Swhile _ _ s | Sfor _ _ _ _ s | Sdo s _ => stmt_stays true true s
     | Sswitch _ _ _ s => stmt_stays true cont s
     | Sattr _ s => stmt_stays brk cont s
+    | Stry _ s hs =>
+        stmt_stays brk cont s &&
+        forallb (fun h => stmt_stays brk cont (Handler.body h)) hs
     | Sbreak => brk
     | Scontinue => cont
     | Sreturn _ | Sreturn_nrvo _ _ | Sgoto _ | Slabeled _ _ => false
@@ -2995,13 +2998,13 @@ Section with_mem.
              | Tptr _ , Tnum sz sgn => Atau (Feval VCo tu ρ e, KFptr2int sz sgn :: K)
              | _ , _ => Agap
              end)
-      | Enew new_fn es (new_form.Allocating pa) aty None oinit =>
+      | Enew new_fn es (new_form.Allocating pa) aty None oinit _ =>
           plan_new tu ρ new_fn es pa aty oinit K
-      | Enew new_fn es new_form.NonAllocating aty None oinit =>
+      | Enew new_fn es new_form.NonAllocating aty None oinit _ =>
           plan_new tu ρ new_fn es false aty oinit K
       (* The complete machine: a new-expression for an array
          ([wp_operand_array_new]): the bound first, then [KFnew_bound]. *)
-      | Enew new_fn es form aty (Some bound) oinit =>
+      | Enew new_fn es form aty (Some bound) oinit _ =>
           Adiff
             (Atau (Feval VCo tu ρ bound,
                    KFnew_bound tu ρ new_fn es
@@ -4195,6 +4198,10 @@ Section with_mem.
       | Sseq ss => Atau (Fblock tu ρ ss, K)
       | Sexpr e => Atau (Fdiscard tu ρ e, KFexpr tu :: K)
       | Sattr _ s => Atau (Fexec tu ρ s, K)
+      (* This follows [wp_try]: the handlers do not run. This is also the
+         C++ behavior of an execution without an exception, and the machine
+         does not run [Ethrow]. *)
+      | Stry _ s _ => Atau (Fexec tu ρ s, K)
       | Sif init decl e thn els =>
           match pre_stmt init decl with
           | None => Atau (Feval VCo tu ρ e, KFif (type_of e) tu ρ thn els :: K)

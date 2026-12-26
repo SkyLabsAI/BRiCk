@@ -124,7 +124,7 @@ Proof. simpl. lazymatch goal with |- 32%N = 32%N => reflexivity end. Qed.
 Ltac new_of tu f :=
   let b := eval vm_compute in (tu.(symbols) !! f) in
   lazymatch b with
-  | context [Enew ?fn _ ?pa _ _ _] => constr:((fn.1, pa))
+  | context [Enew ?fn _ ?pa _ _ _ _] => constr:((fn.1, pa))
   end.
 
 (** With <<-fnew-alignment=8>>, [A16] has new-extended alignment (16 > 8):

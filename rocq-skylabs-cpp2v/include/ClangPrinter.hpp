@@ -169,6 +169,10 @@ public:
     // the object is naturally aligned, as Clang assumes.
     const clang::Expr *realignedAccess{nullptr};
     const clang::Expr *discardedExpr{nullptr};
+    // The try-block of the innermost <<try>> statement that encloses the
+    // statement or expression being printed, in the function being printed
+    // (see [PrintExpr::elidable_thrown]).
+    const clang::Stmt *innermostTryBlock{nullptr};
     // The address of an under-aligned object that a pointer cast converts:
     // the cast's rule checks the alignment of the target type, so the
     // address keeps its [Trealigned] pointee type (see [VisitUnaryOperator]).

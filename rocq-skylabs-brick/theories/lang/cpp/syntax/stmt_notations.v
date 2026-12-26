@@ -7,6 +7,7 @@ Require Import Stdlib.ZArith.ZArith.
 
 Require Import skylabs.prelude.bytestring.
 Require skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.syntax.preliminary.
 Require Import skylabs.lang.cpp.syntax.stmt.
 Require Export skylabs.lang.cpp.syntax.expr_notations.
 Require Export skylabs.lang.cpp.syntax.type_notations.
@@ -21,6 +22,7 @@ Module Export StmtNotationsInterface.
 
   Bind Scope CPP_stmt_scope with Stmt.
   Bind Scope CPP_stmt_scope with VarDecl.
+  Bind Scope CPP_stmt_scope with Handler_.
 
   (* Injection from [constr] in case we're printing a subterm we don't recognize *)
   Notation "'{?:' s '};'"
@@ -276,6 +278,46 @@ Module StmtNotations.
          , lbl constr
          , s custom CPP_stmt at level 200
          , format "'[' <LABEL:  lbl >  s ']'"
+         , only printing).
+
+  (* Exception handlers, and [try] statements *)
+  Notation "'catch' '(...)' { body }"
+      := (Hcatch_all body)
+         ( in custom CPP_stmt at level 200
+         , body custom CPP_stmt at level 200
+         , format "'[hv' catch  (...)  { '//'   body '//' } ']'"
+         , only printing).
+  (* The initializer of the variable is not shown. *)
+  Notation "'catch' ( ty ) { body }"
+      := (Hcatch None ty _ body)
+         ( in custom CPP_stmt at level 200
+         , ty custom CPP_type at level 200
+         , body custom CPP_stmt at level 200
+         , format "'[hv' catch  ( ty )  { '//'   body '//' } ']'"
+         , only printing).
+  Notation "'catch' ( ty $ x ) { body }"
+      := (Hcatch (Some x) ty _ body)
+         ( in custom CPP_stmt at level 200
+         , ty custom CPP_type at level 200
+         , x constr
+         , body custom CPP_stmt at level 200
+         , format "'[hv' catch  ( ty  $ x )  { '//'   body '//' } ']'"
+         , only printing).
+  Notation "'try' { body } h1 .. h2"
+      := (Stry false body (cons h1 .. (cons h2 nil) ..))
+         ( in custom CPP_stmt at level 200
+         , body custom CPP_stmt at level 200
+         , h1 custom CPP_stmt at level 200
+         , h2 custom CPP_stmt at level 200
+         , format "'[v' try  { '//'   body '//' }  h1 '//' .. '//' h2 ']'"
+         , only printing).
+  Notation "'/*' 'function' '*/' 'try' { body } h1 .. h2"
+      := (Stry true body (cons h1 .. (cons h2 nil) ..))
+         ( in custom CPP_stmt at level 200
+         , body custom CPP_stmt at level 200
+         , h1 custom CPP_stmt at level 200
+         , h2 custom CPP_stmt at level 200
+         , format "'[v' /*  function  */  try  { '//'   body '//' }  h1 '//' .. '//' h2 ']'"
          , only printing).
 
   Notation "'goto' lbl ;"

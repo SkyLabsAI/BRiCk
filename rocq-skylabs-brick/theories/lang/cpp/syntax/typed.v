@@ -451,6 +451,48 @@ Module decltype.
         | _ , _ => mfail
         end.
 
+      (** The type [ft] of the deallocation function of a new-expression. The
+          function takes the pointer, [implicits] implicit arguments, and the
+          placement arguments. The allocation function has [placement]
+          parameters for them, and an ellipsis if [variadic]. The deallocation
+          function has the same ones (<https://eel.is/c++draft/expr.new#30>).
+          This compares only the number of the parameters: equal types can have
+          different representations here, for example with a typedef that has an
+          alignment or an attribute. *)
+      Definition check_cleanup (implicits placement : nat) (variadic : bool)
+          (ft : function_type_ type) : M unit :=
+        let* _ := guard (ft.(ft_return) = Tvoid) in
+        let* _ := guard (length ft.(ft_params) = S (implicits + placement)) in
+        let* _ := guard (variadic = false \/ ft.(ft_arity) = Ar_Variadic) in
+        mret ().
+
+      (** [t] without its qualifiers, and without the alignments and attributes
+          of typedefs. Equal types of C++ can have different representations of
+          these. *)
+      Fixpoint erase_sugar (t : type) : type :=
+        match t with
+        | Tqualified _ t | Trealigned _ t | Tattributed _ t => erase_sugar t
+        | Tptr t => Tptr (erase_sugar t)
+        | Tref t => Tref (erase_sugar t)
+        | Trv_ref t => Trv_ref (erase_sugar t)
+        | Tarray t n => Tarray (erase_sugar t) n
+        | Tincomplete_array t => Tincomplete_array (erase_sugar t)
+        | Tvariable_array t e => Tvariable_array (erase_sugar t) e
+        | Tmember_pointer cls t => Tmember_pointer cls (erase_sugar t)
+        | Tfunction ft =>
+            Tfunction $ FunctionType (ft_cc:=ft.(ft_cc)) (ft_arity:=ft.(ft_arity))
+              (erase_sugar ft.(ft_return)) (List.map erase_sugar ft.(ft_params))
+        | _ => t
+        end.
+
+      (** The type [ty] of an exception object is the type [t] of its
+          initializer. In a template, [t] can be dependent although [ty] is
+          not, as in <<throw N>> with <<template <int N> >>. *)
+      Definition check_exception_type (ty t : decltype) : M unit :=
+        let* _ := guard (ty <> Tvoid) in
+        let* _ := guard (is_dependentT t \/ erase_sugar ty = erase_sugar t) in
+        mret ().
+
       Definition gl_or_ptr (t : decltype) : M (ValCat * exprtype) :=
         match t with
         | Tptr t => mret (Prvalue, t)
@@ -996,8 +1038,26 @@ Module decltype.
         | Eif tst thn els t
         | Ebf_if tst thn els t =>
             let* _ := of_expr tst >>= require_testable in
-            let* tthn := of_expr thn >>= require_eq t in
-            let* tels := of_expr els >>= require_eq t in
+            (* If one of the two operands is a throw-expression, the result
+               has the type and value category of the other operand
+               (<https://eel.is/c++draft/expr.cond#2.1>). *)
+            let fix is_throw (e : Expr) : bool :=
+              match e with
+              | Ethrow _ _ _ | Erethrow => true
+              | Ebf_glvalue e => is_throw e
+              | _ => false
+              end
+            in
+            let* tthn := of_expr thn in
+            let* tels := of_expr els in
+            let* _ :=
+              if is_throw thn && negb (is_throw els) then mret ()
+              else require_eq t tthn
+            in
+            let* _ :=
+              if is_throw els && negb (is_throw thn) then mret ()
+              else require_eq t tels
+            in
             mret t
         | Eif2 x lete tst thn els t =>
             let* lt := of_expr lete in
@@ -1059,7 +1119,7 @@ Module decltype.
               if bool_decide (aety = tqualified QC ety) then mret () else mfail
             in
             mret t
-        | Enew (alloc, alloc_ty) aes nf aty osz oinit =>
+        | Enew (alloc, alloc_ty) aes nf aty osz oinit ocleanup =>
             let* ats := traverse (T:=eta list) of_expr aes in
             let* afty := require_functype alloc_ty in
             let* _ :=
@@ -1073,16 +1133,31 @@ Module decltype.
                 | args => trace (Bad_allocation_function_args args) $ mfail
                 end
               in
+              let variadic := bool_decide (afty.(ft_arity) = Ar_Variadic) in
+              let passes_align := bool_decide (nf = new_form.Allocating true) in
+              (* In [operator new(size_t, ...)], the ellipsis takes the
+                 alignment. *)
+              let ellipsis_align := passes_align && variadic && bool_decide (params = []) in
               let* params :=
-                if nf is new_form.Allocating true then
+                if passes_align && negb ellipsis_align then
                   match params with
-                  | Talign_t :: params => mret params
+                  | _ :: params => mret params
                   | _ => trace (Bad_allocation_function_args afty.(ft_params)) mfail
                   end
                 else
                   mret params
               in
-              check_args afty.(ft_arity) params ats
+              let* _ := check_args afty.(ft_arity) params ats in
+              match ocleanup with
+              | None => mret tt
+              | Some (new_cleanup.mk (_, free_ty) pass_size pass_align) =>
+                  let* ffty := require_functype free_ty in
+                  let implicits :=
+                    ((if pass_size then 1 else 0) +
+                     (if pass_align && negb ellipsis_align then 1 else 0))%nat
+                  in
+                  check_cleanup implicits (length params) variadic ffty
+              end
             in
             let* _ :=
               match osz with
@@ -1139,6 +1214,15 @@ Module decltype.
                differ by <<const>> qualifiers in instance-specific ways *)
             mret t
         | Eunsupported _ t => mret t
+        | Ethrow ty _ init =>
+            let* tinit := of_expr init in
+            (* [ty] decides which handlers match, so it must be the type of
+               [init]. A type-dependent operand has no initialization yet. *)
+            let* _ :=
+              if is_dependentT ty then mret () else check_exception_type ty tinit
+            in
+            mret Tvoid
+        | Erethrow => mret Tvoid
         end
         in
         let* _ :=
@@ -1291,6 +1375,42 @@ Module decltype.
            binds nothing, so a declaration it stands for leaves later uses of
            the variable unbound. *)
         | Sunsupported _ => mret (∅, None)
+        | Stry _ body hs =>
+            let* _ := check_stmt body in
+            let check_handler (h : Handler) : M unit :=
+              match h with
+              | Hcatch ox t oinit s =>
+                  (* <https://eel.is/c++draft/except.handle#1> *)
+                  let* _ :=
+                    match drop_qualifiers t with
+                    (* [T&&] can become an lvalue reference in an instance. *)
+                    | Trv_ref t => let* _ := guard (is_dependentT t) in mret tt
+                    | Tvoid | Tfunction _
+                    | Tarray _ _ | Tincomplete_array _ | Tvariable_array _ _ => mfail
+                    | _ => mret tt
+                    end
+                  in
+                  let* _ :=
+                    match oinit with
+                    | Some init =>
+                        (* [Eopaque_ref 0] is the exception object. *)
+                        with_var (localname.opaque 0) (drop_qualifiers t) $
+                          of_expr init >>= can_initialize t
+                    | None =>
+                        (* A variable of class type has an initializer. *)
+                        if drop_qualifiers t is Tnamed _ then
+                          let* _ := guard (is_dependentT t) in
+                          mret tt
+                        else mret tt
+                    end
+                  in
+                  let* _ := from_option (fun x => with_var x t) id ox $ check_stmt s in
+                  mret tt
+              | Hcatch_all s => let* _ := check_stmt s in mret tt
+              end
+            in
+            let* _ := traverse (T:=eta list) check_handler hs in
+            mret (∅, None)
         end.
     End stmt.
 

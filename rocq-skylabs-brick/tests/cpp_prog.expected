@@ -47,7 +47,10 @@ module =
       abi.lang_version := lang_version.Cpp17;
       abi.sized_deallocation := true;
       abi.aligned_allocation := true;
-      abi.new_alignment := 16
+      abi.new_alignment := 16;
+      abi.exceptions := true;
+      abi.unwind := true;
+      abi.exn_alignment := 16
     |};
   msymbols :=
     {|

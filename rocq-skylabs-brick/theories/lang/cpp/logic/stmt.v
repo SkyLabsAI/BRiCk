@@ -1061,6 +1061,25 @@ Module Type STMT_RULES
     Axiom wp_attr : forall ρ attrs s Q,
         wp ρ s Q |-- wp ρ (Sattr attrs s) Q.
 
+    (** * [try]
+
+        The program logic assumes that no exception is thrown: [Ethrow] and
+        [Erethrow] have no rule, and the specification of a function
+        describes only a call that returns. Under this assumption the
+        handlers of a [try] do not run, and the statement behaves as its
+        try-block. This is also true for a function-try-block.
+
+        C++ itself also throws exceptions. For example, a new-expression
+        throws <<std::bad_array_new_length>> if its initializer has more
+        elements than the array (<https://eel.is/c++draft/expr.new#8>). The
+        rules of these expressions do not model the exception, so a proof
+        with [wp_try] does not show that the handlers do not run.
+
+        This rule is not sound for a logic in which a statement can throw.
+        It must change when exceptions get a semantics. *)
+    Axiom wp_try : forall ρ fn_try body handlers Q,
+        wp ρ body Q |-- wp ρ (Stry fn_try body handlers) Q.
+
     (** * Expression Evaluation *)
 
     Axiom wp_expr : forall ρ e Q,

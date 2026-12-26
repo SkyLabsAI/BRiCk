@@ -385,6 +385,31 @@ NES.Begin abi.
        a type with a greater alignment is over-aligned
        (<https://eel.is/c++draft/basic.align#3>), and its allocation and
        deallocation use the aligned functions. *)
+  ; exceptions : bool
+    (* ^ whether the compiler accepts <<throw>> and <<try>>
+       (<<-fcxx-exceptions>>, the default; [false] for <<-fno-exceptions>>
+       and <<-fno-cxx-exceptions>>). If not, an exception that leaves a
+       <<noexcept>> function of the unit does not call <<std::terminate>>. No
+       rule of the program logic uses this field. *)
+  ; unwind : bool
+    (* ^ whether the functions of the translation unit have code for an
+       exception that leaves a function call: the cleanup (the destructors,
+       and the deallocation function of a new-expression) and the handlers.
+       If not, they run none of these. The last argument of [Enew] does not
+       depend on this field: with <<-fignore-exceptions>> it can name a
+       function that the compiler does not call.
+
+       This field and [exceptions] are both [true] by default and both
+       [false] for <<-fno-exceptions>>. They are different for
+       <<-fexceptions -fno-cxx-exceptions>>, where only this field is [true],
+       and for <<-fignore-exceptions>>, where only [exceptions] is. No rule
+       of the program logic uses this field. *)
+  ; exn_alignment : N
+    (* ^ the alignment in bytes of the storage of an exception object,
+       which the runtime of the ABI allocates
+       (<https://eel.is/c++draft/except.throw#4>). The type of an exception
+       object can have a greater alignment. No rule of the program logic
+       uses this field. *)
   }.
   #[only(lens,eq_dec)] derive t.
 NES.End abi.
@@ -1180,6 +1205,54 @@ Module new_form.
 End new_form.
 #[global] Notation new_form := (new_form.t).
 
+(** ** The deallocation function of a new-expression
+
+If the initialization of the object of a new-expression exits by an
+exception, the new-expression frees the storage with a deallocation
+function, if there is a suitable one
+(<https://eel.is/c++draft/expr.new#27>). The lookup of this
+function is in <https://eel.is/c++draft/expr.new#29> and
+<https://eel.is/c++draft/expr.new#30>. [new_cleanup.t] is the function
+that Clang selected, and how the new-expression calls it
+(<https://eel.is/c++draft/expr.new#32>):
+
+- [fn] is the function and its type.
+- The first argument is the pointer that the allocation function returned.
+- If [pass_size], the next argument is the size that the allocation
+  function got.
+- If [pass_align], the next argument is the alignment that the allocation
+  function got, or would get.
+- The placement arguments of the new-expression come last.
+
+No rule of the program logic uses this function: exceptions have no
+semantics.
+*)
+Module new_cleanup.
+  Record t {obj_name type : Set} : Set := mk
+  { fn : obj_name * type
+  ; pass_size : bool
+  ; pass_align : bool }.
+  #[global] Arguments t : clear implicits.
+  #[global] Arguments mk {_ _} _ _ _ : assert.
+
+  #[global] Instance t_eq_dec : EqDecision2 t.
+  Proof. solve_decision. Defined.
+
+  Definition existsb {name type : Set} (f : name -> bool) (g : type -> bool)
+      (c : t name type) : bool :=
+    f c.(fn).1 || g c.(fn).2.
+
+  Import UPoly.
+
+  #[universes(polymorphic)]
+  Definition traverse@{u | } {F : Set -> Type@{u}} `{!FMap F, !MRet F, AP : !Ap F}
+      {name type name' type' : Set} (f : name -> F name') (g : type -> F type')
+      (c : t name type) : F (t name' type') :=
+    (fun n ty => mk (n, ty) c.(pass_size) c.(pass_align)) <$> f c.(fn).1 <*> g c.(fn).2.
+  #[global] Arguments traverse _ _ _ _ _ _ _ _ _ _ & _ : assert.
+  #[global] Hint Opaque traverse : typeclass_instances.
+End new_cleanup.
+
 Definition MethodRef_ (obj_name functype Expr : Set) : Set :=
   (obj_name * dispatch_type * functype) + Expr.
 
@@ -1220,6 +1293,78 @@ Module MethodRef.
   #[global] Hint Opaque traverse : typeclass_instances.
 
 End MethodRef.
+
+(** ** Exception handlers
+
+A handler of a [Stry] statement: <<catch (exception-declaration) body>>
+(<https://eel.is/c++draft/except.pre#nt:handler>).
+
+- [Hcatch x t init body] is <<catch (t x) body>>.
+  - [x] is the name of the declared variable. [x] is [None] when the
+    exception-declaration has no name, as in <<catch (int)>>.
+  - [t] is the declared type, after the adjustment of array and function
+    types to pointer types (<https://eel.is/c++draft/except.handle#2>).
+    As for all types of the AST, the type of a function does not tell if the
+    function is <<noexcept>>, and it does not have the cv- and ref-qualifiers
+    of a member function. So [t] and the type of [Ethrow] do not determine
+    if a handler for a pointer to a function or to a member function matches:
+    <<throw &g>> with <<void g();>> does not match
+    <<catch (void ( *p)() noexcept)>>, but the types are equal here.
+  - [init] is the initializer of a variable of class type: the call of the
+    constructor that Clang selected. Its argument [Eopaque_ref 0 _] is an
+    lvalue that designates the exception object, or its base class subobject
+    of type [t]. [init] is [None] for a reference and for a type that is not
+    a class. In a template, [init] is also [None] for a type-dependent [t].
+
+  The variable is initialized from an lvalue that designates the exception
+  object, or its base class subobject
+  (<https://eel.is/c++draft/except.handle#15>). Thus a reference is usually
+  bound to the exception object. But if a pointer conversion is necessary, it
+  is bound to a temporary with the result: <<catch (int* const &p)>> for
+  <<throw nullptr>>.
+- [Hcatch_all body] is <<catch (...) body>>.
+
+The program logic does not run a handler: see [Stry] in [core.v].
+*)
+Variant Handler_ {type Expr Stmt : Set} : Set :=
+| Hcatch (x : option localname) (t : type) (init : option Expr) (body : Stmt)
+| Hcatch_all (body : Stmt).
+#[global] Arguments Handler_ : clear implicits.
+#[global] Instance Handler__eq_dec : EqDecision3 Handler_.
+Proof. solve_decision. Defined.
+
+Module Handler.
+  Definition body {type Expr Stmt : Set} (h : Handler_ type Expr Stmt) : Stmt :=
+    match h with
+    | Hcatch _ _ _ s | Hcatch_all s => s
+    end.
+
+  Definition existsb {type Expr Stmt : Set}
+      (f : type -> bool) (g : Expr -> bool) (h : Stmt -> bool)
+      (a : Handler_ type Expr Stmt) : bool :=
+    match a with
+    | Hcatch _ t oe s => f t || (if oe is Some e then g e else false) || h s
+    | Hcatch_all s => h s
+    end.
+
+  Import UPoly.
+
+  #[universes(polymorphic)]
+  Definition traverse@{u | } {F : Set -> Type@{u}} `{!FMap F, !MRet F, AP : !Ap F}
+      {type type' Expr Expr' Stmt Stmt' : Set}
+      (f : type -> F type') (g : Expr -> F Expr') (h : Stmt -> F Stmt')
+      (a : Handler_ type Expr Stmt) : F (Handler_ type' Expr' Stmt') :=
+    match a with
+    | Hcatch x t oe s =>
+        Hcatch x <$> f t
+          <*> (if oe is Some e then Some <$> g e else mret None)
+          <*> h s
+    | Hcatch_all s => Hcatch_all <$> h s
+    end.
+  #[global] Arguments traverse _ _ _ _ _ _ _ _ _ _ _ _ _ & _ : assert.
+  #[global] Hint Opaque traverse : typeclass_instances.
+
+End Handler.
 
 Variant SwitchBranch : Set :=
   | Exact (_ : Z)

@@ -1,0 +1,372 @@
+     = Some
+         (Sseq
+            [Sexpr
+               (Ethrow "int" None
+                  (Ecast Cl2r (Ecast (Cnoop "int&&") (Evar "x" "int"))))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sexpr
+               (Eandclean
+                  (Ethrow "E" None
+                     (Eexplicit_cast cast_style.functional "E"
+                        (Ecast (Cctor "E")
+                           (Econstructor "E::E(int)"
+                              [Ecast Cl2r (Evar "x" "int")] "E")))))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sdecl
+               [Dvar "e" "E"
+                  (Some
+                     (Econstructor "E::E(int)" [Ecast Cl2r (Evar "x" "int")]
+                        "E"))];
+             Sexpr
+               (Ethrow "E" (Some "e"%pstring)
+                  (Econstructor "E::E(const E&)"
+                     [Ecast (Cnoop "const E&&") (Evar "e" "E")] "E"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sdecl
+               [Dvar "e" "E"
+                  (Some
+                     (Econstructor "E::E(int)" [Ecast Cl2r (Evar "x" "int")]
+                        "E"))];
+             Stry false
+               (Sseq
+                  [Sexpr
+                     (Ethrow "E" None
+                        (Econstructor "E::E(const E&)"
+                           [Ecast (Cnoop "const E&") (Evar "e" "E")] "E"))])
+               [Hcatch None "int"%cpp_type None (Sseq [])]])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sdecl
+               [Dvar "e" "E"
+                  (Some
+                     (Econstructor "E::E(int)" [Ecast Cl2r (Evar "x" "int")]
+                        "E"))];
+             Sexpr
+               (Eandclean
+                  (Ethrow "E" None
+                     (Econstructor "E::E(const E&)"
+                        [Ecast (Cnoop "const E&") (Evar "e" "E")] "E")))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sdecl [Dvar "u" "U" (Some (Econstructor "U::U()" [] "U"))];
+             Sexpr
+               (Ethrow "U" (Some "u"%pstring)
+                  (Econstructor "U::U<U>(U&&)"
+                     [Ecast (Cnoop "U&&") (Evar "u" "U")] "U"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sexpr
+               (Ebf_assign
+                  (Ebf_if (Ecast Cl2r (Evar "c" "bool"))
+                     (Ebitfield false (Evar "b" "B&") "i" "int")
+                     (Ebf_glvalue (Ethrow "int" None (Eint 1 "int"))) "int&")
+                  (Eint 3 "int") "int")])
+     : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Sexpr
+                     (Ecall
+                        (Ecast Cfun2ptr
+                           (Eglobal "throw_int(int)" "void(int)"))
+                        [Ecast Cl2r (Evar "x" "int")])])
+               [Hcatch (Some "e"%pstring) "int"%cpp_type None
+                  (Sseq [Sreturn (Some (Ecast Cl2r (Evar "e" "int")))])];
+             Sreturn (Some (Eint 0 "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Sexpr
+                     (Ecall
+                        (Ecast Cfun2ptr
+                           (Eglobal "throw_class(int)" "void(int)"))
+                        [Ecast Cl2r (Evar "x" "int")])])
+               [Hcatch (Some "e"%pstring) "const E&"%cpp_type None
+                  (Sseq
+                     [Sreturn
+                        (Some
+                           (Ecast Cl2r
+                              (core.Emember false 
+                                 (Evar "e" "const E&") 
+                                 (Nid "code") false "int")))])];
+             Sreturn (Some (Eint 0 "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Sexpr
+                     (Ecall
+                        (Ecast Cfun2ptr
+                           (Eglobal "throw_class(int)" "void(int)"))
+                        [Ecast Cl2r (Evar "x" "int")])])
+               [Hcatch (Some "e"%pstring) "E"%cpp_type
+                  (Some
+                     (Econstructor "E::E(const E&)"
+                        [Ecast (Cnoop "const E&") (Eopaque_ref 0 "E&")] "E"))
+                  (Sseq
+                     [Sreturn
+                        (Some
+                           (Ecast Cl2r
+                              (core.Emember false 
+                                 (Evar "e" "E") (Nid "code") false "int")))])];
+             Sreturn (Some (Eint 0 "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Sexpr
+                     (Ethrow "T" None
+                        (Eexplicit_cast cast_style.functional "T"
+                           (Ecast (Cnoop "T")
+                              (Einitlist [Ecast Cl2r (Evar "x" "int")] None
+                                 "T"))))])
+               [Hcatch (Some "t"%pstring) "T"%cpp_type
+                  (Some
+                     (Econstructor "T::T(const T&)"
+                        [Ecast (Cnoop "const T&") (Eopaque_ref 0 "T&")] "T"))
+                  (Sseq
+                     [Sreturn
+                        (Some
+                           (Ecast Cl2r
+                              (core.Emember false 
+                                 (Evar "t" "T") (Nid "v") false "int")))])];
+             Sreturn (Some (Eint 0 "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Sexpr
+                     (Ecall
+                        (Ecast Cfun2ptr
+                           (Eglobal "throw_int(int)" "void(int)"))
+                        [Ecast Cl2r (Evar "x" "int")])])
+               [Hcatch_all (Sseq [Sreturn (Some (Eint 1 "int"))])];
+             Sreturn (Some (Eint 0 "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Sexpr
+                     (Ecall
+                        (Ecast Cfun2ptr
+                           (Eglobal "throw_int(int)" "void(int)"))
+                        [Ecast Cl2r (Evar "x" "int")])])
+               [Hcatch_all (Sseq [Sexpr Erethrow])];
+             Sreturn (Some (Eint 0 "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Stry false
+                     (Sseq
+                        [Sexpr
+                           (Ecall
+                              (Ecast Cfun2ptr
+                                 (Eglobal "throw_int(int)" "void(int)"))
+                              [Ecast Cl2r (Evar "x" "int")])])
+                     [Hcatch None "long"%cpp_type None
+                        (Sseq [Sreturn (Some (Eint 1 "int"))])]])
+               [Hcatch_all
+                  (Sseq
+                     [Stry false (Sseq [Sexpr Erethrow])
+                        [Hcatch (Some "e"%pstring) "int"%cpp_type None
+                           (Sseq
+                              [Sreturn (Some (Ecast Cl2r (Evar "e" "int")))])]])];
+             Sreturn (Some (Eint 0 "int"))])
+     : option Stmt
+     = Some
+         (Stry true
+            (Sseq
+               [Sexpr
+                  (Eassign
+                     (core.Emember false
+                        (core.Emember true (Ethis "S*") (Nid "e") false "E")
+                        (Nid "code") false "int")
+                     (Eint 0 "int") "int")])
+            [Hcatch_all (Sseq [])])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Enew
+                     ("operator new(unsigned long)"%cpp_name,
+                      "void*(unsigned long)"%cpp_type)
+                     [] (new_form.Allocating false) "E" None
+                     (Some
+                        (Econstructor "E::E(int)"
+                           [Ecast Cl2r (Evar "x" "int")] "E"))
+                     (Some
+                        {|
+                          new_cleanup.fn :=
+                            ("operator delete(void*, unsigned long)"%cpp_name,
+                             "void(void*, unsigned long)"%cpp_type);
+                          new_cleanup.pass_size := true;
+                          new_cleanup.pass_align := false
+                        |})))])
+     : option Stmt
+     = (Some (Sseq [Sreturn (Some (Eunsupported "CXXNewExpr" "Reference*"))]),
+        Some (Sseq [Sreturn (Some (Eunsupported "CXXNewExpr" "Reference*"))]))
+     : option Stmt * option Stmt
+     = Some
+         (Sseq
+            [Stry false (Sseq [Sexpr (Ethrow "int" None (Eint 1 "int"))])
+               [Hcatch (Some "e"%pstring) "int"%cpp_type None
+                  (Sunsupported "variable with a cleanup attribute")]])
+     : option Stmt
+     = ({|
+          abi.long_size := abi.Long64;
+          abi.uintptr_t_rank := int_rank.Ilong;
+          abi.size_t_rank := int_rank.Ilong;
+          abi.ptrdiff_t_rank := int_rank.Ilong;
+          abi.char_signed := Signed;
+          abi.wchar_signed := Signed;
+          abi.byte_order := Little;
+          abi.lang_version := lang_version.Cpp20;
+          abi.sized_deallocation := true;
+          abi.aligned_allocation := true;
+          abi.new_alignment := 16;
+          abi.exceptions := true;
+          abi.unwind := true;
+          abi.exn_alignment := 16
+        |},
+        {|
+          abi.long_size := abi.Long64;
+          abi.uintptr_t_rank := int_rank.Ilong;
+          abi.size_t_rank := int_rank.Ilong;
+          abi.ptrdiff_t_rank := int_rank.Ilong;
+          abi.char_signed := Signed;
+          abi.wchar_signed := Signed;
+          abi.byte_order := Little;
+          abi.lang_version := lang_version.Cpp20;
+          abi.sized_deallocation := true;
+          abi.aligned_allocation := true;
+          abi.new_alignment := 16;
+          abi.exceptions := false;
+          abi.unwind := false;
+          abi.exn_alignment := 16
+        |})
+     : abi.t * abi.t
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Enew
+                     ("operator new(unsigned long)"%cpp_name,
+                      "void*(unsigned long)"%cpp_type)
+                     [] (new_form.Allocating false) "E" None
+                     (Some
+                        (Econstructor "E::E(int)"
+                           [Ecast Cl2r (Evar "x" "int")] "E"))
+                     None))])
+     : option Stmt
+     = [(true, true); (false, false); (false, true); (true, false)]
+     : list (bool * bool)
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Enew
+                     ("operator new(unsigned long)"%cpp_name,
+                      "void*(unsigned long)"%cpp_type)
+                     [] (new_form.Allocating false) "E" None
+                     (Some
+                        (Econstructor "E::E(int)"
+                           [Ecast Cl2r (Evar "x" "int")] "E"))
+                     (Some
+                        {|
+                          new_cleanup.fn :=
+                            ("operator delete(void*, unsigned long)"%cpp_name,
+                             "void(void*, unsigned long)"%cpp_type);
+                          new_cleanup.pass_size := true;
+                          new_cleanup.pass_align := false
+                        |})))])
+     : option Stmt
+     = [("throw_int(int)"%pstring, "unsupported"%pstring,
+         ["unsupported attribute: InferredNoReturn"%pstring;
+          "throw-expression"%pstring],
+         []);
+        ("throw_class(int)"%pstring, "unsupported"%pstring,
+         ["unsupported attribute: InferredNoReturn"%pstring;
+          "throw-expression"%pstring],
+         []);
+        ("throw_local(int)"%pstring, "unsupported"%pstring,
+         ["throw-expression"%pstring], []);
+        ("typed(int)"%pstring, "partial"%pstring, [],
+         ["try: the handlers are not modelled"%pstring]);
+        ("by_reference(int)"%pstring, "partial"%pstring, [],
+         ["try: the handlers are not modelled"%pstring]);
+        ("by_value(int)"%pstring, "partial"%pstring, [],
+         ["try: the handlers are not modelled"%pstring]);
+        ("catch_all(int)"%pstring, "partial"%pstring, [],
+         ["try: the handlers are not modelled"%pstring]);
+        ("rethrow(int)"%pstring, "partial"%pstring, [],
+         ["try: the handlers are not modelled"%pstring]);
+        ("nested(int)"%pstring, "partial"%pstring, [],
+         ["try: the handlers are not modelled"%pstring]);
+        ("S::S(int)"%pstring, "partial"%pstring, [],
+         ["try: the handlers are not modelled"%pstring]);
+        ("plain(int)"%pstring, "supported"%pstring, [], []);
+        ("calls(int)"%pstring, "supported"%pstring, [], [])]
+     : list (string * string * list string * list string)
+     = {s: {?: "E"} $"e"%pstring = #"E::E(int)"($"x");
+           {?: Ethrow "E" (Some "e"%pstring) {e: #"E::E(const E&)"($"e")}};
+           // end block}
+     : Stmt
+     = {s: try {
+             try {
+               {?: Ecall {e: $::"throw_int(int)"} [{e: $"x"}]};
+               // end block
+             } catch ({?: "long"%cpp_type}) {
+                 return #1;
+                 // end block
+               }
+             // end block
+           } catch (...) {
+               try {
+                 throw;
+                 // end block
+               } catch ({?: "int"%cpp_type} $"e"%pstring) {
+                   return $"e";
+                   // end block
+                 }
+               // end block
+             }
+           return #0;
+           // end block}
+     : Stmt
+     = {s: try {
+             {?: Ecall {e: $::"throw_class(int)"} [{e: $"x"}]};
+             // end block
+           } catch ({?: "const E&"%cpp_type} $"e"%pstring) {
+               return {?: {e: {?: false}.{e: $"e"}} "int"};
+               // end block
+             }
+           return #0;
+           // end block}
+     : Stmt
+     = {s: /* function */ try {
+             {?: Eassign ({e: {?: false}.{e: {?: true}.{e: this}} "E"} "int")
+                   {e: #0} "int"};
+             // end block
+           } catch (...) {
+               // end block
+             }}
+     : Stmt

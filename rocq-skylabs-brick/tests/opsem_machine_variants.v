@@ -298,13 +298,13 @@ Section variants.
       negative bound throws an exception in C++, which the machine does not
       model. *)
 
-  Example new_array_complete fn es pa aty bound oinit :
-    plan_c (Feval VCo tu ρ (Enew fn es (new_form.Allocating pa) aty (Some bound) oinit), K) =
+  Example new_array_complete fn es pa aty bound oinit cleanup :
+    plan_c (Feval VCo tu ρ (Enew fn es (new_form.Allocating pa) aty (Some bound) oinit cleanup), K) =
     Atau (Feval VCo tu ρ bound, KFnew_bound tu ρ fn es true pa aty oinit :: K).
   Proof. reflexivity. Qed.
 
-  Example new_array_incomplete fn es pa aty bound oinit :
-    plan_i (Feval VCo tu ρ (Enew fn es (new_form.Allocating pa) aty (Some bound) oinit), K) =
+  Example new_array_incomplete fn es pa aty bound oinit cleanup :
+    plan_i (Feval VCo tu ρ (Enew fn es (new_form.Allocating pa) aty (Some bound) oinit cleanup), K) =
     Aloop.
   Proof. reflexivity. Qed.
 

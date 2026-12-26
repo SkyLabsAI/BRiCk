@@ -360,7 +360,7 @@ Module decltype.
         | Einitlist _ _ t => mret t
         | Einitlist_union _ _ t => mret t
         | Einitlist_std _ t => mret t
-        | Enew _ _ _ aty _ _ => mret $ Tptr aty
+        | Enew _ _ _ aty _ _ _ => mret $ Tptr aty
         | Edelete _ _ _ _ _ => mret Tvoid
         | Eandclean e => of_expr e
         | Ematerialize_temp e vc => of_materialize_temp e vc
@@ -372,6 +372,8 @@ Module decltype.
         | Earrayloop_index _ t => mret t
         | Eopaque_ref _ t
         | Eunsupported _ t => mret t
+        | Ethrow _ _ _
+        | Erethrow => mret Tvoid
         end.
     End fixpoint.
   End with_lang.

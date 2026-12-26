@@ -282,7 +282,13 @@ static fmt::Formatter &printAbi(fmt::Formatter &out,
                << toCoqLangVersion(ctxt.getLangOpts()) << fmt::nbsp
                << fmt::BOOL(ctxt.getLangOpts().SizedDeallocation) << fmt::nbsp
                << fmt::BOOL(ctxt.getLangOpts().AlignedAllocation) << fmt::nbsp
-               << target.getNewAlign() / target.getCharWidth() << ")";
+               << target.getNewAlign() / target.getCharWidth() << fmt::nbsp
+               << fmt::BOOL(ctxt.getLangOpts().CXXExceptions) << fmt::nbsp
+               << fmt::BOOL(ctxt.getLangOpts().Exceptions &&
+                            !ctxt.getLangOpts().IgnoreExceptions)
+               << fmt::nbsp
+               << target.getExnObjectAlignment() / target.getCharWidth()
+               << ")";
 }
 
 void printCache(::Module &mod, Cache &cache, CoqPrinter &print,
@@ -421,6 +427,7 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
                      (output_file_.has_value() && output_templates_) ||
                      name_test_file_.has_value();
     FindVirtualDestructorDeallocation(decl, compiler_->getSema());
+    BuildHandlerVariableInits(decl, compiler_->getSema());
     build_module(decl, mod, filter, specs, compiler_, elaborate_, templates,
                  pruning_);
 

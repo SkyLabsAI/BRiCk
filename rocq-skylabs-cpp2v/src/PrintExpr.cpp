@@ -1092,8 +1092,99 @@ public:
         unsupported_expr(expr, std::nullopt, /*well_known*/ true);             \
     }
 
-    // Unsupported
-    IGNORE(CXXThrowExpr)
+    // Whether [s] has the declaration statement of [vd]. This also looks in the
+    // bodies of the lambda-expressions in [s], which Clang gives as children,
+    // but a variable of such a body is not in scope outside it.
+    static bool declares(const Stmt *s, const VarDecl *vd) {
+        if (!s)
+            return false;
+        if (auto ds = dyn_cast<DeclStmt>(s))
+            for (auto d : ds->decls())
+                if (d == vd)
+                    return true;
+        for (auto c : s->children())
+            if (declares(c, vd))
+                return true;
+        return false;
+    }
+
+    /*
+     * The automatic variable whose copy or move into the exception object
+     * `throw x;` may elide ([class.copy.elision]/1.2), or `nullptr`.
+     *
+     * This is the standard's eligibility, as for `nrvo_candidate` in
+     * PrintStmt.cpp: the operand names a non-volatile automatic object that
+     * is not a function parameter or the variable of a handler, the
+     * exception object has its type, and the variable is declared in the
+     * innermost enclosing try-block ([ClangPrinter::innermostTryBlock]), if
+     * there is one. The constructor can be any one, for example an instance
+     * of a constructor template, which is not a copy or move constructor.
+     *
+     * The operand of `throw X{x}` does not name `x`: it is a new object, which
+     * Clang holds as a `CXXTemporaryObjectExpr`. The copy from `x` is not the
+     * initialization of the exception object by the throw-expression.
+     *
+     * Clang's `CXXThrowExpr::isThrownVariableInScope` is not used for the
+     * result: `Sema::ActOnCXXThrow` also sets it for a function parameter
+     * and for the variable of a handler, and its scope checks have a FIXME.
+     * A disagreement on the scope is reported.
+     */
+    const VarDecl *elidable_thrown(const CXXThrowExpr *expr) {
+        auto ce =
+            dyn_cast<CXXConstructExpr>(expr->getSubExpr()->IgnoreParens());
+        if (!ce || isa<CXXTemporaryObjectExpr>(ce) || ce->getNumArgs() < 1)
+            return nullptr;
+        auto dre = dyn_cast<DeclRefExpr>(ce->getArg(0)->IgnoreParenImpCasts());
+        if (!dre || dre->refersToEnclosingVariableOrCapture())
+            return nullptr;
+        auto vd = dyn_cast<VarDecl>(dre->getDecl());
+        if (!vd || !vd->hasLocalStorage() || isa<ParmVarDecl>(vd) ||
+            vd->isExceptionVariable() || vd->getType().isVolatileQualified())
+            return nullptr;
+        if (!ctxt.hasSameUnqualifiedType(vd->getType(), ce->getType()))
+            return nullptr;
+        const bool in_scope = !cprint.innermostTryBlock ||
+                              declares(cprint.innermostTryBlock, vd);
+        if (in_scope != expr->isThrownVariableInScope()) {
+            using namespace logging;
+            unsupported() << "throw elision scope disagreement at "
+                          << cprint.sourceRange(expr->getSourceRange())
+                          << "\n";
+        }
+        return in_scope ? vd : nullptr;
+    }
+
+    // <<throw e>> prints as [Ethrow ty elide init], and <<throw;>> as
+    // [Erethrow] ([expr.throw]).
+    // - [ty] is the type of the exception object: the type of the operand,
+    //   decayed and without top-level cv-qualifiers. It is printed as the
+    //   type of a value: the storage of the exception object does not get
+    //   the alignment of a typedef.
+    // - [init] is the operand as Clang holds it: with the copy-initialization
+    //   of the exception object (`Sema::BuildCXXThrow`). For a class type,
+    //   this is the call of the copy or move constructor that Clang selected.
+    // - [elide] is [Some x] if the copy or move from the variable [x] may be
+    //   elided (see [elidable_thrown]).
+    // The operand of a type-dependent <<throw>> has no initialization yet.
+    void VisitCXXThrowExpr(const CXXThrowExpr *expr) {
+        auto sub = expr->getSubExpr();
+        if (!sub) {
+            print.output() << "Erethrow";
+            return;
+        }
+        guard::ctor _(print, "Ethrow", false);
+        cprint.printValueQualType(
+            print, ctxt.getExceptionObjectType(sub->getType()), loc::of(expr))
+            << fmt::nbsp;
+        if (auto var = elidable_thrown(expr)) {
+            guard::some some(print, false);
+            print.str(var->getName());
+        } else {
+            print.none();
+        }
+        print.output() << fmt::nbsp;
+        cprint.printExpr(print, sub, names);
+    }
 
     // <<typeid(op)>> ([expr.typeid]) prints as [Etypeid op t] with [t] the
     // type of the result (<<const std::type_info>>).
@@ -2646,7 +2737,8 @@ public:
         // A conditional whose result is a bit-field glvalue has its own node
         // (see [Ebf_if] in syntax/core.v). Such a conditional is a bit-field
         // as soon as one arm is ([expr.cond]/5), so each arm that is not one
-        // is an ordinary glvalue, which we mark with [Ebf_glvalue].
+        // is an ordinary glvalue or a throw-expression ([expr.cond]/2), which
+        // we mark with [Ebf_glvalue].
         const bool bitfield = expr->refersToBitField();
         const auto dest = armType(expr);
         auto arm = [&](const Expr *e) {
@@ -3043,6 +3135,26 @@ public:
                                    "attribute");
             return;
         }
+        auto del = expr->getOperatorDelete();
+#if 21 <= CLANG_VERSION_MAJOR
+        // The parameters of a type-aware <<operator delete>> start with the
+        // type identity, which [new_cleanup.t] does not describe.
+        if (del && del->isTypeAwareOperatorNewOrDelete()) {
+            unsupported_expr(expr, "new with a type-aware deallocation "
+                                   "function");
+            return;
+        }
+#endif
+        // Clang passes the alignment as a value, also if the parameter has
+        // another type that a <<std::align_val_t>> converts to, such as
+        // <<const std::align_val_t &>>. The function then gets a wrong
+        // argument.
+        if (expr->passAlignment() && new_fn->getNumParams() > 1 &&
+            !new_fn->getParamDecl(1)->getType()->isAlignValT()) {
+            unsupported_expr(expr, "aligned new with a parameter that is not a "
+                                   "std::align_val_t");
+            return;
+        }
         // Without an alignment argument, the storage is only aligned to
         // <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>>, and Clang omits the argument
         // for an under-aligned typedef of an over-aligned class, while BRiCk
@@ -3096,6 +3208,43 @@ public:
         if (auto init = expr->getInitializer()) {
             guard::some _{print};
             cprint.printExprAt(print, init, expr->getAllocatedType(), names);
+        } else
+            print.none();
+
+        print.output() << fmt::nbsp;
+
+        // The deallocation function that the new-expression calls if the
+        // initialization exits by an exception ([expr.new]/27), and its
+        // implicit arguments, as Clang's code generation passes them
+        // ([CallDeleteDuringNew] in CGExprCXX.cpp): a placement function
+        // gets no size, and the alignment only if the allocation function
+        // got it; a usual function gets the size and the alignment that it
+        // has parameters for. Clang looks up no function with
+        // <<-fno-exceptions>>.
+        if (del) {
+            guard::some _{print};
+            guard::ctor mk{print, "new_cleanup.mk", false};
+            print.begin_tuple();
+            cprint.printName(print, *del);
+            print.next_tuple();
+            cprint.printQualType(print, emittedFunctionType(*del),
+                                 loc::of(del));
+            print.end_tuple() << fmt::nbsp;
+            bool pass_size = false, pass_align = false;
+            if (expr->getNumPlacementArgs() > 0) {
+                pass_align = expr->passAlignment();
+            } else {
+                unsigned i = 1;
+                if (i < del->getNumParams() &&
+                    del->getParamDecl(i)->getType()->isIntegerType()) {
+                    pass_size = true;
+                    ++i;
+                }
+                pass_align = i < del->getNumParams() &&
+                             del->getParamDecl(i)->getType()->isAlignValT();
+            }
+            print.output() << fmt::BOOL(pass_size) << fmt::nbsp
+                           << fmt::BOOL(pass_align);
         } else
             print.none();
 

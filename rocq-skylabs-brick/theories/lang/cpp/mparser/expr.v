@@ -333,7 +333,7 @@ Fixpoint to_unresolved_name (e : MExpr) : Mname :=
   | Einitlist _ _ _ => Nunsupported "Einitlist"
   | Einitlist_union _ _ _ => Nunsupported "Einitlist_union"
   | Einitlist_std _ _ => Nunsupported "Einitlist_std"
-  | Enew _ _ _ _ _ _ => Nunsupported "Enew"
+  | Enew _ _ _ _ _ _ _ => Nunsupported "Enew"
   | Edelete _ _ _ _ _ => Nunsupported "Edelete"
   | Eatomic _ _ _ => Nunsupported "Eatomic"
   | Estmt _ _ => Nunsupported "Estmt"
@@ -342,6 +342,8 @@ Fixpoint to_unresolved_name (e : MExpr) : Mname :=
   | Earrayloop_init _ _ _ _ _ _ => Nunsupported "Earrayloop_init"
   | Earrayloop_index _ _ => Nunsupported "Earrayloop_index"
   | Eopaque_ref _ _ => Nunsupported "Eopaque_ref"
+  | Ethrow _ _ _ => Nunsupported "Ethrow"
+  | Erethrow => Nunsupported "Erethrow"
   | Eunsupported msg _ => Nunsupported ("Eunsupported: " ++ msg)
   end.
 

@@ -292,7 +292,7 @@ Module WithAlignment.
           Einitlist_union <$> atomic_name.traverse traverseT fld <*> traverse (T:=eta option) traverseE oe <*> ET (traverseT t)
       | Einitlist_std e t => Einitlist_std <$> traverseE e <*> ET (traverseT t)
 
-      | Enew fn es pass_align t sz init => Enew <$> prod.traverse traverseN traverseT fn <*> traverse (T:=eta list) traverseE es <*> mret pass_align <*> traverseT t <*> traverse (T:=eta option) traverseE sz <*> traverse (T:=eta option) traverseE init
+      | Enew fn es pass_align t sz init cleanup => Enew <$> prod.traverse traverseN traverseT fn <*> traverse (T:=eta list) traverseE es <*> mret pass_align <*> traverseT t <*> traverse (T:=eta option) traverseE sz <*> traverse (T:=eta option) traverseE init <*> traverse (T:=eta option) (new_cleanup.traverse traverseN traverseT) cleanup
       | Edelete a g fn e t => Edelete a g <$> traverseN fn <*> traverseE e <*> traverseT t
       | Eandclean e => Eandclean <$> traverseE e
       | Ematerialize_temp e vc => Ematerialize_temp <$> traverseE e <*> mret vc
@@ -308,6 +308,8 @@ Module WithAlignment.
       | Earrayloop_init n e1 from to e2 t => Earrayloop_init n <$> traverseE e1 <*> mret from <*> mret to <*> traverseE e2 <*> ET (traverseT t)
       | Earrayloop_index n t => Earrayloop_index n <$> ET (traverseT t)
       | Eopaque_ref n t => Eopaque_ref n <$> traverseT t
+      | Ethrow t x e => (fun t e => Ethrow t x e) <$> traverseT t <*> traverseE e
+      | Erethrow => mret Erethrow
       | Eunsupported msg t => Eunsupported msg <$> traverseT t
       end
 
@@ -359,6 +361,9 @@ Module WithAlignment.
                                         <*> traverse (T:=eta list) (fun '(a,b) => pair a <$> traverseE b) o <*> mret c
       | Slabeled l s => Slabeled l <$> traverseS s
       | Sgoto id => mret $ Sgoto id
+      | Stry f b hs =>
+          Stry f <$> traverseS b
+            <*> traverse (T:=eta list) (Handler.traverse traverseT traverseE traverseS) hs
       | Sunsupported msg => mret $ Sunsupported msg
       end
 
