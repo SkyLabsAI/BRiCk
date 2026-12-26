@@ -72,15 +72,55 @@ Section variants.
     plan_c (Fexec tu ρ (Sgoto "l"%pstring), K) = Atau (Fret (Rstmt (Goto "l"%pstring)), K).
   Proof. reflexivity. Qed.
 
-  Example goto_forward s :
+  Example goto_forward :
     plan_c (Fret (Rstmt (Goto "l"%pstring)),
-            KFseq tu ρ [Sbreak; Slabeled "l"%pstring s] :: K) =
-    Atau (Fblock tu ρ [Slabeled "l"%pstring s], K).
+            KFseq tu ρ [Sbreak; Slabeled "l"%pstring Scontinue] :: K) =
+    Atau (Fexec tu ρ (Slabeled "l"%pstring Scontinue),
+          KFseq tu ρ [] ::
+          KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Scontinue] :: K).
   Proof. reflexivity. Qed.
 
-  Example goto_backward ss :
-    plan_c (Fret (Rstmt (Goto "l"%pstring)), KFlabels tu ρ ["l"%pstring] ss :: K) =
-    Atau (Fblock tu ρ ss, K).
+  Example goto_backward :
+    plan_c (Fret (Rstmt (Goto "l"%pstring)),
+            KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Scontinue] :: K) =
+    Atau (Fexec tu ρ (Slabeled "l"%pstring Scontinue),
+          KFseq tu ρ [] ::
+          KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Scontinue] :: K).
+  Proof. reflexivity. Qed.
+
+  (** A jump into the body of a loop: the frame of the loop is under the
+      statement with the label, so the test runs after the body. *)
+  Example goto_into_loop e :
+    let loop := Swhile None e (Slabeled "l"%pstring Scontinue) in
+    plan_c (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ [loop] :: K) =
+    Atau (Fexec tu ρ (Slabeled "l"%pstring Scontinue),
+          KFloop tu ρ loop :: KFseq tu ρ [] :: KFlabels tu ρ ["l"%pstring] [loop] :: K).
+  Proof. reflexivity. Qed.
+
+  (** A jump past a declaration without an initializer: the machine makes
+      the variable, then the jump goes on in its scope. *)
+  Example goto_past_decl x :
+    plan_c (Fret (Rstmt (Goto "l"%pstring)),
+            KFseq tu ρ [Sdecl [Dvar x Tint None]; Slabeled "l"%pstring Scontinue] :: K) =
+    Atau (Fdecls tu ρ [Dvar x Tint None] FreeTemps.id,
+          KFenter tu "l"%pstring [Slabeled "l"%pstring Scontinue] :: K).
+  Proof. reflexivity. Qed.
+
+  Example goto_past_decl_scope ρ' free :
+    plan_c (Fret (Renv ρ' free),
+            KFenter tu "l"%pstring [Slabeled "l"%pstring Scontinue] :: K) =
+    Atau (Fexec tu ρ' (Slabeled "l"%pstring Scontinue),
+          KFseq tu ρ' [] ::
+          KFlabels tu ρ' ["l"%pstring] [Slabeled "l"%pstring Scontinue] ::
+          KFscope tu free :: K).
+  Proof. reflexivity. Qed.
+
+  (** The machine does not model a jump past a declaration with an
+      initializer: the <<goto>> leaves the block. *)
+  Example goto_past_init x e :
+    plan_c (Fret (Rstmt (Goto "l"%pstring)),
+            KFseq tu ρ [Sdecl [Dvar x Tint (Some e)]; Slabeled "l"%pstring Scontinue] :: K) =
+    Atau (Fret (Rstmt (Goto "l"%pstring)), K).
   Proof. reflexivity. Qed.
 
   Example block_frames_incomplete s ss :
