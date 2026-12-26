@@ -1859,6 +1859,14 @@ static fmt::Formatter &printVar(CoqPrinter &print, const VarDecl &decl,
         // data member that is defined out of its class (<<const int S::N;>>).
         // Program startup (planned in BRiCk#640) must not zero-initialize it.
         guard::ctor _(print, "global_init.Init");
+        // A <<thread_local>> structured binding at namespace scope has one
+        // hidden variable for each thread, and this form means one. The same
+        // applies to the implicit variables that Clang makes to hold the
+        // bindings of a tuple-like type. With static storage duration, the
+        // form is right.
+        if (decl.getTLSKind() != VarDecl::TLS_None &&
+            (isa<DecompositionDecl>(decl) || decl.isImplicit()))
+            return cprint.printUnsupportedBindingInit(print, decl);
         return cprint.printInitAt(print, e, decl.getType());
     } else if (decl.getTemplateSpecializationKind() ==
                TemplateSpecializationKind::TSK_ImplicitInstantiation) {

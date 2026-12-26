@@ -512,6 +512,12 @@ public:
                                        OpaqueNames &);
     fmt::Formatter &printValueDeclExpr(CoqPrinter &, const clang::ValueDecl *);
 
+    // Prints [Eunsupported] in the place of the initializer of [decl], the
+    // hidden variable of a structured binding declaration with static or
+    // thread storage duration, or a variable that holds one of its bindings.
+    fmt::Formatter &printUnsupportedBindingInit(CoqPrinter &,
+                                                const clang::VarDecl &decl);
+
     // TODO: Discuss. Rename to printFunctionParamName.
     fmt::Formatter &printParamName(CoqPrinter &, const clang::ParmVarDecl *d);
 

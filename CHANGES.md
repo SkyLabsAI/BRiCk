@@ -173,6 +173,21 @@ with `Enew` or `abi.mkT` need the new arguments, and code that matches on all
 constructors of `Expr` or `Stmt` needs the new cases. Translation units
 compiled with and without `-fno-exceptions` now have different ABI records.
 
+2026.12.26: cpp2v prints the initializer of a structured binding declaration in
+a block with static or thread storage duration (`static auto [x, y] = e;`,
+`thread_local auto [x, y] = e;`) as `Eunsupported`. Before, it printed the
+same `Ddecompose` as for `auto [x, y] = e;`, and `wp_decl` made a new object
+at each execution of the declaration, where C++ has one hidden variable
+and initializes it once. A proof that runs such a declaration now stops there.
+A use of a binding of such a declaration is `Eunsupported` too. Before, it was
+`Evar "x"`, which could be a parameter `x` of another function (from a default
+member initializer of a local class). At namespace scope, the initializer is
+`Eunsupported` only for `thread_local`, and a use of a binding is
+`Eunsupported` where it was an `Eglobal` with the name of no global variable or
+of a `thread_local` one; the bindings of a tuple-like type with static storage
+duration are global variables and do not change.
+Structured bindings with automatic storage duration do not change.
+
 2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
 defaulted copy/move operations, gives the bytes of the copied member the
 ownership `(mut_type m q).1`, as `union_defR` does: `cQp.c q` for a `const`

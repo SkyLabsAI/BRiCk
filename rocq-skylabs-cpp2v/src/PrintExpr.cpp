@@ -1842,6 +1842,21 @@ public:
             print.ctor("Eunsupported", false);
             print.str("thread_local variable") << fmt::nbsp;
             done(expr, Done::DT);
+        } else if (auto bd = dyn_cast<BindingDecl>(var_decl);
+                   bd && !hasNamedObject(*bd)) {
+            // The declaration has static or thread storage duration.
+            // <<Evar "x">> can be a different variable: a default member
+            // initializer of a local class can name <<x>>, and cpp2v prints
+            // it in each function that uses it. At namespace scope, no global
+            // variable has the name <<x>>, or (for a tuple-like type) that
+            // variable is <<thread_local>>, for which BRiCk has no model.
+            static constexpr const char *why =
+                "structured binding with static or thread storage duration";
+            cprint.error_prefix(logging::unsupported(), loc::of(expr))
+                << "warning: unsupported " << why << "\n";
+            print.ctor("Eunsupported", false);
+            print.str(why) << fmt::nbsp;
+            done(expr, Done::DT);
         } else {
             // expr->dump();
             // var_decl->dump();
@@ -1849,6 +1864,17 @@ public:
             // found_decl->dump();
             cprint.printValueDeclExpr(print, var_decl, names);
         }
+    }
+
+    // Whether cpp2v has a name for the object of the structured binding [bd]:
+    // the local name, for automatic storage duration, or the name of the
+    // global variable that holds the binding of a tuple-like type, for a
+    // declaration at namespace scope that is not <<thread_local>>.
+    static bool hasNamedObject(const BindingDecl &bd) {
+        auto dd = dyn_cast_or_null<VarDecl>(bd.getDecomposedDecl());
+        return !dd || dd->hasLocalStorage() ||
+               (bd.getHoldingVar() && dd->isFileVarDecl() &&
+                dd->getTLSKind() == VarDecl::TLS_None);
     }
 
     // The arguments of these builtins are not evaluated, but [Ecall] would
