@@ -239,7 +239,7 @@ One step of a virtual-base identity transition (see
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(*&nbsp;<span class="inlinecode"><span class="id" title="var">L</span></span>&nbsp;is&nbsp;unsettled&nbsp;*)</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">rewrite</span> /<span class="id" title="definition">wp_unsettle_identity_all</span> /<span class="id" title="definition">wp_unsettle_identity</span> <a class="idref" href="skylabs_brick.tests.virtual_bases.html#ids_L"><span class="id" title="lemma">ids_L</span></a> <a class="idref" href="skylabs_brick.tests.virtual_bases.html#unsettled_L"><span class="id" title="lemma">unsettled_L</span></a>.<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">rewrite</span> /<a class="idref" href="skylabs_brick.tests.virtual_bases.html#L_pre"><span class="id" title="definition">L_pre</span></a> <span class="id" title="lemma">_at_sep</span>. <span class="id" title="var">iDestruct</span> "TL" <span class="id" title="keyword">as</span> "[TLs TLd]".<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.virtual_bases.html#__cpp_prog"><span class="id" title="section">iFrame</span></a> "TLd". <span class="id" title="var">iIntros</span> "UL".<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">iFrame</span> "TLd". <span class="id" title="var">iIntros</span> "UL".<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">rewrite</span> (<span class="id" title="var">_</span> : <span class="id" title="definition">class_vbases</span> <a class="idref" href="skylabs_brick.tests.virtual_bases.html#source"><span class="id" title="definition">source</span></a> "L" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[</span>"VB"%<span class="id" title="var">cpp_name</span><span class="id" title="notation">]</span>); <span class="id" title="var">last</span> <span class="id" title="tactic">by</span> <span class="id" title="keyword">vm_compute</span>.<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">cbn</span> [<span class="id" title="definition">vbases_identity</span>]. <span class="id" title="var">iExists</span> <span class="id" title="var">pvb</span>. <span class="id" title="var">iFrame</span> "VL".<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">unfold</span> <span class="id" title="definition">vbase_settledR</span>, <span class="id" title="definition">vbase_unsettledR</span>, <span class="id" title="definition">vbase_ownR</span>; <span class="id" title="tactic">rewrite</span> ?<a class="idref" href="skylabs_brick.tests.virtual_bases.html#ids_VB"><span class="id" title="lemma">ids_VB</span></a> ?<a class="idref" href="skylabs_brick.tests.virtual_bases.html#unsettled_VB"><span class="id" title="lemma">unsettled_VB</span></a>.<br/>
@@ -362,7 +362,7 @@ One step of a virtual-base identity transition (see
 </div>
 
 <div class="doc">
-<a id="lab59"></a><h2 class="section">Complete objects</h2>
+<a id="lab60"></a><h2 class="section">Complete objects</h2>
 
 </div>
 <div class="code">
@@ -468,7 +468,7 @@ Destroying a complete <span class="inlinecode"><span class="id" title="var">G</s
 </div>
 
 <div class="doc">
-<a id="lab60"></a><h2 class="section">What is not supported is stuck</h2>
+<a id="lab61"></a><h2 class="section">What is not supported is stuck</h2>
 
 </div>
 <div class="code">
@@ -547,7 +547,7 @@ A complete object cannot be constructed with a constructor that is
 </div>
 
 <div class="doc">
-<a id="lab61"></a><h2 class="section">Overlapping layouts</h2>
+<a id="lab62"></a><h2 class="section">Overlapping layouts</h2>
 
 
 <div class="paragraph"> </div>
@@ -671,7 +671,7 @@ A piece may start right after the data of another, but not inside it:
 </div>
 
 <div class="doc">
-<a id="lab62"></a><h2 class="section">Misaligned bases</h2>
+<a id="lab63"></a><h2 class="section">Misaligned bases</h2>
 
 
 <div class="paragraph"> </div>
@@ -736,7 +736,7 @@ clang's layout (<span class="inlinecode"><a class="idref" href="skylabs_brick.te
 </div>
 
 <div class="doc">
-<a id="lab63"></a><h2 class="section">Bases extending past the object</h2>
+<a id="lab64"></a><h2 class="section">Bases extending past the object</h2>
 
 
 <div class="paragraph"> </div>
@@ -834,7 +834,7 @@ The identity tokens of <span class="inlinecode"><a class="idref" href="skylabs_b
 &nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.virtual_bases.html#p:114"><span class="id" title="variable">p</span></a> <span class="id" title="notation">|-&gt;</span> <span class="id" title="definition">derivationsR</span> <a class="idref" href="skylabs_brick.tests.virtual_bases.html#overlap"><span class="id" title="definition">overlap</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> "E" <a class="idref" href="skylabs_brick.tests.virtual_bases.html#path:115"><span class="id" title="variable">path</span></a> <a class="idref" href="skylabs_brick.tests.virtual_bases.html#q:116"><span class="id" title="variable">q</span></a> <span class="id" title="notation">-|-</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.bi.interface.html#::bi_scope:'emp'"><span class="id" title="notation">emp</span></a>.<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">Proof</span> <span class="id" title="keyword">using</span> <span class="id" title="var">H</span>σ.<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">rewrite</span> /<span class="id" title="definition">derivationsR</span>. <span class="id" title="tactic">move</span>: <a class="idref" href="skylabs_brick.tests.virtual_bases.html#overlap_fuel_ge"><span class="id" title="lemma">overlap_fuel_ge</span></a>.<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">case</span>: (<span class="id" title="definition">NM.cardinal</span> <span class="id" title="var">_</span>) =&gt; [|<span class="id" title="var">f</span>] ?; [<span class="id" title="var">lia</span>|]. <span class="id" title="var">cbn</span>. <span class="id" title="tactic">by</span> <span class="id" title="tactic">rewrite</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#right_id"><span class="id" title="definition">right_id</span></a> <span class="id" title="lemma">_at_emp</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">case</span>: (<span class="id" title="definition">NM.cardinal</span> <span class="id" title="var">_</span>) =&gt; [|<span class="id" title="var">f</span>] ?; [<span class="id" title="var">lia</span>|]. <span class="id" title="var">cbn</span>. <a class="idref" href="skylabs_brick.tests.virtual_bases.html#__cpp_prog"><span class="id" title="section">by</span></a> <a class="idref" href="skylabs_brick.tests.virtual_bases.html#__cpp_prog"><span class="id" title="section">rewrite</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#right_id"><span class="id" title="definition">right_id</span></a> <span class="id" title="lemma">_at_emp</span>.<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">Qed</span>.<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="unsettled_E" class="idref" href="#unsettled_E"><span class="id" title="lemma">unsettled_E</span></a> (<a id="p:117" class="idref" href="#p:117"><span class="id" title="binder">p</span></a> : <span class="id" title="axiom">ptr</span>) <a id="q:118" class="idref" href="#q:118"><span class="id" title="binder">q</span></a> :<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.virtual_bases.html#p:117"><span class="id" title="variable">p</span></a> <span class="id" title="notation">|-&gt;</span> <span class="id" title="definition">unsettledR</span> <a class="idref" href="skylabs_brick.tests.virtual_bases.html#overlap"><span class="id" title="definition">overlap</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> "E" <a class="idref" href="skylabs_brick.tests.virtual_bases.html#q:118"><span class="id" title="variable">q</span></a> <span class="id" title="notation">-|-</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.bi.interface.html#::bi_scope:'emp'"><span class="id" title="notation">emp</span></a>.<br/>

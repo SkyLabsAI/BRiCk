@@ -46,7 +46,7 @@
 </div>
 
 <div class="doc">
-<a id="lab46"></a><h1 class="section">Appending and prepending code, and <span class="inlinecode"><span class="id" title="library">sub_module</span></span></h1>
+<a id="lab47"></a><h1 class="section">Appending and prepending code, and <span class="inlinecode"><span class="id" title="library">sub_module</span></span></h1>
 
 
 <div class="paragraph"> </div>
@@ -78,7 +78,7 @@ These examples do not establish a general composition property.
 </div>
 
 <div class="doc">
-<a id="lab47"></a><h2 class="section">No collision: appending and prepending preserve <span class="inlinecode"><span class="id" title="library">sub_module</span></span></h2>
+<a id="lab48"></a><h2 class="section">No collision: appending and prepending preserve <span class="inlinecode"><span class="id" title="library">sub_module</span></span></h2>
 
 </div>
 <div class="code">
@@ -107,7 +107,7 @@ These examples do not establish a general composition property.
 </div>
 
 <div class="doc">
-<a id="lab48"></a><h2 class="section">Colliding definitions get distinct names</h2>
+<a id="lab49"></a><h2 class="section">Colliding definitions get distinct names</h2>
 
 
 <div class="paragraph"> </div>
@@ -120,7 +120,7 @@ merged, even when their definitions agree: the later one is <span class="inlinec
 <br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">a_a</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="var">namespace</span> <span class="id" title="var">N</span> { <span class="id" title="keyword">struct</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; } *<span class="id" title="var">p</span>; }<br/>
-&nbsp;&nbsp;<span class="id" title="var">namespace</span> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">N</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">struct</span></a> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; } *<span class="id" title="var">p2</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">namespace</span> <span class="id" title="var">N</span> { <span class="id" title="keyword">struct</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; } *<span class="id" title="var">p2</span>; }<br/>
 }}.<br/>
 
 <br/>
@@ -136,7 +136,7 @@ merged, even when their definitions agree: the later one is <span class="inlinec
 }}.<br/>
 
 <br/>
-<span class="id" title="keyword">Definition</span> <a id="variable_type" class="idref" href="#variable_type"><span class="id" title="definition">variable_type</span></a> (<a id="tu:1" class="idref" href="#tu:1"><span class="id" title="binder">tu</span></a> : <span class="id" title="record">translation_unit</span>) (<a id="n:2" class="idref" href="#n:2"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="inductive">type</span> :=<br/>
+<span class="id" title="keyword">Definition</span> <a id="variable_type" class="idref" href="#variable_type"><span class="id" title="definition">variable_type</span></a> (<a id="tu:1" class="idref" href="#tu:1"><span class="id" title="binder">tu</span></a> : <span class="id" title="record">translation_unit</span><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">)</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">(</span></a><a id="n:2" class="idref" href="#n:2"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="inductive">type</span> :=<br/>
 &nbsp;&nbsp;<span class="id" title="definition">type_of_value</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#tu:1"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#n:2"><span class="id" title="variable">n</span></a>.<br/>
 
 <br/>
@@ -166,18 +166,18 @@ Prepending the colliding block renames <span class="inlinecode"><a class="idref"
 </div>
 <div class="code">
 <span class="id" title="keyword">Example</span> <a id="prepend_conflict_renamed" class="idref" href="#prepend_conflict_renamed"><span class="id" title="definition">prepend_conflict_renamed</span></a> :<br/>
-&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#variable_type"><span class="id" title="definition">variable_type</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#b_a"><span class="id" title="definition">b_a</span></a> "N::p"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "N::@1*"<a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">%</span></a><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">cpp_type</span></a>.<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#variable_type"><span class="id" title="definition">variable_type</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#b_a"><span class="id" title="definition">b_a</span></a> "N::p"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "N::@1*"%<span class="id" title="var">cpp_type</span>.<br/>
 <span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>
 <span class="id" title="keyword">Example</span> <a id="prepend_conflict" class="idref" href="#prepend_conflict"><span class="id" title="definition">prepend_conflict</span></a> : <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.decidable.html#bool_decide"><span class="id" title="definition">bool_decide</span></a> (<span class="id" title="record">sub_module</span> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#a"><span class="id" title="definition">a</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#b_a"><span class="id" title="definition">b_a</span></a>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a>.<br/>
-<span class="id" title="keyword">Proof</span>. <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">vm_compute</span></a>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>
 </div>
 
 <div class="doc">
-<a id="lab49"></a><h2 class="section">Fallback names: prepending can renumber an existing type</h2>
+<a id="lab50"></a><h2 class="section">Fallback names: prepending can renumber an existing type</h2>
 
 
 <div class="paragraph"> </div>
@@ -191,13 +191,13 @@ though it occurs in a separate block of the reopened namespace.
 
 <br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">fallback</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
-&nbsp;&nbsp;<span class="id" title="var">namespace</span> <span class="id" title="var">N</span> { <span class="id" title="keyword">struct</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; } *<span class="id" title="var">p</span>; <span class="id" title="keyword">struct</span> { <span class="id" title="var">long</span> <span class="id" title="var">a</span>; } *<span class="id" title="var">q</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">namespace</span> <span class="id" title="var">N</span> { <span class="id" title="keyword">struct</span> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">int</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">a</span></a><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">;</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">}</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">*</span></a><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">p</span></a><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">;</span></a> <span class="id" title="keyword">struct</span> { <span class="id" title="var">long</span> <span class="id" title="var">a</span>; } *<span class="id" title="var">q</span>; }<br/>
 }}.<br/>
 
 <br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">fallback_append</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="var">namespace</span> <span class="id" title="var">N</span> { <span class="id" title="keyword">struct</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; } *<span class="id" title="var">p</span>; <span class="id" title="keyword">struct</span> { <span class="id" title="var">long</span> <span class="id" title="var">a</span>; } *<span class="id" title="var">q</span>; }<br/>
-&nbsp;&nbsp;<span class="id" title="var">namespace</span> <span class="id" title="var">N</span> { <span class="id" title="keyword">struct</span> {} *<span class="id" title="var">seed</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="var">namespace</span> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">N</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">{</span></a> <span class="id" title="keyword">struct</span> {} *<span class="id" title="var">seed</span>; }<br/>
 }}.<br/>
 
 <br/>
@@ -208,7 +208,7 @@ though it occurs in a separate block of the reopened namespace.
 
 <br/>
 <span class="id" title="keyword">Example</span> <a id="fallback_q_type" class="idref" href="#fallback_q_type"><span class="id" title="definition">fallback_q_type</span></a> :<br/>
-&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#variable_type"><span class="id" title="definition">variable_type</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#fallback"><span class="id" title="definition">fallback</span></a> "N::q"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "N::@1*"<a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">%</span></a><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#__cpp_prog"><span class="id" title="section">cpp_type</span></a>.<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#variable_type"><span class="id" title="definition">variable_type</span></a> <a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#fallback"><span class="id" title="definition">fallback</span></a> "N::q"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> "N::@1*"%<span class="id" title="var">cpp_type</span>.<br/>
 <span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>

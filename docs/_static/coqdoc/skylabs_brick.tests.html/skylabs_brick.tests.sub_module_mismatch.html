@@ -105,7 +105,7 @@ A translation unit has no mismatch with itself, and that is enough for
 </div>
 
 <div class="doc">
-<a id="lab37"></a><h1 class="section">An ABI mismatch</h1>
+<a id="lab38"></a><h1 class="section">An ABI mismatch</h1>
 
 
 <div class="paragraph"> </div>
@@ -125,10 +125,10 @@ A translation unit has no mismatch with itself, and that is enough for
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">arm</span> <span class="id" title="var">flags</span> "-target aarch64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">g</span>();<br/>
-}}.<br/>
+}<a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">}</span></a>.<br/>
 
 <br/>
-<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <span class="id" title="definition">sub_module_mismatch.compute</span> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#x86"><span class="id" title="definition">x86</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#arm"><span class="id" title="definition">arm</span></a>.<br/>
+<span class="id" title="keyword">Eval</span> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">vm_compute</span></a> <span class="id" title="tactic">in</span> <span class="id" title="definition">sub_module_mismatch.compute</span> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#x86"><span class="id" title="definition">x86</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#arm"><span class="id" title="definition">arm</span></a>.<br/>
 
 <br/>
 <span class="id" title="keyword">Example</span> <a id="x86_not_sub_module_arm" class="idref" href="#x86_not_sub_module_arm"><span class="id" title="definition">x86_not_sub_module_arm</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#63a68285c81db8f9bc456233bb9ed181"><span class="id" title="notation">~</span></a> <span class="id" title="record">sub_module</span> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#x86"><span class="id" title="definition">x86</span></a> <a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#arm"><span class="id" title="definition">arm</span></a>.<br/>
@@ -138,7 +138,7 @@ A translation unit has no mismatch with itself, and that is enough for
 </div>
 
 <div class="doc">
-<a id="lab38"></a><h1 class="section">An assertion mismatch on its own</h1>
+<a id="lab39"></a><h1 class="section">An assertion mismatch on its own</h1>
 
 
 <div class="paragraph"> </div>
@@ -158,7 +158,7 @@ A translation unit has no mismatch with itself, and that is enough for
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">with_assert</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">g</span>();<br/>
-&nbsp;&nbsp;<span class="id" title="var">static_assert</span>(<span class="id" title="var">sizeof</span>(<span class="id" title="var">char</span>) == 1, "extra");<br/>
+&nbsp;&nbsp;<span class="id" title="var">static_assert</span><a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">(</span></a><a class="idref" href="skylabs_brick.tests.sub_module_mismatch.html#__cpp_prog"><span class="id" title="section">sizeof</span></a>(<span class="id" title="var">char</span>) == 1, "extra");<br/>
 }}.<br/>
 
 <br/>

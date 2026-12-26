@@ -105,7 +105,7 @@ Tests for the new/delete semantics in <span class="inlinecode"><span class="id" 
 </div>
 
 <div class="doc">
-<a id="lab28"></a><h2 class="section">Alignment required of the storage returned by an allocation function</h2>
+<a id="lab29"></a><h2 class="section">Alignment required of the storage returned by an allocation function</h2>
 
 
 <div class="paragraph"> </div>
@@ -197,7 +197,7 @@ A global allocation function without an alignment parameter can be
 <div class="code">
 <span class="id" title="keyword">Example</span> <a id="new_align32_alignment_simpl" class="idref" href="#new_align32_alignment_simpl"><span class="id" title="definition">new_align32_alignment_simpl</span></a> :<br/>
 &nbsp;&nbsp;<span class="id" title="abbreviation">new_storage_alignment</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align32"><span class="id" title="definition">new_align32</span></a> "operator new(unsigned long)" 4%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 32%<span class="id" title="var">N</span>.<br/>
-<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">simpl</span>. <span class="id" title="keyword">lazymatch</span> <span class="id" title="keyword">goal</span> <span class="id" title="keyword">with</span> |- 32%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 32<a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">%</span></a><a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">N</span></a> <a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">=&gt;</span></a> <a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">reflexivity</span></a> <span class="id" title="keyword">end</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">simpl</span>. <span class="id" title="keyword">lazymatch</span> <span class="id" title="keyword">goal</span> <span class="id" title="keyword">with</span> |- 32%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> 32%<span class="id" title="var">N</span> =&gt; <span class="id" title="tactic">reflexivity</span> <span class="id" title="keyword">end</span>. <span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>
 </div>
@@ -210,7 +210,7 @@ The allocation function in the AST of <span class="inlinecode"><span class="id" 
 <span class="id" title="keyword">Ltac</span> <span class="id" title="var">new_of</span> <span class="id" title="var">tu</span> <span class="id" title="var">f</span> :=<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">let</span> <span class="id" title="var">b</span> := <span class="id" title="tactic">eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> (<span class="id" title="var">tu</span>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <span class="id" title="var">f</span>) <span class="id" title="tactic">in</span><br/>
 &nbsp;&nbsp;<span class="id" title="keyword">lazymatch</span> <span class="id" title="var">b</span> <span class="id" title="keyword">with</span><br/>
-&nbsp;&nbsp;| <span class="id" title="keyword">context</span> [<span class="id" title="constructor">Enew</span> ?<span class="id" title="var">fn</span> <span class="id" title="var">_</span> ?<span class="id" title="var">pa</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span>] =&gt; <span class="id" title="keyword">constr</span>:(<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="var">fn</span><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#:::x_'.1'"><span class="id" title="notation">.1</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="var">pa</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>)<br/>
+&nbsp;&nbsp;| <span class="id" title="keyword">context</span> [<a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">Enew</span></a> <a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">?</span></a><a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">fn</span></a> <a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">_</span></a> ?<span class="id" title="var">pa</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span>] =&gt; <span class="id" title="keyword">constr</span>:(<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="var">fn</span><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#:::x_'.1'"><span class="id" title="notation">.1</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="var">pa</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>)<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
 
 <br/>
@@ -225,7 +225,7 @@ With <code>-fnew-alignment=8</code>, <span class="inlinecode"><span class="id" t
 <span class="id" title="keyword">Proof</span>.<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">let</span> <span class="id" title="var">r</span> := <span class="id" title="var">new_of</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#new_align8"><span class="id" title="definition">new_align8</span></a> "test_new()"%<span class="id" title="var">cpp_name</span> <span class="id" title="tactic">in</span><br/>
 &nbsp;&nbsp;<span class="id" title="tactic">assert</span> (<span class="id" title="var">r</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"operator new(unsigned long, enum std::align_val_t)"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">new_form.Allocating</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>) <span class="id" title="tactic">by</span> <span class="id" title="tactic">reflexivity</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">new_form.Allocating</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>) <span class="id" title="tactic">by</span> <a class="idref" href="skylabs_brick.tests.new_delete.html#__cpp_prog"><span class="id" title="section">reflexivity</span></a>.<br/>
 &nbsp;&nbsp;<span class="id" title="tactic">exact</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#I"><span class="id" title="constructor">I</span></a>.<br/>
 <span class="id" title="keyword">Qed</span>.<br/>
 
@@ -249,7 +249,7 @@ With <code>-fnew-alignment=32</code>, <span class="inlinecode"><span class="id" 
 </div>
 
 <div class="doc">
-<a id="lab29"></a><h2 class="section">Deallocation function of a delete-expression</h2>
+<a id="lab30"></a><h2 class="section">Deallocation function of a delete-expression</h2>
 
 
 <div class="paragraph"> </div>
@@ -300,7 +300,7 @@ With <code>-fnew-alignment=32</code>, <span class="inlinecode"><span class="id" 
 </div>
 
 <div class="doc">
-<a id="lab30"></a><h2 class="section">Deleting <code>nullptr</code></h2>
+<a id="lab31"></a><h2 class="section">Deleting <code>nullptr</code></h2>
 
 
 <div class="paragraph"> </div>
