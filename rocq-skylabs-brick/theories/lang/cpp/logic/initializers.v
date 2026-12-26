@@ -1069,8 +1069,9 @@ here too. If the translation unit does not define the class, the copy case is
 [ERROR]; a larger translation unit can only make it more precise
 ([temp_copy_ctor_mono]).
 
-Users: [Kreturn] (the result object, at the callee's exit) and [wp_args] (the
-parameters, at the call, after all arguments are evaluated). Both go through
+Users: [wp_return] and [wp_return_nrvo] (the result object, at the <<return>>
+statement), [Kreturn] (the result object, at the callee's exit) and [wp_args]
+(the parameters, at the call, after all arguments are evaluated). All go through
 [pass_copy], which skips [temp_copy] for a type that is not a class, so that
 [simpl] removes it for a scalar. *)
 

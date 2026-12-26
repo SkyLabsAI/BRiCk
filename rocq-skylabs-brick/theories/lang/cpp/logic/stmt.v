@@ -1242,10 +1242,30 @@ Module Type STMT_RULES
         drop_qualifiers (get_return_type ρ) = Tvoid ->
         |> Q ReturnVoid |-- wp ρ (Sreturn None) Q.
 
+    (** The result object can be a copy ([class.temporary]/3, [temp_copy]).
+        The standard does not say when the implementation makes this copy, so
+        the logic has two positions, and at each one the copy can occur or
+        not ([pass_copy]):
+        - at the <<return>> statement, after the initialization of the result
+          object, and before the destruction of the temporaries of [e] and of
+          the local variables (GCC copies here);
+        - at the exit of the function, after these destructions ([Kreturn];
+          Clang copies here).
+        The positions differ if one of these destructors writes to the result
+        object through a pointer: the write is lost if the implementation
+        copies at the <<return>> statement.
+
+        The operand is a full-expression, so Clang wraps an operand with
+        temporaries in an [ExprWithCleanups], which cpp2v prints as
+        [Eandclean]. [wp_init_clean] would destroy the temporaries inside
+        [wp_initialize], before the first copy. That [Eandclean] marks the
+        same full-expression end as this rule, so we drop it and destroy the
+        temporaries here instead. *)
     Axiom wp_return : forall ρ e (Q : Kpred),
           (let rty := get_return_type ρ in
+           let e := match e with Eandclean e => e | e => e end in
            Forall p, wp_initialize ρ rty p e (fun frees =>
-                                         interp frees (|> Q (ReturnVal p))))
+             pass_copy tu rty p (fun p => interp frees (|> Q (ReturnVal p)))))
        |-- wp ρ (Sreturn (Some e)) Q.
 
     Axiom wp_return_frame : forall ρ rv (Q Q' : Kpred),
@@ -1269,12 +1289,20 @@ Module Type STMT_RULES
           its destruction at scope exit (see [ReturnNRVO]).
         The elisions that C++17 guarantees
         (<https://eel.is/c++draft/class.copy.elision#1.2>) never appear as
-        constructor calls in the AST, so they need no rule. *)
+        constructor calls in the AST, so they need no rule.
+
+        In both executions the result object can be a copy, made at the
+        <<return>> statement, as in [wp_return]. If the copy or move in [e]
+        is elided, [pass_copy] destroys [x] after it copies [x], and [Kfree]
+        then skips the destruction of [x]. If [e] calls the eligible trivial
+        constructor, the case where [e] runs has the same result; the rule
+        does not assume this about [e]. *)
     Axiom wp_return_nrvo : forall ρ x e (Q : Kpred),
           (let rty := get_return_type ρ in
+           let e := match e with Eandclean e => e | e => e end in
            Forall p, wp_initialize ρ rty p e (fun frees =>
-                                         interp frees (|> Q (ReturnVal p))))
-          //\\ (|> Q (ReturnNRVO x (_local ρ x)))
+             pass_copy tu rty p (fun p => interp frees (|> Q (ReturnVal p)))))
+          //\\ (pass_copy tu (get_return_type ρ) (_local ρ x) (fun p => |> Q (ReturnNRVO x p)))
        |-- wp ρ (Sreturn_nrvo x e) Q.
 
     Axiom wp_return_nrvo_frame : forall ρ x e (Q Q' : Kpred),

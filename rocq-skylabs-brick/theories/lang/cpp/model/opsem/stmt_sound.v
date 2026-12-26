@@ -429,6 +429,14 @@ Section with_cpp.
   Proof.
     intros tu ρ e Q. rewrite wp_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    (* The machine does not copy the result object: the case of [pass_copy]
+       without a copy. *)
+    set e' := match e with Eandclean e => e | e => e end.
+    iAssert (Forall p, wp_initialize tu ρ (get_return_type ρ) p e'
+               (fun frees => interp tu frees (|> Q (ReturnVal p))))%I with "[H]" as "H".
+    { iIntros (p). iSpecialize ("H" $! p). iRevert "H".
+      iApply wp_initialize_frame; first done.
+      iIntros (free) "H". iApply (pass_copy_elim with "H"). }
     destruct (scalar_type (get_return_type ρ)) as [[ty c]|] eqn:Hst;
       last by iApply (return_other_sound with "M H HK").
     iApply mwp_alloc; first by rewrite /= Hst. iIntros "!>" (p) "Hp".
