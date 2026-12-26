@@ -10,6 +10,14 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.26: `cpp2v` names the closure field that holds a capture of `this` or
+of `*this` `field_name.CaptureThis` (`Nid ".this"`), the name that
+`Ecapture_this` reads. Before, the field had the name `Nid "this"`, and no
+rule could read the capture. For a by-copy capture `[*this]`, the field holds a
+copy of the object, and `cpp2v` prints `this` in the body of the lambda as the
+address of the field, `Eaddrof (Ecapture q field_name.CaptureThis cls ty)`.
+Before, it printed `Ecapture_this`, which reads a pointer from the field.
+
 2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
 defaulted copy/move operations, gives the bytes of the copied member the
 ownership `(mut_type m q).1`, as `union_defR` does: `cQp.c q` for a `const`
