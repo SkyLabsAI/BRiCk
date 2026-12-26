@@ -1369,6 +1369,18 @@ std::optional<uint64_t> realignedFieldAlign(const ASTContext &ctxt,
     return ctxt.toCharUnitsFromBits(under->align).getQuantity();
 }
 
+bool printsRecordBody(const ASTContext &ctxt, const CXXRecordDecl &decl) {
+    if (supportedRecord(decl, ctxt))
+        return false;
+    // C++26 permits more than one member with the name <<_>>. The parser
+    // ([record_or_dup_fields] in parser.v) makes such a class unsupported.
+    llvm::SmallPtrSet<const IdentifierInfo *, 8> names;
+    for (auto f : decl.fields())
+        if (auto id = f->getIdentifier(); id && !names.insert(id).second)
+            return false;
+    return true;
+}
+
 static const DeclPrinter Dstruct("Dstruct", "Dtemplated_struct", printStruct,
                                  supportedRecord, printOpaqueRecord);
 // There is no templated form: a dependent class is never a [Dvstruct].

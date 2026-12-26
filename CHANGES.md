@@ -200,6 +200,16 @@ pass on a parameter or the result (for example, an object of class type), and
 for a variadic invoker. A proof that used the empty body is not valid and must
 change.
 
+2026.12.26: `cpp2v` prints the value-initialization `T()` as the
+zero-initialization of the object, and not as a call of `T::T()`, if `T` is an
+aggregate that is not empty and its default constructor is trivial. This
+includes `new T[n]()` and the initializer `T()` of a base class. For
+`struct Z { int x; };`, `Z()` is now `Einitlist [Eimplicit_init "int"] None "Z"`,
+the same as for `Z z{};`. The rules now give the members the value zero. A proof that
+used the specification of the trivial constructor at such an expression uses the
+rules for initializer lists instead. The other forms still call the constructor
+(see `zeroInitPrintable` in `PrintExpr.cpp`).
+
 2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
 defaulted copy/move operations, gives the bytes of the copied member the
 ownership `(mut_type m q).1`, as `union_defR` does: `cQp.c q` for a `const`

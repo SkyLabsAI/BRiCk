@@ -790,6 +790,45 @@ static QualType printedSugarStep(const Type *ty) {
     return QualType();
 }
 
+// This follows the steps of the visitors of [PrintType], from the type as
+// written. It accepts only the types that it knows, so a type that cpp2v
+// prints in another way gives [false].
+bool ClangPrinter::printsPlainHead(QualType t) {
+    bool qualified = false;
+    while (!t.isNull()) {
+        // [printQualType] prints <<__unaligned>> as [Tunsupported].
+        if (t.getQualifiers().hasUnaligned())
+            return false;
+        qualified |= t.hasLocalQualifiers();
+        auto p = t.getTypePtr();
+        if (auto tt = dyn_cast<TypedefType>(p)) {
+            auto decl = tt->getDecl();
+            if (hasPrintedAttrs(*decl, /*onType*/ true))
+                return false;
+            t = decl->getCanonicalDecl()->getUnderlyingType();
+            continue;
+        }
+        if (auto at = dyn_cast<AttributedType>(p);
+            at && at->getAttrKind() != attr::Aligned &&
+            !isNoOpAttr(at->getAttrKind()))
+            return false;
+        // [Tunderlying] and [Tunary_xform] reduce to the resulting type.
+        if (auto ut = dyn_cast<UnaryTransformType>(p);
+            ut && !ut->isDependentType()) {
+            t = ut->getUnderlyingType();
+            continue;
+        }
+        if (auto next = printedSugarStep(p); !next.isNull()) {
+            t = next;
+            continue;
+        }
+        if (isa<ArrayType>(p))
+            return !qualified;
+        return isa<BuiltinType, PointerType, EnumType, RecordType>(p);
+    }
+    return false;
+}
+
 // The typedef with an alignment attribute at the head of [qt], as printed
 // (see [typedefAlign]), with its alignment.
 static std::optional<std::pair<const TypedefType *, uint64_t>>
