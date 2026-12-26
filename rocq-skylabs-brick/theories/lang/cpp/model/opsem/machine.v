@@ -13,14 +13,88 @@ The machine is a CEK machine. A configuration is a [focus] (the expression or
 statement that runs, or a result) and a stack of [frame]s. The state is the
 memory. There are no evaluation contexts and no runtime forms in the AST.
 
-Conventions (the same as in the Lean port):
+The machine has two variants ([MachineVariant], the flag [complete]):
 
-- Undefined behavior is a configuration without a step (the configuration is
-  stuck).
-- A form that the machine does not support, an ill-typed AST and resource
-  exhaustion are silent loops. Thus, each rule of the logic for such a form
-  holds vacuously, and adequacy says nothing about these executions.
+- The incomplete machine ([complete = false]) is the machine that the logic
+  is adequate for ([adequacy.v]). It is the default variant: each file that
+  does not select a variant gets it ([incomplete_machine]).
+- The complete machine ([complete = true]) is the C++ semantics that the
+  incomplete machine must become. No theorem is about it yet. The two
+  variants differ only at the places that [Agap], [Fgap], [Adiff], [Atyped]
+  and [or_incomplete] mark. The flag goes away when no such place is left.
+
+Conventions:
+
+- Undefined behavior is a configuration without a step whose action is
+  [Astuck].
 - The orders that C++ does not specify are nondeterministic steps.
+- Resource exhaustion (a failed allocation) is a silent loop in both
+  variants.
+- A gap is C++ behavior that the incomplete machine does not model, an
+  ill-typed AST, or a state that the machine does not expect. The
+  incomplete machine loops silently at a gap. Thus, each rule of the logic
+  for such a form holds vacuously, and adequacy says nothing about these
+  executions.
+- The complete machine must have the C++ behavior at each gap. At a gap that
+  it models, the two variants differ ([Adiff]): the difference stays until
+  the logic has a sound rule for that behavior. At a gap that it does not
+  model yet ([Agap], [Fgap]), the complete machine stops with the action
+  [Aunsupported]. That stop is not undefined behavior: it says that the
+  semantics has work left.
+
+The complete machine models these gaps of the incomplete machine (search
+[Adiff], [Fdiff], [Atyped] and [or_incomplete]):
+
+- an AST that fails a typing check ([Atyped], [static_ok]): a stop, not a
+  loop;
+- the steps that the memory decides ([or_incomplete]): no loop alternative;
+- parameters of trivially destructible classes ([triv_param]);
+- <<const>> objects of class type ([KFinit_const], [Fconst_each]);
+- constructors and methods with a compiler-provided body;
+- aggregates with bases ([KFagg_ident]);
+- the builtin functions of [builtin_decode];
+- string literals ([Estring]) as glvalues and as initializers of arrays;
+- <<return>> where the copy can be elided ([Sreturn_nrvo]), without the
+  elision;
+- discarded class prvalues and discarded bit-field glvalues;
+- a qualified <<void>> result type;
+- <<T{}>> at pointer types and at enumeration types, <<T{e}>> at each
+  scalar type, arrays of pointers and of enumerations without initializers;
+- the initializers [Ecast Cuser], [Ecast (Cctor _)], [Eimplicit] and
+  [Elambda] of class objects; the glvalue casts [Cnoop] and [Cuser];
+- a <<switch>> whose body is one statement;
+- arrays whose elements are not scalar objects (local variables with an
+  initializer, constructor calls for each element, destruction), and
+  classes with fields of array type ([struct_ok_c]);
+- statement expressions ([Estmt]) and <<offsetof>> of a field;
+- new-expressions for one object of class type, delete-expressions for one
+  object ([KFdelete]), and the allocation and deallocation functions of the
+  C++ runtime ([BOalloc], [BOdealloc], [BOsecond]); the functions of the C
+  library on the bytes of objects ([BOmem]);
+- new-expressions and delete-expressions for arrays ([KFnew_bound],
+  [KFnew_arr], [KFdelete_arr], [array_overhead]);
+- unions: initializer lists, constructors, destructors, and the defaulted
+  copy and move operations ([Fopen_union], [KFdtor_union], [Fucopy]);
+- structured bindings ([Fbindings]) and variables with static storage
+  duration and block scope ([static_next]);
+- <<goto>> to a statement of the same block or of an enclosing block,
+  not past a declaration ([goto_target], [KFlabels]);
+- classes with virtual bases: the construction and the destruction of a
+  complete object and of a base subobject ([plan_vctor], [Fbase_ctor],
+  [Fvdestroy]), the conversion to a virtual base ([KFvbcast]), and the
+  virtual calls that the dispatch through a virtual base gives
+  ([Fvimpl]); the functions of the C library on the bytes of objects.
+
+The complete machine stops ([Aunsupported]) at the other gaps (search [Agap]
+and [Fgap]). The largest are: variadic functions, exceptions (the AST has no
+<<throw>> and no <<try>>), delegating constructors and virtual
+destructors in delete-expressions of classes with virtual bases, <<goto>>
+into a nested statement or past a declaration, an assignment that changes the
+active member of a union, deallocation functions with a body in C++,
+<<volatile>> objects, under-aligned objects ([Trealigned]), defaulted bodies
+of constructors and methods of classes that are not unions, delegating
+constructors, pointers to members, the conversions between pointers and
+integers, and the start and the end of the program.
 
 The function [plan] gives the next [action] of each configuration. The step
 relation [mstep] is the interpretation of that action. Thus, [plan] is total
@@ -34,6 +108,7 @@ Require Import iris.program_logic.language.
 
 Require Import skylabs.lang.cpp.logic.
 Require Import skylabs.lang.cpp.logic.dispatch.
+Require Import skylabs.prelude.arith.builtins.
 
 #[local] Set Printing Coercions.
 #[local] Open Scope free_scope.
@@ -103,10 +178,94 @@ has no step.
   creates an uninitialized object of type [ty] at [pobj] in the storage at
   [ps] that the allocation function gave ([wp_operand_new]). The memory
   records the new object, its type and its storage ([new_token]).
+- [mem_alloc_storage σ m k n p m']: [m'] is [m] with [n] new bytes of
+  storage at [p]: the effect of an allocation function of the C++ runtime
+  of the family [k]. Only the complete machine uses it.
+- [mem_free_storage σ m k osz p m']: [m'] is [m] without the storage at [p]
+  that [mem_alloc_storage] gave: the effect of a deallocation function of
+  the C++ runtime of the family [k]; [osz] is the size that a sized
+  deallocation function gets. No result is undefined behavior: [p] is not
+  the start of such storage (for example, a second deallocation), the
+  family is not that of the allocation, or the size is not the size of the
+  allocation ([basic.stc.dynamic.deallocation], [new.delete.single]). Only
+  the complete machine uses it.
+- [mem_end_new σ m ty p m']: [m'] is [m] without the record of the object
+  at [p] that a new-expression created with the allocated type [ty], up to
+  qualifiers ([mem_new_obj]). No such object is undefined behavior
+  ([expr.delete]/2). Only the complete machine uses it.
+- [mem_new_array σ m ety p n]: the object at [p] is an array of [n]
+  elements of type [ety], up to qualifiers, that a new-expression created
+  ([mem_new_obj] at the type [Tarray ety n]). A delete-expression for an
+  array reads [n] from the memory. No such array is undefined behavior
+  ([expr.delete]/2). Only the complete machine uses it.
+- [mem_open_union σ m cls oi p m']: [m'] is [m] after the storage at [p],
+  which the program owns ([mem_claim_obj]), becomes an object of the union
+  [cls]. With [oi = Some i], the member number [i] is the active member:
+  the memory has uninitialized storage for it (as [mem_open_struct] for a
+  field). With [oi = None], the union has no active member. Only the
+  complete machine uses this operation and the next three.
+- [mem_close_union σ m cls p m']: [m'] is [m] after the end of the union
+  object of class [cls] at [p]: the storage of its active member ends, and
+  the program owns the storage of the union again ([class.dtor]/14: the
+  destructor of a union does not destroy the active member).
+- [mem_copy_union σ m cls src dst m']: [m'] is [m] after the union object
+  of class [cls] at [dst], or the storage at [dst] that the program owns,
+  becomes a union object with the active member and the value of the
+  union object at [src] ([wp_union_copy], [wp_union_self_copy]: the
+  defaulted copy and move operations of a union copy the object
+  representation, [class.copy.ctor]/13, [class.copy.assign]/13).
+- [mem_union_active σ m cls p oi]: the union object of class [cls] at [p]
+  has the active member [oi].
+- [mem_vbases σ m cls p vps m']: [m'] is [m] after the machine picks the
+  locations [vps] of the virtual bases of the complete object of class
+  [cls] at [p] ([wp_vbase_locations], [vbase_facts]); [vps] has each
+  virtual base of [cls] with its location. The memory keeps storage for
+  each virtual base. Only the complete machine uses this operation and
+  the next three.
+- [mem_vbase σ m cls vb p pvb]: the virtual base [vb] of the object of
+  class [cls] at [p] is at [pvb] ([vbase_ptr]).
+- [mem_vb_identity σ m enter cls p m']: [m'] is [m] after a change of the
+  identity of the virtual bases of the object of class [cls] at [p]. With
+  [enter], they are settled for [cls] ([wp_enter_vbases]: the path of a
+  virtual base [vb] is [[cls; vb]]). Else each one has its own identity
+  ([wp_resettle_vbases], [wp_leave_vbases]: the path is [[vb]]).
+- [mem_vphase σ m phase vb pvb pd]: [pd] is the object of class [phase]
+  with the identity path [[phase]] whose virtual base [vb] is at [pvb]
+  ([vimpl_call]).
+- [mem_fn_run σ m f vs v m']: the function [f] of the C library on the
+  bytes of objects, with the arguments [vs], gives the result [v] and the
+  memory [m'] ([cstring.syn]). No result is undefined behavior. Only the
+  complete machine uses it.
+- [mem_static σ m nm st]: the variable [nm] with static storage duration
+  and block scope has the initialization state [st]
+  ([static_initialized]). Only the complete machine uses it.
+- [mem_static_set σ m nm st m']: [m'] is [m] with the initialization state
+  [st] for [nm]. Only the complete machine uses it.
 *)
 
 (** An identity change of an object ([mem_identity]). *)
 Variant ident_op : Set := IOinit | IOrevert | IOsettle.
+
+(** The initialization state of a variable with static storage duration and
+    block scope ([init_state] of the logic): not initialized, in
+    initialization, initialized. *)
+Variant static_state : Set := SSnone | SSrunning | SSdone.
+#[global] Instance static_state_eq_dec : EqDecision static_state.
+Proof. solve_decision. Defined.
+
+(** The functions of the C library that read and write the bytes of
+    objects. *)
+Variant mem_fn : Set :=
+| MFmemcpy | MFmemmove | MFmemset | MFmemcmp | MFmemchr | MFstrlen | MFstrcmp | MFstrncmp.
+#[global] Instance mem_fn_eq_dec : EqDecision mem_fn.
+Proof. solve_decision. Defined.
+
+(** The family of an allocation function and of its deallocation function:
+    <<malloc>> and <<free>>, <<operator new>> and <<operator delete>>,
+    <<operator new[]>> and <<operator delete[]>>. *)
+Variant alloc_kind : Set := AKmalloc | AKnew | AKnew_array.
+#[global] Instance alloc_kind_eq_dec : EqDecision alloc_kind.
+Proof. solve_decision. Defined.
 
 Class MachineMem : Type :=
 { mem : Type
@@ -131,7 +290,118 @@ Class MachineMem : Type :=
 ; mem_type_info : genv -> mem -> type -> type -> ptr -> Prop
 ; mem_bf_load : genv -> mem -> ptr -> globname -> ident -> ident -> Z -> Prop
 ; mem_bf_store : genv -> mem -> ptr -> globname -> ident -> ident -> Z -> mem -> Prop
-; mem_new_obj : genv -> mem -> type -> ptr -> ptr -> mem -> Prop }.
+; mem_new_obj : genv -> mem -> type -> ptr -> ptr -> mem -> Prop
+; mem_alloc_storage : genv -> mem -> alloc_kind -> N -> ptr -> mem -> Prop
+; mem_free_storage : genv -> mem -> alloc_kind -> option N -> ptr -> mem -> Prop
+; mem_end_new : genv -> mem -> type -> ptr -> mem -> Prop
+; mem_new_array : genv -> mem -> type -> ptr -> N -> Prop
+; mem_open_union : genv -> mem -> globname -> option nat -> ptr -> mem -> Prop
+; mem_close_union : genv -> mem -> globname -> ptr -> mem -> Prop
+; mem_copy_union : genv -> mem -> globname -> ptr -> ptr -> mem -> Prop
+; mem_union_active : genv -> mem -> globname -> ptr -> option nat -> Prop
+; mem_static : genv -> mem -> name -> static_state -> Prop
+; mem_static_set : genv -> mem -> name -> static_state -> mem -> Prop
+; mem_fn_run : genv -> mem -> mem_fn -> list val -> val -> mem -> Prop
+; mem_vbases : genv -> mem -> globname -> ptr -> list (globname * ptr) -> mem -> Prop
+; mem_vbase : genv -> mem -> globname -> globname -> ptr -> ptr -> Prop
+; mem_vb_identity : genv -> mem -> bool -> globname -> ptr -> mem -> Prop
+; mem_vphase : genv -> mem -> globname -> globname -> ptr -> ptr -> Prop }.
+
+(** ** The two variants of the machine *)
+
+(** The variant of the machine. [complete = false]: the machine loops at each
+    gap, and the logic is adequate for it. [complete = true]: the machine is
+    the C++ semantics; where it does not model a gap yet, it stops with
+    [Aunsupported]. The class is a boolean, so that both variants are terms:
+    [plan (CF:=true)] and [plan (CF:=false)]. *)
+Class MachineVariant : Set := complete : bool.
+
+(** ** Builtin functions
+
+The builtin functions that the complete machine runs ([wp_builtin] in
+[logic/builtins.v]). A builtin function reads its argument objects, computes
+one value, and puts the value in a new result object ([wp_builtin_func]). *)
+Variant builtin_op : Set :=
+| BOfirst                  (* the result is the first argument *)
+| BOffs (sz : int_rank.t)
+| BOctz (sz : int_rank.t)
+| BOclz (sz : int_rank.t)
+| BObswap (w : bitsize)
+| BOunreachable            (* a call is undefined behavior *)
+| BOalloc (k : alloc_kind)
+  (* ^^ an allocation function: the first argument is the size *)
+| BOdealloc (k : alloc_kind) (sized : bool)
+  (* ^^ a deallocation function: the first argument is the storage; if
+     [sized], the second argument is the size *)
+| BOsecond                 (* the result is the second argument (placement <<operator new>>) *)
+| BOmem (f : mem_fn)
+  (* ^^ a function of the C library on the bytes of objects: a step on the
+     memory ([Amem_fn]) *)
+| BOconst (z : Z).         (* the result is the integer [z] *)
+
+Definition builtin_decode (b : BuiltinFn) : option builtin_op :=
+  let named (s : BuiltinFn) := bool_decide (b = s) in
+  if named "__builtin_expect"%pstring || named "move"%pstring || named "forward"%pstring ||
+     named "__builtin_addressof"%pstring || named "__addressof"%pstring ||
+     named "__builtin_launder"%pstring then Some BOfirst
+  (* The evaluation of the machine is not a constant evaluation
+     ([meta.const.eval]). *)
+  else if named "__builtin_is_constant_evaluated"%pstring then Some (BOconst 0)
+  else if named "__builtin_ffs"%pstring then Some (BOffs int_rank.Iint)
+  else if named "__builtin_ffsl"%pstring then Some (BOffs int_rank.Ilong)
+  else if named "__builtin_ffsll"%pstring then Some (BOffs int_rank.Ilonglong)
+  else if named "__builtin_ctz"%pstring then Some (BOctz int_rank.Iint)
+  else if named "__builtin_ctzl"%pstring then Some (BOctz int_rank.Ilong)
+  else if named "__builtin_ctzll"%pstring then Some (BOctz int_rank.Ilonglong)
+  else if named "__builtin_clz"%pstring then Some (BOclz int_rank.Iint)
+  else if named "__builtin_clzl"%pstring then Some (BOclz int_rank.Ilong)
+  else if named "__builtin_clzll"%pstring then Some (BOclz int_rank.Ilonglong)
+  else if named "__builtin_bswap16"%pstring then Some (BObswap bitsize.W16)
+  else if named "__builtin_bswap32"%pstring then Some (BObswap bitsize.W32)
+  else if named "__builtin_bswap64"%pstring then Some (BObswap bitsize.W64)
+  else if named "__builtin_bswap128"%pstring then Some (BObswap bitsize.W128)
+  else if named "__builtin_unreachable"%pstring then Some BOunreachable
+  else if named "operator new"%pstring then Some (BOalloc AKnew)
+  else if named "operator new[]"%pstring then Some (BOalloc AKnew_array)
+  else if named "malloc"%pstring || named "__builtin_malloc"%pstring then Some (BOalloc AKmalloc)
+  else if named "operator delete"%pstring then Some (BOdealloc AKnew false)
+  else if named "operator delete(sized)"%pstring then Some (BOdealloc AKnew true)
+  else if named "operator delete[]"%pstring then Some (BOdealloc AKnew_array false)
+  else if named "operator delete[](sized)"%pstring then Some (BOdealloc AKnew_array true)
+  else if named "free"%pstring || named "__builtin_free"%pstring then Some (BOdealloc AKmalloc false)
+  else if named "operator new(placement)"%pstring then Some BOsecond
+  else if named "memcpy"%pstring || named "__builtin_memcpy"%pstring then Some (BOmem MFmemcpy)
+  else if named "memmove"%pstring || named "__builtin_memmove"%pstring then Some (BOmem MFmemmove)
+  else if named "memset"%pstring || named "__builtin_memset"%pstring then Some (BOmem MFmemset)
+  else if named "memcmp"%pstring || named "__builtin_memcmp"%pstring then Some (BOmem MFmemcmp)
+  else if named "memchr"%pstring || named "__builtin_memchr"%pstring ||
+          named "__builtin_char_memchr"%pstring then Some (BOmem MFmemchr)
+  else if named "strlen"%pstring || named "__builtin_strlen"%pstring then Some (BOmem MFstrlen)
+  else if named "strcmp"%pstring || named "__builtin_strcmp"%pstring then Some (BOmem MFstrcmp)
+  else if named "strncmp"%pstring || named "__builtin_strncmp"%pstring then Some (BOmem MFstrncmp)
+  else None.
+
+(** [m_builtin σ op vs v]: the builtin [op] gives [v] for the arguments
+    [vs]. No result is undefined behavior: <<__builtin_unreachable>>, and the
+    count of the zeros of 0. [BOalloc] and [BOdealloc] are not here: they are
+    steps on the memory ([Aalloc_storage], [Afree_storage]). The names of
+    [builtin_decode] that start with <<operator>> are not names that cpp2v
+    prints: a program loader gives
+    them to the functions of the C++ runtime that a translation unit declares
+    without a body ([mem_code]). *)
+Definition m_builtin (σ : genv) (op : builtin_op) (vs : list val) (v : val) : Prop :=
+  match op , vs with
+  | BOfirst , w :: _ => v = w
+  | BOffs sz , [Vint n] => v = Vint (first_set (int_rank.bitsize (genv_abi σ) sz) n)
+  | BOctz sz , [Vint n] =>
+      n <> 0%Z /\ v = Vint (trailing_zeros (int_rank.bitsize (genv_abi σ) sz) n)
+  | BOclz sz , [Vint n] =>
+      n <> 0%Z /\ v = Vint (leading_zeros (int_rank.bitsize (genv_abi σ) sz) n)
+  | BObswap w , [Vint n] => v = Vint (bswap w n)
+  | BOsecond , _ :: w :: _ => v = w
+  | BOconst z , _ => v = Vint z
+  | _ , _ => False
+  end.
 
 (** ** Configurations *)
 
@@ -212,10 +482,15 @@ Variant call_fin : Type :=
 | CallVIFin (tq : type_qualifiers) (cls : globname) (fn : obj_name) (fty : type)
     (p : ptr) (ts : list type)
 | CallSIFin (fty : type) (fp : ptr) (p : ptr) (ts : list type)
-| CallGIFin (fty : type) (fp : ptr) (p : ptr) (ts : list type).
+| CallGIFin (fty : type) (fp : ptr) (p : ptr) (ts : list type)
   (* ^^ [CallMFin], [CallVFin], [CallSFin] and [CallGFin] for a call that
      initializes the object at [p] ([wp_init_member_call],
      [wp_init_operator_call]): the end of the call is [KFinit_ret] *)
+| CallVbFin (fty : type) (cnd : obj_name) (this : ptr) (ts : list type) (cls : globname).
+  (* ^^ the construction of a complete object of the class [cls] with
+     virtual bases at [this] by the constructor [cnd]
+     ([wp_init_complete_vstruct]): each item is an argument. Only the
+     complete machine makes this call. *)
 
 (** The finished items of a function call, the last one first: the position
     of the item in the result list ([nd_seqs']), its pointer, and its
@@ -237,7 +512,11 @@ Variant init_item : Type :=
 | IIbase (b : globname) (e : Expr)
 | IIident
   (* ^^ the identity of the object after its bases ([wp_init_identity]) *)
-| IIfield (ty : type) (f : field_name.t) (oe : option Expr).
+| IIfield (ty : type) (f : field_name.t) (oe : option Expr)
+| IInvbase (b : globname) (e : Expr).
+  (* ^^ a base class [b] that has virtual bases: its constructor constructs
+     the non-virtual part only ([wp_base_ctor_call]). Only the complete
+     machine makes this item. *)
 
 (** An item of the end of the lifetime of a class object, after the body of
     its destructor ([wp_dtor]): the destruction of the subobject at the
@@ -247,7 +526,11 @@ Variant init_item : Type :=
 Variant dtor_item : Type :=
 | DIsub (o : offset) (k : fld_kind)
 | DIrevert
-| DIsettle (b : globname).
+| DIsettle (b : globname)
+| DIvsub (o : offset) (c : globname).
+  (* ^^ the destruction of the base subobject of the class [c] with virtual
+     bases at the offset [o]: the non-virtual part only
+     ([wp_base_destructor]). Only the complete machine makes this item. *)
 
 Inductive focus : Type :=
 | Feval (vc : vcat) (tu : translation_unit) (ρ : region) (e : Expr)
@@ -282,6 +565,19 @@ Inductive focus : Type :=
   (* ^^ the binding of the parameters of a function ([bind_vars]) *)
 | Fmutables (consts : list (ptr * decltype))
   (* ^^ [wp_make_mutables], for the list in the reverse order *)
+| Fbuiltin (op : builtin_op) (rty : type) (pending : list (type * ptr)) (vs : list val)
+  (* ^^ the call of a builtin function: the read of the argument objects
+     [pending] (the values so far are [vs], the last value first), then the
+     result. Only the complete machine makes this focus ([enter_code]). *)
+| Fstores (ty : type) (c : bool) (p : ptr) (items : list (N * val))
+  (* ^^ the store of each value of [items] to the element of the array at
+     [p] with its index. Only the complete machine makes this focus, for
+     string literals. *)
+| Fbuiltin_res (rty : type) (v : val)
+  (* ^^ the new result object of a builtin function, with the value [v] *)
+| Fconst_each (from to : cQp.t) (parts : list (ptr * decltype))
+  (* ^^ [Fconst] for each part of a class object or of an array. Only the
+     complete machine makes this focus ([plan_const]). *)
 | Farg (tu : translation_unit) (ρ : region) (it : call_item)
   (* ^^ the evaluation of one item of a function call *)
 | Fargs (eo : evaluation_order.t) (tu : translation_unit) (ρ : region)
@@ -330,7 +626,79 @@ Inductive focus : Type :=
 | Ftypeinfo (ty t : type) (free : FreeTemps.t)
   (* ^^ the location of the <<std::type_info>> object of type [t] for the
      type [ty] ([mem_type_info]), with the temporaries [free] *)
+| Ffree_storage (ak : alloc_kind) (p : ptr) (r : res)
+  (* ^^ the end of the storage at [p] of the family [ak]
+     ([Afree_storage]), then the result [r]. Only the complete machine
+     makes this focus, for a delete-expression. *)
+| Fopen_union (cls : globname) (oi : option nat) (p : ptr) (f : focus)
+  (* ^^ the start of the object of the union [cls] at [p] with the active
+     member [oi] ([Aopen_union]), then [f]. Only the complete machine makes
+     this focus and the next two. *)
+| Fucopy_ref (cls : globname) (srcp dst : ptr) (asg : bool)
+  (* ^^ a defaulted copy or move operation of the union [cls]: the read of
+     the reference parameter at [srcp], then [Fucopy] *)
+| Fucopy (cls : globname) (src dst : ptr) (asg : bool)
+  (* ^^ the copy of the union object at [src] to [dst] ([Acopy_union]),
+     then the result: for an assignment operator ([asg]), a reference to
+     [dst]; for a constructor, an object of type <<void>> *)
+| Fbindings (tu : translation_unit) (ρi : region) (ds : list BindingDecl)
+    (ρ : region) (free : FreeTemps.t)
+  (* ^^ the bindings [ds] of a structured binding declaration
+     ([wp_destructure]); their initializers run in [ρi]. Only the complete
+     machine makes this focus and the next one. *)
+| Fstatic_set (nm : name) (st : static_state) (f : focus)
+  (* ^^ the change of the initialization state of the variable [nm]
+     ([Astatic_set]), then [f] *)
+| Fvctor (tu : translation_unit) (cls : globname) (cnd : obj_name) (this : ptr) (ps : list ptr)
+  (* ^^ the construction of a complete object of the class [cls] with
+     virtual bases at [this], after the arguments [ps]: the locations of
+     the virtual bases ([Avbases]), then [Fvbind]. Only the complete
+     machine makes this focus and the next nine. *)
+| Fvbind (ts : list (ident * decltype)) (args : list ptr) (ρ : region)
+    (consts : list (ptr * decltype)) (tu : translation_unit)
+    (items : list (globname * ptr * Expr))
+  (* ^^ the binding of the parameters of the constructor for the
+     initializers of the virtual bases ([bind_vars]), then these
+     initializers ([Fvb_inits]), then the parameters are mutable again *)
+| Fvb_inits (tu : translation_unit) (ρ : region) (items : list (globname * ptr * Expr))
+  (* ^^ the initialization of the virtual bases [items] in order
+     ([wpi_vbases]): the class, the location, the initializer *)
+| Fbase_ctor (tu : translation_unit) (ρ : region) (b : globname) (pb : ptr) (e : Expr)
+  (* ^^ the constructor call [e] on the non-virtual part of the object of
+     the class [b] with virtual bases at [pb] ([wp_base_ctor_call]) *)
+| Fvb_ident (enter : bool) (cls : globname) (p : ptr) (f : focus)
+  (* ^^ the change of the identity of the virtual bases of the object of
+     class [cls] at [p] ([Avb_ident]), then [f] *)
+| Fident (op : ident_op) (cls : globname) (p : ptr) (f : focus)
+  (* ^^ the identity change [op] ([Aident]), then [f] *)
+| Fvdestroy (tu : translation_unit) (cls : globname) (p : ptr) (whole : bool)
+  (* ^^ the destruction of the object of the class [cls] with virtual bases
+     at [p]: a complete object ([whole], [wp_destroy_vstruct]), or the
+     non-virtual part of a base subobject ([wp_base_destructor]) *)
+| Fvb_dtors (tu : translation_unit) (cls : globname) (p : ptr) (vbs : list globname)
+  (* ^^ the destruction of the virtual bases [vbs] of the complete object
+     of class [cls] at [p], in order ([wpd_vbases]) *)
+| Ffree_obj (ty : type) (p : ptr)
+  (* ^^ the deallocation of the storage of the object at [p]
+     ([Afree_obj]) *)
+| Farrloop (tu : translation_unit) (ρ : region) (ety : type) (trg : ptr) (init : Expr)
+    (idxp : ptr) (ixs : list N) (free : FreeTemps.t)
+  (* ^^ [Earrayloop_init] ([_arrayloop_init]): for each index of [ixs], the
+     store of the index to the variable at [idxp], then the initialization
+     of the element of [trg] by [init]; at the end, the deallocation of the
+     variable. [free] are the temporaries of the source. *)
+| Fvimpl (tq : type_qualifiers) (fty : type) (this : ptr) (args : list ptr)
+    (r : dispatch.vimpl)
+  (* ^^ the call of the final overrider [r] that the dispatch through a
+     virtual base gives ([vimpl_call]) *)
+| Fend_new (ty : type) (p : ptr) (f : focus)
+  (* ^^ the end of the new object of type [ty] at [p] ([Aend_new]), then
+     [f]. Only the complete machine makes this focus, for a
+     delete-expression. *)
 | Floop
+| Funsupported
+  (* ^^ the complete machine stops here: it does not model this behavior yet
+     ([Aunsupported]). The incomplete machine does not make this focus. *)
 | Fstuck.
 
 Inductive frame : Type :=
@@ -359,6 +727,9 @@ Inductive frame : Type :=
 | KFcomma (vc : vcat) (tu : translation_unit) (ρ : region) (e2 : Expr)
 | KFaddfree (free1 : FreeTemps.t)
 | KFdiscard
+| KFbf_discard
+  (* ^^ the discard of a bit-field glvalue (the result is an [Rbf]). Only the
+     complete machine makes this frame ([plan_discard]). *)
 | KFaddrof
 | KFderef (ty : type)
 | KFcond (vc : vcat) (ty : type) (tu : translation_unit) (ρ : region) (th el : Expr)
@@ -475,6 +846,19 @@ Inductive frame : Type :=
     (consts : list (ptr * decltype)) (body : Stmt) (ret : type)
   (* ^^ after one <<const>> parameter became constant: the other parameters *)
 | KFmutables (consts : list (ptr * decltype))
+| KFagg_ident (tu : translation_unit) (ρ : region) (cls : globname) (p : ptr)
+    (items : list (ptr * type * Expr))
+  (* ^^ after the bases of an aggregate: the identity of the object
+     ([wp_init_identity]), then the fields [items]. Only the complete machine
+     makes this frame. *)
+| KFthen_ret (r : res)
+  (* ^^ after an initialization (the result is an [Rtemps] without
+     temporaries): the result [r]. Only the complete machine makes this
+     frame, for the result object of a builtin function and for the object
+     of a string literal. *)
+| KFinit_const (cls : globname) (p : ptr)
+  (* ^^ after the initialization of a <<const>> object of class type: the
+     object becomes constant. Only the complete machine makes this frame. *)
 (* function calls: the caller side *)
 | KFfunptr
   (* ^^ after the function operand: its pointer *)
@@ -525,19 +909,96 @@ Inductive frame : Type :=
 | KFnew_ret (pobj : ptr) (free : FreeTemps.t)
   (* ^^ after the initialization of the new object at [pobj]: the result
      is [pobj]; the temporaries of the initialization come before [free] *)
-| KFdmember (cls : globname) (p : ptr) (flds : list dtor_item).
+| KFdmember (cls : globname) (p : ptr) (flds : list dtor_item)
   (* ^^ after the call of the destructor of a class field or of a base
      ([wpd_members], [wpd_bases]): the deallocation of the result, then the
      other subobjects [flds]. The storage of the subobject stays: the
      program gives it back as [tblockR] ([wp_destructor]), and
      [Aclose_struct] takes it. *)
+| KFdelete (tu : translation_unit) (ty : type)
+  (* ^^ after the operand of a delete-expression for an object of type [ty]:
+     the destruction of the object, then the end of its storage. Only the
+     complete machine makes this frame. *)
+| KFnew_bound (tu : translation_unit) (ρ : region) (new_fn : name * type)
+    (es : list Expr) (alloc pa : bool) (aty : type) (oinit : option Expr)
+  (* ^^ after the bound of a new-expression for an array with elements of
+     type [aty]: the arguments and the call of the allocation function,
+     then [KFnew_arr]. [alloc]: the allocation function allocates storage
+     ([new_form.Allocating]). Only the complete machine makes this frame. *)
+| KFnew_arr (tu : translation_unit) (ρ : region) (arr : type) (ov : N)
+    (oinit : option Expr) (free : FreeTemps.t)
+  (* ^^ after the call of the allocation function for an array of type
+     [arr]: the creation of the array in the storage, [ov] bytes after its
+     start ([Anew]), then its initialization; [free] are the temporaries of
+     the bound. Only the complete machine makes this frame. *)
+| KFdelete_arr (tu : translation_unit) (ety : type)
+  (* ^^ after the operand of a delete-expression for an array with elements
+     of type [ety]: the destruction of the elements, then the end of the
+     storage. Only the complete machine makes this frame. *)
+| KFdtor_union (cls : globname) (p : ptr)
+  (* ^^ after the body of the destructor of the union [cls] for the object
+     at [p]: the end of the union object ([Aclose_union]), then the result.
+     Only the complete machine makes this frame. *)
+| KFbindings (tu : translation_unit) (ρ : region) (ds : list BindingDecl)
+  (* ^^ after the declaration of the object of a structured binding
+     declaration: the bindings [ds]. The region of the result is [ρ] with
+     the bindings. Only the complete machine makes this frame and the next
+     three. *)
+| KFbvar (tu : translation_unit) (ρi : region) (x : localname) (ds : list BindingDecl)
+    (ρ : region) (free : FreeTemps.t)
+  (* ^^ after the declaration of the variable [x] of a binding ([Bvar]) *)
+| KFbbind (tu : translation_unit) (ρi : region) (x : localname) (ds : list BindingDecl)
+    (ρ : region) (free : FreeTemps.t)
+  (* ^^ after the glvalue of a binding ([Bbind]): [x] is a name for it *)
+| KFstatic (nm : name) (ρ : region)
+  (* ^^ after the initialization of the variable [nm] with static storage
+     duration and block scope: the variable is initialized *)
+| KFlabels (tu : translation_unit) (ρ : region) (ls : list ident) (ss : list Stmt)
+  (* ^^ under the statements [ss] of a block, the first of which has the
+     labels [ls]: a <<goto>> to one of these labels from the statements
+     that follow, or from a statement in them, runs [ss] again ([Klabels]
+     of the logic). Only the complete machine makes this frame. *)
+| KFvb_inits (tu : translation_unit) (ρ : region) (items : list (globname * ptr * Expr))
+  (* ^^ after the initialization of one virtual base: its temporaries, then
+     the other virtual bases. Only the complete machine makes this frame
+     and the next four. *)
+| KFvb_call (tu : translation_unit) (cls : globname) (fty : type) (cnd : obj_name)
+    (this : ptr) (ps : list ptr) (ifree free : FreeTemps.t)
+  (* ^^ after the initialization of the virtual bases of a complete
+     object: the virtual bases get their own identity, then the call of
+     the constructor on the non-virtual part *)
+| KFvb_enter (cls : globname) (p : ptr)
+  (* ^^ after the constructor of a complete object with virtual bases: the
+     virtual bases are settled for the class ([wp_enter_vbases]) *)
+| KFvbcast (derived vb : globname) (ty : type) (isptr : bool)
+  (* ^^ after the operand of a conversion to the virtual base [vb]
+     ([Cderived2vbase]): the location of the virtual base from the memory *)
+| KFptr2int (sz : int_rank.t) (sgn : signed)
+  (* ^^ after the operand of a conversion of a pointer to an integer type
+     ([wp_operand_ptr2int]): the address of the pointer. Only the complete
+     machine makes this frame and the next two. *)
+| KFarrloop_src (tu : translation_unit) (ρ : region) (oname level : N) (ety : type)
+    (trg : ptr) (sz : N) (init : Expr)
+  (* ^^ after the source of [Earrayloop_init]: the index variable, then the
+     elements of the array at [trg] *)
+| KFarrloop (tu : translation_unit) (ρ : region) (ety : type) (trg : ptr) (init : Expr)
+    (idxp : ptr) (ixs : list N) (free : FreeTemps.t)
+  (* ^^ after one element of [Earrayloop_init]: its temporaries, then the
+     other elements *)
+| KFvdtor (cls : globname) (p : ptr)
+  (* ^^ after the body of the destructor of the class [cls] with virtual
+     bases for the object at [p]: the end of the non-virtual part *)
+| KFvdtor_ret (tu : translation_unit) (cls : globname) (p : ptr) (vbs : list globname).
+  (* ^^ after the call of a destructor for a part of the complete object of
+     class [cls] at [p]: the deallocation of the result, then the virtual
+     bases [vbs] *)
 
 Definition cfg : Type := focus * list frame.
 
 (** ** Actions *)
 
 Section with_mem.
-  Context {MM : MachineMem}.
+  Context {MM : MachineMem} {CF : MachineVariant}.
 
   (** The atomic operations that the machine supports.
       [AOfetch post sz sgn f p n] is the operation [f] with the argument [n]
@@ -603,10 +1064,40 @@ Section with_mem.
   - [Anew ty ps k]: a new-expression creates an uninitialized object of type
     [ty] at some [pobj] in the storage at [ps] ([mem_new_obj]), then
     [k pobj]. If the memory has no such step, the machine loops.
+  - [Aalloc_storage ak n k]: the allocation of [n] bytes of storage at some
+    [p] ([mem_alloc_storage]), then [k p]. The allocation can also fail;
+    then the machine loops. Only the complete machine gives this action.
+  - [Afree_storage ak osz p c']: the end of the storage at [p]
+    ([mem_free_storage]), then [c']. Only the complete machine gives this
+    action.
+  - [Aend_new ty p c']: the end of the object at [p] that a new-expression
+    created with the type [ty] ([mem_end_new]), then [c']. Only the complete
+    machine gives this action.
+  - [Aopen_union cls oi p c'], [Aclose_union cls p c'], [Acopy_union cls src
+    dst c']: the start, the end and the copy of an object of the union
+    [cls] ([mem_open_union], [mem_close_union], [mem_copy_union]), then
+    [c']. Only the complete machine gives these actions.
+  - [Avbases cls p k]: the machine picks the locations of the virtual bases
+    of the complete object of class [cls] at [p] ([mem_vbases]), then [k]
+    of the locations. [Avb_ident enter cls p c']: the change of the
+    identity of these virtual bases ([mem_vb_identity]), then [c']. Only
+    the complete machine gives these actions.
+  - [Amem_fn f vs k]: the call of the function [f] of the C library on the
+    bytes of objects with the arguments [vs] ([mem_fn_run]), then [k] of
+    the result. Only the complete machine gives this action.
+  - [Astatic_set nm st c']: the change of the initialization state of the
+    variable [nm] ([mem_static_set]), then [c']. Only the complete machine
+    gives this action.
   - [Aassume φ c]: a step to [c] if [φ] holds, and a loop if not. This is
     for the properties that hold for each well-typed AST.
+  - [Acheck φ c]: a step to [c] if [φ] holds, and a step to a configuration
+    that stops ([Funsupported]) if not. This is [Aassume] for the complete
+    machine ([Atyped]). The incomplete machine does not give this action.
   - [Aloop]: a loop.
-  - [Astuck]: no step.
+  - [Aunsupported]: no step. The complete machine does not model this
+    behavior yet. This is not undefined behavior. The incomplete machine does not
+    give this action ([Agap]).
+  - [Astuck]: no step. This is undefined behavior.
   - [Avalue]: the configuration is a result.
   *)
   Variant action : Type :=
@@ -631,16 +1122,142 @@ Section with_mem.
   | Aatom (ty : type) (op : atom_op) (k : val -> cfg)
   | Abf_store (p : ptr) (cls : globname) (run f : ident) (z : Z) (c' : cfg)
   | Anew (ty : type) (ps : ptr) (k : ptr -> cfg)
+  | Aalloc_storage (ak : alloc_kind) (n : N) (k : ptr -> cfg)
+  | Afree_storage (ak : alloc_kind) (osz : option N) (p : ptr) (c' : cfg)
+  | Aend_new (ty : type) (p : ptr) (c' : cfg)
+  | Aopen_union (cls : globname) (oi : option nat) (p : ptr) (c' : cfg)
+  | Aclose_union (cls : globname) (p : ptr) (c' : cfg)
+  | Acopy_union (cls : globname) (src dst : ptr) (c' : cfg)
+  | Astatic_set (nm : name) (st : static_state) (c' : cfg)
+  | Amem_fn (f : mem_fn) (vs : list val) (k : val -> cfg)
+  | Avbases (cls : globname) (p : ptr) (k : list (globname * ptr) -> cfg)
+  | Avb_ident (enter : bool) (cls : globname) (p : ptr) (c' : cfg)
   | Aassume (φ : Prop) (c : cfg)
+  | Acheck (φ : Prop) (c : cfg)
   | Aloop
+  | Aunsupported
   | Astuck
   | Avalue.
+
+  (** *** The differences between the two variants
+
+      Each difference between the incomplete machine and the complete machine
+      is one of these definitions. With [complete = false], each of them
+      reduces to the loop (or to the alternative with a loop) of the
+      incomplete machine. *)
+
+  (** A gap that no variant models. The incomplete machine loops. The
+      complete machine stops. To model the gap, replace [Agap] with
+      [Adiff a], where [a] is the C++ behavior. *)
+  Definition Agap : action :=
+    if complete then Aunsupported else Aloop.
+
+  (** [Agap] for the target of a step. *)
+  Definition Fgap : focus :=
+    if complete then Funsupported else Floop.
+
+  (** The labels of the statement [s], the outermost first ([head_labels]
+      of the logic). *)
+  Fixpoint m_head_labels (s : Stmt) : list ident :=
+    match s with
+    | Slabeled l s => l :: m_head_labels s
+    | _ => nil
+    end.
+
+  Definition m_is_label (l : ident) (ls : list ident) : bool :=
+    existsb (fun l' => bool_decide (l = l')) ls.
+
+  (** The frames [K] under the statements [s :: ss] of a block: in the
+      complete machine, with the frame of the labels of [s], if [s] has
+      labels ([KFlabels]). *)
+  Definition label_frames (tu : translation_unit) (ρ : region) (s : Stmt) (ss : list Stmt)
+      (K : list frame) : list frame :=
+    if complete then
+      match m_head_labels s with
+      | nil => K
+      | ls => KFlabels tu ρ ls (s :: ss) :: K
+      end
+    else K.
+
+  (** The target of a <<goto>> to the label [l] from the statement before
+      the statements [ss] of a block ([jump_to] of the logic): the
+      statements from the one with the label [l], and the frames under
+      them. The search stops at a declaration: the machine does not model a
+      jump past a declaration. The statements with labels that the jump
+      skips get their frames ([skipped] of the logic). *)
+  Fixpoint goto_target (tu : translation_unit) (ρ : region) (l : ident) (ss : list Stmt)
+      (K : list frame) : option (list Stmt * list frame) :=
+    match ss with
+    | nil => None
+    | s :: ss' =>
+        if m_is_label l (m_head_labels s) then Some (s :: ss', K)
+        else if is_decl s then None
+        else goto_target tu ρ l ss' (label_frames tu ρ s ss' K)
+    end.
+
+  (** A gap that the complete machine models: it does [a]. The incomplete
+      machine loops, because the logic has no sound rule for this behavior.
+      To remove the difference, give the logic that rule, prove it for [a],
+      and replace [Adiff a] with [a]. *)
+  Definition Adiff (a : action) : action :=
+    if complete then a else Aloop.
+
+  (** [Adiff] for the target of a step. *)
+  Definition Fdiff (f : focus) : focus :=
+    if complete then f else Floop.
+
+  (** A step to [c] under the property [φ], which holds for each well-typed
+      AST. If [φ] does not hold, the incomplete machine loops ([Aassume]),
+      and the complete machine stops ([Funsupported]). *)
+  Definition Atyped (φ : Prop) (c : cfg) : action :=
+    if complete then Acheck φ c else Aassume φ c.
+
+  (** [P], and for the incomplete machine also [Q]. [Q] is a loop that is an
+      alternative of the step [P]: the memory decides if [P] has a step, and
+      the incomplete machine does not support the case that it has none. The
+      complete machine has only [P]: no step of [P] means no step. *)
+  Definition or_incomplete (P Q : Prop) : Prop :=
+    if complete then P else P \/ Q.
 
   (** The temporaries of a result. *)
   Definition res_free (r : res) : FreeTemps.t :=
     match r with
     | Rval _ free | Rloc _ free | Rtemps free | Renv _ free | Rbf _ _ free => free
     | _ => 1
+    end.
+
+  (** The region [ρ] with the return type [ty]. *)
+  Fixpoint region_ret (ty : type) (ρ : region) : region :=
+    match ρ with
+    | Remp this va _ => Remp this va ty
+    | Rbind x p ρ => Rbind x p (region_ret ty ρ)
+    end.
+
+  (** The last statement of a statement expression with a value, as a
+      <<return>> of that value: an expression statement, also with
+      attributes. *)
+  Fixpoint stmt_value (s : Stmt) : option Stmt :=
+    match s with
+    | Sexpr e => Some (Sreturn (Some e))
+    | Sattr _ s => stmt_value s
+    | _ => None
+    end.
+
+  (** The statement [s] has no statement that can leave it: no <<return>>,
+      no <<goto>>, no label, no <<break>> out of a loop or <<switch>>
+      ([brk] is [true] in one), and no <<continue>> out of a loop ([cont] is
+      [true] in one). *)
+  Fixpoint stmt_stays (brk cont : bool) (s : Stmt) : bool :=
+    match s with
+    | Sseq ss => forallb (stmt_stays brk cont) ss
+    | Sif _ _ _ a b | Sif_consteval a b => stmt_stays brk cont a && stmt_stays brk cont b
+    | Swhile _ _ s | Sfor _ _ _ _ s | Sdo s _ => stmt_stays true true s
+    | Sswitch _ _ _ s => stmt_stays true cont s
+    | Sattr _ s => stmt_stays brk cont s
+    | Sbreak => brk
+    | Scontinue => cont
+    | Sreturn _ | Sreturn_nrvo _ _ | Sgoto _ | Slabeled _ _ => false
+    | _ => true
     end.
 
   (** The two types are equal up to qualifiers. *)
@@ -892,6 +1509,35 @@ Section with_mem.
     | _ => None
     end.
 
+  (** The type at which the machine stores an argument object or a result
+      object of the declared type [t] ([plan_arg], [KFrecv]). *)
+  Definition obj_type (t : type) : type :=
+    match ref_type t with
+    | Some (t', _) => Tref (erase_qualifiers t')
+    | None => erase_qualifiers t
+    end.
+
+  (** The value of a code unit of a string literal at the character type
+      [ct], and the code units of an array of [sz] elements that a string
+      literal with the code units [ls] initializes. These are [char_literal]
+      and [fit_to_array] of [logic/expr.v]. The machine has its own
+      definitions: those of the logic are in a module that has no body
+      ([Declare Module]), and Rocq cannot extract a function that uses such a
+      module. *)
+  Definition m_char_literal (σ : genv) (ct : type) : option (N -> val) :=
+    match ct with
+    | Tchar_ _ => Some (fun n => Vchar n)
+    | Tnum int_rank.Ichar Unsigned => Some (fun n => Vint (Z.of_N n))
+    | Tnum int_rank.Ichar Signed =>
+        let bits := bitsize.bitsN (int_rank.bitsize (genv_abi σ) int_rank.Ichar) in
+        Some (fun n => Vint (of_char bits Unsigned bits Signed n))
+    | _ => None
+    end.
+
+  Definition m_fit_to_array (sz : N) (ls : list N) : option (list N) :=
+    if bool_decide (sz <= lengthN ls)%N then None
+    else Some (ls ++ replicateN (sz - lengthN ls)%N 0%N).
+
   (** The parameter types that the machine supports: scalar types and
       reference types. *)
   Definition param_ok (t : type) : bool :=
@@ -922,6 +1568,26 @@ Section with_mem.
   (** The parameter types of the calls in the running unit [tu]. *)
   Definition param_ok_in (tu : translation_unit) (t : type) : bool :=
     param_ok t || class_param tu t.
+
+  (** The parameters of class type that only the complete machine supports:
+      the trivially destructible classes. The argument object is destroyed
+      immediately after the call ([early_destroy] of [wp_args], and
+      <https://eel.is/c++draft/expr.call#6>: the choice is
+      implementation-defined). *)
+  Definition triv_param (tu : translation_unit) (t : type) : bool :=
+    match t with
+    | Tnamed cls =>
+        match tu.(types) !! cls with
+        | Some (Gstruct st) => st.(s_trivially_destructible)
+        | Some (Gunion u) => u.(u_trivially_destructible)
+        | _ => false
+        end
+    | _ => false
+    end.
+
+  (** The parameter types of the calls of the complete machine. *)
+  Definition param_ok_c (tu : translation_unit) (t : type) : bool :=
+    param_ok_in tu t || triv_param tu t.
 
   (** The element type of an array type ([is_array_of]). *)
   Definition array_elem (aty : type) : option type :=
@@ -982,6 +1648,41 @@ Section with_mem.
     DIrevert ::
     mjoin ((fun b => [DIsettle b.1; DIsub (o_base σ cls b.1) (FKclass b.1)]) <$> rev st.(s_bases)).
 
+  (** The classes that only the complete machine supports: [struct_fields],
+      and fields of array type. An array field has a positive length and
+      elements of a type of [fld_ok_c]. *)
+  Fixpoint fld_ok_c (ty : type) : bool :=
+    match ty with
+    | Tarray ety n => bool_decide (0 < n)%N && fld_ok_c ety
+    | Tnamed _ => true
+    | _ => if scalar_type ty is Some _ then true else false
+    end.
+
+  Definition struct_ok_c (st : Struct) : bool :=
+    bool_decide (0 < st.(s_size))%N &&
+    bool_decide (NoDup (mem_name <$> st.(s_fields))) &&
+    bool_decide (NoDup (fst <$> st.(s_bases))) &&
+    forallb (fun m => fld_ok_c m.(mem_type)) st.(s_fields).
+
+  (** The class subobjects of an object of type [ty] at the offset [o], the
+      last one first: the destructor of each one runs at the end of the
+      object that contains them. *)
+  Fixpoint dtor_subs (σ : genv) (o : offset) (ty : type) : list dtor_item :=
+    match ty with
+    | Tnamed c => [DIsub o (FKclass c)]
+    | Tarray ety n =>
+        flat_map (fun i => dtor_subs σ (o ,, o_sub σ (erase_qualifiers ety) (Z.of_N i)) ety)
+          (rev (seqN 0 n))
+    | _ => nil
+    end.
+
+  (** [dtor_items] for the classes of [struct_ok_c]. *)
+  Definition dtor_items_c (σ : genv) (cls : globname) (st : Struct) : list dtor_item :=
+    flat_map (fun m => dtor_subs σ (o_field σ (Field cls m.(mem_name))) m.(mem_type))
+      (rev st.(s_fields)) ++
+    DIrevert ::
+    mjoin ((fun b => [DIsettle b.1; DIsub (o_base σ cls b.1) (FKclass b.1)]) <$> rev st.(s_bases)).
+
   (** The initializer of the member [m] in [inits] ([wpi_members]): [Some
       None] if there is none, [None] if the rule does not support the
       initializers (indirect or more than one). *)
@@ -1016,6 +1717,10 @@ Section with_mem.
     fs ← mapM (fun m => IIfield m.(mem_type) m.(mem_name) <$> member_init inits m)
            st.(s_fields);
     Some (bs ++ IIident :: fs).
+
+  (** The member [fld] of a union, with its number ([find_member]). *)
+  Definition union_member (u : decl.Union) (fld : field_name.t) : option (nat * Member) :=
+    list_find (fun m => bool_decide (m.(mem_name) = fld)) u.(u_fields).
 
   (** The name of the destructor of the class [cls] ([wp_destroy_named]). *)
   Definition class_dtor (tu : translation_unit) (cls : globname) : option obj_name :=
@@ -1175,6 +1880,17 @@ Section with_mem.
     FreeTemps.seqs_rev (omap (fun '(t, p) =>
       if param_ok t then Some (FreeTemps.delete None t p) else None) (zip ts ps)).
 
+  (** [call_ifree] for the variant: the complete machine also destroys the
+      argument objects of [triv_param] immediately. *)
+  Definition call_ifree_c (tu : translation_unit) (ts : list type) (ps : list ptr)
+      : FreeTemps.t :=
+    FreeTemps.seqs_rev (omap (fun '(t, p) =>
+      if param_ok t || triv_param tu t then Some (FreeTemps.delete None t p) else None)
+      (zip ts ps)).
+  Definition call_ifree_v (tu : translation_unit) (ts : list type) (ps : list ptr)
+      : FreeTemps.t :=
+    if complete then call_ifree_c tu ts ps else call_ifree ts ps.
+
   (** The machine supports the calls of functions of definite arity with
       scalar parameters. The machine loops on other calls. *)
   Definition plan_ecall (vc : vcat) (tu : translation_unit) (ρ : region) (f : Expr)
@@ -1193,12 +1909,22 @@ Section with_mem.
                                               (combine ft.(ft_params) es) in
                   Atau (Fargs (evaluation_order.order_of (language_version tu) OOCall)
                           tu ρ items nil (CallFin vc fty rty ft.(ft_params)), K)
-                else Aloop
-            | Ar_Variadic => Aloop
+                else
+                  (* The complete machine: also the parameters of [triv_param]. *)
+                  Adiff
+                    (if bool_decide (length ft.(ft_params) = length es) &&
+                        forallb (param_ok_c tu) ft.(ft_params)
+                     then
+                       let items := CIfun f :: map (fun '(t, e) => CIarg t e)
+                                                   (combine ft.(ft_params) es) in
+                       Atau (Fargs (evaluation_order.order_of (language_version tu) OOCall)
+                               tu ρ items nil (CallFin vc fty rty ft.(ft_params)), K)
+                     else Agap)
+            | Ar_Variadic => Agap
             end
-        | None => Aloop
+        | None => Agap
         end
-    | None => Aloop
+    | None => Agap
     end.
 
   (** The items of a call that initializes the object at [p] ([wp_init_call]),
@@ -1214,6 +1940,31 @@ Section with_mem.
             | Ar_Definite =>
                 if bool_decide (length ft.(ft_params) = length es) &&
                    forallb (param_ok_in tu) ft.(ft_params)
+                then
+                  let items := CIfun f :: map (fun '(t, e) => CIarg t e)
+                                              (combine ft.(ft_params) es) in
+                  Some (Fargs (evaluation_order.order_of (language_version tu) OOCall)
+                          tu ρ items nil (CallIFin fty p ft.(ft_params)))
+                else None
+            | Ar_Variadic => None
+            end
+        | None => None
+        end
+    | None => None
+    end.
+
+  (** [plan_icall] for the complete machine ([param_ok_c]). *)
+  Definition plan_icall_c (tu : translation_unit) (ρ : region) (f : Expr)
+      (es : list Expr) (p : ptr) : option focus :=
+    match unptr (type_of f) with
+    | Some fty0 =>
+        let fty := normalize_type fty0 in
+        match as_function fty with
+        | Some ft =>
+            match ft.(ft_arity) with
+            | Ar_Definite =>
+                if bool_decide (length ft.(ft_params) = length es) &&
+                   forallb (param_ok_c tu) ft.(ft_params)
                 then
                   let items := CIfun f :: map (fun '(t, e) => CIarg t e)
                                               (combine ft.(ft_params) es) in
@@ -1250,8 +2001,15 @@ Section with_mem.
                     if class_param tu ty then
                       Aalloc_obj (Tnamed cls) (fun p =>
                         (Finitialize tu ρ ty p e, KFargcls ty p :: K))
-                    else Aloop
-                | _ => Aloop
+                    else
+                      (* The complete machine: a trivially destructible
+                         class. [call_ifree_c] destroys the object. *)
+                      Adiff
+                        (if triv_param tu ty then
+                           Aalloc_obj (Tnamed cls) (fun p =>
+                             (Finitialize tu ρ ty p e, KFargobj p :: K))
+                         else Agap)
+                | _ => Agap
                 end
             end
         end
@@ -1260,12 +2018,12 @@ Section with_mem.
     | CIobj true e =>
         match unptr (drop_qualifiers (type_of e)) with
         | Some t => Atau (Feval VCo tu ρ e, KFthis (erase_qualifiers t) :: K)
-        | None => Aloop
+        | None => Agap
         end
     | CIobj false e =>
         match glval_cat e with
         | Some vc => Atau (Feval vc tu ρ e, KFthis (erase_qualifiers (type_of e)) :: K)
-        | None => Aloop
+        | None => Agap
         end
     end.
 
@@ -1283,7 +2041,7 @@ Section with_mem.
         | CallFin vc fty rty ts =>
             match acc_insert acc nil with
             | fp :: ps =>
-                Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree ts ps) (acc_free acc 1) :: K)
+                Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallMFin vc fty fp rty ts =>
@@ -1291,24 +2049,24 @@ Section with_mem.
             match acc_insert acc nil with
             | this :: ps =>
                 Atau (Fcall fty fp (this :: ps),
-                      KFcall_ret tu vc rty (call_ifree ts ps) (acc_free acc 1) :: K)
+                      KFcall_ret tu vc rty (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallGFin vc fty fp rty ts =>
             let ps := acc_insert acc nil in
-            Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree ts ps) (acc_free acc 1) :: K)
+            Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
         | CallVFin vc tq cls fn fty rty ts =>
             match acc_insert acc nil with
             | this :: ps =>
                 Atau (Fvcall tq cls fn fty this ps,
-                      KFcall_ret tu vc rty (call_ifree ts ps) (acc_free acc 1) :: K)
+                      KFcall_ret tu vc rty (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallSFin vc fty fp rty ts =>
             (* The call does not get the object ([dispatch Static]). *)
             match acc_insert acc nil with
             | _ :: ps =>
-                Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree ts ps) (acc_free acc 1) :: K)
+                Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallCFin fty fp this ts =>
@@ -1316,36 +2074,40 @@ Section with_mem.
                gives only the temporaries ([KFdiscard]). *)
             let ps := acc_insert acc nil in
             Atau (Fcall fty fp (this :: ps),
-                  KFcall_ret tu VCo Tvoid (call_ifree ts ps) (acc_free acc 1) :: KFdiscard :: K)
+                  KFcall_ret tu VCo Tvoid (call_ifree_v tu ts ps) (acc_free acc 1) :: KFdiscard :: K)
         | CallIFin fty p ts =>
             match acc_insert acc nil with
             | fp :: ps =>
-                Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree ts ps) (acc_free acc 1) :: K)
+                Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallMIFin fty fp p ts =>
             match acc_insert acc nil with
             | this :: ps =>
                 Atau (Fcall fty fp (this :: ps),
-                      KFinit_ret tu p (call_ifree ts ps) (acc_free acc 1) :: K)
+                      KFinit_ret tu p (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallVIFin tq cls fn fty p ts =>
             match acc_insert acc nil with
             | this :: ps =>
                 Atau (Fvcall tq cls fn fty this ps,
-                      KFinit_ret tu p (call_ifree ts ps) (acc_free acc 1) :: K)
+                      KFinit_ret tu p (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallSIFin fty fp p ts =>
             match acc_insert acc nil with
             | _ :: ps =>
-                Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree ts ps) (acc_free acc 1) :: K)
+                Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallGIFin fty fp p ts =>
             let ps := acc_insert acc nil in
-            Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree ts ps) (acc_free acc 1) :: K)
+            Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+        | CallVbFin fty cnd this ts cls =>
+            let ps := acc_insert acc nil in
+            Atau (Fvctor tu cls cnd this ps,
+                  KFvb_call tu cls fty cnd this ps (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
         end
     | it :: post =>
         match eo with
@@ -1407,8 +2169,8 @@ Section with_mem.
              bool_decide (erase_qualifiers to = sty) then
             plan2 (evaluation_order.order_of (language_version tu) oo)
               (Feval VCl tu ρ l) (Feval VCo tu ρ r) (Oassign_ptr tu o sty from tr) K
-          else Aloop
-      | _, _, _ => Aloop
+          else Agap
+      | _, _, _ => Agap
       end
     else
     match to_operator_equal o, scalar_type (erase_qualifiers ty),
@@ -1419,8 +2181,8 @@ Section with_mem.
            bool_decide (erase_qualifiers to = sty) then
           plan2 (evaluation_order.order_of (language_version tu) oo)
             (Feval VCl tu ρ l) (Feval VCo tu ρ r) (Oassign_op tu o sty from tl tr resT to) K
-        else Aloop
-    | _, _, _ => Aloop
+        else Agap
+    | _, _, _ => Agap
     end.
 
   (** This follows [pre_op] and [post_op]. The machine supports the
@@ -1432,15 +2194,15 @@ Section with_mem.
     if is_ptr_type t then
       match scalar_type (erase_qualifiers (type_of e)) with
       | Some (sty, _) => Atau (Feval VCl tu ρ e, KFincdec_ptr tu o sty pre :: K)
-      | None => Aloop
+      | None => Agap
       end
     else
     match scalar_type (erase_qualifiers (type_of e)), promote_integral tu t with
     | Some (sty, _), Some ity =>
         if arith_type t && arith_type ity then
           Atau (Feval VCl tu ρ e, KFincdec tu o sty t ity pre :: K)
-        else Aloop
-    | _, _ => Aloop
+        else Agap
+    | _, _ => Agap
     end.
 
   (** This follows [wp_lval_subscript] ([xv = false]) and
@@ -1451,12 +2213,12 @@ Section with_mem.
     let eo := evaluation_order.order_of (language_version tu) OOSubscript in
     match subscript_scheme e i with
     | Some (side, vc, _) =>
-        if xv && bool_decide (vc <> Xvalue) then Aloop
+        if xv && bool_decide (vc <> Xvalue) then Agap
         else if side then
           plan2 eo (Feval (vcat_of vc) tu ρ e) (Feval VCo tu ρ i) (Osubscript true (type_of i) t) K
         else
           plan2 eo (Feval VCo tu ρ e) (Feval (vcat_of vc) tu ρ i) (Osubscript false (type_of e) t) K
-    | None => Aloop
+    | None => Agap
     end.
 
   (** This follows [read_arrow]: the evaluation of the object of a member
@@ -1466,12 +2228,12 @@ Section with_mem.
     if arrow then
       match unptr (drop_qualifiers (type_of a)) with
       | Some _ => Atau (Feval VCo tu ρ a, fr :: K)
-      | None => Aloop
+      | None => Agap
       end
     else
       match glval_cat a with
       | Some vc => Atau (Feval vc tu ρ a, fr :: K)
-      | None => Aloop
+      | None => Agap
       end.
 
   (** This follows [wp_lval_member] and [wp_xval_member]. *)
@@ -1483,9 +2245,9 @@ Section with_mem.
           if negb arrow && bool_decide (vc = Xvalue) &&
              bool_decide (decltype.to_valcat ty = Prvalue)
           then Atau (Feval VCx tu ρ a, KFmember nm m ty :: K)
-          else Aloop
+          else Agap
         else plan_arrow arrow tu ρ a (KFmember nm m ty) K
-    | None => Aloop
+    | None => Agap
     end.
 
   (** This follows [wp_ignore_obj] ([Emember_ignore]): the object, then [e]
@@ -1516,15 +2278,15 @@ Section with_mem.
                   let ot := if arrow then erase_qualifiers <$> unptr (drop_qualifiers (type_of a))
                             else None in
                   plan_arrow arrow tu ρ a (KFbf_field ot (Build_bf_designator cls f info)) K
-                else Aloop
-            | None => Aloop
+                else Agap
+            | None => Agap
             end
-        | None => Aloop
+        | None => Agap
         end
     | Ebf_glvalue e' =>
         match glval_cat e' with
         | Some vc => Atau (Feval vc tu ρ e', KFbf_glvalue :: K)
-        | None => Aloop
+        | None => Agap
         end
     | Ebf_andclean e' => Atau (Fbf tu ρ e', KFclean tu :: K)
     | Ebf_comma e1 e2 => Atau (Fdiscard tu ρ e1, KFbf_comma tu ρ e2 :: K)
@@ -1533,8 +2295,8 @@ Section with_mem.
         if bool_decide (erase_qualifiers (type_of r) = erase_qualifiers ty) then
           plan2 (evaluation_order.order_of (language_version tu) OOEqual)
             (Fbf tu ρ l) (Feval VCo tu ρ r) (Obf_assign (erase_qualifiers ty)) K
-        else Aloop
-    | _ => Aloop
+        else Agap
+    | _ => Agap
     end.
 
   (** This follows [wp_lval_temp] and [wp_xval_temp] for a temporary of
@@ -1552,7 +2314,7 @@ Section with_mem.
         | (_, Tnamed cls) =>
             Aalloc_obj (Tnamed cls) (fun p =>
               (Finitialize tu ρ (type_of e) p e, KFtemp (type_of e) p :: K))
-        | _ => Aloop
+        | _ => Agap
         end
     end.
 
@@ -1570,7 +2332,7 @@ Section with_mem.
         | (_, Tnamed cls) =>
             Aalloc_obj (Tnamed cls) (fun p =>
               (Finitialize tu ρ (type_of common) p common, k p))
-        | _ => Aloop
+        | _ => Agap
         end
     end.
 
@@ -1583,9 +2345,9 @@ Section with_mem.
     if ty_eq (type_of e) t then
       match (if rv then Some VCx else glval_cat e) with
       | Some vc => Atau (Feval vc tu ρ e, KFinit_ref (erase_qualifiers t) p :: K)
-      | None => Aloop
+      | None => Agap
       end
-    else Aloop.
+    else Agap.
 
   (** The location of the result object of the running function ([wp_return]
       lets the machine pick it): the object that the caller initializes with
@@ -1603,19 +2365,30 @@ Section with_mem.
 
   (** This follows [wp_return] for a result of class type: the machine
       initializes the result object at the location that the caller gives
-      ([ret_slot]). The machine loops if the caller does not give one. *)
+      ([ret_slot]). No caller gives one in the first call of a run (the
+      configuration of [call_adequacy]): the machine has a gap there. *)
   Definition plan_return_class (tu : translation_unit) (ρ : region) (rty : type)
       (e : Expr) (K : list frame) : action :=
     match decompose_type rty , ret_slot K with
     | (_, Tnamed _) , Some p => Atau (Finitialize tu ρ rty p e, KFreturn tu p :: K)
-    | _ , _ => Aloop
+    | (_, Tnamed _) , None => Agap
+    (* [return e;] in a function whose result type is a qualified <<void>>
+       ([plan_return_other] has the case of <<void>>). The complete machine
+       has the steps of <<void>>. *)
+    | (_, Tvoid) , _ =>
+        Adiff
+          (Aalloc Tvoid (fun p => (Feval VCo tu ρ e, KFdiscard :: KFreturn tu p :: K)))
+    (* A <<volatile>> scalar ([scalar_type]), or a type that is not the
+       result type of a function. *)
+    | (cv, _) , _ => Agap
     end.
 
   (** This follows [wp_return] for the results that are not scalars: a
       reference ([Finitref]), <<void>>, and class types
       ([plan_return_class]). The result object of type
       <<void>> holds no value: the machine discards the value of the operand
-      ([wp_initialize]). A qualified <<void>> result type is not supported. *)
+      ([wp_initialize]). The incomplete machine loops on a qualified
+      <<void>> result type ([plan_return_class]). *)
   Definition plan_return_other (tu : translation_unit) (ρ : region) (rty : type)
       (e : Expr) (K : list frame) : action :=
     match ref_type rty with
@@ -1658,10 +2431,20 @@ Section with_mem.
                                                      (combine ft.(ft_params) es) in
                 Atau (Fargs eo tu ρ items nil
                         (CallMFin vc (Tmember_func this_ty fty) fp rty ft.(ft_params)), K)
-              else Aloop
-          | Ar_Variadic => Aloop
+              else
+                (* The complete machine: also the parameters of [triv_param]. *)
+                Adiff
+                  (if bool_decide (length ft.(ft_params) = length es) &&
+                      forallb (param_ok_c tu) ft.(ft_params)
+                   then
+                     let items := CIobj arrow obj :: map (fun '(t, e) => CIarg t e)
+                                                          (combine ft.(ft_params) es) in
+                     Atau (Fargs eo tu ρ items nil
+                             (CallMFin vc (Tmember_func this_ty fty) fp rty ft.(ft_params)), K)
+                   else Agap)
+          | Ar_Variadic => Agap
           end
-      | None => Aloop
+      | None => Agap
       end.
 
     (** This follows the rules for [Emember_call] with a direct dispatch.
@@ -1674,7 +2457,7 @@ Section with_mem.
           plan_mcall vc tu ρ (evaluation_order.order_of (language_version tu) OOCall)
             arrow obj (_global (resolve:=σ) fn) (tqualified cv (Tnamed nm))
             (normalize_type fty0) es rty K
-      | None => Aloop
+      | None => Agap
       end.
 
     (** This follows [wp_mcall] with the dispatch [fin]: the object, then
@@ -1694,10 +2477,19 @@ Section with_mem.
                 let items := CIobj arrow obj :: map (fun '(t, e) => CIarg t e)
                                                      (combine ft.(ft_params) es) in
                 Atau (Fargs eo tu ρ items nil (fin ft.(ft_params)), K)
-              else Aloop
-          | Ar_Variadic => Aloop
+              else
+                (* The complete machine: also the parameters of [triv_param]. *)
+                Adiff
+                  (if bool_decide (length ft.(ft_params) = length es) &&
+                      forallb (param_ok_c tu) ft.(ft_params)
+                   then
+                     let items := CIobj arrow obj :: map (fun '(t, e) => CIarg t e)
+                                                          (combine ft.(ft_params) es) in
+                     Atau (Fargs eo tu ρ items nil (fin ft.(ft_params)), K)
+                   else Agap)
+          | Ar_Variadic => Agap
           end
-      | None => Aloop
+      | None => Agap
       end.
 
     (** This follows the rules for [Emember_call] with a virtual or a static
@@ -1718,7 +2510,20 @@ Section with_mem.
                   plan_mcall_fin tu ρ (evaluation_order.order_of (language_version tu) OOCall)
                     arrow obj (normalize_type fty0) es
                     (CallVFin vc tq cls fn (normalize_type fty0) rty) K
-              | _, _ => Aloop
+              (* The complete machine: the object expression is a conversion to a
+                 virtual base; the conversion gives the object ([KFvbcast]). The
+                 machine does not check the condition of [class.cdtor]/4
+                 ([vbase_invoke]). *)
+              | RVbase _ _ _, _ =>
+                  Adiff
+                    (match decompose_type (tqualified cv (Tnamed nm)) with
+                     | (tq, Tnamed cls) =>
+                         plan_mcall_fin tu ρ (evaluation_order.order_of (language_version tu) OOCall)
+                           arrow obj (normalize_type fty0) es
+                           (CallVFin vc tq cls fn (normalize_type fty0) rty) K
+                     | _ => Agap
+                     end)
+              | _, _ => Agap
               end
           | Static =>
               plan_mcall_fin tu ρ (evaluation_order.order_of (language_version tu) OOCall)
@@ -1726,7 +2531,7 @@ Section with_mem.
                 (CallSFin vc (normalize_type fty0) (_global (resolve:=σ) fn) rty) K
           | Direct => plan_emcall vc tu ρ arrow fn fty0 obj es rty K
           end
-      | None => Aloop
+      | None => Agap
       end.
 
     (** This follows [wp_operator_call] for an implementation by a function
@@ -1751,17 +2556,26 @@ Section with_mem.
                   then
                     Atau (Fargs eo tu ρ (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es))
                             nil (CallGFin vc fty (_global (resolve:=σ) fn) rty ft.(ft_params)), K)
-                  else Aloop
-              | Ar_Variadic => Aloop
+                  else
+                    (* The complete machine: also the parameters of [triv_param]. *)
+                    Adiff
+                      (if bool_decide (length ft.(ft_params) = length es) &&
+                          negb (bool_decide (es = nil)) &&
+                          forallb (param_ok_c tu) ft.(ft_params)
+                       then
+                         Atau (Fargs eo tu ρ (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es))
+                                 nil (CallGFin vc fty (_global (resolve:=σ) fn) rty ft.(ft_params)), K)
+                       else Agap)
+              | Ar_Variadic => Agap
               end
-          | None => Aloop
+          | None => Agap
           end
       | operator_impl.MFunc fn Direct fty0 =>
           match es with
           | eobj :: es =>
               plan_mcall vc tu ρ eo false eobj (_global (resolve:=σ) fn) (type_of eobj)
                 (normalize_type fty0) es rty K
-          | nil => Aloop
+          | nil => Agap
           end
       | operator_impl.MFunc fn Virtual fty0 =>
           match es with
@@ -1770,11 +2584,23 @@ Section with_mem.
               | RPlain, (tq, Tnamed cls) =>
                   plan_mcall_fin tu ρ eo false eobj (normalize_type fty0) es
                     (CallVFin vc tq cls fn (normalize_type fty0) rty) K
-              | _, _ => Aloop
+              (* The complete machine: the object expression is a conversion to a
+                 virtual base; the conversion gives the object ([KFvbcast]). The
+                 machine does not check the condition of [class.cdtor]/4
+                 ([vbase_invoke]). *)
+              | RVbase _ _ _, _ =>
+                  Adiff
+                    (match decompose_type (type_of eobj) with
+                     | (tq, Tnamed cls) =>
+                         plan_mcall_fin tu ρ eo false eobj (normalize_type fty0) es
+                           (CallVFin vc tq cls fn (normalize_type fty0) rty) K
+                     | _ => Agap
+                     end)
+              | _, _ => Agap
               end
-          | nil => Aloop
+          | nil => Agap
           end
-      | operator_impl.MFunc _ _ _ => Aloop
+      | operator_impl.MFunc _ _ _ => Agap
       end.
 
     (** A new-expression for an object of the scalar type [aty] with the
@@ -1790,7 +2616,7 @@ Section with_mem.
         (K : list frame) : action :=
       match scalar_type aty , size_of σ aty , align_of (σ:=σ) aty with
       | Some (_, c) , Some sz , Some al =>
-          if (if oinit is None then c else false) then Aloop else
+          if (if oinit is None then c else false) then Agap else
           let nfty := normalize_type new_fn.2 in
           match as_function nfty with
           | Some ft =>
@@ -1804,29 +2630,121 @@ Section with_mem.
                             (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es')) nil
                             (CallGFin VCo nfty (_global new_fn.1) (Tptr Tvoid) ft.(ft_params)),
                           KFnew tu ρ aty oinit :: K)
-                  else Aloop
-              | Ar_Variadic => Aloop
+                  else
+                    (* The complete machine: also the parameters of [triv_param]. *)
+                    Adiff
+                      (if bool_decide (length ft.(ft_params) = length es') &&
+                          forallb (param_ok_c tu) ft.(ft_params)
+                       then
+                         Atau (Fargs evaluation_order.nd tu ρ
+                                 (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es')) nil
+                                 (CallGFin VCo nfty (_global new_fn.1) (Tptr Tvoid) ft.(ft_params)),
+                               KFnew tu ρ aty oinit :: K)
+                       else Agap)
+              | Ar_Variadic => Agap
               end
-          | None => Aloop
+          | None => Agap
           end
-      | _ , _ , _ => Aloop
+      | _ , _ , _ =>
+          (* The complete machine: an object of class type with an
+             initializer. The initialization claims the storage of the new
+             object, as for a local object. *)
+          Adiff
+            (match drop_qualifiers aty , size_of σ aty , align_of (σ:=σ) aty , oinit with
+             | Tnamed _ , Some sz , Some al , Some _ =>
+                 let nfty := normalize_type new_fn.2 in
+                 match as_function nfty with
+                 | Some ft =>
+                     match ft.(ft_arity) with
+                     | Ar_Definite =>
+                         let es' := new_implicits tu.(abi) pa sz al ++ es in
+                         if bool_decide (length ft.(ft_params) = length es') &&
+                            forallb (param_ok_c tu) ft.(ft_params)
+                         then
+                           Atau (Fargs evaluation_order.nd tu ρ
+                                   (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es')) nil
+                                   (CallGFin VCo nfty (_global new_fn.1) (Tptr Tvoid) ft.(ft_params)),
+                                 KFnew tu ρ aty oinit :: K)
+                         else Agap
+                     | Ar_Variadic => Agap
+                     end
+                 | None => Agap
+                 end
+             | _ , _ , _ , _ => Agap
+             end)
+      end.
+
+    (** The number of bytes between the start of the storage of an array
+        that a new-expression creates and the array ([expr.new]/16): the
+        C++ implementation keeps the number of elements there. [expr.new]
+        does not give this number. The machine uses the number of the
+        Itanium C++ ABI (2.7, "Array Construction and Destruction APIs"):
+        none if the elements are trivially destructible, else the size of
+        <<size_t>> or the alignment [al] of the elements, if larger. The
+        logic permits each number ([wp_operand_array_new]).
+        TODO: the Itanium ABI also uses the bytes for a class with a
+        deallocation function for arrays that has a size parameter. *)
+    Definition array_overhead (tu : translation_unit) (ety : type) (al : N) : N :=
+      if is_trivially_destructible tu ety then 0%N
+      else N.max (default 0%N (size_of σ (abi.size_t_type tu.(abi)))) al.
+
+    (** The object pointer of an array [ov] bytes after the storage
+        pointer [ps], and the inverse. *)
+    Definition array_at (ov : N) (ps : ptr) : ptr :=
+      if bool_decide (ov = 0%N) then ps else ps ,, o_sub σ Tuchar (Z.of_N ov).
+    Definition array_storage (ov : N) (p : ptr) : ptr :=
+      if bool_decide (ov = 0%N) then p else p ,, o_sub σ Tuchar (- Z.of_N ov).
+
+    (** A new-expression for an array of [cnt] elements of type [aty]
+        ([wp_operand_array_new]), after the bound: the arguments and the
+        call of the allocation function, as for one object ([plan_new]).
+        The size argument is the size of the array and of the bytes of
+        [array_overhead]. If this size is not a value of <<size_t>>, the
+        new-expression throws an exception ([expr.new]/8), which the
+        machine does not model. An allocation function that does not
+        allocate (a placement form of the C++ library) gets the size of the
+        array. *)
+    Definition plan_new_arr (tu : translation_unit) (ρ : region) (new_fn : name * type)
+        (es : list Expr) (alloc pa : bool) (aty : type) (cnt : N) (oinit : option Expr)
+        (free : FreeTemps.t) (K : list frame) : action :=
+      let arr := Tarray aty cnt in
+      let nfty := normalize_type new_fn.2 in
+      match size_of σ arr , align_of (σ:=σ) aty , as_function nfty with
+      | Some sz , Some al , Some ft =>
+          let ov := if alloc then array_overhead tu aty al else 0%N in
+          let es' := new_implicits tu.(abi) pa (ov + sz) al ++ es in
+          if bool_decide (2 ^ (8 * default 8 (size_of σ (abi.size_t_type tu.(abi)))) <= ov + sz)%N
+          then Agap else
+          match ft.(ft_arity) with
+          | Ar_Definite =>
+              if bool_decide (length ft.(ft_params) = length es') &&
+                 forallb (param_ok_c tu) ft.(ft_params)
+              then
+                Atau (Fargs evaluation_order.nd tu ρ
+                        (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es')) nil
+                        (CallGFin VCo nfty (_global new_fn.1) (Tptr Tvoid) ft.(ft_params)),
+                      KFnew_arr tu ρ arr ov oinit free :: K)
+              else Agap
+          | Ar_Variadic => Agap
+          end
+      | _ , _ , _ => Agap
       end.
 
     Definition plan_operand (tu : translation_unit) (ρ : region) (e : Expr)
         (K : list frame) : action :=
       match e with
       | Eint n ty =>
-          Aassume (has_type_prop (Vint n) (drop_qualifiers ty))
+          Atyped (has_type_prop (Vint n) (drop_qualifiers ty))
             (Fret (Rval (Vint n) 1), K)
       | Echar c ty =>
-          Aassume (has_type_prop (Vchar c) (drop_qualifiers ty))
+          Atyped (has_type_prop (Vchar c) (drop_qualifiers ty))
             (Fret (Rval (Vchar c) 1), K)
       | Ebool b => Atau (Fret (Rval (Vbool b) 1), K)
       | Enull => Atau (Fret (Rval (Vptr nullptr) 1), K)
       | Ecast Cl2r e =>
           match glval_cat e with
           | Some vc => Atau (Feval vc tu ρ e, KFl2r (erase_qualifiers (type_of e)) :: K)
-          | None => Aloop
+          | None => Agap
           end
       | Ecast Cl2r_bitfield e => Atau (Fbf tu ρ e, KFbf_l2r (erase_qualifiers (type_of e)) :: K)
       | Ecast Cint2bool e => Atau (Feval VCo tu ρ e, KFint2bool (type_of e) :: K)
@@ -1846,18 +2764,27 @@ Section with_mem.
           | Some (Tnamed derived) , Tnamed base =>
               match derived_to_base_ty (σ:=σ) derived (path ++ [Tnamed base]) with
               | Some off => Atau (Feval VCo tu ρ e, KFoffset off :: K)
-              | None => Aloop
+              | None => Agap
               end
-          | _ , _ => Aloop
+          | _ , _ => Agap
           end
+      (* The complete machine: the conversion of a pointer to a pointer to
+         a virtual base ([wp_operand_cast_derived2vbase]). *)
+      | Ecast (Cderived2vbase (Tptr ty)) e =>
+          Adiff
+            (match drop_qualifiers <$> unptr (type_of e), drop_qualifiers ty with
+             | Some (Tnamed derived) , Tnamed vb =>
+                 Atau (Feval VCo tu ρ e, KFvbcast derived vb ty true :: K)
+             | _ , _ => Agap
+             end)
       | Ecast (Cbase2derived path (Tptr ty)) e =>
           match drop_qualifiers <$> unptr (type_of e), drop_qualifiers ty with
           | Some (Tnamed base) , Tnamed derived =>
               match base_to_derived_ty (σ:=σ) derived (path ++ [Tnamed base]) with
               | Some off => Atau (Feval VCo tu ρ e, KFoffset off :: K)
-              | None => Aloop
+              | None => Agap
               end
-          | _ , _ => Aloop
+          | _ , _ => Agap
           end
       (* This follows [wp_operand_cast_dynamic_ptr] and
          [wp_operand_cast_dynamic_void]: the operand, then [KFdyncast]. *)
@@ -1866,19 +2793,19 @@ Section with_mem.
           | Some (Tnamed src) , Tnamed target =>
               Atau (Feval VCo tu ρ e, KFdyncast src (Some target) :: K)
           | Some (Tnamed src) , Tvoid => Atau (Feval VCo tu ρ e, KFdyncast src None :: K)
-          | _ , _ => Aloop
+          | _ , _ => Agap
           end
       | Ecast Carray2ptr e =>
           match glval_cat e with
           | Some vc => Atau (Feval vc tu ρ e, KFaddrof :: K)
-          | None => Aloop
+          | None => Agap
           end
       | Ecast Cuser e | Ecast (Cctor _) e | Eexplicit_cast _ _ e =>
           Atau (Feval VCo tu ρ e, K)
       | Eimplicit_init t =>
           match zero_init_val tu t with
           | Some v => Atau (Fret (Rval v 1), K)
-          | None => Aloop
+          | None => Agap
           end
       | Eunop o e ty =>
           Atau (Feval VCo tu ρ e,
@@ -1890,7 +2817,7 @@ Section with_mem.
                 (Feval VCo tu ρ e1) (Feval VCo tu ρ e2)
                 (Obinop tu o (drop_qualifiers (type_of e1)) (drop_qualifiers (type_of e2))
                    (drop_qualifiers ty)) K
-          | None => Aloop
+          | None => Agap
           end
       | Eaddrof e => Atau (Feval VCl tu ρ e, KFaddrof :: K)
       | Eseqand e1 e2 =>
@@ -1912,8 +2839,8 @@ Section with_mem.
           | Some (Gconstant t (Some e)) =>
               if bool_decide (t = Tenum gn) && ty_eq (type_of e) t then
                 Atau (Feval VCo tu (Remp None None (Tenum gn)) e, KFclean tu :: K)
-              else Aloop
-          | _ => Aloop
+              else Agap
+          | _ => Agap
           end
       | Esizeof ety _ =>
           (* The static check of [static_ok] for this expression is here,
@@ -1924,18 +2851,18 @@ Section with_mem.
                 (* A size that is not a value of <<size_t>> is undefined behavior. *)
                 Apure (fun c' => has_type_prop (Vn n) (abi.size_t_type (genv_abi σ)) /\
                                  c' = (Fret (Rval (Vn n) 1), K))
-            | None => Aloop
+            | None => Agap
             end
-          else Aloop
+          else Agap
       | Ealignof ety _ =>
           if ty_eq (type_of e) (abi.size_t_type (genv_abi σ)) then
             match align_of (σ:=σ) (drop_reference (match ety with inl t => t | inr e => type_of e end)) with
             | Some n =>
                 Apure (fun c' => has_type_prop (Vn n) (abi.size_t_type (genv_abi σ)) /\
                                  c' = (Fret (Rval (Vn n) 1), K))
-            | None => Aloop
+            | None => Agap
             end
-          else Aloop
+          else Agap
       | Ecall f es => plan_ecall VCo tu ρ f es (type_of (Ecall f es)) K
       | Epostinc e ty => plan_incdec tu ρ Badd e false K
       | Epostdec e ty => plan_incdec tu ρ Bsub e false K
@@ -1955,43 +2882,141 @@ Section with_mem.
               if forallb (fun e => nonraw_type (type_of e)) es &&
                  ty_eq (type_of e) (atom_ret_type ao acc)
               then Atau (Fatom_args tu ρ ao acc es nil, K)
-              else Aloop
-          | None => Aloop
+              else Agap
+          | None => Agap
           end
-      (* This follows [wp_operand_initlist_default]. The pointer types are
-         not supported: BRiCk does not give [has_type] for the null pointer
-         at each pointer type. *)
+      (* This follows [wp_operand_initlist_default]. The incomplete machine
+         loops at the pointer types: BRiCk does not give [has_type] for the
+         null pointer at each pointer type. The complete machine gives the
+         null pointer (<https://eel.is/c++draft/dcl.init.general#6.3>). *)
       | Einitlist nil None t =>
           match get_default t with
           | Some v =>
               if nonptr_prim_type t then
-                Aassume (has_type_prop v (drop_qualifiers t)) (Fret (Rval v 1), K)
-              else Aloop
-          | None => Aloop
+                Atyped (has_type_prop v (drop_qualifiers t)) (Fret (Rval v 1), K)
+              else
+                Adiff
+                  (Atyped (has_type_prop v (drop_qualifiers t)) (Fret (Rval v 1), K))
+          | None =>
+              (* The complete machine: [get_default] has no value for the
+                 enumeration types; [zero_init_val] has. *)
+              Adiff
+                (match zero_init_val tu t with
+                 | Some v => Atyped (has_type_prop v (drop_qualifiers t)) (Fret (Rval v 1), K)
+                 | None => Agap
+                 end)
           end
-      (* This follows [wp_operand_initlist_prim]. *)
+      (* This follows [wp_operand_initlist_prim]. The rule is [False] at the
+         scalar types outside [prim_initializable] (the floating-point types
+         and the types of pointers to members): the incomplete machine loops.
+         The complete machine has the same step at each type: the value of
+         [T{e}] is the value of [e]
+         (<https://eel.is/c++draft/dcl.init.list#3.9>). *)
       | Einitlist (e :: nil) None t =>
           if prim_initializable t && ty_eq (type_of e) t then Atau (Feval VCo tu ρ e, K)
-          else Aloop
+          else
+            Adiff
+              (if ty_eq (type_of e) t then Atau (Feval VCo tu ρ e, K)
+               else Agap)
       (* This follows [wp_operand_pseudo_destructor] and
          [wp_operand_pseudo_destructor_arrow]: the evaluation of the object,
          then the result [Vvoid]. *)
+      (* The complete machine: the index of [Earrayloop_init]
+         ([wp_operand_arrayloop_index]). *)
+      | Earrayloop_index level ty =>
+          Adiff
+            (match get_location ρ (localname.arrayloop_index level) with
+             | Some p => Aload (erase_qualifiers ty) p (fun v => (Fret (Rval v 1), K))
+             | None => Agap
+             end)
+      (* The complete machine: the conversion of a pointer to an integer
+         type ([wp_operand_ptr2int]). *)
+      | Ecast (Cptr2int ty) e =>
+          Adiff
+            (match drop_qualifiers (type_of e) , ty with
+             | Tptr _ , Tnum sz sgn => Atau (Feval VCo tu ρ e, KFptr2int sz sgn :: K)
+             | _ , _ => Agap
+             end)
       | Enew new_fn es (new_form.Allocating pa) aty None oinit =>
           plan_new tu ρ new_fn es pa aty oinit K
       | Enew new_fn es new_form.NonAllocating aty None oinit =>
           plan_new tu ρ new_fn es false aty oinit K
+      (* The complete machine: a new-expression for an array
+         ([wp_operand_array_new]): the bound first, then [KFnew_bound]. *)
+      | Enew new_fn es form aty (Some bound) oinit =>
+          Adiff
+            (Atau (Feval VCo tu ρ bound,
+                   KFnew_bound tu ρ new_fn es
+                     (if form is new_form.Allocating _ then true else false)
+                     (if form is new_form.Allocating pa then pa else false)
+                     aty oinit :: K))
+      (* The complete machine: a statement expression (a GNU extension). The
+         body runs as the body of a function whose result is the value of
+         its last statement, with the local variables of the enclosing
+         function ([region_ret]). The machine does not support a body
+         with a statement that can leave it ([stmt_stays]): such a statement
+         ends the enclosing statement or function, not the body only. *)
+      | Estmt s ty =>
+          Adiff
+            (if negb (stmt_stays false false s) then Agap else
+             let run (body : Stmt) :=
+               Atau (Fexec tu (region_ret ty ρ) body,
+                     KFcall ty nil :: KFcall_ret tu VCo ty 1 1 :: K) in
+             if bool_decide (drop_qualifiers ty = Tvoid) then run s else
+             match s with
+             | Sseq ss =>
+                 match rev ss with
+                 | last :: rest =>
+                     match stmt_value last with
+                     | Some r => run (Sseq (rev rest ++ [r]))
+                     | None => Agap
+                     end
+                 | nil => Agap
+                 end
+             | _ => Agap
+             end)
+      (* The complete machine: <<offsetof>> of a field of a class. *)
+      | Eoffsetof gn f rty =>
+          Adiff
+            (match drop_qualifiers gn with
+             | Tnamed cls =>
+                 match offset_of σ cls (Nid f) with
+                 | Some z =>
+                     Atyped (has_type_prop (Vint z) (drop_qualifiers rty)) (Fret (Rval (Vint z) 1), K)
+                 | None => Agap
+                 end
+             | _ => Agap
+             end)
+      (* The complete machine: a delete-expression for one object
+         ([wp_operand_delete]) or for an array ([wp_operand_array_delete];
+         [ty] is the type of the elements). The deallocation function must
+         be a function of the C++ runtime (a function without a body in
+         C++); the machine does not call it: the end of the storage is the
+         step [Afree_storage]. *)
+      | Edelete is_arr _ del_fn e ty =>
+          Adiff
+            (match tu.(symbols) !! del_fn with
+             | Some (Ofunction f) =>
+                 match f.(f_body) with
+                 | Some (Impl _) => Agap
+                 | _ =>
+                     Atau (Feval VCo tu ρ e,
+                           (if is_arr then KFdelete_arr tu ty else KFdelete tu ty) :: K)
+                 end
+             | _ => Agap
+             end)
       | Epseudo_destructor arrow t e =>
           if pseudo_dtor_type t then
             match (if arrow then (Ederef e <$> unptr (type_of e)) else Some e) with
             | Some e' =>
                 match glval_cat e' with
                 | Some vc => Atau (Feval vc tu ρ e', KFdiscard :: KFconst Vvoid :: K)
-                | None => Aloop
+                | None => Agap
                 end
-            | None => Aloop
+            | None => Agap
             end
-          else Aloop
-      | _ => Aloop
+          else Agap
+      | _ => Agap
       end.
 
     (** A cast of a glvalue to a base or a derived class
@@ -2007,7 +3032,7 @@ Section with_mem.
         (e : Expr) (K : list frame) : action :=
       match off , glval_cat e with
       | Some off , Some vc => Atau (Feval vc tu ρ e, KFoffset_loc ty off :: K)
-      | _ , _ => Aloop
+      | _ , _ => Agap
       end.
 
     (** The result of a <<dynamic_cast>> for the derivation [mdc] of the
@@ -2045,7 +3070,7 @@ Section with_mem.
       match drop_qualifiers (type_of e), drop_qualifiers ty , glval_cat e with
       | Tnamed src , Tnamed target , Some vc =>
           Atau (Feval vc tu ρ e, KFdyncast_loc src target :: K)
-      | _ , _ , _ => Aloop
+      | _ , _ , _ => Agap
       end.
 
     Definition plan_derived2base (tu : translation_unit) (ρ : region) (path : list type)
@@ -2053,7 +3078,18 @@ Section with_mem.
       match drop_qualifiers (type_of e), drop_qualifiers ty with
       | Tnamed derived , Tnamed base =>
           plan_glcast tu ρ ty (derived_to_base_ty (σ:=σ) derived (path ++ [Tnamed base])) e K
-      | _ , _ => Aloop
+      | _ , _ => Agap
+      end.
+
+    (** The conversion of a glvalue to a glvalue of a virtual base
+        ([wp_lval_cast_derived2vbase]): the memory gives the location
+        ([KFvbcast]). *)
+    Definition plan_d2vbase (tu : translation_unit) (ρ : region) (ty : type) (e : Expr)
+        (K : list frame) : action :=
+      match drop_qualifiers (type_of e), drop_qualifiers ty , glval_cat e with
+      | Tnamed derived , Tnamed vb , Some vc =>
+          Atau (Feval vc tu ρ e, KFvbcast derived vb ty false :: K)
+      | _ , _ , _ => Agap
       end.
 
     Definition plan_base2derived (tu : translation_unit) (ρ : region) (path : list type)
@@ -2061,7 +3097,7 @@ Section with_mem.
       match drop_qualifiers (type_of e), drop_qualifiers ty with
       | Tnamed base , Tnamed derived =>
           plan_glcast tu ρ ty (base_to_derived_ty (σ:=σ) derived (path ++ [Tnamed base])) e K
-      | _ , _ => Aloop
+      | _ , _ => Agap
       end.
 
     Definition plan_lval (tu : translation_unit) (ρ : region) (e : Expr)
@@ -2075,11 +3111,11 @@ Section with_mem.
                   Aload (Tref (erase_qualifiers rty)) p (fun w =>
                     match w with
                     | Vptr r => (Fret (Rloc r 1), K)
-                    | _ => (Floop, K)
+                    | _ => (Fgap, K)
                     end)
               | _ => Atau (Fret (Rloc p 1), K)
               end
-          | None => Aloop
+          | None => Agap
           end
       | Ederef e ty => Atau (Feval VCo tu ρ e, KFderef (erase_qualifiers ty) :: K)
       | Eassign l r ty =>
@@ -2087,7 +3123,7 @@ Section with_mem.
           if bool_decide (erase_qualifiers (type_of r) = erase_qualifiers ty) then
             plan2 (evaluation_order.order_of (language_version tu) OOEqual)
               (Feval VCl tu ρ l) (Feval VCo tu ρ r) (Oassign (erase_qualifiers ty)) K
-          else Aloop
+          else Agap
       | Eassign_op o l r ty => plan_assign_op tu ρ o l r ty K
       | Epreinc e ty => plan_incdec tu ρ Badd e true K
       | Epredec e ty => plan_incdec tu ρ Bsub e true K
@@ -2104,16 +3140,38 @@ Section with_mem.
               Aload (Tref (erase_qualifiers rty)) p (fun w =>
                 match w with
                 | Vptr r => (Fret (Rloc r 1), K)
-                | _ => (Floop, K)
+                | _ => (Fgap, K)
                 end)
           | _ => Atau (Fret (Rloc p 1), K)
           end
       | Ecast (Cnoop (Tref _)) e =>
           match glval_cat e with
           | Some vc => Atau (Feval vc tu ρ e, K)
-          | None => Aloop
+          | None => Agap
           end
+      (* The complete machine: the other glvalue casts without an effect. *)
+      | Ecast (Cnoop _) e =>
+          Adiff (match glval_cat e with
+                 | Some vc => Atau (Feval vc tu ρ e, K)
+                 | None => Agap
+                 end)
+      | Ecast Cuser e => Adiff (Atau (Feval VCl tu ρ e, K))
+      (* The complete machine: a string literal is an array of <<const>>
+         characters with a zero at the end ([wp_lval_string]). The machine
+         makes a new object at each evaluation and never destroys it. Thus
+         two evaluations of one literal give different objects; C++ gives
+         one object for one evaluation site
+         (<https://eel.is/c++draft/lex.string#9>). brick-lean has the same
+         limit. *)
+      | Estring chars (Tchar_ ct) =>
+          Adiff
+            (let vs := (Vchar <$> literal_string.to_list_N chars) ++ [Vchar 0%N] in
+             Aalloc_array (Tchar_ ct) (lengthN vs) (fun p =>
+               (Fclaim (Tchar_ ct) (lengthN vs) p
+                  (Fstores (Tchar_ ct) true p (combine (seqN 0 (lengthN vs)) vs)),
+                KFthen_ret (Rloc p 1) :: K)))
       | Ecast (Cderived2base path (Tref ty)) e => plan_derived2base tu ρ path ty e K
+      | Ecast (Cderived2vbase (Tref ty)) e => Adiff (plan_d2vbase tu ρ ty e K)
       | Ecast (Cbase2derived path (Tref ty)) e => plan_base2derived tu ρ path ty e K
       | Ecast (Cdynamic (Tref ty)) e => plan_dyncast_ref tu ρ ty e K
       | Ecall f es => plan_ecall VCl tu ρ f es (type_of (Ecall f es)) K
@@ -2131,13 +3189,13 @@ Section with_mem.
       (* This follows [wp_lval_opaque_ref]. *)
       | Eopaque_ref n (Tref t) => Atau (Feval VCl tu ρ (Evar (localname.opaque n) t), K)
       (* This follows [wp_lval_typeid_type] and [wp_lval_typeid_expr]. *)
-      | Etypeid (inl ty) t => if typeid_ok ty then Atau (Ftypeinfo ty t 1, K) else Aloop
+      | Etypeid (inl ty) t => if typeid_ok ty then Atau (Ftypeinfo ty t 1, K) else Agap
       | Etypeid (inr e) t =>
           match drop_qualifiers (type_of e) , glval_cat e with
           | Tnamed cls , Some vc => Atau (Feval vc tu ρ e, KFtypeid cls t :: K)
-          | _ , _ => Aloop
+          | _ , _ => Agap
           end
-      | _ => Aloop
+      | _ => Agap
       end.
 
     Definition plan_xval (tu : translation_unit) (ρ : region) (e : Expr)
@@ -2152,9 +3210,17 @@ Section with_mem.
       | Ecast (Cnoop (Trv_ref _)) e =>
           match glval_cat e with
           | Some vc => Atau (Feval vc tu ρ e, K)
-          | None => Aloop
+          | None => Agap
           end
+      (* The complete machine: the other glvalue casts without an effect. *)
+      | Ecast (Cnoop _) e =>
+          Adiff (match glval_cat e with
+                 | Some vc => Atau (Feval vc tu ρ e, K)
+                 | None => Agap
+                 end)
+      | Ecast Cuser e => Adiff (Atau (Feval VCx tu ρ e, K))
       | Ecast (Cderived2base path (Trv_ref ty)) e => plan_derived2base tu ρ path ty e K
+      | Ecast (Cderived2vbase (Trv_ref ty)) e => Adiff (plan_d2vbase tu ρ ty e K)
       | Ecast (Cbase2derived path (Trv_ref ty)) e => plan_base2derived tu ρ path ty e K
       | Ecast (Cdynamic (Trv_ref ty)) e => plan_dyncast_ref tu ρ ty e K
       | Ecall f es => plan_ecall VCx tu ρ f es (type_of (Ecall f es)) K
@@ -2172,21 +3238,30 @@ Section with_mem.
       | Eexplicit_cast _ _ e => Atau (Feval VCx tu ρ e, K)
       (* This follows [wp_xval_opaque_ref]. *)
       | Eopaque_ref n (Trv_ref t) => Atau (Feval VCl tu ρ (Evar (localname.opaque n) t), K)
-      | _ => Aloop
+      | _ => Agap
       end.
 
-    (** This follows [wp_discard]. *)
+    (** This follows [wp_discard]. The complete machine also has the two
+        cases that the incomplete machine loops on
+        (<https://eel.is/c++draft/expr.context#2>):
+        - a bit-field glvalue: the evaluation of the glvalue ([Fbf]), without
+          a read of the bit-field;
+        - a prvalue that is not a value (a class object, [f();]): the
+          machine makes the temporary object ([plan_temp],
+          <https://eel.is/c++draft/class.temporary#2.6>), and the end of the
+          full expression destroys it. [wp_discard] initializes an object at
+          a location for which it gives no storage. *)
     Definition plan_discard (tu : translation_unit) (ρ : region) (e : Expr)
         (K : list frame) : action :=
       match valcat_of e with
       | Lvalue =>
-          if is_bf_glvalue e then Aloop
+          if is_bf_glvalue e then Adiff (Atau (Fbf tu ρ e, KFbf_discard :: K))
           else Atau (Feval VCl tu ρ e, KFdiscard :: K)
       | Prvalue =>
           if is_value_type (type_of e) then Atau (Feval VCo tu ρ e, KFdiscard :: K)
-          else Aloop
+          else Adiff (plan_temp tu ρ e (KFdiscard :: K))
       | Xvalue =>
-          if is_bf_glvalue e then Aloop
+          if is_bf_glvalue e then Adiff (Atau (Fbf tu ρ e, KFbf_discard :: K))
           else Atau (Feval VCx tu ρ e, KFdiscard :: K)
       end.
 
@@ -2199,15 +3274,23 @@ Section with_mem.
           (* A well-typed initializer has the type of the object. *)
           if bool_decide (erase_qualifiers (type_of e) = ty) then
             Atau (Feval VCo tu ρ e, KFinit_store ty c p :: K)
-          else Aloop
+          else Agap
       | None =>
           match array_scalar qty with
           | Some _ => Atau (Finit tu ρ qty p e, K)
           | None =>
               (* A class type: [wp_init]. *)
               match decompose_type qty with
-              | (cv, Tnamed _) => if q_volatile cv then Aloop else Atau (Finit tu ρ qty p e, K)
-              | _ => Aloop
+              | (cv, Tnamed _) => if q_volatile cv then Agap else Atau (Finit tu ρ qty p e, K)
+              | _ =>
+                  (* The complete machine: an array whose elements are not
+                     scalar objects. *)
+                  Adiff
+                    (match decompose_type qty with
+                     | (cv, Tarray _ _) =>
+                         if q_volatile cv then Agap else Atau (Finit tu ρ qty p e, K)
+                     | _ => Agap
+                     end)
               end
           end
       end.
@@ -2218,6 +3301,190 @@ Section with_mem.
         the initializer gives the element type ([is_array_of]). The machine
         first takes the elements from the arrays that it keeps
         ([Aclaim_array]). *)
+    (** The items of the destructor of a class with virtual bases, after
+        its body ([wp_dtor]): the fields, the identity, then the
+        non-virtual bases, the last one first. *)
+    Definition vdtor_items (cls : globname) (st : Struct) : list dtor_item :=
+      flat_map (fun m => dtor_subs σ (o_field σ (Field cls m.(mem_name))) m.(mem_type))
+        (rev st.(s_fields)) ++
+      DIrevert ::
+      mjoin ((fun b => [DIsettle b.1;
+                        if is_vstruct σ b.1 then DIvsub (o_base σ cls b.1) b.1
+                        else DIsub (o_base σ cls b.1) (FKclass b.1)]) <$> rev st.(s_bases)).
+
+    (** The construction of a complete object of the class [cls] with
+        virtual bases at [p] by the constructor [cnd]
+        ([wp_init_complete_vstruct]): the storage, then the arguments, then
+        [Fvctor] ([CallVbFin]). The constructor needs a body in the running
+        unit, without delegation. *)
+    Definition plan_vctor (tu : translation_unit) (ρ : region) (cls : globname) (p : ptr)
+        (cnd : obj_name) (es : list Expr) (K : list frame) : action :=
+      match tu.(symbols) !! cnd with
+      | Some (Oconstructor c) =>
+          let fty := type_of_value (Oconstructor c) in
+          match marg_types fty , c.(c_body) with
+          | Some (ts, Ar_Definite) , Some (UserDefined ib | CompilerProvided ib) =>
+              if bool_decide (length ts = length es) && forallb (param_ok_c tu) ts &&
+                 negb (existsb (fun i => bool_decide (i.(init_path) = InitThis)) ib.1)
+              then
+                Aclaim_obj (Tnamed cls) p
+                  (Fargs evaluation_order.nd tu ρ
+                     (map (fun '(t, e) => CIarg t e) (combine ts es)) nil
+                     (CallVbFin fty cnd p ts cls), K)
+              else Agap
+          | _ , _ => Agap
+          end
+      | _ => Agap
+      end.
+
+    (** The constructor call [e] on the non-virtual part of the object of
+        the class [b] with virtual bases at [pb] ([wp_base_ctor_call]): the
+        storage of this part, the own identity of the virtual bases
+        ([wp_resettle_vbases]), the arguments, then the call. *)
+    Definition plan_base_ctor (tu : translation_unit) (ρ : region) (b : globname) (pb : ptr)
+        (e : Expr) (K : list frame) : action :=
+      match e with
+      | Econstructor cnd es _ =>
+          match tu.(symbols) !! cnd with
+          | Some (Oconstructor c) =>
+              let fty := type_of_value (Oconstructor c) in
+              match marg_types fty with
+              | Some (ts, Ar_Definite) =>
+                  if bool_decide (c.(c_class) = b) && bool_decide (length ts = length es) &&
+                     forallb (param_ok_c tu) ts
+                  then
+                    Aclaim_obj (Tnamed b) pb
+                      (Fvb_ident false b pb
+                         (Fargs evaluation_order.nd tu ρ
+                            (map (fun '(t, e) => CIarg t e) (combine ts es)) nil
+                            (CallCFin fty (_global cnd) pb ts)), K)
+                  else Agap
+              | _ => Agap
+              end
+          | _ => Agap
+          end
+      | Eandclean e' => Atau (Fbase_ctor tu ρ b pb e', KFinit_clean tu :: K)
+      | _ => Agap
+      end.
+
+    (** The initializers of the virtual bases [vps] in [inits]
+        ([wpi_vbases]): exactly one for each virtual base, without its
+        [Eandclean]. *)
+    Definition vb_items (inits : list Initializer) (vps : list (globname * ptr))
+        : option (list (globname * ptr * Expr)) :=
+      mapM (fun vp => pair vp <$> base_init inits vp.1) vps.
+
+    (** [Fvctor]: the locations of the virtual bases, then the parameters
+        and the initializers of the virtual bases. *)
+    Definition plan_vctor_start (tu : translation_unit) (cls : globname) (cnd : obj_name)
+        (this : ptr) (ps : list ptr) (K : list frame) : action :=
+      match tu.(symbols) !! cnd with
+      | Some (Oconstructor c) =>
+          match c.(c_body) with
+          | Some (UserDefined ib | CompilerProvided ib) =>
+              Avbases cls this (fun vps =>
+                match vb_items ib.1 vps with
+                | Some items =>
+                    (Fvbind c.(c_params) ps (Remp (Some this) None Tvoid) nil tu items, K)
+                | None => (Fgap, K)
+                end)
+          | _ => Agap
+          end
+      | _ => Agap
+      end.
+
+    (** [plan_bind] for the initializers of the virtual bases. *)
+    Definition plan_vbind (ts : list (ident * decltype)) (args : list ptr) (ρ : region)
+        (consts : list (ptr * decltype)) (tu : translation_unit)
+        (items : list (globname * ptr * Expr)) (K : list frame) : action :=
+      match ts , args with
+      | nil , nil => Atau (Fvb_inits tu ρ items, KFthen (Fmutables consts) :: K)
+      | xty :: ts , pa :: args =>
+          let qty := decompose_type xty.2 in
+          if q_const qty.1 then
+            Atau (Fconst (cQp.mut 1) (cQp.const 1) pa qty.2,
+                  KFthen (Fvbind ts args (Rbind xty.1 pa ρ) ((pa, qty.2) :: consts) tu items) :: K)
+          else Atau (Fvbind ts args (Rbind xty.1 pa ρ) consts tu items, K)
+      | _ , _ => Agap
+      end.
+
+    (** The initialization of the virtual bases in order ([wpi_vbases]). A
+        virtual base that has virtual bases gets the constructor on its
+        non-virtual part. *)
+    Definition plan_vb_inits (tu : translation_unit) (ρ : region)
+        (items : list (globname * ptr * Expr)) (K : list frame) : action :=
+      match items with
+      | nil => Atau (Fret Rdone, K)
+      | (vb, pvb, e) :: items =>
+          Atau (if is_vstruct σ vb then Fbase_ctor tu ρ vb pvb e
+                else Finitialize tu ρ (Tnamed vb) pvb e,
+                KFvb_inits tu ρ items :: K)
+      end.
+
+    (** The destructor of the class [cls] for the non-virtual part: of a
+        class with virtual bases, or of a class without them. *)
+    Definition nv_dtor (tu : translation_unit) (cls : globname) : option obj_name :=
+      match tu.(types) !! cls with
+      | Some (Gstruct st) => Some st.(s_dtor)
+      | Some (Gvstruct vs) => Some vs.(vs_struct).(s_dtor)
+      | _ => None
+      end.
+
+    (** [Fvdestroy]. A complete object ([wp_destroy_vstruct]): the virtual
+        bases get their own identity ([wp_leave_vbases]), the destructor
+        runs on the non-virtual part, then the virtual bases are destroyed
+        in the reverse order of their initialization. *)
+    Definition plan_vdestroy (tu : translation_unit) (cls : globname) (p : ptr) (whole : bool)
+        (K : list frame) : action :=
+      match tu.(types) !! cls with
+      | Some (Gvstruct vs) =>
+          let call vbs := (Fcall (dtor_type cls) (_global vs.(vs_struct).(s_dtor)) [p],
+                           KFvdtor_ret tu cls p vbs :: K) in
+          if whole then
+            Avb_ident false cls p (call (rev (fst <$> vs.(vs_vbases))))
+          else Atau (call nil)
+      | _ => Agap
+      end.
+
+    (** [Fvb_dtors] ([wpd_vbases]): the location of the virtual base from
+        the memory, its own identity ([wp_settle_identity_all]), then its
+        destructor. *)
+    Definition plan_vb_dtors (tu : translation_unit) (cls : globname) (p : ptr)
+        (vbs : list globname) (K : list frame) : action :=
+      match vbs with
+      | nil => Atau (Fret Rdone, K)
+      | vb :: vbs =>
+          match nv_dtor tu vb with
+          | Some dn =>
+              Amem (fun m c' => exists pvb,
+                mem_vbase σ m cls vb p pvb /\
+                c' = (Fident IOsettle vb pvb (Fcall (dtor_type vb) (_global dn) [pvb]),
+                      KFvdtor_ret tu cls p vbs :: K))
+          | None => Agap
+          end
+      end.
+
+    (** [Fvimpl] ([vimpl_call]). *)
+    Definition plan_vimpl (tq : type_qualifiers) (fty : type) (this : ptr) (args : list ptr)
+        (r : dispatch.vimpl) (K : list frame) : action :=
+      match r with
+      | dispatch.VHere c cpath fn =>
+          Atau (Fcall (Tmember_func (tqualified tq (Tnamed c)) fty) (_global fn)
+                  (this ,, base_to_derived c cpath :: args), K)
+      | dispatch.VAbove phase vb rest top tpath c fn =>
+          Amem (fun m c' => exists pd,
+            mem_vphase σ m phase vb (this ,, base_to_derived vb rest) pd /\
+            match top with
+            | None =>
+                c' = (Fcall (Tmember_func (tqualified tq (Tnamed c)) fty) (_global fn)
+                        (pd ,, derived_to_base phase tpath :: args), K)
+            | Some mb =>
+                exists pm, mem_vbase σ m phase mb pd pm /\
+                c' = (Fcall (Tmember_func (tqualified tq (Tnamed c)) fty) (_global fn)
+                        (pm ,, derived_to_base mb tpath :: args), K)
+            end)
+      end.
+
     Definition plan_init (tu : translation_unit) (ρ : region) (ty : type) (p : ptr)
         (e : Expr) (K : list frame) : action :=
       match e with
@@ -2230,10 +3497,23 @@ Section with_mem.
                   | Some (ety1, _) , Some es' =>
                       if bool_decide (ety1 = ety0) then
                         Aclaim_array ety0 sz p (Finitlist tu ρ ety p es' 0 1, K)
-                      else Aloop
-                  | _ , _ => Aloop
+                      else Agap
+                  | _ , _ =>
+                      (* The complete machine: elements that are not scalar
+                         objects (class objects, arrays). The temporaries of
+                         the initializer of an element without an expression
+                         in the list are destroyed before the next element
+                         (<https://eel.is/c++draft/class.temporary#5>). *)
+                      Adiff
+                        (match scalar_type ety , initlist_exprs es (Eandclean <$> fill) sz with
+                         | None , Some es' =>
+                             if bool_decide (erase_qualifiers ety = ety0) then
+                               Aclaim_array ety0 sz p (Finitlist tu ρ ety p es' 0 1, K)
+                             else Agap
+                         | _ , _ => Agap
+                         end)
                   end
-              | _ => Aloop
+              | _ => Agap
               end
           | None =>
               (* This follows [wp_init_initlist_struct] for a non-<<const>>
@@ -2243,7 +3523,10 @@ Section with_mem.
                  ([wp_each]). *)
               match fill , decompose_type ty with
               | None , (cv, Tnamed cls) =>
-                  if q_const cv then Aloop else
+                  (* The complete machine: a <<const>> object is initialized
+                     as an object of the class, then it becomes constant
+                     ([KFinit_const], <https://eel.is/c++draft/class.ctor#class.ctor.general-5>). *)
+                  if q_const cv then Adiff (Atau (Finit tu ρ (Tnamed cls) p e, KFinit_const cls p :: K)) else
                   match tu.(types) !! cls with
                   | Some (Gstruct st) =>
                       match struct_fields st with
@@ -2257,17 +3540,56 @@ Section with_mem.
                                  ((fun '(m, e) => (p ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
                                     <$> combine st.(s_fields) (skipn (length st.(s_bases)) es))
                                  FreeTemps.id), K)
-                          else Aloop
-                      | None => Aloop
+                          else
+                            (* The complete machine: an aggregate with bases
+                               ([wp_struct_initlist]): the bases in order,
+                               the identity of the object, then the fields.
+                               The temporaries stay to the end of the full
+                               expression. *)
+                            Adiff
+                              (if negb (has_vtable st) &&
+                                  bool_decide (length es = length st.(s_bases) + length st.(s_fields))
+                               then
+                                 Aclaim_obj (Tnamed cls) p
+                                   (Fopen cls p (Feach tu ρ
+                                      ((fun '(b, e) => (p ,, _base cls b.1, Tnamed b.1, e))
+                                         <$> combine st.(s_bases) es)
+                                      FreeTemps.id),
+                                    KFagg_ident tu ρ cls p
+                                      ((fun '(m, e) =>
+                                          (p ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
+                                         <$> combine st.(s_fields) (skipn (length st.(s_bases)) es))
+                                    :: K)
+                               else Agap)
+                      | None =>
+                          (* The complete machine: a class of [struct_ok_c]
+                             (fields of array type). *)
+                          Adiff
+                            (if struct_ok_c st && negb (has_vtable st) &&
+                                bool_decide (length es = length st.(s_bases) + length st.(s_fields))
+                             then
+                               Aclaim_obj (Tnamed cls) p
+                                 (Fopen cls p (Feach tu ρ
+                                    ((fun '(b, e) => (p ,, _base cls b.1, Tnamed b.1, e))
+                                       <$> combine st.(s_bases) es)
+                                    FreeTemps.id),
+                                  KFagg_ident tu ρ cls p
+                                    ((fun '(m, e) =>
+                                        (p ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
+                                       <$> combine st.(s_fields) (skipn (length st.(s_bases)) es))
+                                  :: K)
+                             else Agap)
                       end
-                  | _ => Aloop
+                  | _ => Agap
                   end
-              | _ , _ => Aloop
+              | _ , _ => Agap
               end
           end
       | Eimplicit_init aty =>
-          (* The elements of pointer type are not supported: BRiCk does not
-             give [has_type] for the null pointer at each pointer type. *)
+          (* The incomplete machine loops at the elements of pointer type:
+             BRiCk does not give [has_type] for the null pointer at each
+             pointer type. The complete machine has the same steps as for the
+             other scalar types. *)
           match array_elem aty with
           | Some ety =>
               match erase_qualifiers ty with
@@ -2275,14 +3597,43 @@ Section with_mem.
                   match scalar_type ety , get_default ety with
                   | Some (ety1, c) , Some v =>
                       if bool_decide (ety1 = ety0) && nonptr_prim_type ety1 then
-                        Aassume (has_type_prop v ety1)
+                        Atyped (has_type_prop v ety1)
                           (Fclaim ety0 sz p (Ffill ety0 c p v (seqN 0 sz)), K)
-                      else Aloop
-                  | _ , _ => Aloop
+                      else
+                        Adiff
+                          (if bool_decide (ety1 = ety0) then
+                             Atyped (has_type_prop v ety1)
+                               (Fclaim ety0 sz p (Ffill ety0 c p v (seqN 0 sz)), K)
+                           else Agap)
+                  | _ , _ =>
+                      (* The complete machine: elements of an enumeration
+                         type ([zero_init_val]). *)
+                      Adiff
+                        (match scalar_type ety , zero_init_val tu ety with
+                         | Some (ety1, c) , Some v =>
+                             if bool_decide (ety1 = ety0) then
+                               Atyped (has_type_prop v ety1)
+                                 (Fclaim ety0 sz p (Ffill ety0 c p v (seqN 0 sz)), K)
+                             else Agap
+                         (* Elements that are arrays: each element in order. *)
+                         | None , _ =>
+                             match drop_qualifiers ety with
+                             | Tarray _ _ =>
+                                 if bool_decide (erase_qualifiers ety = ety0) then
+                                   Aclaim_array ety0 sz p
+                                     (Feach tu ρ
+                                        ((fun i => (p .[ ety0 ! Z.of_N i ], ety, Eimplicit_init ety))
+                                           <$> seqN 0 sz)
+                                        FreeTemps.id, K)
+                                 else Agap
+                             | _ => Agap
+                             end
+                         | _ , _ => Agap
+                         end)
                   end
-              | _ => Aloop
+              | _ => Agap
               end
-          | None => Aloop
+          | None => Agap
           end
       (* This follows [wp_init_constructor] for a non-<<const>> object of
          class type: the machine first gives the storage, which it keeps, to
@@ -2295,8 +3646,8 @@ Section with_mem.
       | Econstructor cnd es _ =>
           match decompose_type ty with
           | (cv, Tnamed cls) =>
-              if q_const cv then Aloop else
-              if is_vstruct σ cls then Aloop else
+              if q_const cv then Adiff (Atau (Finit tu ρ (Tnamed cls) p e, KFinit_const cls p :: K)) else
+              if is_vstruct σ cls then Adiff (plan_vctor tu ρ cls p cnd es K) else
               match tu.(symbols) !! cnd with
               | Some (Oconstructor c) =>
                   let fty := type_of_value (Oconstructor c) in
@@ -2308,13 +3659,76 @@ Section with_mem.
                           (Fargs evaluation_order.nd tu ρ
                              (map (fun '(t, e) => CIarg t e) (combine ts es)) nil
                              (CallCFin fty (_global cnd) p ts), K)
-                      else Aloop
-                  | _ => Aloop
+                      else
+                        (* The complete machine: also the parameters of [triv_param]. *)
+                        Adiff
+                          (if bool_decide (length ts = length es) && forallb (param_ok_c tu) ts
+                           then
+                             Aclaim_obj (Tnamed cls) p
+                               (Fargs evaluation_order.nd tu ρ
+                                  (map (fun '(t, e) => CIarg t e) (combine ts es)) nil
+                                  (CallCFin fty (_global cnd) p ts), K)
+                           else Agap)
+                  | _ => Agap
                   end
-              | _ => Aloop
+              | _ => Agap
               end
-          | _ => Aloop
+          | _ =>
+              (* The complete machine: an array of class objects
+                 ([wp_init_constructor_array]): the constructor call for each
+                 element, in order. The temporaries of the call for one
+                 element are destroyed before the next element
+                 (<https://eel.is/c++draft/class.temporary#5>). *)
+              Adiff
+                (match decompose_type ty with
+                 | (_, Tarray ety sz) =>
+                     Aclaim_array (erase_qualifiers ety) sz p
+                       (Feach tu ρ
+                          ((fun i => (p .[ erase_qualifiers ety ! Z.of_N i ], ety,
+                                      Eandclean (Econstructor cnd es ety))) <$> seqN 0 sz)
+                          FreeTemps.id, K)
+                 | _ => Agap
+                 end)
           end
+      (* The complete machine: the copy of an array, element by element
+         ([wp_init_arrayloop_init]): the source one time, then the elements
+         in order ([Farrloop]). *)
+      | Earrayloop_init oname src level _ init aty =>
+          Adiff
+            (match erase_qualifiers ty , array_elem aty , glval_cat src with
+             | Tarray _ sz , Some ety , Some vc =>
+                 Atau (Feval vc tu ρ src, KFarrloop_src tu ρ oname level ety p sz init :: K)
+             | _ , _ , _ => Agap
+             end)
+      (* The complete machine: a union from an initializer list
+         ([wp_init_initlist_union], [wp_union_initlist]): the storage becomes
+         the union with the member [fld] active ([Fopen_union]), then the
+         initialization of the member. cpp2v prints no initializer for an
+         empty initializer list: C++ initializes the member from an empty
+         initializer list ([dcl.init.aggr]/5), which is the value
+         initialization for a member of scalar type or an array of scalars
+         ([Eimplicit_init]). The rule of the logic leaves the member
+         uninitialized there ([default_initialize]). *)
+      | Einitlist_union fld oe _ =>
+          Adiff
+            (match decompose_type ty with
+             | (cv, Tnamed cls) =>
+                 if q_const cv then Atau (Finit tu ρ (Tnamed cls) p e, KFinit_const cls p :: K) else
+                 match tu.(types) !! cls with
+                 | Some (Gunion u) =>
+                     match union_member u fld with
+                     | Some (n, m) =>
+                         let pf := p ,, _field (Field cls fld) in
+                         Aclaim_obj (Tnamed cls) p
+                           (Fopen_union cls (Some n) p
+                              (Finitialize tu ρ m.(mem_type) pf
+                                 (default (Eimplicit_init m.(mem_type)) oe)), K)
+                     | None => Agap
+                     end
+                 | _ => Agap
+                 end
+             | _ => Agap
+             end)
       (* This follows [wp_init_clean]. *)
       | Eandclean e => Atau (Finit tu ρ ty p e, KFinit_clean tu :: K)
       (* This follows [wp_init_member_call] and [wp_init_operator_call]: as
@@ -2322,9 +3736,9 @@ Section with_mem.
       | Emember_call _ _ _ _ | Eoperator_call _ _ _ =>
           match decompose_type ty with
           | (cv, Tnamed cls) =>
-              if q_const cv then Aloop
+              if q_const cv then Adiff (Atau (Finit tu ρ (Tnamed cls) p e, KFinit_const cls p :: K))
               else Acheck_obj (Tnamed cls) p (Ficall tu ρ p e, K)
-          | _ => Aloop
+          | _ => Agap
           end
       (* This follows [wp_init_call] for an object of class type: the machine
          checks that it keeps the storage at [p] ([Acheck_obj]), then
@@ -2336,8 +3750,17 @@ Section with_mem.
       | Ecall f es =>
           match decompose_type ty , plan_icall tu ρ f es p with
           | (cv, Tnamed cls) , Some fc =>
-              if q_const cv then Aloop else Acheck_obj (Tnamed cls) p (fc, K)
-          | _ , _ => Aloop
+              if q_const cv then Adiff (Atau (Finit tu ρ (Tnamed cls) p e, KFinit_const cls p :: K))
+              else Acheck_obj (Tnamed cls) p (fc, K)
+          | _ , _ =>
+              (* The complete machine: also the parameters of [triv_param]. *)
+              Adiff
+                (match decompose_type ty , plan_icall_c tu ρ f es p with
+                 | (cv, Tnamed cls) , Some fc =>
+                     if q_const cv then Atau (Finit tu ρ (Tnamed cls) p e, KFinit_const cls p :: K)
+                     else Acheck_obj (Tnamed cls) p (fc, K)
+                 | _ , _ => Agap
+                 end)
           end
       (* This follows [wp_init_comma], [wp_init_condition] and
          [wp_init_explicit_cast]: the initialization of the object at [p]
@@ -2346,7 +3769,36 @@ Section with_mem.
       | Eif tst th el _ =>
           Atau (Feval VCo tu ρ tst, KFinit_cond (type_of tst) tu ρ ty p th el :: K)
       | Eexplicit_cast _ _ e => Atau (Finit tu ρ ty p e, K)
-      | _ => Aloop
+      (* The complete machine: [wp_init_cast_user], [wp_init_cast_ctor],
+         [wp_init_implicit] and [wp_init_lambda]. The incomplete machine
+         loops on these forms: no proof was made for them. *)
+      | Ecast Cuser e | Ecast (Cctor _) e | Eimplicit e =>
+          Adiff (Atau (Finit tu ρ ty p e, K))
+      (* The complete machine: [wp_init_cast_noop]. The cast changes only the
+         qualifiers of the type of the initializer; the constness of the
+         object is that of [ty]. *)
+      | Ecast (Cnoop _) e => Adiff (Atau (Finit tu ρ ty p e, K))
+      | Elambda cls es =>
+          Adiff (Atau (Finit tu ρ ty p (Einitlist es None (Tnamed cls)), K))
+      (* The complete machine: [wp_init_string]. The array holds the code
+         units of the literal, then zeros
+         (<https://eel.is/c++draft/dcl.init.string>). *)
+      | Estring chars lit_ct =>
+          Adiff
+            (match ty with
+             | Tarray ct sz =>
+                 match scalar_type ct , m_fit_to_array sz (literal_string.to_list_N chars) ,
+                       m_char_literal σ (decompose_type ct).2 with
+                 | Some (ety, c) , Some values , Some to_val =>
+                     if ty_eq lit_ct ct then
+                       Atau (Fclaim ety sz p
+                               (Fstores ety c p (combine (seqN 0 sz) (to_val <$> values))), K)
+                     else Agap
+                 | _ , _ , _ => Agap
+                 end
+             | _ => Agap
+             end)
+      | _ => Agap
       end.
 
     (** This follows [wp_init_member_call] and [wp_init_operator_call]: the
@@ -2369,13 +3821,24 @@ Section with_mem.
                   match receiver_shape_of Virtual obj, decompose_type (tqualified cv (Tnamed nm)) with
                   | RPlain, (tq, Tnamed cls) =>
                       plan_mcall_fin tu ρ eo arrow obj fty es (CallVIFin tq cls fn fty p) K
-                  | _, _ => Aloop
+                  (* The complete machine: the object expression is a conversion to a
+                     virtual base; the conversion gives the object ([KFvbcast]). The
+                     machine does not check the condition of [class.cdtor]/4
+                     ([vbase_invoke]). *)
+                  | RVbase _ _ _, _ =>
+                      Adiff
+                        (match decompose_type (tqualified cv (Tnamed nm)) with
+                         | (tq, Tnamed cls) =>
+                             plan_mcall_fin tu ρ eo arrow obj fty es (CallVIFin tq cls fn fty p) K
+                         | _ => Agap
+                         end)
+                  | _, _ => Agap
                   end
               | Static =>
                   plan_mcall_fin tu ρ eo arrow obj fty es
                     (CallSIFin fty (_global (resolve:=σ) fn) p) K
               end
-          | None => Aloop
+          | None => Agap
           end
       | Eoperator_call oo oi es =>
           let eo := evaluation_order.order_of (language_version tu) oo in
@@ -2392,10 +3855,19 @@ Section with_mem.
                       then
                         Atau (Fargs eo tu ρ (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es))
                                 nil (CallGIFin fty (_global (resolve:=σ) fn) p ft.(ft_params)), K)
-                      else Aloop
-                  | Ar_Variadic => Aloop
+                      else
+                        (* The complete machine: also the parameters of [triv_param]. *)
+                        Adiff
+                          (if bool_decide (length ft.(ft_params) = length es) &&
+                              negb (bool_decide (es = nil)) &&
+                              forallb (param_ok_c tu) ft.(ft_params)
+                           then
+                             Atau (Fargs eo tu ρ (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es))
+                                     nil (CallGIFin fty (_global (resolve:=σ) fn) p ft.(ft_params)), K)
+                           else Agap)
+                  | Ar_Variadic => Agap
                   end
-              | None => Aloop
+              | None => Agap
               end
           | operator_impl.MFunc fn Direct fty0 =>
               match es with
@@ -2403,7 +3875,7 @@ Section with_mem.
                   plan_mcall_fin tu ρ eo false eobj (normalize_type fty0) es
                     (CallMIFin (Tmember_func (type_of eobj) (normalize_type fty0))
                        (_global (resolve:=σ) fn) p) K
-              | nil => Aloop
+              | nil => Agap
               end
           | operator_impl.MFunc fn Virtual fty0 =>
               match es with
@@ -2412,13 +3884,25 @@ Section with_mem.
                   | RPlain, (tq, Tnamed cls) =>
                       plan_mcall_fin tu ρ eo false eobj (normalize_type fty0) es
                         (CallVIFin tq cls fn (normalize_type fty0) p) K
-                  | _, _ => Aloop
+                  (* The complete machine: the object expression is a conversion to a
+                     virtual base; the conversion gives the object ([KFvbcast]). The
+                     machine does not check the condition of [class.cdtor]/4
+                     ([vbase_invoke]). *)
+                  | RVbase _ _ _, _ =>
+                      Adiff
+                        (match decompose_type (type_of eobj) with
+                         | (tq, Tnamed cls) =>
+                             plan_mcall_fin tu ρ eo false eobj (normalize_type fty0) es
+                               (CallVIFin tq cls fn (normalize_type fty0) p) K
+                         | _ => Agap
+                         end)
+                  | _, _ => Agap
                   end
-              | nil => Aloop
+              | nil => Agap
               end
-          | operator_impl.MFunc _ Static _ => Aloop
+          | operator_impl.MFunc _ Static _ => Agap
           end
-      | _ => Aloop
+      | _ => Agap
       end.
 
     (** This follows [wp_array_init]. *)
@@ -2452,12 +3936,24 @@ Section with_mem.
         (K : list frame) : action :=
       match decompose_type qty with
       | (cv, Tnamed cls) =>
-          if q_const cv then Aloop else
+          (* The complete machine: a <<const>> object becomes mutable, then
+             it is destroyed as an object of the class. *)
+          if q_const cv then
+            Adiff (Atau (Fconst (cQp.const 1) (cQp.mut 1) p (Tnamed cls),
+                         KFthen (Ffree tu (FreeTemps.delete None (Tnamed cls) p)) :: K))
+          else
           match class_dtor tu cls with
           | Some dn => Atau (Fcall (dtor_type cls) (_global dn) [p], KFdtor_ret (Tnamed cls) p :: K)
-          | None => Aloop
+          | None =>
+              (* The complete machine: a complete object of a class with
+                 virtual bases ([wp_destroy_vstruct]), then the
+                 deallocation of the storage. *)
+              Adiff
+                (if is_vstruct σ cls then
+                   Atau (Fvdestroy tu cls p true, KFthen (Ffree_obj (Tnamed cls) p) :: K)
+                 else Agap)
           end
-      | _ => Aloop
+      | _ => Agap
       end.
 
     (** This follows [interp] and [destroy_val], for scalar objects, arrays
@@ -2476,14 +3972,17 @@ Section with_mem.
               match qty with
               | Tarray ety sz =>
                   if scalar_type ety is Some _ then Atau (Ffree tu (arr_frees ety sz p), K)
-                  else Aloop
+                  else
+                    (* The complete machine: elements that are not scalar
+                       objects. *)
+                    Adiff (Atau (Ffree tu (arr_frees ety sz p), K))
               (* A reference ([wp_destroy_val]): the machine frees its storage. *)
               | Tref t | Trv_ref t => Afree (Tref (erase_qualifiers t)) p (Fret Rdone, K)
               | _ => plan_destroy tu qty p K
               end
           end
-      | FreeTemps.delete_va _ _ => Aloop
-      | FreeTemps.release _ _ _ => Aloop
+      | FreeTemps.delete_va _ _ => Agap
+      | FreeTemps.release _ _ _ => Agap
       end.
 
     (** This follows [wp_decl_var] for a reference ([ref_type]). A reference
@@ -2495,7 +3994,20 @@ Section with_mem.
           Aalloc (Tref (erase_qualifiers t)) (fun p =>
             let ρ' := Rbind x p ρ in
             (Finitref tu ρ' t rv p e, KFdecl tu ρ' (FreeTemps.delete (Some x) qty p) :: K))
-      | _ , _ => Aloop
+      | _ , _ =>
+          (* The complete machine: an array whose elements are not scalar
+             objects, with an initializer. *)
+          Adiff
+            (match decompose_type qty , init with
+             | (_, Tarray ety sz) , Some e =>
+                 if bool_decide (0 < sz)%N then
+                   Aalloc_array (erase_qualifiers ety) sz (fun p =>
+                     let ρ' := Rbind x p ρ in
+                     (Finitialize tu ρ' qty p e,
+                      KFdecl tu ρ' (FreeTemps.delete (Some x) qty p) :: K))
+                 else Agap
+             | _ , _ => Agap
+             end)
       end.
 
     (** This follows [wp_decl_var] for an object of class type: the machine
@@ -2508,7 +4020,40 @@ Section with_mem.
           Aalloc_obj (Tnamed cls) (fun p =>
             let ρ' := Rbind x p ρ in
             (Finit tu ρ' qty p e, KFdecl tu ρ' (FreeTemps.delete (Some x) qty p) :: K))
-      | None => Aloop
+      | None => Agap
+      end.
+
+    (** The configuration after the declaration of the variable [nm] with
+        static storage duration and block scope, of type [ty], in the
+        initialization state [st] ([wp_decl] for [Dinit]). Not initialized:
+        the state changes, then the initialization runs, then the state
+        changes again ([KFstatic]). Without an initializer, a scalar object
+        keeps the value of the zero initialization. In initialization: the
+        control enters the declaration again while the variable is
+        initialized, which is undefined behavior ([stmt.dcl]/3); no
+        configuration. *)
+    Definition static_next (tu : translation_unit) (ρ : region) (nm : name) (ty : type)
+        (init : option Expr) (st : static_state) (K : list frame) : option cfg :=
+      match st with
+      | SSdone => Some (Fret (Renv ρ FreeTemps.id), K)
+      | SSrunning => None
+      | SSnone =>
+          let p := _global (resolve:=σ) nm in
+          Some (Fstatic_set nm SSrunning
+                  (match init with
+                   | Some e =>
+                       match ref_type ty with
+                       | Some (t, rv) => Finitref tu ρ t rv p e
+                       | None => Finitialize tu ρ ty p e
+                       end
+                   | None =>
+                       match scalar_type ty , array_scalar ty with
+                       | Some _ , _ => Fret (Rtemps FreeTemps.id)
+                       | _ , Some (ety, _, sz) => Fclaim ety sz p (Fret (Rtemps FreeTemps.id))
+                       | _ , _ => Fgap
+                       end
+                   end),
+                KFstatic nm ρ :: K)
       end.
 
     (** This follows [wp_decl_var]. *)
@@ -2525,7 +4070,7 @@ Section with_mem.
                     (Finitialize tu ρ' qty p e,
                      KFdecl tu ρ' (FreeTemps.delete (Some x) qty p) :: K))
               | None =>
-                  if c then Aloop
+                  if c then Agap
                   else Aalloc ty (fun p =>
                     (Fret (Renv (Rbind x p ρ) (FreeTemps.delete (Some x) qty p)), K))
               end
@@ -2543,7 +4088,7 @@ Section with_mem.
                         (Finitialize tu ρ' qty p e,
                          KFdecl tu ρ' (FreeTemps.delete (Some x) qty p) :: K))
                   | None =>
-                      if c then Aloop
+                      if c then Agap
                       else Aalloc_array ety sz (fun p =>
                         (Fclaim ety sz p
                            (Fret (Renv (Rbind x p ρ) (FreeTemps.delete (Some x) qty p))), K))
@@ -2555,7 +4100,35 @@ Section with_mem.
                   end
               end
           end
-      | _ => Aloop
+      (* The complete machine: a structured binding declaration
+         ([wp_decl]): the declaration of the object with the name [x], which
+         the program cannot write, then the bindings ([KFbindings]). *)
+      | Ddecompose init x ds =>
+          Adiff (Atau (Fdecl tu ρ (Dvar x (decltype_of_expr init) (Some init)),
+                       KFbindings tu ρ ds :: K))
+      (* The complete machine: the declaration of a variable with static
+         storage duration and block scope ([wp_decl]): the initialization
+         runs only if the variable is not initialized ([static_next]). *)
+      | Dinit _ nm ty init =>
+          Adiff (Amem (fun m c' => exists st,
+                         mem_static σ m nm st /\ static_next tu ρ nm ty init st K = Some c'))
+      | _ => Agap
+      end.
+
+    (** The bindings of a structured binding declaration
+        ([wp_destructure]): a variable ([Bvar]), as [Dvar]; or a name for
+        the glvalue of an expression ([Bbind]). *)
+    Definition plan_bindings (tu : translation_unit) (ρi : region) (ds : list BindingDecl)
+        (ρ : region) (free : FreeTemps.t) (K : list frame) : action :=
+      match ds with
+      | nil => Atau (Fret (Renv ρ free), K)
+      | Bvar x ty init :: ds =>
+          Atau (Fdecl tu ρi (Dvar x ty (Some init)), KFbvar tu ρi x ds ρ free :: K)
+      | Bbind x _ init :: ds =>
+          match glval_cat init with
+          | Some vc => Atau (Feval vc tu ρi init, KFbbind tu ρi x ds ρ free :: K)
+          | None => Agap
+          end
       end.
 
     Definition plan_stmt (tu : translation_unit) (ρ : region) (s : Stmt)
@@ -2583,7 +4156,7 @@ Section with_mem.
       | Sreturn None =>
           match drop_qualifiers (get_return_type ρ) with
           | Tvoid => Atau (Fret (Rstmt ReturnVoid), K)
-          | _ => Aloop
+          | _ => Agap
           end
       | Sreturn (Some e) =>
           let rty := get_return_type ρ in
@@ -2595,8 +4168,12 @@ Section with_mem.
       | Sbreak => Atau (Fret (Rstmt Break), K)
       | Scontinue => Atau (Fret (Rstmt Continue), K)
       (* A label has no effect when the statement is reached in sequence
-         ([wp_labeled]). The machine does not support <<goto>>. *)
+         ([wp_labeled]). *)
       | Slabeled _ s => Atau (Fexec tu ρ s, K)
+      (* The complete machine: <<goto>> ([wp_goto]). The statement ends
+         with [Goto l]; the frames of the blocks find the target ([KFseq],
+         [KFlabels]). *)
+      | Sgoto l => Adiff (Atau (Fret (Rstmt (Goto l)), K))
       (* This follows [wp_case] and [wp_default]. A <<case>> or <<default>>
          label has no effect when it is reached in sequence. *)
       | Scase _ | Sdefault => Atau (Fret (Rstmt Normal), K)
@@ -2611,21 +4188,32 @@ Section with_mem.
           | None =>
               match wp_switch_block (Some (default_from_cases (get_cases b))) b with
               | Some cases => Atau (Feval VCo tu ρ e, KFswitch (type_of e) tu ρ cases :: K)
-              | None => Aloop
+              | None => Agap
               end
           end
-      | _ => Aloop
+      (* The complete machine: a body that is one statement is a block of
+         that statement. *)
+      | Sswitch init decl e s => Adiff (Atau (Fexec tu ρ (Sswitch init decl e (Sseq [s])), K))
+      (* The complete machine: [Sreturn_nrvo x e] without copy elision. The
+         expression [e] is the constructor call that an implementation may
+         elide (<https://eel.is/c++draft/class.copy.elision#1.1>). The
+         machine does not elide it: the statement is [return e;]. *)
+      | Sreturn_nrvo _ e => Adiff (Atau (Fexec tu ρ (Sreturn (Some e)), K))
+      | _ => Agap
       end.
 
-    (** This follows [wp_block]. Labels and <<goto>> are not supported. *)
+    (** This follows [wp_block]. In the complete machine, the frame of the
+        labels of a statement is under the statements that follow it
+        ([label_frames]); in the incomplete machine, [label_frames] is the
+        identity. *)
     Definition plan_block (tu : translation_unit) (ρ : region) (ss : list Stmt)
         (K : list frame) : action :=
       match ss with
       | nil => Atau (Fret (Rstmt Normal), K)
       | s :: ss' =>
           match stmt_decl s with
-          | Some ds => Atau (Fdecls tu ρ ds 1, KFdecl_block tu ss' :: K)
-          | None => Atau (Fexec tu ρ s, KFseq tu ρ ss' :: K)
+          | Some ds => Atau (Fdecls tu ρ ds 1, KFdecl_block tu ss' :: label_frames tu ρ s ss' K)
+          | None => Atau (Fexec tu ρ s, KFseq tu ρ ss' :: label_frames tu ρ s ss' K)
           end
       end.
 
@@ -2657,7 +4245,7 @@ Section with_mem.
           Aload (Tref (erase_qualifiers rty)) pf (fun w =>
             match w with
             | Vptr r => (Fret (Rloc r free), K)
-            | _ => (Floop, K)
+            | _ => (Fgap, K)
             end)
       | _ =>
           Amem (fun mm c' => mem_ref σ mm (erase_qualifiers ty) pf /\
@@ -2673,7 +4261,7 @@ Section with_mem.
       | Oassign ty , Rloc p _ , Rval w _ =>
           match scalar_type ty with
           | Some (ty, _) => Astore ty false p w (Fret (Rloc p free), K)
-          | None => Aloop
+          | None => Agap
           end
       | Oassign_op tu o sty from tl tr resT to , Rloc p _ , Rval w2 _ =>
           (* The read of an indeterminate value is undefined behavior. *)
@@ -2690,16 +4278,32 @@ Section with_mem.
       | Obf_assign ty , Rbf p None _ , Rval w _ =>
           match scalar_type ty with
           | Some (ty, _) => Astore ty false p w (Fret (Rbf p None free), K)
-          | None => Aloop
+          | None => Agap
           end
       | Obf_assign ty , Rbf p (Some d) _ , Rval w _ =>
           Atau (Fret (Rval w 1), KFbf_store p d (Rbf p (Some d) free) :: K)
       | Osubscript true ity t , rb , ri => plan_subscript ity t rb ri free K
       | Osubscript false ity t , ri , rb => plan_subscript ity t rb ri free K
-      | _ , _ , _ => Aloop
+      | _ , _ , _ => Agap
       end.
 
     (** The delivery of the result [r] to the frame [fr]. *)
+    (** The complete object of the subobject at [p] with the identity path
+        [path] ([with_complete_obj]): [c'] is [k] of its class and its
+        location. The path starts with the class of the complete object.
+        If the next class is a virtual base of it, the memory gives the
+        object ([mem_vphase]); else the path gives the offset. *)
+    Definition whole_obj (m : mem) (p : ptr) (path : list globname)
+        (k : globname -> ptr -> cfg) (c' : cfg) : Prop :=
+      match path with
+      | md :: vb :: rest =>
+          if bool_decide (vb ∈ class_vbases (genv_tu σ) md) then
+            exists pd, mem_vphase σ m md vb (p ,, base_to_derived vb rest) pd /\ c' = k md pd
+          else c' = k md (p ,, base_to_derived md (vb :: rest))
+      | [md] => c' = k md p
+      | nil => False
+      end.
+
     Definition plan_ret (r : res) (fr : frame) (K : list frame) : action :=
       match fr , r with
       | KFbf_field None d , Rloc p free => Atau (Fret (Rbf p (Some d) free), K)
@@ -2722,15 +4326,15 @@ Section with_mem.
             Amem (fun m c' => exists z,
               mem_bf_load σ m p d.(bfd_cls) d.(bfd_info).(bf_run) d.(bfd_field) z /\
               c' = (Fret (Rval (Vint z) free), K))
-          else Aloop
+          else Agap
       | KFbf_store p d r , Rval (Vint z) _ =>
           (* The stored value is reduced to the width of the bit-field. *)
           if bf_ok σ d then
             Abf_store p d.(bfd_cls) d.(bfd_info).(bf_run) d.(bfd_field)
               (bitfield.trunc d.(bfd_info).(bf_signed) d.(bfd_info).(bf_width) z) (Fret r, K)
-          else Aloop
+          else Agap
       (* A raw byte ([Vraw]) that represents an integer is not supported. *)
-      | KFbf_store _ _ _ , Rval _ _ => Aloop
+      | KFbf_store _ _ _ , Rval _ _ => Agap
       | KFl2r ty , Rloc p free =>
           (* The lvalue-to-rvalue conversion of an indeterminate value is
              undefined behavior. *)
@@ -2762,6 +4366,7 @@ Section with_mem.
       | KFaddfree free1 , Rloc p free2 => Atau (Fret (Rloc p (free2 >*> free1)), K)
       | KFdiscard , Rval _ free => Atau (Fret (Rtemps free), K)
       | KFdiscard , Rloc _ free => Atau (Fret (Rtemps free), K)
+      | KFbf_discard , Rbf _ _ free => Atau (Fret (Rtemps free), K)
       | KFaddrof , Rloc p free => Atau (Fret (Rval (Vptr p) free), K)
       (* [expr.unary.op]/1: the indirection through a pointer that does not
          point to an object is undefined behavior (no step), also without
@@ -2815,7 +4420,7 @@ Section with_mem.
             c' = match dyncast_res mdc ot with
                  | Some (Some off) => (Fret (Rval (Vptr (p ,, off)) free), K)
                  | Some None => (Fret (Rval (Vptr nullptr) free), K)
-                 | None => (Floop, K)
+                 | None => (Fgap, K)
                  end)
       (* A failed cast to a reference throws <<std::bad_cast>>
          ([expr.dynamic.cast]/10). The machine has no exceptions: it loops. *)
@@ -2824,7 +4429,7 @@ Section with_mem.
             mdc <> nil /\ mem_derivation σ m p src mdc /\
             c' = match dyncast_res mdc (Some target) with
                  | Some (Some off) => (Fret (Rloc (p ,, off) free), K)
-                 | _ => (Floop, K)
+                 | _ => (Fgap, K)
                  end)
       (* This follows [wp_lval_typeid_expr]: no derivation is undefined
          behavior (no step), as for a virtual call. *)
@@ -2835,8 +4440,8 @@ Section with_mem.
                  | most_derived :: _ =>
                      if typeid_ok (Tnamed most_derived)
                      then (Ftypeinfo (Tnamed most_derived) t free, K)
-                     else (Floop, K)
-                 | nil => (Floop, K)
+                     else (Fgap, K)
+                 | nil => (Fgap, K)
                  end)
       | KFinit_store ty c p , Rval w free =>
           Astore ty c p w (Fret (Rtemps free), K)
@@ -2845,7 +4450,7 @@ Section with_mem.
          Without an initializer, the default initialization of a scalar has
          no effect. *)
       | KFnew tu ρ aty oinit , Rval (Vptr ps) free =>
-          if bool_decide (ps = nullptr) then Aloop else
+          if bool_decide (ps = nullptr) then Agap else
           Anew aty ps (fun pobj =>
             match oinit with
             | Some e => (Finitialize tu ρ aty pobj e, KFnew_ret pobj free :: K)
@@ -2900,7 +4505,14 @@ Section with_mem.
       | KFseq tu ρ ss , Rstmt rt =>
           match rt with
           | Normal => Atau (Fblock tu ρ ss, K)
-          | Goto _ => Aloop
+          (* The complete machine: a jump forward to a statement of this
+             block ([Kblock]); else the <<goto>> leaves the block. *)
+          | Goto l =>
+              Adiff
+                (match goto_target tu ρ l ss K with
+                 | Some (ss', K') => Atau (Fblock tu ρ ss', K')
+                 | None => Atau (Fret (Rstmt rt), K)
+                 end)
           | _ => Atau (Fret (Rstmt rt), K)
           end
       | KFdecls tu ds acc , Renv ρ free =>
@@ -2911,7 +4523,10 @@ Section with_mem.
           Atau (Fblock tu ρ ss, KFscope tu free :: K)
       | KFscope tu free , Rstmt rt =>
           match rt with
-          | ReturnNRVO _ _ | Goto _ => Aloop
+          | ReturnNRVO _ _ => Agap
+          (* The complete machine: a <<goto>> that leaves the scope
+             destroys its variables, as <<return>> does. *)
+          | Goto _ => Adiff (Atau (Ffree tu free, KFret (Rstmt rt) :: K))
           | _ => Atau (Ffree tu free, KFret (Rstmt rt) :: K)
           end
       | KFloop tu ρ s , Rstmt rt =>
@@ -2965,7 +4580,10 @@ Section with_mem.
                  returns <<void>> is a new object of type <<void>>. *)
               match drop_qualifiers ret with
               | Tvoid =>
-                  if q_const (take_qualifiers ret) then Aloop
+                  if q_const (take_qualifiers ret) then
+                    (* The complete machine: <<const void>> is as <<void>>. *)
+                    Adiff
+                      (Aalloc Tvoid (fun p => (Fret Rdone, KFcallee ret (ReturnVal p) :: K)))
                   else Aalloc Tvoid (fun p => (Fret Rdone, KFcallee ret (ReturnVal p) :: K))
               | _ => Astuck
               end
@@ -2974,6 +4592,11 @@ Section with_mem.
       | KFbind ts args ρ consts body ret , Rdone =>
           Atau (Fbind ts args ρ consts body ret, K)
       | KFmutables consts , Rdone => Atau (Fmutables consts, K)
+      | KFagg_ident tu ρ cls p items , Rtemps free =>
+          Aident IOinit cls p (Feach tu ρ items free, K)
+      | KFthen_ret r , Rtemps _ => Atau (Fret r, K)
+      | KFinit_const cls p , Rtemps free =>
+          Atau (Fconst (cQp.mut 1) (cQp.const 1) p (Tnamed cls), KFret (Rtemps free) :: K)
       (* Function calls: the caller side. *)
       | KFfunptr , Rval (Vptr fp) free => Atau (Fret (Rloc fp free), K)
       | KFargobj p , Rtemps free => Atau (Fret (Rloc p free), K)
@@ -2988,7 +4611,7 @@ Section with_mem.
          the check always holds. *)
       | KFinit_ret tu p ifree free , Robj r =>
           if bool_decide (r = p) then Atau (Ffree tu ifree, KFret (Rtemps free) :: K)
-          else Aloop
+          else Agap
       | KFrecv vc rty free , Robj r =>
           match vc with
           | VCo =>
@@ -3000,7 +4623,7 @@ Section with_mem.
               Aload (Tref (erase_qualifiers rty)) r (fun w =>
                 match w with
                 | Vptr p => (Fret Rdone, KFfree_ret (Tref (erase_qualifiers rty)) r (Rloc p free) :: K)
-                | _ => (Floop, K)
+                | _ => (Fgap, K)
                 end)
           end
       | KFfree_ret ty p r , Rdone => Afree ty p (Fret r, K)
@@ -3028,14 +4651,196 @@ Section with_mem.
                   match struct_fields st with
                   | Some flds =>
                       Atau (Fdmembers cls p (dtor_items σ cls st flds), KFcallee Tvoid Normal :: K)
-                  | None => Aloop
+                  | None =>
+                      (* The complete machine: a class of [struct_ok_c]. *)
+                      Adiff
+                        (if struct_ok_c st then
+                           Atau (Fdmembers cls p (dtor_items_c σ cls st), KFcallee Tvoid Normal :: K)
+                         else Agap)
                   end
-              | _ => Aloop
+              | _ => Agap
               end
           | _ => Astuck
           end
       | KFdtor_ret ty p , Robj r => Afree_obj ty p (Fret Rdone, KFfree_ret Tvoid r Rdone :: K)
       | KFdmember cls p flds , Robj r => Afree Tvoid r (Fdmembers cls p flds, K)
+      (* A delete-expression ([wp_delete_obj]): a null pointer has no effect.
+         Else the pointer must be the object that a new-expression created
+         with this type ([Fend_new]); then the destruction of the object
+         ([Ffree], as for a local object), then the end of its storage. For
+         a class with a virtual destructor, the object is the most-derived
+         object, which the machine reads from the memory, as for a virtual
+         call ([plan_vcall]); no derivation is undefined behavior (no
+         step). *)
+      | KFdelete tu ty , Rval (Vptr p) free =>
+          let done := Rval Vundef free in
+          if bool_decide (p = nullptr) then Atau (Fret done, K) else
+          let destroy (t : type) (q : ptr) : cfg :=
+            (Fend_new t q (Ffree tu (FreeTemps.delete None t q)),
+             KFthen (Ffree_storage AKnew q done) :: K) in
+          match drop_qualifiers ty with
+          | Tnamed cls =>
+              match tu.(types) !! cls with
+              | Some (Gstruct st) =>
+                  if has_virtual_dtor st then
+                    Amem (fun m c' => exists path,
+                      path <> nil /\ mem_derivation σ m p cls path /\
+                      match get_impl (σ:=σ) cls path st.(s_dtor) with
+                      | Some (_, impl, off) =>
+                          c' = destroy (tqualified (take_qualifiers ty) (Tnamed impl)) (p ,, off)
+                      | None =>
+                          whole_obj m p path
+                            (fun md pd => destroy (tqualified (take_qualifiers ty) (Tnamed md)) pd) c'
+                      end)
+                  else Atau (destroy ty p)
+              (* A class with virtual bases. Without a virtual destructor,
+                 the object is a complete object. *)
+              | Some (Gvstruct vs) =>
+                  if has_virtual_dtor vs.(vs_struct) then
+                    Amem (fun m c' => exists path,
+                      path <> nil /\ mem_derivation σ m p cls path /\
+                      whole_obj m p path
+                        (fun md pd => destroy (tqualified (take_qualifiers ty) (Tnamed md)) pd) c')
+                  else Atau (destroy ty p)
+              | _ => Agap
+              end
+          | _ => if scalar_type ty is Some _ then Atau (destroy ty p) else Agap
+          end
+      (* A new-expression for an array, after the bound. A negative bound
+         throws an exception ([expr.new]/8), which the machine does not
+         model. *)
+      | KFnew_bound tu ρ new_fn es alloc pa aty oinit , Rval (Vint n) free =>
+          if bool_decide (n < 0)%Z then Agap
+          else plan_new_arr tu ρ new_fn es alloc pa aty (Z.to_N n) oinit free K
+      (* After the allocation function: the array, then its initialization.
+         Without an initializer, the elements of scalar type stay
+         uninitialized; the program gets them ([Fclaim]). *)
+      | KFnew_arr tu ρ arr ov oinit free0 , Rval (Vptr ps) free =>
+          if bool_decide (ps = nullptr) then Agap else
+          Anew arr (array_at ov ps) (fun pobj =>
+            (match oinit with
+             | Some e => Finitialize tu ρ arr pobj e
+             | None =>
+                 match arr with
+                 | Tarray ety cnt =>
+                     match scalar_type ety with
+                     | Some (sty, false) => Fclaim sty cnt pobj (Fret (Rtemps FreeTemps.id))
+                     | _ => Fgap
+                     end
+                 | _ => Fgap
+                 end
+             end,
+             KFnew_ret pobj (free >*> free0) :: K))
+      (* A delete-expression for an array ([wp_delete_obj] at the type
+         [Tincomplete_array ety]): a null pointer has no effect. Else the
+         pointer must be an array that a new-expression created with this
+         element type; the memory gives its length ([mem_new_array]; no
+         such array is undefined behavior, no step). Then the destruction
+         of the elements, the last element first, then the end of the
+         storage. *)
+      | KFdelete_arr tu ety , Rval (Vptr p) free =>
+          let done := Rval Vundef free in
+          if bool_decide (p = nullptr) then Atau (Fret done, K) else
+          match align_of (σ:=σ) ety with
+          | Some al =>
+              Amem (fun m c' => exists n,
+                mem_new_array σ m ety p n /\
+                c' = (Fend_new (Tarray ety n) p
+                        (Ffree tu (FreeTemps.delete None (Tarray ety n) p)),
+                      KFthen (Ffree_storage AKnew_array
+                                (array_storage (array_overhead tu ety al) p) done) :: K))
+          | None => Agap
+          end
+      (* The conversion of a pointer to an integer type: the address of the
+         pointer ([pinned_ptr]), then the conversion to the type. *)
+      | KFptr2int sz sgn , Rval (Vptr p) free =>
+          Apure (fun c' => exists va,
+            ptr_vaddr (σ:=σ) p = Some va /\
+            c' = (Fret (Rval (Vint (match sgn with
+                                    | Signed => to_signed (int_rank.bitsize (genv_abi σ) sz)
+                                    | Unsigned => trim (int_rank.bitsN (genv_abi σ) sz)
+                                    end (Z.of_N va))) free), K))
+      (* [Earrayloop_init]: the index variable, the names for the source and
+         for the index, the storage of the elements, then the elements. *)
+      | KFarrloop_src tu ρ oname level ety trg sz init , Rloc p free =>
+          Aalloc (abi.size_t_type tu.(abi)) (fun idxp =>
+            (Fclaim (erase_qualifiers ety) sz trg
+               (Farrloop tu
+                  (Rbind (localname.opaque oname) p
+                     (Rbind (localname.arrayloop_index level) idxp ρ))
+                  ety trg init idxp (seqN 0 sz) free), K))
+      | KFarrloop tu ρ ety trg init idxp ixs free , Rtemps free' =>
+          Atau (Ffree tu free', KFthen (Farrloop tu ρ ety trg init idxp ixs free) :: K)
+      (* Classes with virtual bases. *)
+      | KFvb_inits tu ρ items , Rtemps free =>
+          Atau (Ffree tu free, KFthen (Fvb_inits tu ρ items) :: K)
+      (* The virtual bases have their own identity at the start of the
+         constructor ([wp_resettle_vbases]); after it, they are settled for
+         the class ([KFvb_enter]). *)
+      | KFvb_call tu cls fty cnd this ps ifree free , Rdone =>
+          Avb_ident false cls this
+            (Fcall fty (_global cnd) (this :: ps),
+             KFcall_ret tu VCo Tvoid ifree free :: KFdiscard :: KFvb_enter cls this :: K)
+      | KFvb_enter cls p , Rtemps free => Avb_ident true cls p (Fret (Rtemps free), K)
+      (* The conversion to a virtual base. A null pointer converts to a null
+         pointer. No location in the memory is undefined behavior (no
+         step). *)
+      | KFvbcast derived vb ty true , Rval (Vptr p) free =>
+          if bool_decide (p = nullptr) then Atau (Fret (Rval (Vptr nullptr) free), K)
+          else
+            Amem (fun m c' => exists pvb,
+              mem_vbase σ m derived vb p pvb /\ c' = (Fret (Rval (Vptr pvb) free), K))
+      | KFvbcast derived vb ty false , Rloc p free =>
+          Amem (fun m c' => exists pvb,
+            mem_vbase σ m derived vb p pvb /\ mem_ref σ m ty pvb /\
+            c' = (Fret (Rloc pvb free), K))
+      (* The end of the destructor of a class with virtual bases: the
+         fields and the non-virtual bases ([vdtor_items]); then the virtual
+         bases get their own identity ([wp_resettle_vbases]). *)
+      | KFvdtor cls p , Rstmt rt =>
+          match rt with
+          | Normal | ReturnVoid =>
+              match (genv_tu σ).(types) !! cls with
+              | Some (Gvstruct vs) =>
+                  Atau (Fdmembers cls p (vdtor_items cls vs.(vs_struct)),
+                        KFthen (Fvb_ident false cls p (Fret Rdone)) :: KFcallee Tvoid Normal :: K)
+              | _ => Agap
+              end
+          | _ => Astuck
+          end
+      | KFvdtor_ret tu cls p vbs , Robj r => Afree Tvoid r (Fvb_dtors tu cls p vbs, K)
+      (* A <<goto>> to a label of a statement that the block went past:
+         the statements from that one run again ([Klabels]). *)
+      | KFlabels tu ρ ls ss , Rstmt rt =>
+          match rt with
+          | Goto l =>
+              if m_is_label l ls then Atau (Fblock tu ρ ss, K)
+              else Atau (Fret (Rstmt rt), K)
+          | _ => Atau (Fret (Rstmt rt), K)
+          end
+      (* A structured binding declaration. *)
+      | KFbindings tu ρ ds , Renv ρi free => Atau (Fbindings tu ρi ds ρ free, K)
+      | KFbvar tu ρi x ds ρ free , Renv ρ1 free1 =>
+          match get_location ρ1 x with
+          | Some p => Atau (Fbindings tu ρi ds (Rbind x p ρ) (free1 >*> free), K)
+          | None => Agap
+          end
+      | KFbbind tu ρi x ds ρ free , Rloc p free1 =>
+          Atau (Fbindings tu ρi ds (Rbind x p ρ) (free1 >*> free), K)
+      (* The end of the initialization of a variable with static storage
+         duration and block scope. Its temporaries are those of the
+         declaration. *)
+      | KFstatic nm ρ , Rtemps free =>
+          Astatic_set nm SSdone (Fret (Renv ρ free), K)
+      (* The end of the destructor of a union: the end of the union object.
+         The destructor does not destroy the active member
+         ([class.dtor]/14). *)
+      | KFdtor_union cls p , Rstmt rt =>
+          match rt with
+          | Normal | ReturnVoid =>
+              Aclose_union cls p (Fret Rdone, KFcallee Tvoid Normal :: K)
+          | _ => Astuck
+          end
       (* A result of the wrong kind for the frame: no step. *)
       | _ , _ => Astuck
       end.
@@ -3060,7 +4865,7 @@ Section with_mem.
             Atau (Fconst (cQp.mut 1) (cQp.const 1) p qty.2,
                   KFbind ts args (Rbind xty.1 p ρ) ((p, qty.2) :: consts) body ret :: K)
           else Atau (Fbind ts args (Rbind xty.1 p ρ) consts body ret, K)
-      | _ , _ => Aloop
+      | _ , _ => Agap
       end.
 
     (** [plan_bind] for a constructor: after the parameters, the members are
@@ -3080,7 +4885,7 @@ Section with_mem.
             Atau (Fconst (cQp.mut 1) (cQp.const 1) pa qty.2,
                   KFcbind ts args (Rbind xty.1 pa ρ) ((pa, qty.2) :: consts) cls p items body :: K)
           else Atau (Fcbind ts args (Rbind xty.1 pa ρ) consts cls p items body, K)
-      | _ , _ => Aloop
+      | _ , _ => Agap
       end.
 
     (** The initialization of the bases ([wpi_bases]), the identity
@@ -3099,14 +4904,25 @@ Section with_mem.
           Atau (Finitialize tu ρ (Tnamed b) (p ,, _base cls b) e,
                 KFinits tu ρ cls p items :: K)
       | IIident :: items => Aident IOinit cls p (Finits tu ρ cls p items, K)
-      | IIfield ty _ None :: items =>
+      | IIfield ty f None :: items =>
           match scalar_type ty with
           | Some _ => Atau (Finits tu ρ cls p items, K)
-          | None => Aloop
+          | None =>
+              (* The complete machine: an array of scalar objects without an
+                 initializer. The elements stay uninitialized; the program
+                 gets them ([Fclaim]). *)
+              Adiff
+                (match array_scalar ty with
+                 | Some (ety, _, sz) =>
+                     Atau (Fclaim ety sz (p ,, _field (Field cls f)) (Finits tu ρ cls p items), K)
+                 | None => Agap
+                 end)
           end
       | IIfield ty f (Some e) :: items =>
           Atau (Finitialize tu ρ ty (p ,, _field (Field cls f)) e,
                 KFinits tu ρ cls p items :: K)
+      | IInvbase b e :: items =>
+          Atau (Fbase_ctor tu ρ b (p ,, _base cls b) e, KFinits tu ρ cls p items :: K)
       end.
 
     (** The initialization of the objects [items] in order ([wp_each]). *)
@@ -3136,8 +4952,16 @@ Section with_mem.
           | Some dn =>
               Atau (Fcall (dtor_type c) (_global dn) [p ,, o],
                     KFdmember cls p flds :: K)
-          | None => Aloop
+          | None =>
+              (* The complete machine: a field of a class type with virtual
+                 bases is a complete object. *)
+              Adiff
+                (if is_vstruct σ c then
+                   Atau (Fvdestroy (genv_tu σ) c (p ,, o) true, KFthen (Fdmembers cls p flds) :: K)
+                 else Agap)
           end
+      | DIvsub o c :: flds =>
+          Atau (Fvdestroy (genv_tu σ) c (p ,, o) false, KFthen (Fdmembers cls p flds) :: K)
       end.
 
     Definition plan_mutables (consts : list (ptr * decltype)) (K : list frame) : action :=
@@ -3154,19 +4978,117 @@ Section with_mem.
         parameter. The machine loops on the compiler-provided and defaulted
         bodies of methods: a defaulted method can be compiler-provided in a
         larger unit ([OrDefault_le]), thus the two must agree. *)
+    (** The start of a constructor with the body [ib] for the object at
+        [thisp], for the complete machine: a class of [struct_ok_c], without
+        delegation. *)
+    Definition ctor_focus_c (c : Ctor) (ib : list Initializer * Stmt) (thisp : ptr)
+        (args : list ptr) (st : Struct) : focus :=
+      if struct_ok_c st then
+        match ctor_items ib.1 st ,
+              List.find (fun i => bool_decide (i.(init_path) = InitThis)) ib.1 with
+        | Some items , None =>
+            Fopen c.(c_class) thisp
+              (Fcbind c.(c_params) args (Remp (Some thisp) None Tvoid) nil
+                 c.(c_class) thisp items ib.2)
+        | _ , _ => Fgap
+        end
+      else Fgap.
+
+    (** The items of a constructor of a class with virtual bases
+        ([wp_vstruct_initializer_list]): the non-virtual bases in order (a
+        base with virtual bases gets the constructor on its non-virtual
+        part, [IInvbase]), the identity, then the fields. *)
+    Definition vctor_items (inits : list Initializer) (st : Struct) : option (list init_item) :=
+      bs ← mapM (fun b => (if is_vstruct σ b.1 then IInvbase b.1 else IIbase b.1)
+                            <$> base_init inits b.1) st.(s_bases);
+      fs ← mapM (fun m => IIfield m.(mem_type) m.(mem_name) <$> member_init inits m)
+             st.(s_fields);
+      Some (bs ++ IIident :: fs).
+
+    (** The start of a constructor of a class with virtual bases, for the
+        object at [thisp] ([wp_ctor]): the constructor constructs the
+        non-virtual part only. *)
+    Definition vctor_focus (c : Ctor) (ib : list Initializer * Stmt) (thisp : ptr)
+        (args : list ptr) (vs : VStruct) : focus :=
+      if struct_ok_c vs.(vs_struct) then
+        match vctor_items ib.1 vs.(vs_struct) ,
+              List.find (fun i => bool_decide (i.(init_path) = InitThis)) ib.1 with
+        | Some items , None =>
+            Fopen c.(c_class) thisp
+              (Fcbind c.(c_params) args (Remp (Some thisp) None Tvoid) nil
+                 c.(c_class) thisp items ib.2)
+        | _ , _ => Fgap
+        end
+      else Fgap.
+
+    (** The start of a constructor of the union [u] with the body [ib] for
+        the object at [thisp], for the complete machine
+        ([wp_union_initializer_list]): the storage becomes the union. The
+        active member is the member of the initializer; without an
+        initializer, no member is active. *)
+    Definition union_ctor_focus (c : Ctor) (ib : list Initializer * Stmt) (thisp : ptr)
+        (args : list ptr) (u : decl.Union) : focus :=
+      let start (oi : option nat) (items : list init_item) : focus :=
+        Fopen_union c.(c_class) oi thisp
+          (Fcbind c.(c_params) args (Remp (Some thisp) None Tvoid) nil
+             c.(c_class) thisp items ib.2) in
+      match ib.1 with
+      | nil => start None nil
+      | i :: nil =>
+          match i.(init_path) with
+          | InitField f =>
+              match union_member u f with
+              | Some (n, m) => start (Some n) [IIfield m.(mem_type) f (Some i.(init_init))]
+              | None => Fgap
+              end
+          | _ => Fgap
+          end
+      | _ => Fgap
+      end.
+
     Definition enter_code (o : ObjValue) (args : list ptr) (K : list frame) : cfg :=
       match o with
       | Ofunction f =>
           match f.(f_body) , f.(f_arity) with
           | Some (Impl body) , Ar_Definite =>
               (Fbind f.(f_params) args (Remp None None f.(f_return)) nil body f.(f_return), K)
-          | _ , _ => (Floop, K)
+          | _ , _ =>
+              (* The complete machine: the builtin functions of
+                 [builtin_decode]. *)
+              (Fdiff
+                 (match f.(f_body) , f.(f_arity) with
+                  | Some (Builtin b) , Ar_Definite =>
+                      match builtin_decode b with
+                      | Some op =>
+                          if bool_decide (length f.(f_params) = length args) then
+                            Fbuiltin op f.(f_return) (combine (snd <$> f.(f_params)) args) nil
+                          else Fgap
+                      | None => Fgap
+                      end
+                  | _ , _ => Fgap
+                  end), K)
           end
       | Omethod m =>
           match m.(m_body) , m.(m_arity) , args with
           | Some (UserDefined body) , Ar_Definite , thisp :: args =>
               (Fbind m.(m_params) args (Remp (Some thisp) None m.(m_return)) nil body m.(m_return), K)
-          | _ , _ , _ => (Floop, K)
+          | _ , _ , _ =>
+              (* The complete machine: a compiler-provided body runs as a
+                 user-defined body. *)
+              (Fdiff
+                 (match m.(m_body) , m.(m_arity) , args with
+                  | Some (CompilerProvided body) , Ar_Definite , thisp :: args =>
+                      Fbind m.(m_params) args (Remp (Some thisp) None m.(m_return)) nil body
+                        m.(m_return)
+                  (* A defaulted copy or move assignment operator of a union
+                     ([wp_method]). *)
+                  | Some Defaulted , Ar_Definite , [thisp; srcp] =>
+                      match (genv_tu σ).(types) !! m.(m_class) with
+                      | Some (Gunion _) => Fucopy_ref m.(m_class) srcp thisp true
+                      | _ => Fgap
+                      end
+                  | _ , _ , _ => Fgap
+                  end), K)
           end
       (* A constructor of a class of [struct_fields] with a user-defined
          body and without delegation ([wp_ctor]): the storage becomes the
@@ -3182,9 +5104,30 @@ Section with_mem.
                   (Fopen c.(c_class) thisp
                      (Fcbind c.(c_params) args (Remp (Some thisp) None Tvoid) nil
                         c.(c_class) thisp items ib.2), K)
-              | _ , _ , _ => (Floop, K)
+              | _ , _ , _ =>
+                  (* The complete machine: a class of [struct_ok_c]. *)
+                  (Fdiff (ctor_focus_c c ib thisp args st), K)
               end
-          | _ , _ , _ , _ => (Floop, K)
+          | _ , _ , _ , _ =>
+              (* The complete machine: a compiler-provided body runs as a
+                 user-defined body. *)
+              (Fdiff
+                 (match c.(c_body) , c.(c_arity) , args , (genv_tu σ).(types) !! c.(c_class) with
+                  | Some (CompilerProvided ib) , Ar_Definite , thisp :: args , Some (Gstruct st) =>
+                      ctor_focus_c c ib thisp args st
+                  (* A constructor of a union ([wp_ctor]). *)
+                  | Some (UserDefined ib | CompilerProvided ib) , Ar_Definite , thisp :: args ,
+                    Some (Gunion u) =>
+                      union_ctor_focus c ib thisp args u
+                  (* A defaulted copy or move constructor of a union. *)
+                  | Some Defaulted , Ar_Definite , [thisp; srcp] , Some (Gunion _) =>
+                      Fucopy_ref c.(c_class) srcp thisp false
+                  (* A constructor of a class with virtual bases. *)
+                  | Some (UserDefined ib | CompilerProvided ib) , Ar_Definite , thisp :: args ,
+                    Some (Gvstruct vs) =>
+                      vctor_focus c ib thisp args vs
+                  | _ , _ , _ , _ => Fgap
+                  end), K)
           end
       (* A destructor of a class of [struct_fields] ([wp_dtor]): the body,
          then the end of the object ([KFdtor]). A defaulted body has no
@@ -3200,11 +5143,53 @@ Section with_mem.
                               end in
                   (Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid) body,
                    KFdtor d.(d_class) thisp :: K)
-              | None => (Floop, K)
+              | None =>
+                  (* The complete machine: a class of [struct_ok_c]. *)
+                  (Fdiff
+                     (if struct_ok_c st then
+                        Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid)
+                          (match b with
+                           | UserDefined s | CompilerProvided s => s
+                           | Defaulted => Sseq nil
+                           end)
+                      else Fgap),
+                   if complete then KFdtor d.(d_class) thisp :: K else K)
               end
-          | _ , _ , _ => (Floop, K)
+          | _ , _ , _ =>
+              (* The complete machine: the destructor of a union: the body,
+                 then the end of the union object ([KFdtor_union]). *)
+              (Fdiff
+                 (match d.(d_body) , args , (genv_tu σ).(types) !! d.(d_class) with
+                  | Some b , [thisp] , Some (Gunion _) =>
+                      Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid)
+                        (match b with
+                         | UserDefined s | CompilerProvided s => s
+                         | Defaulted => Sseq nil
+                         end)
+                  (* The destructor of a class with virtual bases
+                     ([wp_dtor]): the virtual bases are settled for the
+                     class ([wp_enter_vbases]), the body, then the end of
+                     the non-virtual part ([KFvdtor]). *)
+                  | Some b , [thisp] , Some (Gvstruct vs) =>
+                      if struct_ok_c vs.(vs_struct) then
+                        Fvb_ident true d.(d_class) thisp
+                          (Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid)
+                             (match b with
+                              | UserDefined s | CompilerProvided s => s
+                              | Defaulted => Sseq nil
+                              end))
+                      else Fgap
+                  | _ , _ , _ => Fgap
+                  end),
+               match d.(d_body) , args , (genv_tu σ).(types) !! d.(d_class) with
+               | Some _ , [thisp] , Some (Gunion _) =>
+                   if complete then KFdtor_union d.(d_class) thisp :: K else K
+               | Some _ , [thisp] , Some (Gvstruct _) =>
+                   if complete then KFvdtor d.(d_class) thisp :: K else K
+               | _ , _ , _ => K
+               end)
           end
-      | _ => (Floop, K)
+      | _ => (Fgap, K)
       end.
 
     (** The call of the code at [fp] through a pointer of type [ft]. The call
@@ -3234,10 +5219,11 @@ Section with_mem.
             c' = (Fcall (Tmember_func (tqualified tq (Tnamed impl)) fty) fa
                     (_offset_ptr this off :: args), K)
         | None =>
-            (* the machine does not model the dispatch through virtual
-               bases ([vdispatch]): it loops *)
+            (* the incomplete machine does not model the dispatch through
+               virtual bases ([vdispatch]): it loops. The complete machine
+               calls the final overrider ([Fvimpl]). *)
             match dispatch.vdispatch σ cls path fn with
-            | Some _ => c' = (Floop, K)
+            | Some r => c' = (Fdiff (Fvimpl tq fty this args r), K)
             | None => False
             end
         end).
@@ -3252,6 +5238,15 @@ Section with_mem.
       | _ => None
       end.
 
+    (** The parts of an object of the class [cls] whose constness changes
+        with the object: the bases, and the fields that are not
+        <<mutable>> (<https://eel.is/c++draft/dcl.stc#9>). *)
+    Definition const_parts (cls : globname) (st : Struct) (p : ptr) : list (ptr * decltype) :=
+      ((fun b => (p ,, _base cls b.1, Tnamed b.1)) <$> st.(s_bases)) ++
+      omap (fun m => if m.(mem_mutable) then None
+                     else Some (p ,, _field (Field cls m.(mem_name)), m.(mem_type)))
+        st.(s_fields).
+
     Definition plan_const (from to : cQp.t) (p : ptr) (ty : decltype)
         (K : list frame) : action :=
       let '(cv, rty) := decompose_type ty in
@@ -3260,9 +5255,39 @@ Section with_mem.
         match const_scalar rty with
         | Some ety =>
             Aretag ety (cQp.is_const from) (cQp.is_const to) p (Fret Rdone, K)
-        | None => Aloop
+        | None =>
+            (* The complete machine: the change for each part of a class
+               object ([const_parts]) and for each element of an array. *)
+            Adiff
+              (match rty with
+               | Tnamed cls =>
+                   match (genv_tu σ).(types) !! cls with
+                   | Some (Gstruct st) => Atau (Fconst_each from to (const_parts cls st p), K)
+                   (* A union: the change for its active member, if the
+                      member is not <<mutable>>. *)
+                   | Some (Gunion u) =>
+                       Amem (fun m c' => exists oi,
+                         mem_union_active σ m cls p oi /\
+                         c' = (match oi with
+                               | Some i =>
+                                   match u.(u_fields) !! i with
+                                   | Some mb =>
+                                       if mb.(mem_mutable) then Fret Rdone
+                                       else Fconst from to (p ,, _field (Field cls mb.(mem_name)))
+                                              mb.(mem_type)
+                                   | None => Fgap
+                                   end
+                               | None => Fret Rdone
+                               end, K))
+                   | _ => Agap
+                   end
+               | Tarray ety n =>
+                   Atau (Fconst_each from to
+                           ((fun i => (p .[ erase_qualifiers ety ! Z.of_N i ], ety)) <$> seqN 0 n), K)
+               | _ => Agap
+               end)
         end
-      else Aloop.
+      else Agap.
 
     Definition plan (c : cfg) : action :=
       let '(f, K) := c in
@@ -3274,7 +5299,7 @@ Section with_mem.
             | VCl => plan_lval tu ρ e K
             | VCx => plan_xval tu ρ e K
             end
-          else Aloop
+          else Agap
       | Fdiscard tu ρ e => plan_discard tu ρ e K
       | Fbf tu ρ e => plan_bf σ tu ρ e K
       | Finitialize tu ρ qty p e => plan_initialize tu ρ qty p e K
@@ -3297,6 +5322,51 @@ Section with_mem.
       | Fconst from to p ty => plan_const from to p ty K
       | Fbind ts args ρ consts body ret => plan_bind ts args ρ consts body ret K
       | Fmutables consts => plan_mutables consts K
+      | Fbuiltin op rty pending vs =>
+          match pending with
+          | (t, p) :: pending =>
+              (* The read of an indeterminate value is undefined behavior. *)
+              Aload (obj_type t) p (fun v =>
+                if init_checked (obj_type t) && bool_decide (v = Vundef) then (Fstuck, K)
+                else (Fbuiltin op rty pending (v :: vs), K))
+          | nil =>
+              match op , rev vs with
+              | BOalloc ak , Vint n :: _ =>
+                  if bool_decide (0 <= n)%Z then
+                    Aalloc_storage ak (Z.to_N n) (fun p => (Fbuiltin_res rty (Vptr p), K))
+                  else Agap
+              | BOalloc _ , _ => Agap
+              | BOdealloc ak sized , Vptr p :: args =>
+                  if bool_decide (p = nullptr) then Atau (Fbuiltin_res rty Vundef, K)
+                  else
+                    match sized , args with
+                    | false , _ => Afree_storage ak None p (Fbuiltin_res rty Vundef, K)
+                    | true , Vint n :: _ =>
+                        Afree_storage ak (Some (Z.to_N n)) p (Fbuiltin_res rty Vundef, K)
+                    | true , _ => Agap
+                    end
+              | BOdealloc _ _ , _ => Agap
+              | BOmem f , args => Amem_fn f args (fun v => (Fbuiltin_res rty v, K))
+              | _ , _ =>
+                  Apure (fun c' => exists v,
+                    m_builtin σ op (rev vs) v /\ c' = (Fbuiltin_res rty v, K))
+              end
+          end
+      | Fstores ty c p items =>
+          match items with
+          | nil => Atau (Fret (Rtemps 1), K)
+          | (i, v) :: items =>
+              Astore ty c (p .[ ty ! Z.of_N i ]) v (Fstores ty c p items, K)
+          end
+      | Fbuiltin_res rty v =>
+          Aalloc (obj_type rty) (fun p =>
+            (Fret (Rval v 1), KFinit_store (obj_type rty) false p :: KFthen_ret (Robj p) :: K))
+      | Fconst_each from to parts =>
+          match parts with
+          | nil => Atau (Fret Rdone, K)
+          | pty :: parts =>
+              Atau (Fconst from to pty.1 pty.2, KFthen (Fconst_each from to parts) :: K)
+          end
       | Farg tu ρ it => plan_arg tu ρ it K
       | Fargs eo tu ρ pending acc fin => plan_args eo tu ρ pending acc fin K
       | Finitref tu ρ t rv p e => plan_initref tu ρ t rv p e K
@@ -3320,15 +5390,57 @@ Section with_mem.
               Aatom ty op (fun w =>
                 if init_checked (atom_ret_type ao ty) && bool_decide (w = Vundef)
                 then (Fstuck, K) else (Fret (Rval w free), K))
-          | None => Aloop
+          | None => Agap
           end
-      (* Success or loop, as [Acheck_obj]: no object for [ty] is not
-         undefined behavior, the machine does not support it. *)
+      (* Success or loop, as [Acheck_obj]: the incomplete machine does not
+         support the case that the memory has no object for [ty]. The loop
+         is an alternative of each step. The complete machine has only the
+         success: the memory must have an object for each type that a
+         program can name. *)
       | Ftypeinfo ty t free =>
           Amem (fun m c' =>
-            (exists p, mem_type_info σ m ty t p /\ c' = (Fret (Rloc p free), K)) \/
-            c' = (Floop, K))
+            or_incomplete
+              (exists p, mem_type_info σ m ty t p /\ c' = (Fret (Rloc p free), K))
+              (c' = (Floop, K)))
+      | Ffree_storage ak p r => Afree_storage ak None p (Fret r, K)
+      | Fend_new ty p f => Aend_new ty p (f, K)
+      | Fopen_union cls oi p f => Aopen_union cls oi p (f, K)
+      | Fbindings tu ρi ds ρ free => plan_bindings tu ρi ds ρ free K
+      | Fvctor tu cls cnd this ps => plan_vctor_start tu cls cnd this ps K
+      | Fvbind ts args ρ consts tu items => plan_vbind ts args ρ consts tu items K
+      | Fvb_inits tu ρ items => plan_vb_inits tu ρ items K
+      | Fbase_ctor tu ρ b pb e => plan_base_ctor tu ρ b pb e K
+      | Fvb_ident enter cls p f => Avb_ident enter cls p (f, K)
+      | Fident op cls p f => Aident op cls p (f, K)
+      | Fvdestroy tu cls p whole => plan_vdestroy tu cls p whole K
+      | Fvb_dtors tu cls p vbs => plan_vb_dtors tu cls p vbs K
+      | Ffree_obj ty p => Afree_obj ty p (Fret Rdone, K)
+      | Fvimpl tq fty this args r => plan_vimpl tq fty this args r K
+      | Farrloop tu ρ ety trg init idxp ixs free =>
+          let ity := abi.size_t_type tu.(abi) in
+          match ixs with
+          | nil => Afree ity idxp (Fret (Rtemps free), K)
+          | i :: ixs =>
+              Astore ity false idxp (Vint (Z.of_N i))
+                (Finitialize tu ρ ety (trg .[ erase_qualifiers ety ! Z.of_N i ]) init,
+                 KFarrloop tu ρ ety trg init idxp ixs free :: K)
+          end
+      | Fstatic_set nm st f => Astatic_set nm st (f, K)
+      (* The parameter of a defaulted copy or move operation is a
+         reference: the machine reads it as [read_decl] does. *)
+      | Fucopy_ref cls srcp dst asg =>
+          Aload (Tref (Tnamed cls)) srcp (fun v =>
+            match v with
+            | Vptr src => (Fucopy cls src dst asg, K)
+            | _ => (Fgap, K)
+            end)
+      | Fucopy cls src dst asg =>
+          Acopy_union cls src dst
+            (if asg then
+               (Fbuiltin_res (Tref (Tnamed cls)) (Vptr dst), K)
+             else (Fret Rdone, KFcallee Tvoid Normal :: K))
       | Floop => Aloop
+      | Funsupported => Aunsupported
       | Fstuck => Astuck
       end.
 
@@ -3350,27 +5462,44 @@ Section with_mem.
       | Aalloc_array ty n k =>
           (exists p, mem_alloc_array σ m ty n p m' /\ c' = k p) \/ (c' = c /\ m' = m)
       | Aclaim_array ty n p c1 =>
-          (mem_claim_array σ m ty n p m' /\ c' = c1) \/ (c' = c /\ m' = m)
+          or_incomplete (mem_claim_array σ m ty n p m' /\ c' = c1) (c' = c /\ m' = m)
       | Aalloc_obj ty k =>
           (exists p, mem_alloc_obj σ m ty p m' /\ c' = k p) \/ (c' = c /\ m' = m)
       | Aclaim_obj ty p c1 =>
-          (mem_claim_obj σ m ty p m' /\ c' = c1) \/ (c' = c /\ m' = m)
+          or_incomplete (mem_claim_obj σ m ty p m' /\ c' = c1) (c' = c /\ m' = m)
       | Acheck_obj ty p c1 =>
-          ((exists m1, mem_claim_obj σ m ty p m1) /\ c' = c1 /\ m' = m) \/ (c' = c /\ m' = m)
+          or_incomplete ((exists m1, mem_claim_obj σ m ty p m1) /\ c' = c1 /\ m' = m)
+            (c' = c /\ m' = m)
       | Afree_obj ty p c1 => mem_free_obj σ m ty p m' /\ c' = c1
       | Aopen_struct cls p c1 => mem_open_struct σ m cls p m' /\ c' = c1
       | Aclose_struct cls p c1 => mem_close_struct σ m cls p m' /\ c' = c1
       | Aident op cls p c1 =>
           match op with
-          | IOinit => (mem_identity σ m op cls p m' /\ c' = c1) \/ (c' = c /\ m' = m)
+          | IOinit =>
+              or_incomplete (mem_identity σ m op cls p m' /\ c' = c1) (c' = c /\ m' = m)
           | _ => mem_identity σ m op cls p m' /\ c' = c1
           end
       | Aatom ty op k => exists w, atom_step σ m ty op m' w /\ c' = k w
       | Abf_store p cls run f z c1 => mem_bf_store σ m p cls run f z m' /\ c' = c1
       | Anew ty ps k =>
-          (exists pobj, mem_new_obj σ m ty ps pobj m' /\ c' = k pobj) \/ (c' = c /\ m' = m)
+          or_incomplete (exists pobj, mem_new_obj σ m ty ps pobj m' /\ c' = k pobj)
+            (c' = c /\ m' = m)
+      | Aalloc_storage ak n k =>
+          (exists p, mem_alloc_storage σ m ak n p m' /\ c' = k p) \/ (c' = c /\ m' = m)
+      | Afree_storage ak osz p c1 => mem_free_storage σ m ak osz p m' /\ c' = c1
+      | Aend_new ty p c1 => mem_end_new σ m ty p m' /\ c' = c1
+      | Aopen_union cls oi p c1 => mem_open_union σ m cls oi p m' /\ c' = c1
+      | Aclose_union cls p c1 => mem_close_union σ m cls p m' /\ c' = c1
+      | Acopy_union cls src dst c1 => mem_copy_union σ m cls src dst m' /\ c' = c1
+      | Astatic_set nm st c1 => mem_static_set σ m nm st m' /\ c' = c1
+      | Amem_fn f vs k => exists v, mem_fn_run σ m f vs v m' /\ c' = k v
+      | Avbases cls p k => exists vps, mem_vbases σ m cls p vps m' /\ c' = k vps
+      | Avb_ident enter cls p c1 => mem_vb_identity σ m enter cls p m' /\ c' = c1
       | Aassume φ c1 => (φ /\ c' = c1 /\ m' = m) \/ (~ φ /\ c' = c /\ m' = m)
+      | Acheck φ c1 =>
+          (φ /\ c' = c1 /\ m' = m) \/ (~ φ /\ c' = (Funsupported, c1.2) /\ m' = m)
       | Aloop => c' = c /\ m' = m
+      | Aunsupported => False
       | Astuck => False
       | Avalue => False
       end.
@@ -3404,7 +5533,16 @@ Section with_mem.
   End plan.
 End with_mem.
 
-#[global] Arguments cpp_lang {_} _.
+#[global] Arguments cpp_lang {_ _} _.
+
+(** ** The default variant
+
+The incomplete machine is the default variant: a term that does not give the
+variant is about the incomplete machine. Thus the files of the soundness
+proof and [adequacy.v] are about [complete = false]. A term about the
+complete machine gives the variant: [plan (CF:=complete_machine) σ c]. *)
+#[global] Instance incomplete_machine : MachineVariant := false.
+Definition complete_machine : MachineVariant := true.
 
 (** ** Determinism of the primitive operations
 
