@@ -18,6 +18,7 @@
 #include "clang/AST/StmtVisitor.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/Builtins.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Basic/Version.inc"
 #include "llvm/ADT/APFloat.h"
@@ -1859,6 +1860,130 @@ public:
         return this_capture;
     }
 
+    // Whether [decl] is a local variable of a function that contains the class
+    // of the default member initializer, or the declaration of the function with
+    // the default argument, that is being printed. The function that uses the
+    // expression can be another one, or can have another variable of that name,
+    // so the name has no meaning there. For a default argument, [decl] can also
+    // be an earlier parameter, in an operand that is not evaluated. A variable of
+    // a statement expression in the expression has the same declaration context,
+    // but it comes after the start of the class or parameter.
+    bool isEnclosingLocal(const ValueDecl *decl) const {
+        auto var = dyn_cast<VarDecl>(decl);
+        if (!cprint.defaultOwner || !var || !var->hasLocalStorage() ||
+            !var->getDeclContext()->isFunctionOrMethod())
+            return false;
+        auto ctx = var->getDeclContext();
+        const Decl *start = cprint.defaultOwner;
+        if (auto param = dyn_cast<ParmVarDecl>(start)) {
+            auto fn = dyn_cast<FunctionDecl>(param->getDeclContext());
+            if (!fn)
+                return false;
+            // An earlier parameter can be one of another declaration of the
+            // function.
+            auto owner = dyn_cast<FunctionDecl>(ctx);
+            // The function can be a declaration in a block: its semantic context
+            // is then a namespace.
+            if (!(owner &&
+                  owner->getCanonicalDecl() == fn->getCanonicalDecl()) &&
+                !ctx->Encloses(fn->getLexicalDeclContext()))
+                return false;
+        } else {
+            auto cls = cast<FieldDecl>(start)->getParent();
+            if (!ctx->Encloses(cls))
+                return false;
+            start = cls;
+        }
+        return ctxt.getSourceManager().isBeforeInTranslationUnit(
+            var->getLocation(), start->getBeginLoc());
+    }
+
+    // Whether [expr] is a literal of a scalar type, with an optional sign, and
+    // with conversions between scalar types.
+    static bool isScalarLiteral(const Expr *expr) {
+        // A decimal literal that is too large for <<long long>> has the type
+        // <<unsigned long long>> in Clang and <<__int128>> in GCC.
+        if (auto i = dyn_cast<IntegerLiteral>(expr))
+            return i->getValue().getActiveBits() < 64;
+        if (isa<CharacterLiteral, CXXBoolLiteralExpr, FloatingLiteral,
+                CXXNullPtrLiteralExpr>(expr))
+            return true;
+        if (auto p = dyn_cast<ParenExpr>(expr))
+            return isScalarLiteral(p->getSubExpr());
+        if (auto c = dyn_cast<ImplicitCastExpr>(expr))
+            return isScalarLiteral(c->getSubExpr());
+        if (auto u = dyn_cast<UnaryOperator>(expr))
+            return (u->getOpcode() == UO_Minus || u->getOpcode() == UO_Plus) &&
+                   isScalarLiteral(u->getSubExpr());
+        return false;
+    }
+
+    // Whether [type] is a built-in type or a pointer type that is written as
+    // such, with typedefs that are not members of a class, or deduced from the
+    // initializer. Other forms can name a type that is different in GCC, for
+    // example <<decltype(true ?: false)>>, or a member typedef of
+    // <<S<sizeof(true ?: false)>>> (SkyLabsAI/BRiCk#789).
+    bool isPlainScalar(QualType type) const {
+        for (;;) {
+            if (auto t = dyn_cast<TypedefType>(type.getTypePtr());
+                t && t->getDecl()->getDeclContext()->isRecord())
+                return false;
+            auto next = type.getSingleStepDesugaredType(ctxt);
+            switch (type->getTypeClass()) {
+            case Type::Builtin:
+            case Type::Pointer:
+                return true;
+            case Type::Typedef:
+            case Type::Auto:
+            case Type::Using:
+#if CLANG_VERSION_MAJOR < 22
+            case Type::Elaborated:
+#else
+            case Type::PredefinedSugar:
+#endif
+                break;
+            default:
+                return false;
+            }
+            if (next == type)
+                return false;
+            type = next;
+        }
+    }
+
+    // If [expr] reads a constant that is a variable of [isEnclosingLocal]: the
+    // initializer of the constant, if it is a literal. Such a use of the
+    // variable is valid because it is not an odr-use
+    // (<https://eel.is/c++draft/basic.def.odr#5>). Clang could give the value
+    // of each constant, but this value is not always right: it can depend on
+    // the use (<<k[__builtin_LINE()]>>) or on the compiler
+    // (<<const int k = sizeof(true ?: false);>>, SkyLabsAI/BRiCk#789).
+    const Expr *enclosingConstant(const ImplicitCastExpr *expr) const {
+        if (expr->getCastKind() != CastKind::CK_LValueToRValue)
+            return nullptr;
+        auto ref = dyn_cast<DeclRefExpr>(expr->getSubExpr()->IgnoreParens());
+        if (!ref || !isEnclosingLocal(ref->getDecl()))
+            return nullptr;
+        auto var = cast<VarDecl>(ref->getDecl());
+        // For a reference, the initializer is not the value.
+        if (!var->getType().isConstQualified() ||
+            var->getType().isVolatileQualified() ||
+            !isPlainScalar(var->getType()))
+            return nullptr;
+        auto init = var->getAnyInitializer();
+        if (!init || !isScalarLiteral(init))
+            return nullptr;
+        // Clang gives a conversion in the initializer the type of the
+        // variable, which is <<const>>.
+        init = init->IgnoreParens();
+        if (auto c = dyn_cast<ImplicitCastExpr>(init))
+            return ImplicitCastExpr::Create(
+                ctxt, expr->getType(), c->getCastKind(),
+                const_cast<Expr *>(c->getSubExpr()), nullptr,
+                ExprValueKind::VK_PRValue, FPOptionsOverride());
+        return init;
+    }
+
     void VisitDeclRefExpr(const DeclRefExpr *expr) {
         auto var_decl = expr->getDecl();
         if (!var_decl) {
@@ -1907,6 +2032,12 @@ public:
                 cprint.printUnqualifiedName(print, *var_decl);
                 done(expr);
             }
+        } else if (isEnclosingLocal(var_decl)) {
+            // Not evaluated, for example in <<sizeof(x)>>, or not a constant
+            // of [enclosingConstant].
+            print.ctor("Eunevaluated_var");
+            cprint.printUnqualifiedName(print, *var_decl);
+            done(expr);
         } else if (auto ecd = dyn_cast<EnumConstantDecl>(var_decl)) {
             // References to `enum` constants are special because
             // they can be referenced both at the enumeration type
@@ -2354,6 +2485,9 @@ public:
             print.end_ctor();
             return;
         }
+
+        if (auto constant = enclosingConstant(expr))
+            return cprint.printExpr(print, constant, names), void();
 
         if (expr->getCastKind() == CastKind::CK_LValueToRValue &&
             (realignedObject(expr->getSubExpr()) ||
@@ -3145,6 +3279,8 @@ public:
         // Match Clang CodeGen: nested defaults retain the outer use site.
         CurrentSourceLocExprScope::SourceLocExprScopeGuard scope(
             expr, cprint.sourceLocExprScope());
+        llvm::SaveAndRestore<const ValueDecl *> owner(cprint.defaultOwner,
+                                                      expr->getParam());
         print.ctor("Eimplicit");
         cprint.printExprAt(print, expr->getExpr(), destType(expr), names);
         print.end_ctor();
@@ -3539,7 +3675,10 @@ public:
     }
 
     void VisitCXXThisExpr(const CXXThisExpr *expr) {
-        if (auto maybe_lambda = cprint.getLambdaClass()) {
+        // In a default member initializer, <<this>> is not that of the lambda
+        // with the initializer list.
+        if (auto maybe_lambda = cprint.getLambdaClass();
+            maybe_lambda && !isa_and_nonnull<FieldDecl>(cprint.defaultOwner)) {
             auto &[lambda, cv] = maybe_lambda.value();
             auto capture = getCaptureThis(lambda);
             // E.g. <<sizeof(this)>> needs no capture.
@@ -4079,7 +4218,12 @@ public:
         llvm::SaveAndRestore<const VarDecl *> var(cprint.initializedVar);
         if (!cprint.extendedDefaultInits.contains(expr))
             cprint.initializedVar = nullptr;
-        print.ctor("Edefault_init_expr");
+        // The second is for an element of an initializer list. See
+        // [Edefault_init] in <<syntax/core.v>>.
+        print.ctor(expr == cprint.ctorDefaultInit ? "Edefault_init_expr"
+                                                  : "Edefault_init");
+        llvm::SaveAndRestore<const ValueDecl *> owner(cprint.defaultOwner,
+                                                      expr->getField());
         // The type of the member can have another alignment than that of the
         // initializer.
         cprint.printExprAt(print, expr->getExpr(), destType(expr), names);

@@ -97,7 +97,7 @@ Proof. vm_compute. reflexivity. Qed.
 Goal expr "union_member()"%cpp_name =
   Some (Einitlist_union (Nid "q"%pstring) (Some aggr) "Union"%cpp_type).
 Proof. vm_compute. reflexivity. Qed.
-Goal expr "default_member()"%cpp_name = Some (Einitlist [aggr] None "Default"%cpp_type).
+Goal expr "default_member()"%cpp_name = Some (Einitlist [Edefault_init aggr] None "Default"%cpp_type).
 Proof. vm_compute. reflexivity. Qed.
 Goal if source.(symbols) !! "Mem::Mem()"%cpp_name is Some (Oconstructor c) then
        if c.(c_body) is Some (UserDefined ([i], _)) then i.(init_init) = aggr else False

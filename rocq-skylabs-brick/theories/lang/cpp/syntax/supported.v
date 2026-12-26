@@ -493,6 +493,7 @@ Section with_monad.
     | Einitlist es oe t => lst expr es <+> opt expr oe <+> type t
     | Einitlist_union _ oe t => opt expr oe <+> type t
     | Einitlist_std e t => expr e <+> type t
+    | Edefault_init e => expr e
     | Emember_call arrow mr obj es =>
         prvalue_class e <+>
         match mr with

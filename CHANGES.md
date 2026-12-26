@@ -26,6 +26,33 @@ The alignment of these temporaries is checked as for `Ematerialize_temp`. `cpp2v
 also accepts some references to over-aligned class types that it printed as
 unsupported before, for example through a default member initializer.
 
+2027.01.01: `Expr` has the new constructor `Edefault_init e`. `cpp2v` prints it
+for each element of an initializer list that is a default member initializer,
+for example the second element in `A x{7};` with `struct A { int a; int b = a; };`.
+In C++, `this` in such an element is the object in initialization. Before, the
+AST had no mark for these elements, and `wp_struct_initlist` and
+`wp_union_initlist` evaluated them with the `this` of the enclosing function. In
+a member function, `x.b` was thus the `a` of the enclosing object (a proof of a
+false result). Now they evaluate the element in the region that `elem_init`
+gives (`logic/expr.v`): `this` is the object in initialization, and no local
+variable is in scope. The rules also give the addresses that such an element
+needs, if the list has one: `svalid_members` for a struct, as in a constructor,
+and `reference_to` for a union. In an anonymous struct or union, the region has
+no `this` (`default_init_this`), because GCC uses the address of another object
+there. `wp_each` has the `this` of these elements as a new first argument. The
+member initializers of constructors do not change. Functions that match on all
+constructors of `Expr` need a new case, and patterns on the elements of
+initializer lists can need the new node.
+
+2027.01.01: In a default member initializer or a default argument, `cpp2v`
+does not print the name of a constant of the function that contains the class or
+the declaration, for example `k` in
+`const int k = 0; struct L { static int s(int x = k); };`. In a call of `s()`
+from another function, this name could be a variable of that function (a proof of
+a false result). `cpp2v` now prints the initializer of most constants that are
+initialized with a literal, and `Eunevaluated_var`, which has no rule, for the
+other uses. `agent-docs/pr-731.md` has the limits.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and

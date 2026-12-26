@@ -214,6 +214,9 @@ Module decltype.
     Instance bindings_empty : Empty bindings := {| _bindings := nil |}.
     Definition with_var {T} (x : localname) (t : decltype) : M T -> M T :=
       readerT.local (fun '(ret, this, vars) => (ret, this, (x,t) :: vars)).
+    (** [this] is the class of <<*this>>. No local variable is in scope. *)
+    Definition with_this {T} (this : exprtype) : M T -> M T :=
+      readerT.local (fun '(ext, _, _, _) => (ext, Tvoid, Some this, [])).
     Definition with_bindings {T} (b : bindings) (m : M T) : M T :=
       fold_right (fun xt => with_var xt.1 xt.2) m b.(_bindings).
     #[local] Instance bindings_monoid : monoid.Monoid bindings :=
@@ -450,7 +453,7 @@ Module decltype.
         | Ebf_postdec e t | Emember _ e _ _ t | Ebitfield _ e _ t =>
             is_type_dependent e || is_dependentT t
         | Eaddrof e | Eimplicit e | Eandclean e | Ebf_andclean e | Ebf_glvalue e
-        | Ematerialize_temp e _ | Eextended_temp e _ _ | Emember_ignore _ _ e =>
+        | Ematerialize_temp e _ | Eextended_temp e _ _ | Edefault_init e | Emember_ignore _ _ e =>
             is_type_dependent e
         | Ebinop _ e1 e2 t | Eassign e1 e2 t | Eassign_op _ e1 e2 t
         | Ebf_assign e1 e2 t | Ebf_assign_op _ e1 e2 t | Esubscript e1 e2 t =>
@@ -1011,6 +1014,14 @@ Module decltype.
         | Some t => mret t
         end.
 
+      (** The element [e] of an initializer list of the class [t]. See
+          [Edefault_init] for its <<this>>. *)
+      Definition of_init (t : type) (e : Expr) : M decltype :=
+        match e with
+        | Edefault_init e => with_this (drop_qualifiers t) $ of_expr e
+        | _ => of_expr e
+        end.
+
       Definition of_expr_body (e : Expr) : M decltype :=
         trace e $
         let* result :=
@@ -1352,7 +1363,7 @@ Module decltype.
             mret t
         | Enull => mret Tnullptr
         | Einitlist es oe t =>
-            let* _ := traverse (T:=eta list) of_expr es in
+            let* _ := traverse (T:=eta list) (of_init t) es in
             let* _ :=
               match oe with
               | None => mret tt
@@ -1364,10 +1375,11 @@ Module decltype.
             let* _ :=
               match oe with
               | None => mret tt
-              | Some e => const tt <$> of_expr e
+              | Some e => const tt <$> of_init t e
               end
             in
             mret t
+        | Edefault_init _ => throw "default member initializer that is not in an initializer list"%pstring
         | Einitlist_std e t =>
             (**
             The sub-expression is the backing array of

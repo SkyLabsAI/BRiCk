@@ -134,7 +134,8 @@ Goal inits "nested()"%cpp_name =
 Proof. vm_compute. reflexivity. Qed.
 
 Goal inits "default_member()"%cpp_name =
-  [Einitlist [Eandclean (Eextended_temp (lit 5) Lvalue temp_owner.Automatic)] None "Dflt"%cpp_type].
+  [Einitlist [Edefault_init (Eandclean (Eextended_temp (lit 5) Lvalue temp_owner.Automatic))]
+     None "Dflt"%cpp_type].
 Proof. vm_compute. reflexivity. Qed.
 
 Goal inits "array()"%cpp_name =
@@ -169,7 +170,9 @@ Proof. vm_compute. reflexivity. Qed.
     duration, although the object is static. *)
 Goal inits "member_owner()"%cpp_name =
   [Einitlist
-     [Einitlist [Eandclean (Eextended_temp (lit 5) Lvalue temp_owner.Member)] None "Dflt"%cpp_type]
+     [Edefault_init
+        (Einitlist [Edefault_init (Eandclean (Eextended_temp (lit 5) Lvalue temp_owner.Member))]
+           None "Dflt"%cpp_type)]
      None "NestedDflt"%cpp_type].
 Proof. vm_compute. reflexivity. Qed.
 
@@ -184,7 +187,9 @@ Definition shared_init (outer inner : temp_owner) : list Expr :=
            (Eexplicit_cast cast_style.functional ty
               (Ecast (Cnoop ty)
                  (Einitlist
-                    [Einitlist [Eandclean (Eextended_temp (lit 5) Lvalue inner)] None "Dflt"%cpp_type]
+                    [Edefault_init
+                       (Einitlist [Edefault_init (Eandclean (Eextended_temp (lit 5) Lvalue inner))]
+                          None "Dflt"%cpp_type)]
                     None ty))))
         Lvalue outer)].
 
@@ -195,7 +200,11 @@ Goal inits "shared_last()"%cpp_name = shared_init temp_owner.Automatic temp_owne
 Proof. vm_compute. reflexivity. Qed.
 
 Goal if inits "shared_new()"%cpp_name is
-       [Enew _ _ _ _ _ (Some (Einitlist [Einitlist [Eandclean (Eextended_temp _ _ temp_owner.Member)] _ _] _ _)) _]
+       [Enew _ _ _ _ _
+          (Some (Einitlist
+             [Edefault_init
+                (Einitlist [Edefault_init (Eandclean (Eextended_temp _ _ temp_owner.Member))] _ _)]
+             _ _)) _]
      then True else False.
 Proof. vm_compute. exact I. Qed.
 
@@ -204,7 +213,8 @@ Proof. vm_compute. exact I. Qed.
 Fixpoint owners (e : Expr) : list temp_owner :=
   match e with
   | Eextended_temp e _ o => o :: owners e
-  | Ematerialize_temp e _ | Eandclean e | Ecast _ e | Eexplicit_cast _ _ e => owners e
+  | Ematerialize_temp e _ | Eandclean e | Edefault_init e | Ecast _ e | Eexplicit_cast _ _ e =>
+      owners e
   | Enew _ _ _ _ _ (Some e) _ => owners e
   | Ecomma e1 e2 => owners e1 ++ owners e2
   | Einitlist es _ _ | Ecall _ es => flat_map owners es
@@ -318,7 +328,7 @@ Inductive bound :=
 
 Fixpoint bound_of (e : Expr) : bound :=
   match e with
-  | Eandclean e | Eimplicit e | Einitlist [e] _ _ | Ecall _ [e] => bound_of e
+  | Eandclean e | Edefault_init e | Eimplicit e | Einitlist [e] _ _ | Ecall _ [e] => bound_of e
   | Ecast (Cnoop ty) e =>
       match bound_of e with
       | Temp None o => Temp (Some ty) o

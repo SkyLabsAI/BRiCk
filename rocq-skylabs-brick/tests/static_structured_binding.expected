@@ -10,10 +10,11 @@
                                  "build()::D"
                                  (Ecast (Cnoop "build()::D")
                                     (Einitlist
-                                       [Ecast Cl2r
-                                          (Eunsupported
-                                             "structured binding with static or thread storage duration"
-                                             "int&")]
+                                       [Edefault_init
+                                          (Ecast Cl2r
+                                             (Eunsupported
+                                                "structured binding with static or thread storage duration"
+                                                "int&"))]
                                        None "build()::D")))
                               Xvalue)
                            (Nid "a") false "int"))))])

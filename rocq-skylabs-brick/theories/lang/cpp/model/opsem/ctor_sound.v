@@ -508,14 +508,14 @@ Section with_cpp.
   Qed.
 
   (** The initialization of the fields in order ([wp_each] and [Feach]). *)
-  Lemma each_sound tu tu' ρ cls (thisp : ptr) fields flds es free Q K Φ :
+  Lemma each_sound tu tu' ρ cls (thisp : ptr) (this : option ptr) fields flds es free Q K Φ :
     sub_module tu tu' -> FIELDS fields = Some flds -> length es = length fields ->
     denoteModule tu' -∗
     ([∗ list] f ∈ flds, fld_opened σ cls thisp f) -∗
-    wp_each tu ρ ((fun '(m, e) => (thisp ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
+    wp_each tu ρ this ((fun '(m, e) => (thisp ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
                     <$> combine fields es) free Q -∗
     (∀ free', Q free' -∗ WPm (Fret (Rtemps free'), K) Φ) -∗
-    WPm (Feach tu' ρ ((fun '(m, e) => (thisp ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
+    WPm (Feach tu' ρ this ((fun '(m, e) => (thisp ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
                         <$> combine fields es) free, K) Φ.
   Proof.
     move=> Hsub. elim: fields flds es free => [|m fs IH] flds [|e es] free Hf Hlen //=;
@@ -526,7 +526,9 @@ Section with_cpp.
       case/bind_Some => fl' [Hfs [<-]].
       have Hs' : forall ty' c', scalar_type (mem_type m) = Some (ty', c') -> k = FKscalar ty'.
       { move=> ty' c' Hs. move: Hk. by rewrite /fld_of Hs => -[<-]. }
-      iDestruct "F" as "[Hp F]". wp_tau.
+      iDestruct "F" as "[Hp F]".
+      destruct (elem_init ρ this e) as [ρ' e'] eqn:He.
+      iApply mwp_tau; first by rewrite /= He. iNext.
       iApply (initialize_sound with "M H [Hp]"); first done.
       { iIntros (ty' c' Hs''). by rewrite (Hs' _ _ Hs''). }
       iIntros (free') "H". wp_tau.
@@ -562,6 +564,8 @@ Section with_cpp.
     iIntros "!> S F _".
     have Hf := struct_fields_inv _ _ Hst.
     move: Hlen. rewrite Hb /= => /bool_decide_eq_true Hlen.
+    iDestruct (svalid_members_intro with "S F") as "(S & F & V)"; first exact Hf.
+    iSpecialize ("H" with "[V]"); first by destruct (existsb _ _); [iExact "V"|iClear "V"].
     (* The identity of the object ([wp_init_identity]) is empty. *)
     iDestruct "H" as "[_ H]".
     iDestruct (identity_emp tu cls st true [cls] (cQp.mut 1) base Hσ Hcls Hb Hv) as "[D _]".

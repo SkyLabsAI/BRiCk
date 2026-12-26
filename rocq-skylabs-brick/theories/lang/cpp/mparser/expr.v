@@ -334,6 +334,7 @@ Fixpoint to_unresolved_name (e : MExpr) : Mname :=
   | Einitlist _ _ _ => Nunsupported "Einitlist"
   | Einitlist_union _ _ _ => Nunsupported "Einitlist_union"
   | Einitlist_std _ _ => Nunsupported "Einitlist_std"
+  | Edefault_init _ => Nunsupported "Edefault_init"
   | Enew _ _ _ _ _ _ _ => Nunsupported "Enew"
   | Edelete _ _ _ _ _ => Nunsupported "Edelete"
   | Eatomic _ _ _ => Nunsupported "Eatomic"

@@ -309,6 +309,19 @@ public:
         InitializedVar &operator=(const InitializedVar &) = delete;
     };
 
+    // The [CXXDefaultInitExpr] that is the whole initializer of a member in
+    // the member initializer list of a constructor. There, <<this>> in the
+    // default member initializer is that of the constructor. Each other
+    // [CXXDefaultInitExpr] is an element of an initializer list (see
+    // [PrintExpr::VisitCXXDefaultInitExpr]).
+    const clang::Expr *ctorDefaultInit{nullptr};
+
+    // The member ([FieldDecl]) whose default member initializer, or the
+    // parameter ([ParmVarDecl]) whose default argument is being printed, if
+    // any. Such an expression belongs to the class or to the declaration of the
+    // called function, not to the function that is being printed.
+    const clang::ValueDecl *defaultOwner{nullptr};
+
     // Set while printing a name: C++ identifies types that differ only in
     // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
     // them without [Trealigned].

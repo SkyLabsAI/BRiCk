@@ -154,20 +154,24 @@
                   (Some
                      (Einitlist
                         [Einitlist
-                           [Eif2 0
-                              (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()"))
-                                 [])
-                              (Ecast Cint2bool (Eopaque_ref 0 "int"))
-                              (Eopaque_ref 0 "int") 
-                              (Eint 4 "int") "int"]
+                           [Edefault_init
+                              (Eif2 0
+                                 (Ecall
+                                    (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                    [])
+                                 (Ecast Cint2bool (Eopaque_ref 0 "int"))
+                                 (Eopaque_ref 0 "int") 
+                                 (Eint 4 "int") "int")]
                            None "S";
                          Einitlist
-                           [Eif2 1
-                              (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()"))
-                                 [])
-                              (Ecast Cint2bool (Eopaque_ref 1 "int"))
-                              (Eopaque_ref 1 "int") 
-                              (Eint 4 "int") "int"]
+                           [Edefault_init
+                              (Eif2 1
+                                 (Ecall
+                                    (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                    [])
+                                 (Ecast Cint2bool (Eopaque_ref 1 "int"))
+                                 (Eopaque_ref 1 "int") 
+                                 (Eint 4 "int") "int")]
                            None "S"]
                         None "S[2]"))]])
      : option Stmt

@@ -192,6 +192,8 @@ Section run.
     | Eopaque_ref _ _ => true
     | Einitlist es None _ => forallb const_init es
     | Eandclean e => const_init e
+    (* [this] is the object in initialization; a use of it is not in this list. *)
+    | Edefault_init e => const_init e
     | _ => false
     end.
 

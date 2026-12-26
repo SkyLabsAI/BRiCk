@@ -625,6 +625,11 @@ Module ExprNotations.
          , e custom CPP_expr at level 200
          , only printing).
   Notation "e"
+      := (Edefault_init e)
+         ( in custom CPP_expr at level 0
+         , e custom CPP_expr at level 200
+         , only printing).
+  Notation "e"
       := (Ematerialize_temp e _)
          ( in custom CPP_expr at level 0
          , e custom CPP_expr at level 200
