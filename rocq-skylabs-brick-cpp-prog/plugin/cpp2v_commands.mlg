@@ -47,6 +47,11 @@ ARGUMENT EXTEND cpp_flags TYPED AS string option PRINTED BY { pr_cpp_flags }
 | [ ] -> { None }
 END
 
+(* [cpp.prog ... defns ...] is internal: only the output of cpp2v can use it.
+   It is not a supported API, and it can change without notice. It only defines
+   a constant. cpp2v prints the other commands that a translation unit needs,
+   for example its [Hint Opaque]. In a proof or a specification, use
+   [cpp.prog ... prog cpp:{{ ... }}]. *)
 VERNAC COMMAND EXTEND Cpp CLASSIFIED AS SIDEFF
 | #[ atts = Cpp2v.attributes ]
   [ "cpp.prog" ident(name) "abi" constr(abi) "defns" constr_list(defns) ] ->

@@ -448,6 +448,20 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
           << fmt::line;
     };
 
+    // Hint search must not compare two units by conversion: a failed comparison
+    // unfolds both units and walks their tables. The unit stays transparent for
+    // the kernel and for reduction. The hint is global because a unit occurs in
+    // goals of files that require its file but do not import it.
+    // - [sl_opacity] is for the hints of the automation.
+    // - [workv4_hyps] is for the local hypotheses that can solve side
+    //   conditions such as [source ⊧ σ].
+    // - [typeclass_instances] is for the ordinary typeclass search.
+    // Print this for each unit, after the end of its section.
+    auto opaque_unit = [&](Formatter &fmt) {
+        fmt << "#[global] Hint Opaque " << interactive_.value_or("source")
+            << " : sl_opacity workv4_hyps typeclass_instances." << fmt::line;
+    };
+
     auto static_and_templates = [&](Formatter &fmt) {
         /* This block generates the following setup:
 
@@ -458,6 +472,7 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
         Definition meta__source : Mtranslation_unit := ... (* templates *)
         Definition source :=
           skylabs.lang.cpp.mparser.tu.with_templates static__source meta__source.
+        #[global] Hint Opaque source : sl_opacity workv4_hyps typeclass_instances.
         (* with --check-types: a type-checking [Goal] *)
         ```
         */
@@ -513,6 +528,7 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
         fmt << "Definition " << interactive_.value_or("source")
             << " := skylabs.lang.cpp.mparser.tu.with_templates " << static_name
             << " " << meta_name << "." << fmt::line;
+        opaque_unit(fmt);
 
         if (check_types_) {
             check_types(fmt, interactive_.value_or("source").c_str());
@@ -551,6 +567,8 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
                 print.output() << "End cpp_prog__" << interactive_.value()
                                << "__." << fmt::line;
             }
+
+            opaque_unit(fmt);
 
             if (check_types_) {
                 check_types(fmt, interactive_.value_or("source").c_str());

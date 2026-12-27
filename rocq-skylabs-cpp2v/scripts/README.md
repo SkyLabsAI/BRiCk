@@ -140,7 +140,8 @@ cpp.prog source flags "-std=c++20" prog cpp:{{
 
 The `environment` attribute names the configuration's extra dependency, not a
 filename, PATH command, or choice of native compiler. It is
-supported only on inline quotations, not `cpp.prog ... defns ...`. Without it,
+supported only on inline quotations, not `cpp.prog ... defns ...`. (The latter
+is internal to the output of cpp2v, and is not a supported API.) Without it,
 the old native invocation is unchanged. With it, mode `n` uses the recorded
 native translator and mode `y` uses Docker. Unknown dependency names, invalid
 configurations, missing tools, and Docker errors never silently select a
