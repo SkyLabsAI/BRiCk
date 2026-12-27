@@ -9,7 +9,7 @@
 Require Import skylabs.prelude.base.
 Require Import skylabs.prelude.addr.
 Require Import skylabs.prelude.numbers.
-Require Import skylabs.lang.cpp.semantics.values.
+Require Import skylabs.lang.cpp.semantics.ptrs.
 
 Module address_sums.
   Definition offset_vaddr : Z -> vaddr -> option vaddr := λ z pa,
