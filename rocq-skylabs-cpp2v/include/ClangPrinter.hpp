@@ -139,6 +139,17 @@ bool realignedDiffer(const clang::ASTContext &ctxt, clang::QualType a,
 std::optional<uint64_t> realignedFieldAlign(const clang::ASTContext &ctxt,
                                             const clang::FieldDecl &field);
 
+// The type that cpp2v prints for the bit-field [field], as a member and in
+// [Ebitfield]: its canonical type. A bit-field has no address, so the
+// alignment of an aligned typedef in its type is not printed. The layout of
+// the record is printed separately.
+clang::QualType bitfieldType(const clang::FieldDecl &field);
+
+// The type that cpp2v prints for the result of the bit-field node [expr]
+// ([Ebf_assign], [Ebf_preinc], [Ebf_if] and the others): its canonical type,
+// like [bitfieldType], unless the type is dependent.
+clang::QualType bitfieldExprType(const clang::Expr &expr);
+
 class ClangPrinter {
 private:
     const clang::CompilerInstance *compiler_;
@@ -362,7 +373,10 @@ public:
     // Types
 
     // Expression type with its value category represented by reference types.
-    fmt::Formatter &printDeclType(CoqPrinter &, const clang::Expr *);
+    // For the result of a bit-field node ([bitfield]), the type is printed
+    // like the bit-field's (see [bitfieldExprType]).
+    fmt::Formatter &printDeclType(CoqPrinter &, const clang::Expr *,
+                                  bool bitfield = false);
 
     /// Print [qt] as the type of a value: without the [Trealigned] that a
     /// realigned typedef at its head would print (see [typedefAlign]), since

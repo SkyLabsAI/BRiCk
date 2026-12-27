@@ -462,9 +462,16 @@ static bool castStartsWithVirtualStep(const CastExpr &ce) {
            !ce.path_empty() && (*ce.path_begin())->isVirtual();
 }
 
+QualType bitfieldExprType(const Expr &expr) {
+    auto ty = expr.getType();
+    if (ty.isNull() || ty->isDependentType())
+        return ty;
+    return ty.getCanonicalType();
+}
+
 fmt::Formatter &ClangPrinter::printDeclType(CoqPrinter &print,
-                                          const Expr *expr) {
-    auto ty = expr->getType();
+                                          const Expr *expr, bool bitfield) {
+    auto ty = bitfield ? bitfieldExprType(*expr) : expr->getType();
     if (ty.isNull())
         return print.output() << "Tauto";
     if (expr->isLValue()) {
@@ -526,24 +533,26 @@ private:
     const ASTContext &ctxt;
     OpaqueNames &names;
 
-    fmt::Formatter &done(const Expr *expr, Done want = Done::T) {
+    // [bitfield]: [expr] is printed as a bit-field node, whose type is
+    // printed like the bit-field's (see [bitfieldExprType]).
+    fmt::Formatter &done(const Expr *expr, Done want = Done::T,
+                         bool bitfield = false) {
         if (want == Done::DT) {
-            cprint.printDeclType(print, expr);
+            cprint.printDeclType(print, expr, bitfield);
         } else {
             if (want & Done::T) {
                 if (expr->getType().isNull())
                     return print.output() << "Tauto";
                 print.output() << fmt::nbsp;
+                auto ty = bitfield ? bitfieldExprType(*expr) : expr->getType();
                 if (cprint.realignedInit == expr)
-                    cprint.printRealignedQualType(print, expr->getType(),
+                    cprint.printRealignedQualType(print, ty,
                                                   cprint.realignedInitAlign,
                                                   loc::of(expr));
                 else if (expr->isPRValue())
-                    cprint.printValueQualType(print, expr->getType(),
-                                              loc::of(expr));
+                    cprint.printValueQualType(print, ty, loc::of(expr));
                 else
-                    cprint.printQualType(print, expr->getType(),
-                                         loc::of(expr));
+                    cprint.printQualType(print, ty, loc::of(expr));
             }
             if (want & Done::O) {
                 print.output() << fmt::nbsp;
@@ -1307,7 +1316,8 @@ public:
             cprint.printExpr(print, expr->getRHS(), names);
         // In templates, the bit-field nodes are not wrapped by the
         // [mparser], so they carry their type like outside templates.
-        done(expr, print.templates() && !lhs_bitfield ? Done::O : Done::T);
+        done(expr, print.templates() && !lhs_bitfield ? Done::O : Done::T,
+             lhs_bitfield);
     }
 
     void printUnaryOperator(const UnaryOperator *expr) {
@@ -1427,7 +1437,8 @@ public:
         }
         cprint.printExpr(print, expr->getSubExpr(), names);
         // See [VisitBinaryOperator] for the type in templates.
-        done(expr, print.templates() && !bitfield ? Done::O : Done::T);
+        done(expr, print.templates() && !bitfield ? Done::O : Done::T,
+             bitfield);
     }
 
     static const FieldDecl *getCaptureField(const CXXRecordDecl *lambda,
@@ -1870,7 +1881,11 @@ public:
             return;
         }
 
+        // A bit-field is not an object: it is read at the type of the
+        // bit-field ([Cl2r_bitfield]), without the alignment of an aligned
+        // typedef (see [bitfieldType]).
         if (expr->getCastKind() == CastKind::CK_LValueToRValue &&
+            !expr->getSubExpr()->refersToBitField() &&
             (realignedObject(expr->getSubExpr()) ||
              realignedUpdate(expr->getSubExpr()) ||
              realignedTypedefHead(ctxt, expr->getSubExpr()->getType()))) {
@@ -2238,7 +2253,7 @@ public:
             print.boolean(expr->isArrow()) << fmt::nbsp;
             cprint.printExpr(print, base, names) << fmt::nbsp;
             print.str(fd->getName()) << fmt::nbsp;
-            cprint.printQualType(print, member->getType(), loc::of(member));
+            cprint.printQualType(print, bitfieldType(*fd), loc::of(member));
             return;
         }
 
@@ -2492,7 +2507,7 @@ public:
         cprint.printExpr(print, expr->getCond(), names);
         arm(expr->getTrueExpr());
         arm(expr->getFalseExpr());
-        done(expr, Done::DT);
+        done(expr, Done::DT, bitfield);
     }
 
     void VisitBinaryConditionalOperator(const BinaryConditionalOperator *expr) {

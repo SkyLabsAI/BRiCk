@@ -21,6 +21,7 @@ Export skylabs.lang.cpp.algebra.cfrac.
 
 Require Export skylabs.lang.cpp.logic.heap_pred.aggregate.
 Require Export skylabs.lang.cpp.logic.heap_pred.any.
+Require Export skylabs.lang.cpp.logic.heap_pred.bitfield.
 Require Export skylabs.lang.cpp.logic.heap_pred.block.
 Require Export skylabs.lang.cpp.logic.heap_pred.everywhere.
 Require Export skylabs.lang.cpp.logic.heap_pred.null.

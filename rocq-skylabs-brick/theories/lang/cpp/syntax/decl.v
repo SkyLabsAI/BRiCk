@@ -71,11 +71,21 @@ Record Member' : Set := mkMember
 ; mem_type : type
 ; mem_mutable : bool
 ; mem_init : option Expr
-; mem_layout : LayoutInfo }.
+; mem_layout : LayoutInfo
+; mem_bitfield : option N
+  (* ^ [Some w] if the member is a bit-field of width [w]. A bit-field is
+     not an object: it has no address, and [offset_of] has no offset for
+     it. An unnamed bit-field has a [field_name.Anon] name. See
+     [bitfield_runs] in translation_unit.v. *) }.
 Notation Member := Member'.
-#[global] Arguments mkMember _ _ _ _ _ : assert.
+#[global] Arguments mkMember _ _ _ _ _ _ : assert.
 #[global] Instance Member_eq_dec : EqDecision Member.
 Proof. solve_decision. Defined.
+
+(** [mem_is_object m] holds if the member [m] is an object, i.e. not a
+    bit-field. *)
+Definition mem_is_object (m : Member) : bool :=
+  if m.(mem_bitfield) is Some _ then false else true.
 
 Record Union' : Set := Build_Union
 { u_fields : list Member

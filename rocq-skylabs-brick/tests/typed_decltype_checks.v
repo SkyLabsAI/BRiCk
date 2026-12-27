@@ -14,7 +14,7 @@ Definition missing_global : name := Nglobal (Nid "missing").
 
 Definition C_struct : Struct :=
   Build_Struct nil
-    (mkMember (Nid "f") Tint false None {| li_offset := 0 |} :: nil)
+    (mkMember (Nid "f") Tint false None {| li_offset := 0 |} None :: nil)
     nil nil (Nscoped C_name Ndtor) true None POD 4 4 nil.
 
 Definition D_struct : Struct :=
