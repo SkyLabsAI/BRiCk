@@ -1881,9 +1881,24 @@ Section with_mem.
     | _ => false
     end.
 
+  (** The other parameters of class type that only the complete machine
+      supports: the unions and the classes with virtual bases that are not
+      trivially destructible. As for [class_param], the argument object is
+      destroyed at the end of the full expression. *)
+  Definition nontriv_param (tu : translation_unit) (t : type) : bool :=
+    match t with
+    | Tnamed cls =>
+        match tu.(types) !! cls with
+        | Some (Gunion u) => negb u.(u_trivially_destructible)
+        | Some (Gvstruct vs) => negb vs.(vs_struct).(s_trivially_destructible)
+        | _ => false
+        end
+    | _ => false
+    end.
+
   (** The parameter types of the calls of the complete machine. *)
   Definition param_ok_c (tu : translation_unit) (t : type) : bool :=
-    param_ok_in tu t || triv_param tu t.
+    param_ok_in tu t || triv_param tu t || nontriv_param tu t.
 
   (** The element type of an array type ([is_array_of]). *)
   Definition array_elem (aty : type) : option type :=
@@ -2188,6 +2203,12 @@ Section with_mem.
     FreeTemps.seqs_rev (omap (fun '(t, p) =>
       if param_ok t || triv_param tu t then Some (FreeTemps.delete None t p) else None)
       (zip ts ps)).
+
+  (** The parameters that the machine destroys when the function returns. The
+      complete machine destroys the parameters whose destructor is not trivial
+      at the end of the full-expression ([KFargcls]). The standard permits both
+      times ([expr.call]); Clang and GCC do the same as the machine. So if such
+      a destructor uses another parameter, that parameter does not exist. *)
   Definition call_ifree_v (tu : translation_unit) (ts : list type) (ps : list ptr)
       : FreeTemps.t :=
     if complete then call_ifree_c tu ts ps else call_ifree ts ps.
@@ -2309,6 +2330,9 @@ Section with_mem.
                         (if triv_param tu ty then
                            Aalloc_obj (Tnamed cls) (fun p =>
                              (Finitialize tu ρ ty p e, KFargobj p :: K))
+                         else if nontriv_param tu ty then
+                           Aalloc_obj (Tnamed cls) (fun p =>
+                             (Finitialize tu ρ ty p e, KFargcls ty p :: K))
                          else Agap)
                 | _ => Agap
                 end
@@ -2342,7 +2366,9 @@ Section with_mem.
         | CallFin vc fty rty ts =>
             match acc_insert acc nil with
             | fp :: ps =>
-                Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+                Atau (Fcall fty fp ps,
+                      KFcall_ret tu vc rty
+                        (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallMFin vc fty fp rty ts =>
@@ -2355,7 +2381,9 @@ Section with_mem.
             end
         | CallGFin vc fty fp rty ts =>
             let ps := acc_insert acc nil in
-            Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+            Atau (Fcall fty fp ps,
+                  KFcall_ret tu vc rty
+                    (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
         | CallVFin vc tq cls fn fty rty ts =>
             match acc_insert acc nil with
             | this :: ps =>
@@ -2367,7 +2395,9 @@ Section with_mem.
             (* The call does not get the object ([dispatch Static]). *)
             match acc_insert acc nil with
             | _ :: ps =>
-                Atau (Fcall fty fp ps, KFcall_ret tu vc rty (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+                Atau (Fcall fty fp ps,
+                      KFcall_ret tu vc rty
+                        (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallCFin fty fp this ts =>
@@ -2375,11 +2405,14 @@ Section with_mem.
                gives only the temporaries ([KFdiscard]). *)
             let ps := acc_insert acc nil in
             Atau (Fcall fty fp (this :: ps),
-                  KFcall_ret tu VCo Tvoid (call_ifree_v tu ts ps) (acc_free acc 1) :: KFdiscard :: K)
+                  KFcall_ret tu VCo Tvoid
+                    (call_ifree_v tu ts ps) (acc_free acc 1) :: KFdiscard :: K)
         | CallIFin fty p ts =>
             match acc_insert acc nil with
             | fp :: ps =>
-                Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+                Atau (Fcall fty fp ps,
+                      KFinit_ret tu p
+                        (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallMIFin fty fp p ts =>
@@ -2399,16 +2432,21 @@ Section with_mem.
         | CallSIFin fty fp p ts =>
             match acc_insert acc nil with
             | _ :: ps =>
-                Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+                Atau (Fcall fty fp ps,
+                      KFinit_ret tu p
+                        (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
         | CallGIFin fty fp p ts =>
             let ps := acc_insert acc nil in
-            Atau (Fcall fty fp ps, KFinit_ret tu p (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+            Atau (Fcall fty fp ps,
+                  KFinit_ret tu p
+                    (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
         | CallVbFin fty cnd this ts cls =>
             let ps := acc_insert acc nil in
             Atau (Fvctor tu cls cnd this ps,
-                  KFvb_call tu cls fty cnd this ps (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+                  KFvb_call tu cls fty cnd this ps
+                    (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
         end
     | it :: post =>
         match eo with
@@ -4159,7 +4197,8 @@ Section with_mem.
                              (map (fun '(t, e) => CIarg t e) (combine ts es)) nil
                              (CallCFin fty (_global cnd) p ts), K)
                       else
-                        (* The complete machine: also the parameters of [triv_param]. *)
+                        (* The complete machine: also the parameters of [triv_param]
+                           and [nontriv_param]. *)
                         Adiff
                           (if bool_decide (length ts = length es) && forallb (param_ok_c tu) ts
                            then
