@@ -134,6 +134,12 @@ Section variants.
     Atau (Fdealloc op t sz q Rdone, KFunwind tu Tint p false FreeTemps.id :: K).
   Proof. reflexivity. Qed.
 
+  Example unwind_va_arg p s :
+    let K := KFtry tu ρ false [Hcatch_all s] :: K in
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFva_arg false Tint :: K) =
+    Atau (Funwind tu Tint p false FreeTemps.id, K).
+  Proof. reflexivity. Qed.
+
   (** Without such a handler, the machine calls <<std::terminate>> and does not
       destroy the variables. *)
   Example unwind_noexcept p free x e s :
@@ -779,6 +785,44 @@ Section variants.
 
   Example init_ref_member_incomplete p e :
     plan_i (Finitialize tu ρ (Tref Tint) p e, K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  (** <<va_arg>>. *)
+  Example va_arg_complete e ty :
+    let e := Ecast Carray2ptr e in
+    plan_c (Feval VCo tu ρ (Eva_arg e ty), K) = Atau (Feval VCo tu ρ e, KFva_arg false ty :: K).
+  Proof. reflexivity. Qed.
+
+  (** The operand is a parameter of type <<va_list>>, thus a pointer. *)
+  Example va_arg_param x t ty :
+    let e := Ecast Cl2r (Evar x (Tptr t)) in
+    plan_c (Feval VCo tu ρ (Eva_arg e ty), K) = Atau (Feval VCo tu ρ e, KFva_arg true ty :: K).
+  Proof. reflexivity. Qed.
+
+  (** A reference to such a parameter: the footnote of C17 7.16/3. *)
+  Example va_arg_reference x t ty :
+    let e := Ecast Cl2r (Evar x (Tref (Tptr t))) in
+    plan_c (Feval VCo tu ρ (Eva_arg e ty), K) = Atau (Feval VCo tu ρ e, KFva_arg false ty :: K).
+  Proof. reflexivity. Qed.
+
+  (** A statement expression is not a function. *)
+  Example call_depth_stmt_expr t vc c f1 f2 :
+    call_depth (KFcall t c :: KFcall_ret tu vc t f1 f2 :: KFstmt_expr :: K) = call_depth K.
+  Proof. reflexivity. Qed.
+
+  (** The type of the last parameter for <<va_start>> before C++26. *)
+  Example va_promoted_ref x : va_promoted (Evar x (Tref Tint)) = Some true.
+  Proof. reflexivity. Qed.
+  Example va_promoted_int x : va_promoted (Evar x Tint) = Some false.
+  Proof. reflexivity. Qed.
+  Example va_promoted_enum x n : va_promoted (Evar x (Tenum n)) = None.
+  Proof. reflexivity. Qed.
+
+  (** A destructor is a running function. *)
+  Example call_depth_dtor cls p : call_depth [KFdtor cls p; KFcall Tint nil] = 2.
+  Proof. reflexivity. Qed.
+
+  Example va_arg_incomplete e ty : plan_i (Feval VCo tu ρ (Eva_arg e ty), K) = Aloop.
   Proof. reflexivity. Qed.
 
   Example ptr2int_complete e ty1 :
