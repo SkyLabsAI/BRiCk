@@ -23,6 +23,18 @@ exception Error of string
 (** Exception raised by [extract] if instruction counts are not included. *)
 exception NoInstr
 
+(** Process-level GC collection counts. Missing counters in older profiles
+    remain [None], rather than being reported as zero. *)
+type gc = {
+  major_collections : int option;
+  minor_collections : int option;
+}
+
+(** [extract_gc o] reads the process-level collection counts from a Rocq
+    [-profile] trace, independently of instruction-count availability. Raises
+    [Error] on malformed traces or invalid counters. *)
+val extract_gc : JSON.t -> gc
+
 (** [extract o] extracts per-command profiling data from the given JSON object
     [o], assumed to have been produced by running "rocq" with "-profile". Note
     that the exception [Error(_)] is raised if the object is not recognised as

@@ -1,0 +1,9 @@
+(rule
+ (alias runtest)
+ (deps
+  run.sh
+  (:wrapper ../../bin/rocq_perf.exe)
+  (:globfs ../../bin/glob_fs.exe)
+  (:extract ../../scripts/extract-all.sh))
+ (action
+  (run bash %{dep:run.sh} %{wrapper} %{globfs} %{extract})))
