@@ -53,6 +53,7 @@ The complete machine models these gaps of the incomplete machine (search
 - constructors and methods with a compiler-provided body;
 - aggregates with bases ([KFagg_ident]);
 - the builtin functions of [builtin_decode];
+- variadic functions ([va_call]) and <<va_list>> ([va_op]);
 - string literals ([Estring]) as glvalues and as initializers of arrays;
 - <<return>> where the copy can be elided ([Sreturn_nrvo]), without the
   elision;
@@ -89,8 +90,8 @@ The complete machine models these gaps of the incomplete machine (search
   and new-expressions, and <<noexcept>> ([plan_unwind], [plan_handlers]).
 
 The complete machine stops ([Aunsupported]) at the other gaps (search [Agap]
-and [Fgap]). The largest are: variadic functions, the call of
-<<std::terminate>> ([Fterminate]), the exceptions that leave the
+and [Fgap]). The largest are: the call of <<std::terminate>>
+([Fterminate]), the exceptions that leave the
 construction of a class with virtual bases or of a union, handlers for a
 class with virtual bases, some handlers whose type contains the type of a
 function ([has_fn_type]), exceptions with compiler flags that turn them off
@@ -299,6 +300,29 @@ Variant end_new_mode : Set :=
      storage of the array at [p]. The record stays, but a delete-expression
      for the array is undefined behavior ([expr.delete]/2). *)
 
+(** The operations on the variable arguments of a call ([varargsR]) and on
+    the objects of type <<va_list>>. [d] is the number of the running
+    functions ([call_depth]): the memory uses it for the rules on the
+    function that uses a <<va_list>> ([cstdarg.syn], C17 7.16). *)
+Variant va_op : Type :=
+| VAalloc (va : list (type * ptr))
+  (* ^^ the variable arguments [va] of a new call; the result is a pointer
+     to them *)
+| VAfree (p : ptr)
+| VAlist
+  (* ^^ a new object of type <<va_list>>, with an indeterminate value; the
+     result is a pointer to it *)
+| VAunlist (p : ptr)       (* the end of a <<va_list>> object *)
+| VAstart (d : nat) (ap va : ptr)
+| VAarg (d : nat) (param : bool) (ap : ptr) (ty : type)
+  (* ^^ the result is the value of the next argument. [param]: the operand of
+     <<va_arg>> is a parameter of type <<va_list>>, thus a pointer to the
+     object of the caller. After that, the caller can only call <<va_end>>
+     (C17 7.16/3). This rule is not for a function that gets a pointer to a
+     <<va_list>> (the footnote there). *)
+| VAcopy (d : nat) (dst src : ptr)
+| VAend (d : nat) (ap : ptr).
+
 Class MachineMem : Type :=
 { mem : Type
 ; mem_load : genv -> mem -> Rtype -> ptr -> val -> Prop
@@ -339,7 +363,8 @@ Class MachineMem : Type :=
 ; mem_vbases : genv -> mem -> globname -> ptr -> list (globname * ptr) -> mem -> Prop
 ; mem_vbase : genv -> mem -> globname -> globname -> ptr -> ptr -> Prop
 ; mem_vb_identity : genv -> mem -> bool -> globname -> ptr -> mem -> Prop
-; mem_vphase : genv -> mem -> globname -> globname -> ptr -> ptr -> Prop }.
+; mem_vphase : genv -> mem -> globname -> globname -> ptr -> ptr -> Prop
+; mem_va : genv -> mem -> va_op -> val -> mem -> Prop }.
 
 (** ** The two variants of the machine *)
 
@@ -371,7 +396,9 @@ Variant builtin_op : Set :=
 | BOmem (f : mem_fn)
   (* ^^ a function of the C library on the bytes of objects: a step on the
      memory ([Amem_fn]) *)
-| BOconst (z : Z).         (* the result is the integer [z] *)
+| BOconst (z : Z)          (* the result is the integer [z] *)
+| BOva_end                 (* <<va_end>> ([VAend]) *)
+| BOva_copy.               (* <<va_copy>> ([VAcopy]) *)
 
 Definition builtin_decode (b : BuiltinFn) : option builtin_op :=
   let named (s : BuiltinFn) := bool_decide (b = s) in
@@ -404,6 +431,8 @@ Definition builtin_decode (b : BuiltinFn) : option builtin_op :=
   else if named "operator delete[](sized)"%pstring then Some (BOdealloc AKnew_array true)
   else if named "free"%pstring || named "__builtin_free"%pstring then Some (BOdealloc AKmalloc false)
   else if named "operator new(placement)"%pstring then Some BOsecond
+  else if named "__builtin_va_end"%pstring then Some BOva_end
+  else if named "__builtin_va_copy"%pstring then Some BOva_copy
   else if named "memcpy"%pstring || named "__builtin_memcpy"%pstring then Some (BOmem MFmemcpy)
   else if named "memmove"%pstring || named "__builtin_memmove"%pstring then Some (BOmem MFmemmove)
   else if named "memset"%pstring || named "__builtin_memset"%pstring then Some (BOmem MFmemset)
@@ -491,7 +520,7 @@ Variant call_item : Type :=
 (** The data for the end of a function call: the mode of the call, the type
     of the function, the type of the call expression, and the parameter
     types. *)
-Variant call_fin : Type :=
+Inductive call_fin : Type :=
 | CallFin (vc : vcat) (fty : type) (rty : type) (ts : list type)
 | CallMFin (vc : vcat) (fty : type) (fp : ptr) (rty : type) (ts : list type)
   (* ^^ a member call of the code at [fp]: the first item is the object *)
@@ -505,6 +534,9 @@ Variant call_fin : Type :=
 | CallSFin (vc : vcat) (fty : type) (fp : ptr) (rty : type) (ts : list type)
   (* ^^ a static member function called through an object ([dispatch
      Static]): the first item is the object, which the call does not get *)
+| CallVa (vts : list type) (fin : call_fin)
+  (* ^^ the call [fin] of a variadic function: the last items are the
+     variable arguments, of the types [vts] *)
 | CallCFin (fty : type) (fp : ptr) (this : ptr) (ts : list type)
   (* ^^ a constructor call ([wp_init_constructor]) of the code at [fp] for
      the object at [this]: each item is an argument *)
@@ -963,6 +995,14 @@ Inductive frame : Type :=
 | KFswitch_body
   (* ^^ after the body of a <<switch>>: [Break] becomes [Normal] ([Kswitch]) *)
 (* functions *)
+| KFva_start (va : ptr)
+  (* ^^ <<va_start>>: the operand gives a pointer to the <<va_list>> *)
+| KFva_arg (param : bool) (ty : type)
+  (* ^^ <<va_arg>> at the type [ty] ([Eva_arg]); [param] is as in [VAarg] *)
+| KFstmt_expr
+  (* ^^ under the frame [KFcall_ret] of a statement expression ([Estmt]): its
+     [KFcall] is not the call of a function ([call_depth]). Only the complete
+     machine makes this frame. *)
 | KFcall (ret : type) (consts : list (ptr * decltype))
   (* ^^ after the body of a function: the <<const>> parameters [consts]
      become mutable again *)
@@ -1271,6 +1311,7 @@ Section with_mem.
   | Amem_fn (f : mem_fn) (vs : list val) (k : val -> cfg)
   | Avbases (cls : globname) (p : ptr) (k : list (globname * ptr) -> cfg)
   | Avb_ident (enter : bool) (cls : globname) (p : ptr) (c' : cfg)
+  | Ava (op : va_op) (k : val -> cfg)
   | Aassume (φ : Prop) (c : cfg)
   | Acheck (φ : Prop) (c : cfg)
   | Aloop
@@ -2224,6 +2265,91 @@ Section with_mem.
       : FreeTemps.t :=
     if complete then call_ifree_c tu ts ps else call_ifree ts ps.
 
+  (** The type <<va_list>> of the x86-64 ABI, as cpp2v prints it. *)
+  Definition is_va_list (ty : type) : bool :=
+    match drop_qualifiers ty with
+    | Tarray (Tnamed (Nglobal (Nid s))) 1 => bool_decide (s = "__va_list_tag"%pstring)
+    | _ => false
+    end.
+
+  (** The initializer that cpp2v prints for the declaration <<va_list ap;>>:
+      a default constructor without effect. *)
+  Definition va_default_init (e : Expr) : bool :=
+    if e is Econstructor _ nil _ then true else false.
+
+  (** The number of the running functions. A destructor is a function, but
+      its frame is not [KFcall]. A statement expression is not a function
+      ([KFstmt_expr]). During the initialization of the virtual
+      bases, the number does not count the running constructor yet, and
+      during the destruction of the members, it does not count the running
+      destructor. *)
+  Fixpoint call_depth (K : list frame) : nat :=
+    match K with
+    | nil => 0
+    | KFcall _ _ :: KFcall_ret _ _ _ _ _ :: KFstmt_expr :: K => call_depth K
+    | (KFcall _ _ | KFdtor _ _ | KFdtor_union _ _ | KFvdtor _ _) :: K => S (call_depth K)
+    | _ :: K => call_depth K
+    end.
+
+  (** The call of a variadic function with the parameter types [ts] and the
+      arguments [es] ([setup_args]): the items of the arguments, and the end
+      of the call. *)
+  Definition va_call (tu : translation_unit) (ts : list type) (es : list Expr)
+      : option (list call_item * (call_fin -> call_fin)) :=
+    let vts := (fun e => drop_qualifiers (type_of e)) <$> skipn (length ts) es in
+    if bool_decide (length ts <= length es)%nat && forallb (param_ok_c tu) (ts ++ vts) then
+      Some ((fun '(t, e) => CIarg t e) <$> combine (ts ++ vts) es, CallVa vts)
+    else None.
+
+  (** The builtin function <<va_start>>. *)
+  Definition is_va_start (tu : translation_unit) (f : Expr) : bool :=
+    match f with
+    | Ecast (Cbuiltin2fun _) (Eglobal n _) =>
+        match tu.(symbols) !! n with
+        | Some (Ofunction f) =>
+            match f.(f_body) with
+            | Some (Builtin b) => bool_decide (b = "__builtin_va_start"%pstring)
+            | _ => false
+            end
+        | _ => false
+        end
+    | _ => false
+    end.
+
+  (** The last parameter of a variadic function, for <<va_start>> before
+      C++26: [Some true] if its type is a reference, or if an argument for
+      the ellipsis would have another type ([expr.call], [conv.prom],
+      [conv.fpprom], [conv.ptr]). Then the behavior of <<va_start>> is
+      undefined ([cstdarg.syn]/1 of C++23). [None]: an enumeration type. The
+      AST does not tell if the enumeration is scoped. *)
+  Definition va_promoted (e : Expr) : option bool :=
+    match (if e is Evar _ t then t else type_of e) with
+    | Tref _ | Trv_ref _ => Some true
+    | t =>
+        match drop_qualifiers t with
+        | Tbool | Tchar_ _ | Tnum (int_rank.Ichar | int_rank.Ishort) _
+        | Tfloat_ float_type.Ffloat | Tnullptr => Some true
+        | Tenum _ => None
+        | _ => Some false
+        end
+    end.
+
+  (** <<va_start>> in a function with the region [ρ]. The machine does not
+      evaluate the second operand. *)
+  Definition plan_va_start (tu : translation_unit) (ρ : region) (es : list Expr)
+      (K : list frame) : action :=
+    match es , get_va ρ with
+    | ap :: last , Some va =>
+        (* C++26 ignores the second argument ([cstdarg.syn]/1). *)
+        match (if lang_version.le lang_version.Cpp26 (language_version tu) then Some false
+               else if last is [last] then va_promoted last else None) with
+        | Some true => Ava (VAstart 0 nullptr nullptr) (fun _ => (Fgap, K))
+        | Some false => Atau (Feval VCo tu ρ ap, KFva_start va :: K)
+        | None => Agap
+        end
+    | _ , _ => Agap
+    end.
+
   (** The machine supports the calls of functions of definite arity with
       scalar parameters. The machine loops on other calls. *)
   Definition plan_ecall (vc : vcat) (tu : translation_unit) (ρ : region) (f : Expr)
@@ -2253,7 +2379,17 @@ Section with_mem.
                        Atau (Fargs (evaluation_order.order_of (language_version tu) OOCall)
                                tu ρ items nil (CallFin vc fty rty ft.(ft_params)), K)
                      else Agap)
-            | Ar_Variadic => Agap
+            (* The complete machine: [va_call]. *)
+            | Ar_Variadic =>
+                Adiff
+                  (if is_va_start tu f then plan_va_start tu ρ es K else
+                   match va_call tu ft.(ft_params) es with
+                   | Some (its, va) =>
+                       Atau (Fargs (evaluation_order.order_of (language_version tu) OOCall)
+                               tu ρ (CIfun f :: its) nil
+                               (va (CallFin vc fty rty ft.(ft_params))), K)
+                   | None => Agap
+                   end)
             end
         | None => Agap
         end
@@ -2304,7 +2440,13 @@ Section with_mem.
                   Some (Fargs (evaluation_order.order_of (language_version tu) OOCall)
                           tu ρ items nil (CallIFin fty p ft.(ft_params)))
                 else None
-            | Ar_Variadic => None
+            | Ar_Variadic =>
+                match va_call tu ft.(ft_params) es with
+                | Some (its, va) =>
+                    Some (Fargs (evaluation_order.order_of (language_version tu) OOCall)
+                            tu ρ (CIfun f :: its) nil (va (CallIFin fty p ft.(ft_params))))
+                | None => None
+                end
             end
         | None => None
         end
@@ -2411,6 +2553,26 @@ Section with_mem.
                         (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
             | nil => Astuck
             end
+        | CallVa vts fin =>
+            (* The machine puts the variable arguments in one object
+               ([varargsR]): its location is the last argument of the call
+               ([wp_args]). They stay to the end of the full-expression, as
+               temporary objects. *)
+            let ps := acc_insert acc nil in
+            let n := (length ps - length vts)%nat in
+            let va := combine vts (skipn n ps) in
+            Adiff
+              (Ava (VAalloc va) (fun v =>
+                 match v with
+                 | Vptr q =>
+                     (Fargs eo tu ρ nil
+                        ((0%nat, q, FreeTemps.delete_va
+                                      (filter (fun tp => ~~ (class_param tu tp.1 ||
+                                                             nontriv_param tu tp.1)) va) q >*>
+                                    acc_free acc 1) ::
+                         ((fun p => (0%nat, p, FreeTemps.id)) <$> rev (firstn n ps))) fin, K)
+                 | _ => (Fgap, K)
+                 end))
         | CallCFin fty fp this ts =>
             (* A constructor returns a <<void>> object; the initialization
                gives only the temporaries ([KFdiscard]). *)
@@ -2855,7 +3017,14 @@ Section with_mem.
                      Atau (Fargs eo tu ρ items nil
                              (CallMFin vc (Tmember_func this_ty fty) fp rty ft.(ft_params)), K)
                    else Agap)
-          | Ar_Variadic => Agap
+          | Ar_Variadic =>
+              Adiff
+                (match va_call tu ft.(ft_params) es with
+                 | Some (its, va) =>
+                     Atau (Fargs eo tu ρ (CIobj arrow obj :: its) nil
+                             (va (CallMFin vc (Tmember_func this_ty fty) fp rty ft.(ft_params))), K)
+                 | None => Agap
+                 end)
           end
       | None => Agap
       end.
@@ -2900,7 +3069,14 @@ Section with_mem.
                                                           (combine ft.(ft_params) es) in
                      Atau (Fargs eo tu ρ items nil (fin ft.(ft_params)), K)
                    else Agap)
-          | Ar_Variadic => Agap
+          | Ar_Variadic =>
+              Adiff
+                (match va_call tu ft.(ft_params) es with
+                 | Some (its, va) =>
+                     Atau (Fargs eo tu ρ (CIobj arrow obj :: its) nil
+                             (va (fin ft.(ft_params))), K)
+                 | None => Agap
+                 end)
           end
       | None => Agap
       end.
@@ -2979,7 +3155,14 @@ Section with_mem.
                          Atau (Fargs eo tu ρ (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es))
                                  nil (CallGFin vc fty (_global (resolve:=σ) fn) rty ft.(ft_params)), K)
                        else Agap)
-              | Ar_Variadic => Agap
+              | Ar_Variadic =>
+                  Adiff
+                    (match va_call tu ft.(ft_params) es with
+                     | Some (its, va) =>
+                         Atau (Fargs eo tu ρ its nil
+                                 (va (CallGFin vc fty (_global (resolve:=σ) fn) rty ft.(ft_params))), K)
+                     | None => Agap
+                     end)
               end
           | None => Agap
           end
@@ -3411,6 +3594,15 @@ Section with_mem.
             end
           else Agap
       | Ecall f es => plan_ecall VCo tu ρ f es (type_of (Ecall f es)) K
+      (* The complete machine: <<va_arg>>. *)
+      | Eva_arg e ty =>
+          (* A variable of pointer type, not a reference: a parameter that the
+             function declares with the type <<va_list>>. *)
+          let param := match e with
+                       | Ecast Cl2r (Evar _ t) => if drop_qualifiers t is Tptr _ then true else false
+                       | _ => false
+                       end in
+          Adiff (Atau (Feval VCo tu ρ e, KFva_arg param ty :: K))
       | Epostinc e ty => plan_incdec tu ρ Badd e false K
       | Epostdec e ty => plan_incdec tu ρ Bsub e false K
       | Emember_ignore arrow obj e => plan_ignore VCo tu ρ arrow obj e K
@@ -3515,7 +3707,7 @@ Section with_mem.
             (if negb (stmt_stays false false s) then Agap else
              let run (body : Stmt) :=
                Atau (Fexec tu (region_ret ty ρ) body,
-                     KFcall ty nil :: KFcall_ret tu VCo ty 1 1 :: K) in
+                     KFcall ty nil :: KFcall_ret tu VCo ty 1 1 :: KFstmt_expr :: K) in
              if bool_decide (drop_qualifiers ty = Tvoid) then run s else
              match s with
              | Sseq ss =>
@@ -4223,6 +4415,15 @@ Section with_mem.
                                   (map (fun '(t, e) => CIarg t e) (combine ts es)) nil
                                   (CallCFin fty (_global cnd) p ts), K)
                            else Agap)
+                  | Some (ts, Ar_Variadic) =>
+                      Adiff
+                        (match va_call tu ts es with
+                         | Some (its, va) =>
+                             Aclaim_obj (Tnamed cls) p
+                               (Fargs evaluation_order.nd tu ρ its nil
+                                  (va (CallCFin fty (_global cnd) p ts)), K)
+                         | None => Agap
+                         end)
                   | _ => Agap
                   end
               | _ => Agap
@@ -4424,7 +4625,14 @@ Section with_mem.
                              Atau (Fargs eo tu ρ (map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es))
                                      nil (CallGIFin fty (_global (resolve:=σ) fn) p ft.(ft_params)), K)
                            else Agap)
-                  | Ar_Variadic => Agap
+                  | Ar_Variadic =>
+                      Adiff
+                        (match va_call tu ft.(ft_params) es with
+                         | Some (its, va) =>
+                             Atau (Fargs eo tu ρ its nil
+                                     (va (CallGIFin fty (_global (resolve:=σ) fn) p ft.(ft_params))), K)
+                         | None => Agap
+                         end)
                   end
               | None => Agap
               end
@@ -4535,13 +4743,20 @@ Section with_mem.
                   else
                     (* The complete machine: elements that are not scalar
                        objects. *)
-                    Adiff (Atau (Ffree tu (arr_frees ety sz p), K))
+                    Adiff
+                      (if is_va_list qty then Ava (VAunlist p) (fun _ => (Fret Rdone, K))
+                       else Atau (Ffree tu (arr_frees ety sz p), K))
               (* A reference ([wp_destroy_val]): the machine frees its storage. *)
               | Tref t | Trv_ref t => Afree (Tref (erase_qualifiers t)) p (Fret Rdone, K)
               | _ => plan_destroy tu qty p K
               end
           end
-      | FreeTemps.delete_va _ _ => Agap
+      (* The complete machine: the group of the variable arguments of a call,
+         then the arguments. *)
+      | FreeTemps.delete_va va p =>
+          Adiff
+            (Ava (VAfree p) (fun _ =>
+               (Ffree tu (FreeTemps.seqs_rev ((fun '(t, q) => FreeTemps.delete None t q) <$> va)), K)))
       | FreeTemps.release _ _ _ => Agap
       end.
 
@@ -4560,6 +4775,15 @@ Section with_mem.
           Adiff
             (match decompose_type qty , init with
              | (_, Tarray ety sz) , Some e =>
+                 (* A <<va_list>>: its value is indeterminate. *)
+                 if is_va_list qty then
+                   if negb (va_default_init e) then Agap else
+                   Ava VAlist (fun v =>
+                     match v with
+                     | Vptr p => (Fret (Renv (Rbind x p ρ) (FreeTemps.delete (Some x) qty p)), K)
+                     | _ => (Fgap, K)
+                     end)
+                 else
                  if bool_decide (0 < sz)%N then
                    Aalloc_array (erase_qualifiers ety) sz (fun p =>
                      let ρ' := Rbind x p ρ in
@@ -4685,7 +4909,7 @@ Section with_mem.
       | Bvar x ty init :: ds =>
           Atau (Fdecl tu ρi (Dvar x ty (Some init)), KFbvar tu ρi x ds ρ free :: K)
       | Bbind x ty init :: ds =>
-          match ref_type ty with
+          match (if complete then ref_type ty else None) with
           (* A member of reference type: an expression that uses the name
              [x] loads a reference ([Evar] at a reference type). Thus the
              machine declares a reference to the glvalue. *)
@@ -5085,6 +5309,11 @@ Section with_mem.
           Atau (Fret (Rval (Vptr pobj) (free' >*> free)), K)
       (* The binding of a reference to an invalid location is undefined
          behavior (no step). *)
+      | KFstmt_expr , _ => Adiff (Atau (Fret r, K))
+      | KFva_start va , Rval (Vptr ap) free =>
+          Ava (VAstart (call_depth K) ap va) (fun _ => (Fret (Rval Vvoid free), K))
+      | KFva_arg param ty , Rval (Vptr ap) free =>
+          Ava (VAarg (call_depth K) param ap ty) (fun v => (Fret (Rval v free), K))
       | KFinit_ref ty p , Rloc p' free =>
           Amem (fun m c' => mem_ref σ m ty p' /\
                             c' = (Fret (Rval (Vptr p') free), KFinit_store (Tref ty) false p :: K))
@@ -5566,7 +5795,6 @@ Section with_mem.
       | _ => op
       end.
 
-    (** This follows [bind_vars], without the variadic functions. *)
     (** The binding of the parameters ([bind_vars] in [logic/func.v]). A
         <<const>> parameter becomes constant. The list [consts] has the
         <<const>> parameters in the reverse order. *)
@@ -5700,13 +5928,13 @@ Section with_mem.
         [thisp], for the complete machine: a class of [struct_ok_c], without
         delegation. *)
     Definition ctor_focus_c (c : Ctor) (ib : list Initializer * Stmt) (thisp : ptr)
-        (args : list ptr) (st : Struct) : focus :=
+        (args : list ptr) (va : option ptr) (st : Struct) : focus :=
       if struct_ok_c st then
         match ctor_items ib.1 st ,
               List.find (fun i => bool_decide (i.(init_path) = InitThis)) ib.1 with
         | Some items , None =>
             Fopen c.(c_class) thisp
-              (Fcbind c.(c_params) args (Remp (Some thisp) None Tvoid) nil
+              (Fcbind c.(c_params) args (Remp (Some thisp) va Tvoid) nil
                  c.(c_class) thisp items ib.2)
         | _ , _ => Fgap
         end
@@ -5745,10 +5973,10 @@ Section with_mem.
         active member is the member of the initializer; without an
         initializer, no member is active. *)
     Definition union_ctor_focus (c : Ctor) (ib : list Initializer * Stmt) (thisp : ptr)
-        (args : list ptr) (u : decl.Union) : focus :=
+        (args : list ptr) (va : option ptr) (u : decl.Union) : focus :=
       let start (oi : option nat) (items : list init_item) : focus :=
         Fopen_union c.(c_class) oi thisp
-          (Fcbind c.(c_params) args (Remp (Some thisp) None Tvoid) nil
+          (Fcbind c.(c_params) args (Remp (Some thisp) va Tvoid) nil
              c.(c_class) thisp items ib.2) in
       match ib.1 with
       | nil => start None nil
@@ -5762,6 +5990,14 @@ Section with_mem.
           | _ => Fgap
           end
       | _ => Fgap
+      end.
+
+    (** The arguments of a variadic function: the parameters, then the
+        location of the variable arguments ([bind_vars]). *)
+    Definition va_split (args : list ptr) (f : list ptr -> ptr -> focus) : focus :=
+      match rev args with
+      | va :: args => f (rev args) va
+      | nil => Fgap
       end.
 
     Definition enter_code (o : ObjValue) (args : list ptr) (K : list frame) : cfg :=
@@ -5786,6 +6022,10 @@ Section with_mem.
                           else Fgap
                       | None => Fgap
                       end
+                  | Some (Impl body) , Ar_Variadic =>
+                      va_split args (fun args va =>
+                        Fbind f.(f_params) args (Remp None (Some va) f.(f_return)) nil body
+                          f.(f_return))
                   | _ , _ => Fgap
                   end), K)
           end
@@ -5801,6 +6041,10 @@ Section with_mem.
                   | Some (CompilerProvided body) , Ar_Definite , thisp :: args =>
                       Fbind m.(m_params) args (Remp (Some thisp) None m.(m_return)) nil body
                         m.(m_return)
+                  | Some (UserDefined body) , Ar_Variadic , thisp :: args =>
+                      va_split args (fun args va =>
+                        Fbind m.(m_params) args (Remp (Some thisp) (Some va) m.(m_return)) nil body
+                          m.(m_return))
                   (* A defaulted copy or move assignment operator of a union
                      ([wp_method]). *)
                   | Some Defaulted , Ar_Definite , [thisp; srcp] =>
@@ -5827,7 +6071,7 @@ Section with_mem.
                         c.(c_class) thisp items ib.2), K)
               | _ , _ , _ =>
                   (* The complete machine: a class of [struct_ok_c]. *)
-                  (Fdiff (ctor_focus_c c ib thisp args st), K)
+                  (Fdiff (ctor_focus_c c ib thisp args None st), K)
               end
           | _ , _ , _ , _ =>
               (* The complete machine: a compiler-provided body runs as a
@@ -5835,11 +6079,15 @@ Section with_mem.
               (Fdiff
                  (match c.(c_body) , c.(c_arity) , args , (genv_tu σ).(types) !! c.(c_class) with
                   | Some (CompilerProvided ib) , Ar_Definite , thisp :: args , Some (Gstruct st) =>
-                      ctor_focus_c c ib thisp args st
+                      ctor_focus_c c ib thisp args None st
+                  | Some (UserDefined ib) , Ar_Variadic , thisp :: args , Some (Gstruct st) =>
+                      va_split args (fun args va => ctor_focus_c c ib thisp args (Some va) st)
                   (* A constructor of a union ([wp_ctor]). *)
                   | Some (UserDefined ib | CompilerProvided ib) , Ar_Definite , thisp :: args ,
                     Some (Gunion u) =>
-                      union_ctor_focus c ib thisp args u
+                      union_ctor_focus c ib thisp args None u
+                  | Some (UserDefined ib) , Ar_Variadic , thisp :: args , Some (Gunion u) =>
+                      va_split args (fun args va => union_ctor_focus c ib thisp args (Some va) u)
                   (* A defaulted copy or move constructor of a union. *)
                   | Some Defaulted , Ar_Definite , [thisp; srcp] , Some (Gunion _) =>
                       Fucopy_ref c.(c_class) srcp thisp false
@@ -6531,6 +6779,7 @@ Section with_mem.
       | KFinit_cond _ _ _ _ _ _ _ | KFexpr _ | KFif _ _ _ _ _ | KFseq _ _ _ | KFdecl_block _ _
       | KFloop _ _ _ | KFdo _ _ _ | KFfor _ _ _ | KFfor_decl _ _ _ _ | KFswitch _ _ _ _
       | KFswitch_sel _ _ _ _ _ | KFswitch_body | KFlabels _ _ _ _
+      | KFva_start _ | KFva_arg _ _ | KFstmt_expr
       | KFcallee _ _ | KFmutables _ | KFfunptr | KFthis _ | KFnew _ _ _ _ | KFdelete _ _ _ _ | KFdelete_arr _ _ _ _
       | KFnew_bound _ _ _ _ _ _ _ _ | KFbindings _ _ _ | KFptr2int _ _ | KFvbcast _ _ _ _
       | KFarrloop_src _ _ _ _ _ _ _ _ => next FreeTemps.id
@@ -6719,6 +6968,11 @@ Section with_mem.
                     | true , _ => Agap
                     end
               | BOdealloc _ _ , _ => Agap
+              | BOva_end , [Vptr ap] =>
+                  Ava (VAend (call_depth K) ap) (fun _ => (Fbuiltin_res rty Vundef, K))
+              | BOva_copy , [Vptr dst; Vptr src] =>
+                  Ava (VAcopy (call_depth K) dst src) (fun _ => (Fbuiltin_res rty Vundef, K))
+              | (BOva_end | BOva_copy) , _ => Agap
               | BOmem f , args => Amem_fn f args (fun v => (Fbuiltin_res rty v, K))
               | _ , _ =>
                   Apure (fun c' => exists v,
@@ -6892,6 +7146,7 @@ Section with_mem.
       | Amem_fn f vs k => exists v, mem_fn_run σ m f vs v m' /\ c' = k v
       | Avbases cls p k => exists vps, mem_vbases σ m cls p vps m' /\ c' = k vps
       | Avb_ident enter cls p c1 => mem_vb_identity σ m enter cls p m' /\ c' = c1
+      | Ava op k => exists v, mem_va σ m op v m' /\ c' = k v
       | Aassume φ c1 => (φ /\ c' = c1 /\ m' = m) \/ (~ φ /\ c' = c /\ m' = m)
       | Acheck φ c1 =>
           (φ /\ c' = c1 /\ m' = m) \/ (~ φ /\ c' = (Funsupported, c1.2) /\ m' = m)
