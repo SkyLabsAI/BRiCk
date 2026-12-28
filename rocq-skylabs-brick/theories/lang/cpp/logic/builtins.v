@@ -187,6 +187,25 @@ Section wp_builtin.
       |-- wp_builtin "__builtin_addressof" (Tfunction (Tptr ty) (Tref ty :: nil))
           (Vref p :: nil) Q.
 
+  (** <<__builtin_is_constant_evaluated()>> is <<true>> in a manifestly
+      constant-evaluated expression, and in each function that such an
+      expression calls. In any other evaluation it is <<false>>.
+      https://eel.is/c++draft/meta.const.eval
+      https://eel.is/c++draft/expr.const.defns
+
+      A proof must cover both results. A rule that gives <<false>> is unsound:
+      <<
+      constexpr int f() { return __builtin_is_constant_evaluated() ? 13 : 17; }
+      int g() { return f(); }                // 17
+      int h() { const int n = f(); return n; } // 13
+      >>
+      The initializer of <<n>> is constant-evaluated, because <<n>> is usable in
+      constant expressions. cpp2v prints it as the call <<f()>>, the same as in
+      <<g>>, and the proof of <<f>> is for all callers. *)
+  Axiom wp_is_constant_evaluated : forall Q,
+      (Forall b : bool, Q (Vbool b))
+      |-- wp_builtin "__builtin_is_constant_evaluated" (Tfunction Tbool nil) nil Q.
+
 End wp_builtin.
 End BUILTINS_BASE.
 

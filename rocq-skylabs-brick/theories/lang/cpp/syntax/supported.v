@@ -262,6 +262,7 @@ Section with_monad.
   Definition known_builtin (b : BuiltinFn) : bool :=
     bool_decide (b ∈ [ "__builtin_unreachable"; "__builtin_trap"; "__builtin_expect"
       ; "move"; "forward"; "__builtin_launder"; "__builtin_addressof"
+      ; "__builtin_is_constant_evaluated"
       ; "__builtin_ffs"; "__builtin_ffsl"; "__builtin_ffsll"
       ; "__builtin_ctz"; "__builtin_ctzl"; "__builtin_ctzll"
       ; "__builtin_clz"; "__builtin_clzl"; "__builtin_clzll"
@@ -272,7 +273,10 @@ Section with_monad.
       declared is harmless; atomics, for instance, are called through
       [Eatomic]. *)
   Definition builtin (b : BuiltinFn) : M :=
-    if known_builtin b then OK else FAIL (PrimString.cat "builtin without semantics: " b).
+    if bool_decide (b = "__builtin_is_constant_evaluated"%pstring)
+    then PARTIAL "__builtin_is_constant_evaluated: a proof must cover both results"
+    else if known_builtin b then OK
+    else FAIL (PrimString.cat "builtin without semantics: " b).
 
   (** Ordinary calls to a library function that clang treats as builtin [b]
       (e.g. <<memcpy>>, <<strlen>>): the caller assumes its spec, as for any

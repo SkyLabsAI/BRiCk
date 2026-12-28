@@ -48,6 +48,9 @@
         ("off_element()"%pstring, "unsupported"%pstring,
          ["OffsetOfExpr"%pstring], [], [], []);
         ("addressof(O&)"%pstring, "supported"%pstring, [], [], [], []);
+        ("constant_evaluated()"%pstring, "partial"%pstring, [],
+         ["__builtin_is_constant_evaluated: a proof must cover both results"%pstring],
+         [], []);
         ("label_only()"%pstring, "supported"%pstring, [], [], [], []);
         ("local_label()"%pstring, "unsupported"%pstring,
          ["GNU local label (__label__)"%pstring;
@@ -106,6 +109,7 @@
         ("__atomic_store"%pstring, "supported"%pstring);
         ("__atomic_test_and_set"%pstring, "supported"%pstring);
         ("__builtin_addressof"%pstring, "supported"%pstring);
+        ("__builtin_is_constant_evaluated"%pstring, "supported"%pstring);
         ("__builtin_memcpy"%pstring, "supported"%pstring);
         ("__builtin_strcmp"%pstring, "supported"%pstring);
         ("_setjmp"%pstring, "supported"%pstring);
@@ -120,6 +124,7 @@
         ("call_local_label_tmpl()"%pstring, "supported"%pstring);
         ("call_member(S&, int( S::*)())"%pstring, "unsupported"%pstring);
         ("calls_setjmp()"%pstring, "unsupported"%pstring);
+        ("constant_evaluated()"%pstring, "partial"%pstring);
         ("direct_memcpy(char*, const char*)"%pstring, "unsupported"%pstring);
         ("direct_undeclared(const char*, const char*)"%pstring,
          "unsupported"%pstring);
