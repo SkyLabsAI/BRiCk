@@ -187,15 +187,56 @@ types.
   $ grep -o '"index_over" ((Tptr Tint) :: nil)' over_17_cpp.v
   "index_over" ((Tptr Tint) :: nil)
 
+The compilers do not always use the alignment of the typedef for a temporary, so
+cpp2v prints the natural one, and a no-op cast of the temporary to the reference
+type asks for a proof of the alignment. So each reference to a Trealigned type in
+the arguments below is the target of a check.
+
+  $ check_cpp2v over_temps.cpp
+  cpp2v -v -check-types -o over_temps_17_cpp.v over_temps.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $TESTCASE_ROOT/over_temps.cpp:22:27: warning: passing 4-byte aligned argument to 64-byte aligned parameter 1 of 'lowI64' may result in an unaligned pointer access
+  void i_literal() { lowI64(5); }
+                            ^
+  $TESTCASE_ROOT/over_temps.cpp:24:29: warning: passing 32-byte aligned argument to 64-byte aligned parameter 1 of 'lowO' may result in an unaligned pointer access
+  void o_mixed(bool b) { lowO(b ? O{1} : S{2}); }
+                              ^
+  $TESTCASE_ROOT/over_temps.cpp:26:28: warning: passing 4-byte aligned argument to 64-byte aligned parameter 1 of 'lowI64' may result in an unaligned pointer access
+  void i_ref_cast() { lowI64(static_cast<const int &>(make_int())); }
+                             ^
+  $TESTCASE_ROOT/over_temps.cpp:34:53: warning: passing 4-byte aligned argument to 64-byte aligned parameter 1 of 'lowI64' may result in an unaligned pointer access
+  template <const I64 &R> void i_parameter() { lowI64(R); }
+                                                      ^
+  $TESTCASE_ROOT/over_temps.cpp:36:15: note: in instantiation of function template specialization 'i_parameter<plain>' requested here
+  template void i_parameter<plain>();
+                ^
+  4 warnings generated.
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix over_temps_17_cpp.v
+  $ tr -s ' \n' ' ' < over_temps_17_cpp.v | awk -f arguments.awk
+  i_brace: cast to reference to Trealigned 64 Tint, Ematerialize_temp, cast to Tint
+  i_call: cast to reference to Trealigned 64 Tint, Ematerialize_temp, cast to Tint
+  o_brace: cast to reference to Trealigned 64 t4, Ematerialize_temp, cast to t4
+  o_call: cast to reference to Trealigned 64 t4, Ematerialize_temp, cast to t4
+  i_cast: cast to reference to Trealigned 64 Tint, Ematerialize_temp, cast to Tint
+  i_literal: cast to reference to Trealigned 64 Tint, Ematerialize_temp, cast to Tint
+  o_cast: cast to reference to Trealigned 64 t4, Ematerialize_temp, cast to t4
+  o_mixed: cast to reference to Trealigned 64 t4, Ematerialize_temp, cast to t4
+  o_copy: cast to reference to Trealigned 64 t4, Ematerialize_temp, cast to t4, cast to reference to t4
+  i_ref_cast: cast to reference to Trealigned 64 Tint, Ematerialize_temp, cast to Tint
+  i_natural_call: cast to reference to Tint, Ematerialize_temp, cast to Tint
+  i_natural_ref: cast to reference to Tint, Ematerialize_temp, cast to Tint
+  o_natural_ref: cast to reference to t4, Ematerialize_temp, cast to t4
+  i_parameter: cast to reference to Trealigned 64 Tint, cast to reference to Tint
+
 An alignment attribute on a typedef can also lower the alignment, below the
 alignment BRiCk assumes for the erased type. Clang allocates temporaries of
-such a type at the typedef's alignment, so they are unsupported (also for
-scalars, where Clang happens to use the natural alignment), and so are
-class and array prvalues of such a type, which Clang initializes in a slot at
-the typedef's alignment when their context provides none (e.g. when they are
-discarded, with no MaterializeTemporaryExpr). Without an alignment argument,
-new only guarantees the default new alignment, so a plain new or delete of
-such a type whose erased type needs more is unsupported.
+such a type at the typedef's alignment, also under an explicit cast to the
+natural type, so they are unsupported (also for scalars, where Clang can use
+the natural alignment), and so are class and array prvalues of such a type,
+which Clang initializes in a slot at the typedef's alignment when their context
+provides none (e.g. when they are discarded, with no MaterializeTemporaryExpr).
+Without an alignment argument, new only guarantees the default new alignment,
+so a plain new or delete of such a type whose erased type needs more is
+unsupported.
 
   $ check_cpp2v under.cpp
   cpp2v -v -check-types -o under_17_cpp.v under.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
@@ -205,18 +246,19 @@ such a type whose erased type needs more is unsupported.
   $TESTCASE_ROOT/under.cpp:20:30: warning: passing 1-byte aligned argument to 4-byte aligned parameter 1 of 'take' may result in an unaligned pointer access
   int temp_int() { return take(I1(5)); }
                                ^
-  $TESTCASE_ROOT/under.cpp:21:27: warning: passing 1-byte aligned argument to 32-byte aligned parameter 'this' of 'S' may result in an unaligned pointer access
+  $TESTCASE_ROOT/under.cpp:23:27: warning: passing 1-byte aligned argument to 32-byte aligned parameter 'this' of 'S' may result in an unaligned pointer access
   U *new_rec() { return new U; }
                             ^
-  $TESTCASE_ROOT/under.cpp:27:23: warning: passing 1-byte aligned argument to 32-byte aligned parameter 'this' of 'S' may result in an unaligned pointer access
+  $TESTCASE_ROOT/under.cpp:29:23: warning: passing 1-byte aligned argument to 32-byte aligned parameter 'this' of 'S' may result in an unaligned pointer access
   void discard_ctor() { U(); }
                         ^
-  $TESTCASE_ROOT/under.cpp:28:31: warning: passing 1-byte aligned argument to 32-byte aligned parameter 'this' of 'S' may result in an unaligned pointer access
+  $TESTCASE_ROOT/under.cpp:30:31: warning: passing 1-byte aligned argument to 32-byte aligned parameter 'this' of 'S' may result in an unaligned pointer access
   void discard_comma() { (void)(U(), 0); }
                                 ^
   5 warnings generated.
   rocq c -w -notation-overridden -w -notation-incompatible-prefix under_17_cpp.v
   $ tr -s ' \n' ' ' < under_17_cpp.v | grep -o -E 'Eunsupported "[^"]*"'
+  Eunsupported "MaterializeTemporaryExpr"
   Eunsupported "MaterializeTemporaryExpr"
   Eunsupported "MaterializeTemporaryExpr"
   Eunsupported "MaterializeTemporaryExpr"

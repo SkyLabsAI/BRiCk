@@ -50,7 +50,8 @@ struct W { long a; ~W(); };
 typedef W W16 __attribute__((aligned(16)));
 void delete_over(W16 *p) { delete[] p; }
 
-// Supported: Clang allocates variables and temporaries and lays out records.
+// Supported: Clang allocates variables and lays out records. For temporaries,
+// see over_temps.cpp.
 X32 g_def;
 int def_over() { return g_def; }
 int var_over() { X32 x = 1; x += 2; return x; }

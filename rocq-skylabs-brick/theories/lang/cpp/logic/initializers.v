@@ -444,6 +444,12 @@ Definition wp_initialize_unqualified_body `{Σ : cpp_logic, σ : genv}
       letI* p, free := wp_glval tu ρ init in (* TODO this needs to permit initialization from xval if [ty] is <<const>> *)
       let qf := cQp.mk (q_const cv) 1 in
       (*
+      The [primR] gives the continuation the alignment of [ty] for [p] (see
+      [has_type_ref']), and the prover does not show it: a glvalue of type
+      [ty] refers to an object with that alignment. cpp2v must print a no-op
+      cast to [Tref ty] around [init] where the compiler can use a lower
+      alignment. The rule of that cast asks for the alignment.
+
       [primR] is enough because C++ code never uses the raw bytes
       underlying an inhabitant of a reference type.
 
