@@ -703,9 +703,10 @@ Module float_value.
     | Ffloat128 => exist _ (@B754_nan 113 16384 false xH eq_refl) eq_refl
     end.
 
-  Definition unop_nan {ft : t} (v : car ft) : { nan : car ft | is_nan _ _ nan = true } :=
+  (** The negation of a NaN: only the sign changes. *)
+  Definition opp_nan {ft : t} (v : car ft) : { nan : car ft | is_nan _ _ nan = true } :=
     match v with
-    | B754_nan _ _ s pl Hpl => exist _ (B754_nan _ _ s pl Hpl) eq_refl
+    | B754_nan _ _ s pl Hpl => exist _ (B754_nan _ _ (negb s) pl Hpl) eq_refl
     | _ => default_nan ft
     end.
 
@@ -716,9 +717,10 @@ Module float_value.
     | _, _ => default_nan ft
     end.
 
-
+  (** Unary minus changes the sign bit and nothing else, also for a NaN
+      (IEEE 754-2019 5.5.1, <<negate>>). *)
   Definition opp {ft : t} (v : car ft) : car ft :=
-    Bopp _ _ unop_nan v.
+    Bopp _ _ opp_nan v.
 
   Definition normalize_with_mode (m : BinarySingleNaN.mode) (ft : t) (z e : Z) (signed_zero : bool) : car ft :=
     binary_normalize _ _ (mw_gt_0 ft) (mw_lt_ew ft) m z e signed_zero.

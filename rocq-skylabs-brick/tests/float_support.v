@@ -363,6 +363,12 @@ Example double_nan_compare_unordered :
   float_value.value_compare f64_nan f64_nan = None.
 Proof. vm_compute; reflexivity. Qed.
 
+(** Unary minus changes the sign bit of a NaN, and nothing else. *)
+Example float_nan_opp :
+  float_value.to_bits (float_value.opp f32_nan_payload) =
+  (f32_nan_payload_bits + 2 ^ 31)%Z.
+Proof. vm_compute; reflexivity. Qed.
+
 Example float_nan_payload_add_preserved :
   float_value.to_bits
     (float_value.add f32_nan_payload f32_one) =

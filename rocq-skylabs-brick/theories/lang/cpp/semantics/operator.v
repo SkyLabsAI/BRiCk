@@ -163,6 +163,8 @@ Axiom eval_plus_float : forall f a,
    promoted operand. For unsigned a, the value of -a is 2^b -a, where b
    is the number of bits after promotion.
    https://eel.is/c++draft/expr.unary.op#8
+   For a floating-point type the operator changes the sign bit and nothing
+   else, also for a NaN ([float_value.opp]).
  *)
 Axiom eval_minus_int : forall ty a c,
     has_type_prop (Vint a) ty ->
