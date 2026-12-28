@@ -467,7 +467,7 @@ Section with_monad.
         | inr e => expr e
         | inl t => type t
         end <+> type t
-    | Eoffsetof t1 _ t2 => FAIL "offsetof" <+> type t1 <+> type t2
+    | Eoffsetof t1 _ t2 => type t1 <+> type t2
     | Eassign e1 e2 t | Ebf_assign e1 e2 t => assigns e1 <+> expr e1 <+> expr e2 <+> type t
     | Eassign_op op e1 e2 t | Ebf_assign_op op e1 e2 t => assigns e1 <+> expr e1 <+> expr e2 <+> type t <+> check_binop op (type_of e1) (type_of e2) t
     | Epreinc e t | Epostinc e t | Epredec e t | Epostdec e t

@@ -44,8 +44,9 @@
          ["call through a pointer to member function"%pstring], [], [], []);
         ("stmt_expr()"%pstring, "unsupported"%pstring,
          ["statement expression"%pstring], [], [], []);
-        ("off()"%pstring, "unsupported"%pstring, ["offsetof"%pstring], [],
-         [], []);
+        ("off()"%pstring, "supported"%pstring, [], [], [], []);
+        ("off_element()"%pstring, "unsupported"%pstring,
+         ["OffsetOfExpr"%pstring], [], [], []);
         ("addressof(O&)"%pstring, "supported"%pstring, [], [], [], []);
         ("label_only()"%pstring, "supported"%pstring, [], [], [], []);
         ("local_label()"%pstring, "unsupported"%pstring,
@@ -140,7 +141,8 @@
         ("local_label_only()"%pstring, "unsupported"%pstring);
         ("mk()"%pstring, "partial"%pstring);
         ("ns_get(NS*)"%pstring, "supported"%pstring);
-        ("off()"%pstring, "unsupported"%pstring);
+        ("off()"%pstring, "supported"%pstring);
+        ("off_element()"%pstring, "unsupported"%pstring);
         ("prvalue()"%pstring, "partial"%pstring);
         ("sizeof_expr(S&)"%pstring, "supported"%pstring);
         ("stmt_expr()"%pstring, "unsupported"%pstring);
