@@ -14,6 +14,12 @@ Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
     of the functions of the program. The rejected ASTs are written by hand,
     since they are not ASTs of C++ programs. *)
 
+(** Computes each case of a goal that uses [Forall]. [vm_compute] comes last: it
+    does not terminate in a reasonable time under the binder of [Forall]. *)
+#[local] Ltac solve_cases :=
+  repeat first [apply Forall_cons_2 | apply Forall_nil_2 | split];
+  vm_compute; reflexivity.
+
 (** ** Statement expressions *)
 
 #[check_types]
@@ -243,17 +249,11 @@ Section reject.
   (** The two forms of <<const B>>. *)
   #[local] Definition consts : list type := [Tconst B; Tarray (Tconst Tint) 2].
 
-  (** [vm_compute] comes last: it does not terminate in a reasonable time under
-      the binder of [Forall]. *)
-  #[local] Ltac solve :=
-    repeat first [apply Forall_cons_2 | apply Forall_nil_2 | split];
-    vm_compute; reflexivity.
-
   Goal Forall (fun dt => Forall (fun t =>
     accepts (Tref dt) (Tref t) /\ accepts (Tref dt) (Trv_ref t) /\
     accepts (Trv_ref dt) (Trv_ref t) /\ accepts (Tptr dt) (Tptr t))
     (B :: consts)) consts.
-  Proof. solve. Qed.
+  Proof. solve_cases. Qed.
 
   Goal Forall (fun c =>
     (** The initialization removes <<const>>. *)
@@ -273,14 +273,14 @@ Section reject.
     (** A <<const>> below a pointer needs a conversion. *)
     rejects (Tptr (Tptr c)) (Tptr (Tptr B)) /\
     rejects (Tref (Tptr c)) (Tref (Tptr B))) consts.
-  Proof. solve. Qed.
+  Proof. solve_cases. Qed.
 
   (** A reference that is not to <<const>> does not bind to an xvalue, and a
       reference to <<const volatile>> does not either. *)
   Goal Forall (fun t => rejects (Tref t) (Trv_ref B))
     [B; Tvolatile B; Tqualified QCV B; Tarray (Tqualified QCV Tint) 2;
      Tconst (Tarray (Tvolatile Tint) 2)].
-  Proof. solve. Qed.
+  Proof. solve_cases. Qed.
   Goal rejects (Tref (Tqualified QCV Tint)) (Trv_ref Tint).
   Proof. vm_compute. reflexivity. Qed.
 
@@ -289,5 +289,87 @@ Section reject.
     type_of (Ederef (Ecast (Cnoop (Tptr c)) Enull) (Tconst B)) = Some (Tref (Tconst B)) /\
     type_of (Ederef (Ecast (Cnoop (Tptr c)) Enull) B) = None /\
     type_of (Ederef (Ecast (Cnoop (Tptr B)) Enull) c) = None) consts.
-  Proof. solve. Qed.
+  Proof. solve_cases. Qed.
+End reject.
+
+(** ** Prvalues with cv-qualifiers
+
+    The type of a prvalue does not have cv-qualifiers, unless it is a class or
+    array type. *)
+
+#[check_types]
+cpp.prog const_calls flags "-std=c++20 -Wno-everything" prog cpp:{{
+struct S { int a; S(int); S(const S &); ~S(); const int member() const; const int operator+(int) const; };
+const int f();
+const bool b();
+int *const p();
+const S s();
+extern int i;
+extern int arr[3];
+int g(int);
+int by_rvalue(int &&);
+int by_const(const int &);
+template <typename T> int by_forwarding(T &&);
+
+int unary() { return -f() + ~f() + +f() + -S(1).member() + -(S(1) + 1); }
+bool logical() { return !b() || b() && b(); }
+int conditional() {
+  return (i ? f() : 1) + (i ? 1 : f()) + (i ? f() : f()) + (i ? s() : s()).a + (i ? s() : S(1)).a;
+}
+int pointers() { delete p(); return *p() + p()[1] + arr[f()]; }
+int assignment() { i = f(); i += f(); return g(f()); }
+int temporaries() {
+  static_cast<int &&>(f()); int x = by_const(f()); by_forwarding(s());
+  return by_rvalue(f()) + by_forwarding(f());
+}
+}}.
+
+(** The same applies to an explicit cast. *)
+#[check_types]
+cpp.prog const_casts flags "-std=c++20 -Wno-everything" prog cpp:{{
+struct S { int a; S(int); S(const S &); ~S(); };
+enum E { e0, e1 };
+enum class F : short { f0, f1 };
+typedef const E CE;
+typedef const F CF;
+typedef const S CS;
+typedef const int CI;
+E value();
+const E const_value();
+
+E static_casts(double d, F f) {
+  static_cast<const E>(value()); static_cast<const E>(const_value()); static_cast<E>(const_value());
+  static_cast<volatile E>(1); static_cast<const volatile E>(1); static_cast<const E>(d); static_cast<const E>(f);
+  return static_cast<const E>(1);
+}
+E other_casts() { (const E)1; CE(1); CE{e1}; CE(); CE{}; return CE(const_value()); }
+F scoped() { (const F)1; CF(1); CF{1}; CF(); return static_cast<const F>(1); }
+const E &references(E &e) { const_cast<const E &>(e); static_cast<const E &&>(CE(1)); return static_cast<const E &>(e); }
+int operands() {
+  if (CE(1)) return CE(1) + 1;
+  switch (CE(1)) { case e0: return CE(1) == e1; }
+  switch (CF(1)) { case F::f0: return CF(1) == F::f1; }
+  return ({ CE(1); });
+}
+int other_types() { return static_cast<const int>(1) + CI(1) + CS(1).a + static_cast<const S>(1).a; }
+template <typename T> T instance(int n) { return static_cast<const T>(n); }
+int instances() { return instance<E>(1) + (int)instance<F>(1) + instance<int>(1) + instance<S>(1).a; }
+}}.
+
+Section reject.
+  (** [cast t e]: <<static_cast<t>(...)>>, where the operand has the type [e]. *)
+  #[local] Definition cast (t e : type) : option decltype :=
+    type_of (Eexplicit_cast cast_style.static t (Ecast (Cnoop e) (Eint 1 Tint))).
+  #[local] Definition E : type := Tenum "E".
+
+  Goal cast (Tconst E) E = Some E. Proof. vm_compute. reflexivity. Qed.
+  (** cpp2v prints this operand for <<CE{1}>>. *)
+  Goal cast (Tconst E) (Tconst E) = Some E. Proof. vm_compute. reflexivity. Qed.
+  Goal cast (Tconst E) (Tenum "F") = None. Proof. vm_compute. reflexivity. Qed.
+  Goal cast (Tconst E) Tint = None. Proof. vm_compute. reflexivity. Qed.
+  Goal cast (Tref (Tconst E)) (Tref E) = None. Proof. vm_compute. reflexivity. Qed.
+  Goal cast (Trv_ref (Tconst E)) (Trv_ref E) = None. Proof. vm_compute. reflexivity. Qed.
+  (** A class type keeps its cv-qualifiers. *)
+  Goal cast (Tconst (Tnamed "S")) (Tconst (Tnamed "S")) = Some (Tconst (Tnamed "S")).
+  Proof. vm_compute. reflexivity. Qed.
 End reject.

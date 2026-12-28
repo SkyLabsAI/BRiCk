@@ -236,6 +236,21 @@ Module decltype.
       let p := to_exprtype t in
       of_exprtype p.1 p.2.
 
+    (** The type of a call or a cast that initially has the type [t] (see also
+        [normalize]). A prvalue has cv-qualifiers only if its type is a class or
+        array type (https://www.eel.is/c++draft/expr.type#2). For example, a
+        call of a function that returns <<const int>> has the type <<int>>. The
+        types of <typing.v> do not have this adjustment. *)
+    Definition adjust_prvalue (t : decltype) : decltype :=
+      qual_norm (fun cv t =>
+        match unrealign_head t with
+        | Tnamed _
+        | Tarray _ _
+        | Tincomplete_array _
+        | Tvariable_array _ _ => tqualified cv t
+        | _ => t
+        end) (normalize t).
+
     (** Function return type *)
     Definition from_function_type (ft : function_type) : decltype :=
       normalize ft.(ft_return).
@@ -955,25 +970,14 @@ Module decltype.
             let* _ :=
               trace ("checking arguments "%bs, ft.(ft_arity), ft.(ft_params), ts) $
               check_args ft.(ft_arity) ft.(ft_params) ts in
-            mret ft.(ft_return)
+            mret $ adjust_prvalue ft.(ft_return)
         | Eexplicit_cast _ t e =>
-            let cast_result :=
-              qual_norm (fun cv t =>
-                           match t with
-                           | Tnamed _
-                           | Tarray _ _
-                           | Tincomplete_array _
-                           | Tvariable_array _ _
-                           | Tenum _ => tqualified cv t
-                           | _ => t
-                           end)
-            in
-            let* ct := of_expr e in
-            let* _ := require_same_type ct (cast_result t) in
-            (* ^^ in the case of pr-values, type qualifiers do not need to match *)
-            mret $ cast_result t
-            (*   ^ we return [t] to match the shallow checker, but we would
-                 probably prefer dropping qualifiers *)
+            let t := adjust_prvalue t in
+            let* et := of_expr e in
+            (* The operand can also have a type without the adjustment, for
+               example in <<CE{1}>> with <<typedef const E CE;>>. *)
+            let* _ := require_same_type t (adjust_prvalue et) in
+            mret t
         | Ecast c e => of_expr e >>= of_cast c
         | Emember arrow e _ mut t =>
             (* TODO NAMES TYPING: [Emember false Xvalue] is an [Xvalue] *)
@@ -1006,7 +1010,7 @@ Module decltype.
             let* _ :=
               trace ("checking arguments "%bs, ft.(ft_arity), ft.(ft_params), tes) $
               check_args ft.(ft_arity) ft.(ft_params) tes in
-            mret ft.(ft_return)
+            mret $ adjust_prvalue ft.(ft_return)
 
         | Eoperator_call _ f es =>
             let* tes := traverse (T:=eta list) of_expr es in
@@ -1041,7 +1045,7 @@ Module decltype.
               end
             in
             let* _ := check_args Ar_Definite fargs args_to_check in
-            mret result
+            mret $ adjust_prvalue result
         | Esubscript e1 e2 t =>
             let* t1 := of_expr e1 in
             let* t2 := of_expr e2 in
@@ -1296,7 +1300,17 @@ Module decltype.
           | None =>
               throw ("shallow failed to typecheck (term, expected)"%bs, e, result)
           | Some shallow =>
-            trace ("type mismatch"%bs, result, shallow) $ require_same_type result shallow
+            (* The shallow type of a prvalue does not have the adjustment, and
+               thus also not the type of a temporary that is materialized from
+               the prvalue. *)
+            let adjust t :=
+              match normalize t with
+              | Trv_ref t => Trv_ref (adjust_prvalue t)
+              | _ => adjust_prvalue t
+              end
+            in
+            trace ("type mismatch"%bs, result, shallow) $
+            require_same_type (adjust result) (adjust shallow)
           end
         in
         mret result.
