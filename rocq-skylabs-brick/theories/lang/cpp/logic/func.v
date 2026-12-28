@@ -110,6 +110,11 @@ Section svalid_members.
 End svalid_members.
 
 
+(* An unsupported case ignores its continuation. Solve these cases before
+   entering proof mode to avoid repeated proof search on large goals. *)
+#[local] Lemma trivial_frame `{Σ : cpp_logic} (P R : mpred) : P |-- R -* R.
+Proof. iIntros "_ $". Qed.
+
 Module Type FUNC_F
     (Import WPE : WPE_SIG)
     (Import CONST : CONST_SIG)
@@ -1072,11 +1077,10 @@ Section with_cpp.
     rewrite wp_base_ctor_call.unlock.
     (* [set call := f] speeds up [induction e] by a lot *)
     match goal with |- _ |-- ?f e Q -* _ => set call := f end.
-    (* All but two expression forms ignore the continuation. Share the
-       proof for these cases instead of starting the proof mode for each. *)
-    have trivial_frame (P R : mpred) : P |-- R -* R by iIntros "_ $".
+    (* All but two expression forms ignore the continuation. *)
     move: Q Q'. induction e => Q Q'; cbn; try apply trivial_frame.
-    - case_match; last apply trivial_frame. case_match.
+    - (* After [cbn] this case no longer needs the fixpoint. *)
+      clear call. case_match; last apply trivial_frame. case_match.
       destruct (glob_def σ cls) as [[]|]; try apply trivial_frame.
       case_match; last apply trivial_frame.
       iIntros "HQ". iApply (wp_args_frame with "[] [HQ]"); first done.
@@ -1161,8 +1165,8 @@ Section with_cpp.
   Proof.
     move: Q Q'. induction bases; intros; first by iIntros "$".
     rewrite /wpi_nv_bases-/(wpi_nv_bases _ _ _ _ _).
-    destruct (List.filter _ _) as [|i [|??]]; [by iIntros "_ $"| |by iIntros "_ $"].
-    destruct (_ !! _) as [[]|]; try by iIntros "_ $".
+    destruct (List.filter _ _) as [|i [|??]]; [apply trivial_frame| |apply trivial_frame].
+    destruct (_ !! _) as [[]|]; try apply trivial_frame.
     - iIntros "HQ". iApply wp_initialize_frame; [done|]. iIntros (free).
       iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
       iApply interp_frame. by iApply IHbases.
@@ -1179,7 +1183,7 @@ Section with_cpp.
   Proof.
     rewrite /wp_vstruct_initializer_list.
     case_match.
-    { repeat (case_match; try by iIntros "_ $"). iIntros "HQ".
+    { repeat (case_match; try apply trivial_frame). iIntros "HQ".
       iApply wp_base_ctor_call_frame. iIntros (?).
       iApply vbases_identity_mono. by iApply interp_frame. }
     { iIntros "HQ". iApply wand_frame.
@@ -1193,8 +1197,8 @@ Section with_cpp.
   Proof.
     move: Q Q'. induction vps; intros; first by iIntros "$".
     rewrite /wpi_vbases-/(wpi_vbases _ _ _ _).
-    destruct (List.filter _ _) as [|i [|??]]; [by iIntros "_ $"| |by iIntros "_ $"].
-    destruct (_ !! _) as [[]|]; try by iIntros "_ $".
+    destruct (List.filter _ _) as [|i [|??]]; [apply trivial_frame| |apply trivial_frame].
+    destruct (_ !! _) as [[]|]; try apply trivial_frame.
     - iIntros "HQ". iApply wp_initialize_frame; [done|]. iIntros (?).
       iApply wp_unsettle_identity_all_frame; [try reflexivity ..].
       iApply interp_frame. by iApply IHvps.
@@ -1431,6 +1435,12 @@ Section wp_ctor.
     | |- context [wp_union_initializer_list] => iApply wp_union_initializer_list_frame; [done|]
     end.
 
+  #[local] Ltac ctor_vbases_frame :=
+    lazymatch goal with
+    | |- context [wp_leave_vbases] => iApply vbases_identity_mono
+    | _ => idtac
+    end.
+
   Lemma wp_ctor_frame tu c args Q Q' :
     (**
     NOTE: We cannot presently weaken by [sub_module tu tu'] due to the
@@ -1439,10 +1449,11 @@ Section wp_ctor.
     Forall p, Q p -* Q' p
     |-- wp_ctor tu c args Q -* wp_ctor tu c args Q'.
   Proof.
-    iIntros "HQ". rewrite wp_ctor.unlock.
+    rewrite wp_ctor.unlock.
     destruct c as [c_class c_params c_cc c_arity c_exception c_body]; cbn.
-    destruct c_body as [[|[inits body]|[inits body]]|]; auto.
-    all: repeat case_match; auto.
+    destruct c_body as [[|[inits body]|[inits body]]|]; last apply trivial_frame.
+    all: repeat case_match; try apply trivial_frame.
+    all: iIntros "HQ".
     all: lazymatch goal with
       | |- context [wp_union_copy] =>
         iIntros "[$ wp] !>"; iDestruct "wp" as (src) "wp"; iExists src;
@@ -1451,13 +1462,13 @@ Section wp_ctor.
         iIntros ">wp !> !> % R"; iApply "HQ"; by iApply "wp"
       | _ =>
         iIntros "($ & wp) !>"; iRevert "wp";
-        try iApply vbases_identity_mono;
+        ctor_vbases_frame;
         iApply bind_vars_frame; [done|]; iIntros (??);
         initializer_list_frame;
         iApply wp_frame; [done|]; iIntros (?);
         iApply Kcleanup_frame; [done|];
         iApply Kreturn_void_frame;
-        try iApply vbases_identity_mono;
+        ctor_vbases_frame;
         iIntros ">HR !> !> % ?";
         iApply "HQ";
         by iApply "HR"
@@ -1475,8 +1486,8 @@ Section wp_ctor.
   Proof.
     rewrite wp_ctor.unlock.
     destruct c as [c_class c_params c_cc c_arity c_exception c_body]; cbn.
-    destruct c_body as [[|[inits body]|[inits body]]|]; auto.
-    all: repeat case_match; auto.
+    destruct c_body as [[|[inits body]|[inits body]]|]; last by reflexivity.
+    all: repeat case_match; try reflexivity.
     all: lazymatch goal with
       | |- context [wp_union_copy] =>
         iIntros "[$ wp] !>"; iDestruct "wp" as (src) "wp"; iExists src;
@@ -1485,13 +1496,13 @@ Section wp_ctor.
         iIntros "wp !> !> % R"; by iApply "wp"
       | _ =>
         iIntros "($ & wp) !>"; iRevert "wp";
-        try iApply vbases_identity_mono;
+        ctor_vbases_frame;
         iApply bind_vars_frame; [done|]; iIntros (??);
         initializer_list_frame;
         iApply wp_frame; [done|]; iIntros (?);
         iApply Kcleanup_frame; [done|];
         iApply Kreturn_void_frame;
-        try iApply vbases_identity_mono;
+        ctor_vbases_frame;
         iIntros "HQ !> !> % ?";
         by iApply "HQ"
       end.
@@ -1597,7 +1608,7 @@ Section with_cpp.
     Q -* Q' |-- wpd_nv_bases tu cls this bases Q -* wpd_nv_bases tu cls this bases Q'.
   Proof.
     elim: bases => [|b bases IH] /=; first by iIntros "$".
-    destruct (_ !! _) as [[]|]; try by iIntros "_ $".
+    destruct (_ !! _) as [[]|]; try apply trivial_frame.
     - iIntros "HQ". iApply wp_settle_identity_all_frame; [try reflexivity ..].
       iApply interp_frame. by iApply IH.
     - iIntros "HQ". iApply vbase_facts_down_frame.
@@ -1729,6 +1740,25 @@ Section wp_dtor.
   Context `{Σ : cpp_logic, σ : genv}.
   Implicit Types (Q : ptr -> epred).
 
+  #[local] Ltac enter_vbases_frame :=
+    lazymatch goal with
+    | |- context [wp_enter_vbases] => iApply vbases_identity_mono
+    | _ => idtac
+    end.
+
+  #[local] Ltac dtor_epilog_frame :=
+    lazymatch goal with
+    | |- context [wpd_nv_bases] =>
+      iApply wpd_members_frame; [done|];
+      iApply wp_revert_identity_all_frame; [done|];
+      iApply wpd_nv_bases_frame; iApply vbases_identity_mono
+    | |- context [wpd_bases] =>
+      iApply wpd_members_frame; [done|];
+      iApply wp_revert_identity_frame; [done|];
+      iApply wpd_bases_frame; [done|]
+    | _ => idtac
+    end.
+
   Lemma wp_dtor_frame tu d args Q Q' :
     (**
     NOTE: We cannot presently weaken by [sub_module tu tu'] due to the
@@ -1737,21 +1767,16 @@ Section wp_dtor.
     Forall p, Q p -* Q' p
     |-- wp_dtor tu d args Q -* wp_dtor tu d args Q'.
   Proof.
-    iIntros "HQ". rewrite wp_dtor.unlock.
-    repeat case_match; auto.
-    all: try iApply vbases_identity_mono.
+    rewrite wp_dtor.unlock.
+    repeat case_match; try apply trivial_frame.
+    all: iIntros "HQ".
+    all: enter_vbases_frame.
     all: iIntros "wp !>"; iRevert "wp".
     1,4,7: iIntros ">wp !> !>"; iMod "wp"; iModIntro; iRevert "wp".
     all: try (iApply wp_frame; [done|]; iIntros (?)).
     all: iApply Kreturn_void_frame.
     all: iIntros "($ & wp)"; iRevert "wp".
-    all: try (iApply wpd_members_frame; [done|]).
-    all: try (iApply wp_revert_identity_frame =>//).
-    all: try iApply vbases_identity_mono.
-    all: try (iApply wpd_bases_frame; [done|]).
-    all: try iApply wpd_nv_bases_frame.
-    all: try iApply vbases_identity_mono.
-    all: try (iIntros "[$ HR]"; iRevert "HR").
+    all: dtor_epilog_frame.
     all: iIntros "HR R"; iMod ("HR" with "R") as "HR"; iIntros "!> !> % R".
     all: iApply "HQ".
     all: iApply ("HR" with "R").
@@ -1766,20 +1791,15 @@ Section wp_dtor.
   Lemma wp_dtor_intro tu d args Q :
     Cbn (Reduce (wp_dtor' false tu d args Q)) |-- wp_dtor tu d args Q.
   Proof.
-    rewrite wp_dtor.unlock. repeat case_match; auto.
-    all: try iApply vbases_identity_mono.
+    rewrite wp_dtor.unlock.
+    repeat case_match; try reflexivity.
+    all: enter_vbases_frame.
     all: iIntros "wp !>"; iRevert "wp".
     1,4,7: iIntros "wp !> !> !>"; iRevert "wp".
     all: try (iApply wp_frame; [done|]; iIntros (?)).
     all: iApply Kreturn_void_frame.
     all: iIntros "($ & wp)"; iRevert "wp".
-    all: try (iApply wpd_members_frame; [done|]).
-    all: try (iApply wp_revert_identity_frame =>//).
-    all: try iApply vbases_identity_mono.
-    all: try (iApply wpd_bases_frame; [done|]).
-    all: try iApply wpd_nv_bases_frame.
-    all: try iApply vbases_identity_mono.
-    all: try (iIntros "[$ HR]"; iRevert "HR").
+    all: dtor_epilog_frame.
     all: iIntros "HR R !>"; iSpecialize ("HR" with "R"); iIntros "!> % R".
     all: iApply ("HR" with "R").
   Qed.
