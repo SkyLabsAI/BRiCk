@@ -177,6 +177,16 @@ Section wp_builtin.
       |-- wp_builtin "__builtin_launder" (Tfunction (Tptr Tvoid) (Tptr Tvoid :: nil))
           (Vptr res :: nil) Q.
 
+  (** <<__builtin_addressof(e)>> is the address of the object or function that
+      the glvalue <<e>> denotes. It does not call an overloaded <<operator&>>.
+
+      Clang has its own type checking for this builtin function. Thus, cpp2v
+      prints each call at the type <<void*(void&)>>. *)
+  Axiom wp_addressof : forall ty p Q,
+      Q (Vptr p)
+      |-- wp_builtin "__builtin_addressof" (Tfunction (Tptr ty) (Tref ty :: nil))
+          (Vref p :: nil) Q.
+
 End wp_builtin.
 End BUILTINS_BASE.
 

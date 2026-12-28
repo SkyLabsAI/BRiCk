@@ -88,6 +88,9 @@ int stmt_expr() { return ({ int x = 1; x; }); }
 struct O { int a; int b; };
 unsigned long off() { return __builtin_offsetof(O, b); }
 
+// builtins with a rule.
+O *addressof(O &o) { return __builtin_addressof(o); }
+
 // a label without a [goto].
 void label_only() { L: ; }
 
@@ -192,7 +195,7 @@ Eval vm_compute in List.map show (supported.report.run source
   ; "dtor_local()"; "prvalue()"; "to_nonvirtual_base(LN&)"; "to_virtual_base(LO&)"
   ; "vcall_vbase(VA*)"; "vcall_vbase_const(VA*)"; "vcall_vbase_const_obj(const VA*)"; "vcall_nv_vbase(VC*)"; "ext(int)"; "calls_setjmp()"
   ; "dot_member(S&, int S::*)"; "arrow_member(S*, int S::*)"; "call_member(S&, int (S::*)())"
-  ; "stmt_expr()"; "off()"; "label_only()"; "local_label()"; "local_label_only()"; "local_label_tmpl<int>(int)"; "labeled_decl_switch()"; "fam(M*)"; "braceless(int)"
+  ; "stmt_expr()"; "off()"; "addressof(O&)"; "label_only()"; "local_label()"; "local_label_only()"; "local_label_tmpl<int>(int)"; "labeled_decl_switch()"; "fam(M*)"; "braceless(int)"
   ; "lib_memcpy(char*, const char*)"; "lib_strlen(const char*)"; "direct_memcpy(char*, const char*)"
   ; "direct_undeclared(const char*, const char*)"
   ; "P::P(const P&)"; "long_double_ptr(long double*)"; "anon_ptr(?record*)"
