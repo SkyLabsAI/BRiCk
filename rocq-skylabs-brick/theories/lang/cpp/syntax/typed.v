@@ -441,9 +441,6 @@ Module decltype.
       Definition is_volatile (t : exprtype) : bool :=
         qual_norm (fun cv _ => q_volatile cv) t.
 
-      Definition qualifiers (t : type) : type_qualifiers :=
-        qual_norm (fun cv _ => cv) t.
-
       Succeed Example _0 : bool_decide (tq_le QM QC) := I.
       (* END upstream *)
 
@@ -930,7 +927,10 @@ Module decltype.
             (* TODO (NAMES): i still need to check that the operation is permitted at this type *)
             let* lt := of_expr le >>= requireL in
             let* rt := of_expr re >>= requireR in
-            let* _ := guard (qualifiers lt = QM) in (* <<volatile>> accesses are not allowed to use <<op=>> *)
+            (* For <<volatile>>, C++20 deprecates <<op=>>, <<++>> and <<-->>,
+               but permits them
+               (https://www.eel.is/c++draft/depr.volatile.type). *)
+            let* _ := not_const lt in
             let* _ := require_same_type lt t in
             mret $ Tref lt
 
@@ -940,17 +940,19 @@ Module decltype.
         | Ebf_predec e t =>
             let* lt := of_expr e >>= requireL in
             let* _ := require_same_type lt t in (* TODO: redundant type *)
+            let* _ := not_const lt in
             (* An under-aligned object is updated at its underlying type. *)
-            let* _ := supports_inc_dec (unrealign_head lt) in
+            let* _ := supports_inc_dec (drop_qualifiers (unrealign_head lt)) in
             mret $ Tref lt
         | Epostinc e t
         | Epostdec e t
         | Ebf_postinc e t
         | Ebf_postdec e t =>
             let* lt := of_expr e >>= requireL in
+            let* _ := not_const lt in
             (* The result is a value of the underlying type of an
-               under-aligned object. *)
-            let lt := unrealign_head lt in
+               under-aligned object, without cv-qualifiers. *)
+            let lt := adjust_prvalue (unrealign_head lt) in
             let* _ := require_same_type lt t in (* TODO: redundant type *)
             let* _ := supports_inc_dec lt in
             mret lt

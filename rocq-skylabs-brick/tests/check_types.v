@@ -373,3 +373,33 @@ Section reject.
   Goal cast (Tconst (Tnamed "S")) (Tconst (Tnamed "S")) = Some (Tconst (Tnamed "S")).
   Proof. vm_compute. reflexivity. Qed.
 End reject.
+
+(** ** Updates of <<volatile>> objects *)
+
+#[check_types]
+cpp.prog volatile_updates flags "-std=c++20 -Wno-everything" prog cpp:{{
+extern volatile int i;
+extern int *volatile p;
+extern volatile float f;
+struct Bits { volatile int b : 3; int c : 3; };
+void increments() { ++i; i++; --i; i--; ++p; p++; ++f; f--; }
+void assignments() { i = 3; i += 1; i -= i; p += 1; f *= 2; i <<= 1; }
+void bitfields(Bits &x, volatile Bits &y) { x.b++; ++x.b; x.b += 1; y.c--; --y.c; y.c -= 1; }
+int results() { while (i--) { (++i)++; } switch (i++) { } return i++ + ++i + (i += 1); }
+}}.
+
+Section reject.
+  (** An update of a <<const>> object. *)
+  #[local] Definition update (f : Expr -> type -> Expr) (t : type) : option decltype :=
+    type_of (f (Ecast (Cnoop (Tref t)) (Eint 0 Tint)) t).
+  Goal Forall (fun f => Forall (fun t => update f t = None)
+      [Tconst Tint; Tqualified QCV Tint])
+    [Epreinc; Epostinc; Epredec; Epostdec; fun e => Eassign_op Badd e (Eint 1 Tint)].
+  Proof. solve_cases. Qed.
+  (** <<++>> and <<-->> are not possible for <<bool>>. *)
+  Goal Forall (fun f => update f Tbool = None) [Epreinc; Epostinc; Epredec; Epostdec].
+  Proof. solve_cases. Qed.
+  (** The result of a postfix operator does not have cv-qualifiers. *)
+  Goal type_of (Epostinc (Ecast (Cnoop (Tref (Tvolatile Tint))) (Eint 0 Tint)) Tint) = Some Tint.
+  Proof. vm_compute. reflexivity. Qed.
+End reject.
