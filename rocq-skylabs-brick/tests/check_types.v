@@ -403,3 +403,56 @@ Section reject.
   Goal type_of (Epostinc (Ecast (Cnoop (Tref (Tvolatile Tint))) (Eint 0 Tint)) Tint) = Some Tint.
   Proof. vm_compute. reflexivity. Qed.
 End reject.
+
+(** ** Declarations *)
+
+#[check_types]
+cpp.prog declarations flags "-std=c++20 -Wno-everything" prog cpp:{{
+struct S { int a; S(int); S(const S &); ~S(); };
+typedef char C4[4];
+typedef char A4[4] __attribute__((aligned(16)));
+
+/* A declarator can use the variables before it. */
+int declarators(int n) {
+  int x = 1, *p = &x, **q = &p, &r = **q, a[2] = {x, r}, y = a[0];
+  static int i = 1, j = i;
+  S s(1), t(s), u = t;
+  auto f = [](int k) { int l = k, m = l; return m; }, g = f;
+  for (int i = 0, e = i + n; i < e; ++i) { int z = i, w = z; n -= w; }
+  { int z = x, x = 4, w = x; y = w + z; }
+  return y + g(j) + u.a;
+}
+/* A string literal initializes an array. */
+void strings() {
+  char s0[] = "abc"; char s1[4] = "abc"; char s2[10] = "abc"; char s3[] = {"abc"}; char s4[] = "";
+  const char c0[] = "abc"; volatile char c1[] = "abc"; static char c2[] = "abc"; static const char c3[10] = "abc";
+  unsigned char u0[] = "abc"; signed char u1[] = "abc"; unsigned char u2[] = u8"abc"; char8_t u3[] = u8"abc";
+  wchar_t w0[] = L"abc"; char16_t w1[] = u"abc"; char32_t w2[] = U"abc";
+  C4 t0 = "abc"; const C4 t1 = "a"; A4 t2 = "abc";
+  const char (&r)[4] = "abc"; const char *p = "abc";
+}
+}}.
+
+Section reject.
+  #[local] Definition declare (ds : list VarDecl) : option decltype :=
+    type_of (Estmt (Sseq [Sdecl ds]) Tvoid).
+  #[local] Definition y : VarDecl := Dvar "y" Tint (Some (Ecast Cl2r (Evar "x" Tint))).
+  Goal declare [x; y] = Some Tvoid. Proof. vm_compute. reflexivity. Qed.
+  Goal declare [y; x] = None. Proof. vm_compute. reflexivity. Qed.
+
+  (** [string t]: the initialization of a variable of type [t] from <<"abc">>. *)
+  #[local] Definition string (t : type) : option decltype :=
+    declare [Dvar "s" t (Some (Estring (literal_string.Build_t "abc" 1) Tchar))].
+  Goal Forall (fun t => string t = Some Tvoid)
+    [Tarray Tchar 4; Tarray Tchar 5; Tconst (Tarray Tchar 4); Tarray (Tconst Tchar) 4;
+     Tref (Tconst (Tarray Tchar 4))].
+  Proof. solve_cases. Qed.
+  Goal Forall (fun t => string t = None)
+    [Tarray Tchar 3; Tarray Tuchar 4; Tarray Twchar 4; Tref (Tarray Tchar 4);
+     Tref (Tconst (Tarray Tchar 5)); Tptr (Tconst Tchar); Tchar].
+  Proof. solve_cases. Qed.
+  (** Only a string literal can initialize an array of characters. *)
+  Goal declare [Dvar "s" (Tarray Tchar 4)
+    (Some (Ecast (Cnoop (Tref (Tconst (Tarray Tchar 4)))) (Eint 0 Tint)))] = None.
+  Proof. vm_compute. reflexivity. Qed.
+End reject.

@@ -1334,6 +1334,19 @@ Module decltype.
             mret ({| _bindings := [(lname, ty)] |})
         end.
 
+      (** [init] initializes a variable of type [ty]. A string literal can
+          initialize an array with the same type of elements and with at least
+          the same length (https://www.eel.is/c++draft/dcl.init.string). *)
+      Definition check_init (ty : decltype) (init : Expr) : M unit :=
+        let* t := of_expr init in
+        match init , unrealign_head (split_qualifiers ty).2 , (split_qualifiers (drop_reference t)).2 with
+        | Estring _ _ , Tarray ety n , Tarray ety' n' =>
+            trace (Can_initialize ty t) $
+            let* _ := require_same_type ety ety' in
+            const () <$> guard (n' <= n)%N
+        | _ , _ , _ => can_initialize ty t
+        end.
+
       Definition check_decl (d : VarDecl) : M bindings :=
         trace d
         match d with
@@ -1342,8 +1355,7 @@ Module decltype.
               match oinit with
               | None => mret tt
               | Some init =>
-                  let* _ := with_var lname ty $ of_expr init >>= can_initialize ty in
-                  mret tt
+                  with_var lname ty $ check_init ty init
               end
             in
             mret ({| _bindings := [(lname, ty)] |})
@@ -1356,8 +1368,7 @@ Module decltype.
               match oinit with
               | None => mret tt
               | Some init =>
-                  let* _ := of_expr init >>= can_initialize ty in
-                  mret tt
+                  check_init ty init
               end
             in
             mret monoid.monoid_unit
@@ -1373,8 +1384,16 @@ Module decltype.
 
       Notation check_decl := (check_decl of_expr) (only parsing).
 
-      Definition check_decls (ds : list VarDecl) : M bindings :=
-        big_op (T:=eta list) <$> traverse (F:=M) (T:=eta list) check_decl ds.
+      (** Each declaration can use the variables of the declarations before
+          it, for example in <<int x = 1, y = x;>>. *)
+      Fixpoint check_decls (ds : list VarDecl) : M bindings :=
+        match ds with
+        | nil => mret monoid.monoid_unit
+        | d :: ds =>
+            let* b := check_decl d in
+            let* bs := with_bindings b $ check_decls ds in
+            mret (monoid.monoid_op b bs)
+        end.
 
       (** The value of the block [ss] as the body of a statement expression.
           [v] is the value of the statements before [ss]. *)
