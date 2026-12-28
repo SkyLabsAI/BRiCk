@@ -15,6 +15,7 @@
 #include "clang/AST/StmtVisitor.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/Version.inc"
+#include <utility>
 
 using namespace clang;
 
@@ -369,7 +370,13 @@ public:
 
     void VisitIfStmt(const IfStmt *stmt, CoqPrinter &print,
                      ClangPrinter &cprint, ASTContext &) {
+        const Stmt *thn = stmt->getThen();
+        const Stmt *els = stmt->getElse();
         if (stmt->isConsteval()) {
+            // `if !consteval a else b` is equivalent to
+            // `if consteval b else a` ([stmt.if]).
+            if (stmt->isNegatedConsteval())
+                std::swap(thn, els);
             print.ctor("Sif_consteval");
         } else {
             print.ctor("Sif");
@@ -384,13 +391,16 @@ public:
             cprint.printExpr(print, stmt->getCond());
             print.space();
         }
-        cprint.printStmt(print, stmt->getThen());
+        auto printBranch = [&](const Stmt *branch) {
+            if (branch) {
+                cprint.printStmt(print, branch);
+            } else {
+                print.output() << "Sskip";
+            }
+        };
+        printBranch(thn);
         print.space();
-        if (stmt->getElse()) {
-            cprint.printStmt(print, stmt->getElse());
-        } else {
-            print.output() << "Sskip";
-        }
+        printBranch(els);
         print.end_ctor();
     }
 

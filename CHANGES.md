@@ -10,6 +10,11 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.28: `cpp2v` prints `if !consteval { a } else { b }` as
+`Sif_consteval b a`, which is the AST of `if consteval { b } else { a }`.
+Before, it ignored the `!` and printed `Sif_consteval a b`. The first statement
+of `Sif_consteval` is always the one for an evaluation at compile time.
+
 2026.12.26: `cpp2v` names the closure field that holds a capture of `this` or
 of `*this` `field_name.CaptureThis` (`Nid ".this"`), the name that
 `Ecapture_this` reads. Before, the field had the name `Nid "this"`, and no
