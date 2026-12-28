@@ -126,6 +126,14 @@ Section variants.
     Atau (Fexec tu ρ s2, KFhandler tu Tint p false :: K).
   Proof. reflexivity. Qed.
 
+  (** A delete-expression calls the deallocation function also if the
+      destructor threw. *)
+  Example unwind_delete op t sz q p s :
+    let K := KFtry tu ρ false [Hcatch_all s] :: K in
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFthen (Fdealloc op t sz q Rdone) :: K) =
+    Atau (Fdealloc op t sz q Rdone, KFunwind tu Tint p false FreeTemps.id :: K).
+  Proof. reflexivity. Qed.
+
   (** Without such a handler, the machine calls <<std::terminate>> and does not
       destroy the variables. *)
   Example unwind_noexcept p free x e s :
@@ -551,8 +559,8 @@ Section variants.
   Example alloc_storage_loop n k c m : run_c (Aalloc_storage AKnew n k) c m c m.
   Proof. by right. Qed.
 
-  Example delete_null_complete ty free :
-    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu ty :: K) =
+  Example delete_null_complete global fn ty free :
+    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu global fn ty :: K) =
     Atau (Fret (Rval Vundef free), K).
   Proof. by rewrite /plan /= bool_decide_true. Qed.
 
@@ -560,8 +568,71 @@ Section variants.
     plan_i (Feval VCo tu ρ (Edelete false false fn e ty), K) = Aloop.
   Proof. reflexivity. Qed.
 
-  Example end_new_complete ty p f :
-    plan_c (Fend_new ty p f, K) = Aend_new ty p (f, K).
+  (** The deletion of an object: the pointer for the deallocation function is
+      the storage [ps] of the new-expression, not the object [p]. *)
+  Example delete_storage op ty ety sz p r :
+    exists k, plan_c (Fdelete op ty ety sz 0 p r, K) = Aend_new ENdelete ty p k /\
+      forall ps, k ps = (Ffree (genv_tu σ) (FreeTemps.delete None ty p),
+                       KFthen (Fdealloc op ety sz ps r) :: K).
+  Proof. eexists. split; first reflexivity. done. Qed.
+
+  (** The deallocation function: a call, also for a function of the C++
+      runtime ([mem_code] gives its code). *)
+  Example dealloc_call fn f ty al sz p r :
+    (genv_tu σ).(symbols) !! fn = Some (Ofunction f) ->
+    align_of (σ:=σ) ty = Some al ->
+    plan_c (Fdealloc (fn, delete_operator.default) ty sz p r, K) =
+    Atau (Fdiscard (genv_tu σ) (Rbind (localname.opaque 0) p (Remp None None Tvoid))
+            (Ecall (Ecast Cfun2ptr (Eglobal fn (type_of_value (Ofunction f))))
+               [Ecast (Cbitcast (Tptr Tvoid)) (Eaddrof (Eopaque_ref 0 (Tref Tuchar)))]),
+          KFdealloc (genv_tu σ) r :: K).
+  Proof. move=> Hf Ha. by rewrite /plan /= /plan_dealloc /= Hf Ha. Qed.
+
+  (** The default sized deallocation function calls the function without the
+      size that the program defines ([new.delete.single]). *)
+  Example dealloc_forward f body p sz :
+    (genv_tu σ).(symbols) !! "operator delete(void* )"%cpp_name = Some (Ofunction f) ->
+    f.(f_body) = Some (Impl body) ->
+    replaced_new σ false false = false ->
+    runtime_forward (CF:=complete_machine) σ (BOdealloc AKnew true) [Tptr Tvoid; Tulong] [p; sz] =
+    Some (Fforward AKnew p sz
+            (Fcall (type_of_value (Ofunction f)) (_global "operator delete(void* )"%cpp_name) [p])).
+  Proof. move=> Hf Hb Hn. by rewrite /runtime_forward /= Hn /replaced_call Hf Hb. Qed.
+
+  (** The nothrow function for aligned storage: the alignment stays, not the
+      tag ([new.delete.single]). *)
+  Example dealloc_forward_aligned f body p al tag nt :
+    (genv_tu σ).(symbols) !! "operator delete(void*, enum std::align_val_t)"%cpp_name =
+      Some (Ofunction f) ->
+    f.(f_body) = Some (Impl body) ->
+    runtime_forward (CF:=complete_machine) σ (BOdealloc AKnew false)
+      [Tptr Tvoid; Talign_val_t; Tref (Tnamed nt)] [p; al; tag] =
+    Some (Fcall (type_of_value (Ofunction f))
+            (_global "operator delete(void*, enum std::align_val_t)"%cpp_name) [p; al]).
+  Proof. move=> Hf Hb. by rewrite /runtime_forward /= /replaced_call Hf Hb. Qed.
+
+  (** The program replaces the allocation function for arrays: the storage
+      can be that of <<operator new>>. *)
+  Example dealloc_replaced_new ts :
+    replaced_new σ true (bool_decide (Talign_val_t ∈ ts)) = true ->
+    runtime_op σ (BOdealloc AKnew_array true) ts = BOdealloc AKnew false.
+  Proof. move=> H. by rewrite /runtime_op H. Qed.
+
+  (** An array in storage that a placement <<new>> did not allocate: no
+      delete-expression can delete it. *)
+  Example placement_array arr e free0 free ps :
+    ps <> nullptr ->
+    exists k, plan_c (Fret (Rval (Vptr ps) free), KFnew_arr tu ρ arr 0 false (Some e) free0 :: K) =
+      Anew arr ps k /\
+      forall pobj, (k pobj).1 = Fend_new ENplaced arr pobj (Finitialize tu ρ arr pobj e).
+  Proof. move=> ?. rewrite /plan /= bool_decide_false //. eexists. split; first reflexivity. done. Qed.
+
+  Example dealloc_incomplete op ty sz p r :
+    plan_i (Fdealloc op ty sz p r, K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example end_new_complete md ty p f :
+    plan_c (Fend_new md ty p f, K) = Aend_new md ty p (fun _ => (f, K)).
   Proof. reflexivity. Qed.
 
   (** A new-expression for an array: the bound first ([KFnew_bound]). A
@@ -585,8 +656,8 @@ Section variants.
     Aunsupported.
   Proof. reflexivity. Qed.
 
-  Example delete_array_null_complete ety free :
-    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete_arr tu ety :: K) =
+  Example delete_array_null_complete global fn ety free :
+    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete_arr tu global fn ety :: K) =
     Atau (Fret (Rval Vundef free), K).
   Proof. by rewrite /plan /= bool_decide_true. Qed.
 
