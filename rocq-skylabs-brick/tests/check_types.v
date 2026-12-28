@@ -158,3 +158,136 @@ Section reject.
   Goal type_of (Ecomma (Estmt (Sseq [Sdecl [x]]) Tvoid) (Evar "x" Tint)) = None.
   Proof. vm_compute. reflexivity. Qed.
 End reject.
+
+(** ** References and pointers to <<const>> arrays *)
+
+#[check_types]
+cpp.prog const_arrays flags "-std=c++20 -Wno-everything" prog cpp:{{
+typedef int B[2];
+typedef const int CB[2];
+typedef int B3[3][2];
+typedef int A16[3] __attribute__((aligned(16)));
+struct S { int a; S(); S(const S &); ~S(); };
+typedef S SB[2];
+
+void byref(const B &);
+void byref_c(CB &);
+void byrref(const B &&);
+void bycv(const volatile B &);
+void byptr(const B *);
+void byptrptr(const B *const *);
+void byref3(const B3 &);
+void byref16(const A16 &);
+void byrefS(const SB &);
+void byvariadic(const B &, ...);
+template <typename T> void byT(const T &);
+template <int N> void byN(const int (&)[N]);
+const B &ref();
+const B *ptr();
+const B *&refptr();
+extern B b;
+extern const B cb;
+extern B3 b3;
+extern const B3 cb3;
+extern const SB csb;
+
+void temporary() { byref(B{1, 2}); byref(CB{1, 2}); byref_c(B{1, 2}); byrref(B{1, 2}); }
+void lvalue() { byref(b); byref(cb); byref_c(b); byref_c(cb); bycv(b); bycv(cb); }
+void local() { B x; const B y = {1, 2}; CB z = {1, 2}; byref(x); byref(y); byref(z); }
+void pointer() { byptr(&b); byptr(&cb); const B *p = &b; byptrptr(&p); byref(*p); }
+void two_dimensions() { byref3(b3); byref3(cb3); byref(b3[0]); byref(cb3[1]); byptr(b3); byptr(cb3); }
+void alignment() { A16 x; const A16 y = {1}; byref16(x); byref16(y); }
+void class_elements() { SB s; byrefS(s); byrefS(csb); byrefS(SB{}); }
+void variadic() { byvariadic(b, 1); byvariadic(cb); }
+void templates() { byT(b); byT(cb); byN(b); byN(cb); }
+void parameters(const B &r, const B *p) { byref(r); byref(*p); byptr(&r); byptr(p); }
+void function_pointers() { void (*f)(const B &) = byref; f(b); f(cb); f(B{1, 2}); }
+void lambda() { const B x = {1, 2}; auto l = [x](const B &y) { byref(x); return y[0]; }; l(b); l(cb); }
+void range() { for (const auto &x : cb3) byref(x); }
+void bindings() { auto &[x, y] = cb; const auto &[z, w] = b; auto [u, v] = cb; }
+
+/* A function type gives the qualifiers to the elements. */
+int results() { return ref()[0] + (*ptr())[1]; }
+void variables() { const B &r = ref(); const B *p = ptr(); p = ptr(); p = &cb; refptr() = ptr(); ++refptr(); }
+void casts() { const B &r = static_cast<const B &>(ref()); const B *p = static_cast<const B *>(ptr()); }
+const B &conditional(bool c) { return c ? *ptr() : ref(); }
+const B *conditional_pointer(bool c) { return c ? ptr() : &cb; }
+int statement_expression() { return (*({ ptr(); }))[0]; }
+
+struct F {
+  B f; const B cf; const B &r; const B *p;
+  F(const B &x) : f{1, 2}, cf{1, 2}, r(x), p(&x) {}
+  void m(const B &) const;
+  void operator()(const B &);
+  F &operator<<(const B &);
+  const B &get() const { return f; }
+};
+struct G : F { using F::F; };
+void members(F &f, const F &cf) {
+  byref(f.f); byref(cf.f); byref(f.cf); byref(cf.r); byref(*cf.p); byref(f.get());
+  f.m(b); cf.m(cb); f(b); f(cb); f << b << cb;
+  F f1(b); F f2(cb); G g(b);
+}
+}}.
+
+Section reject.
+  (** [accepts dt t] and [rejects dt t]: an expression of type [t] can, or
+      cannot, initialize a variable of type [dt]. *)
+  #[local] Definition initialize (dt t : decltype) : option decltype :=
+    type_of (Estmt (Sseq [Sdecl
+      [Dvar "x" dt (Some (Ecast (Cnoop t) (Eint 0 Tint)))]]) Tvoid).
+  #[local] Notation accepts dt t := (initialize dt t = Some Tvoid) (only parsing).
+  #[local] Notation rejects dt t := (initialize dt t = None) (only parsing).
+
+  #[local] Definition B : type := Tarray Tint 2.
+  (** The two forms of <<const B>>. *)
+  #[local] Definition consts : list type := [Tconst B; Tarray (Tconst Tint) 2].
+
+  (** [vm_compute] comes last: it does not terminate in a reasonable time under
+      the binder of [Forall]. *)
+  #[local] Ltac solve :=
+    repeat first [apply Forall_cons_2 | apply Forall_nil_2 | split];
+    vm_compute; reflexivity.
+
+  Goal Forall (fun dt => Forall (fun t =>
+    accepts (Tref dt) (Tref t) /\ accepts (Tref dt) (Trv_ref t) /\
+    accepts (Trv_ref dt) (Trv_ref t) /\ accepts (Tptr dt) (Tptr t))
+    (B :: consts)) consts.
+  Proof. solve. Qed.
+
+  Goal Forall (fun c =>
+    (** The initialization removes <<const>>. *)
+    rejects (Tref B) (Tref c) /\ rejects (Trv_ref B) (Trv_ref c) /\
+    rejects (Tptr B) (Tptr c) /\
+    (** The initialization removes <<volatile>>. *)
+    rejects (Tref c) (Tref (Tvolatile B)) /\
+    rejects (Tptr c) (Tptr (Tarray (Tvolatile Tint) 2)) /\
+    (** A different length or type of the elements. *)
+    rejects (Tref c) (Tref (Tarray Tint 3)) /\
+    rejects (Tptr c) (Tptr (Tarray Tuint 2)) /\
+    rejects (Tref c) (Tref Tint) /\
+    (** An array is not an array of arrays. *)
+    rejects (Tref c) (Tref (Tarray B 1)) /\
+    (** The value category is not correct. *)
+    rejects (Trv_ref c) (Tref c) /\ rejects (Tref c) c /\
+    (** A <<const>> below a pointer needs a conversion. *)
+    rejects (Tptr (Tptr c)) (Tptr (Tptr B)) /\
+    rejects (Tref (Tptr c)) (Tref (Tptr B))) consts.
+  Proof. solve. Qed.
+
+  (** A reference that is not to <<const>> does not bind to an xvalue, and a
+      reference to <<const volatile>> does not either. *)
+  Goal Forall (fun t => rejects (Tref t) (Trv_ref B))
+    [B; Tvolatile B; Tqualified QCV B; Tarray (Tqualified QCV Tint) 2;
+     Tconst (Tarray (Tvolatile Tint) 2)].
+  Proof. solve. Qed.
+  Goal rejects (Tref (Tqualified QCV Tint)) (Trv_ref Tint).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** [Ederef] gives the type of the pointee. *)
+  Goal Forall (fun c =>
+    type_of (Ederef (Ecast (Cnoop (Tptr c)) Enull) (Tconst B)) = Some (Tref (Tconst B)) /\
+    type_of (Ederef (Ecast (Cnoop (Tptr c)) Enull) B) = None /\
+    type_of (Ederef (Ecast (Cnoop (Tptr B)) Enull) c) = None) consts.
+  Proof. solve. Qed.
+End reject.

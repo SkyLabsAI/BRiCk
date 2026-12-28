@@ -366,6 +366,37 @@ Module decltype.
         trace ("require equal "%bs, l, " = "%bs, r) $
         const () <$> guard (l = r).
 
+      (** An array type has the cv-qualifiers of its elements
+          (https://www.eel.is/c++draft/basic.type.qualifier#3). Thus, with
+          <<typedef int B[2];>>, [Tconst (Tarray Tint 2)] and
+          [Tarray (Tconst Tint) 2] are the same type, <<const B>>. An AST has
+          both forms: cpp2v prints the first one for a use of <<const B>>, and
+          [normalize_type] changes it to the second one in each function
+          type. *)
+      Definition same_type (t u : type) : Prop :=
+        normalize_type t = normalize_type u.
+      #[local] Instance same_type_dec t u : Decision (same_type t u) :=
+        decide (normalize_type t = normalize_type u).
+
+      Definition require_same_type (t u : type) : M unit :=
+        trace ("require same type "%bs, t, " = "%bs, u) $
+        const () <$> guard (same_type t u).
+
+      (** The cv-qualifiers of a type and the type without them, like
+          [decompose_type], but the elements of an array type also give and
+          lose their cv-qualifiers (see [same_type]). *)
+      Fixpoint split_qualifiers (t : type) : type_qualifiers * type :=
+        match t with
+        | Tqualified q t => let p := split_qualifiers t in (merge_tq q p.1, p.2)
+        | Trealigned n t => let p := split_qualifiers t in (p.1, Trealigned n p.2)
+        | Tarray t n => let p := split_qualifiers t in (p.1, Tarray p.2 n)
+        | Tincomplete_array t =>
+            let p := split_qualifiers t in (p.1, Tincomplete_array p.2)
+        | Tvariable_array t e =>
+            let p := split_qualifiers t in (p.1, Tvariable_array p.2 e)
+        | _ => (QM, t)
+        end.
+
       (* determine if this type can be used in an <<if>> *)
       Definition require_testable (t : exprtype) : M unit :=
         match t with
@@ -392,8 +423,6 @@ Module decltype.
       Notation "a >=> b" := (a >>= b) (at level 61, left associativity).
 
       (* TODO upstream *)
-      Definition is_const (t : exprtype) : bool :=
-        qual_norm (fun cv _ => q_const cv) t.
       Definition is_volatile (t : exprtype) : bool :=
         qual_norm (fun cv _ => q_volatile cv) t.
 
@@ -411,28 +440,28 @@ Module decltype.
           cpp2v prints as [Cnoop] (with no Clang node for it), since the
           pointer types have different values ([has_type]). *)
       Definition same_but_alignment (dt t : type) : Prop :=
-        unrealign_head dt = unrealign_head t.
+        same_type (unrealign_head dt) (unrealign_head t).
       #[local] Instance same_but_alignment_dec dt t :
         Decision (same_but_alignment dt t).
       Proof. rewrite /same_but_alignment. apply _. Defined.
 
       Definition can_initialize (dt : decltype) (t : decltype) : M unit :=
         let ref_conv dt t :=
-          qual_norm (fun dq dt => qual_norm (fun q t =>
-                                    let* _ := guard (tq_le q dq) in
-                                    let* _ := guard (dt = t) in
-                                    mret ()
-            ) t) dt
+          let '(dq, dt) := split_qualifiers dt in
+          let '(q, t) := split_qualifiers t in
+          let* _ := guard (tq_le q dq) in
+          let* _ := guard (same_type dt t) in
+          mret ()
         in
         let ptr_conv dt t :=
-              qual_norm (fun dq dt => qual_norm (fun q t =>
-                                                let* _ := guard (tq_le q dq) in
-                                                let* _ := guard (dt = t \/ dt = Tvoid) in
-                                                mret ()
-                                     ) t) dt
+          let '(dq, dt) := split_qualifiers dt in
+          let '(q, t) := split_qualifiers t in
+          let* _ := guard (tq_le q dq) in
+          let* _ := guard (same_type dt t \/ dt = Tvoid) in
+          mret ()
         in
         trace (Can_initialize dt t) $
-          match drop_qualifiers dt , drop_qualifiers t with
+          match (split_qualifiers dt).2 , (split_qualifiers t).2 with
           | Tauto , _ =>
               (* Anything can initialize <auto>.
                  TODO: make this only apply when checking template code *)
@@ -441,7 +470,9 @@ Module decltype.
           | Trv_ref dt , Trv_ref t =>
               ref_conv dt t
           | Tref dt , Trv_ref t =>
-              if is_const dt
+              (* A reference to <<const volatile>> does not bind to an xvalue
+                 (https://www.eel.is/c++draft/dcl.init.ref#5.2). *)
+              if bool_decide ((split_qualifiers dt).1 = QC)
               then ref_conv dt t
               else mfail
           | Tptr dt , Tptr t =>
@@ -812,7 +843,7 @@ Module decltype.
         | Evar ln t =>
             let* vt := var_type ln in
             (* type type annotation on a variable is a [decltype]. *)
-            let* _ := require_eq t vt in
+            let* _ := require_same_type t vt in
             mret $ tref QM t
         | Eenum_const n c =>
             let* ct := type_of_constant n c in
@@ -864,7 +895,7 @@ Module decltype.
             of_binop op lt rt t
         | Ederef e t =>
             let* t' := of_expr e >>= require_ptr in
-            let* _ := guard (t = t') in (* TODO: redundant type *)
+            let* _ := require_same_type t t' in (* TODO: redundant type *)
             mret $ Tref t
         | Eaddrof e =>
             let* t := of_expr e >>= requireGL in
@@ -876,8 +907,8 @@ Module decltype.
             let* _ := not_const lt in
             (* An assignment to an under-aligned object stores a value of its
                underlying type. *)
-            let* _ := require_eq (unrealign (drop_qualifiers lt)) rt in
-            let* _ := require_eq lt t in
+            let* _ := require_same_type (unrealign (drop_qualifiers lt)) rt in
+            let* _ := require_same_type lt t in
             mret $ Tref lt
         | Eassign_op op le re t
         | Ebf_assign_op op le re t =>
@@ -885,7 +916,7 @@ Module decltype.
             let* lt := of_expr le >>= requireL in
             let* rt := of_expr re >>= requireR in
             let* _ := guard (qualifiers lt = QM) in (* <<volatile>> accesses are not allowed to use <<op=>> *)
-            let* _ := require_eq lt t in
+            let* _ := require_same_type lt t in
             mret $ Tref lt
 
         | Epreinc e t
@@ -893,7 +924,7 @@ Module decltype.
         | Ebf_preinc e t
         | Ebf_predec e t =>
             let* lt := of_expr e >>= requireL in
-            let* _ := require_eq lt t in (* TODO: redundant type *)
+            let* _ := require_same_type lt t in (* TODO: redundant type *)
             (* An under-aligned object is updated at its underlying type. *)
             let* _ := supports_inc_dec (unrealign_head lt) in
             mret $ Tref lt
@@ -905,7 +936,7 @@ Module decltype.
             (* The result is a value of the underlying type of an
                under-aligned object. *)
             let lt := unrealign_head lt in
-            let* _ := require_eq lt t in (* TODO: redundant type *)
+            let* _ := require_same_type lt t in (* TODO: redundant type *)
             let* _ := supports_inc_dec lt in
             mret lt
 
@@ -938,7 +969,7 @@ Module decltype.
                            end)
             in
             let* ct := of_expr e in
-            let* _ := require_eq ct (cast_result t) in
+            let* _ := require_same_type ct (cast_result t) in
             (* ^^ in the case of pr-values, type qualifiers do not need to match *)
             mret $ cast_result t
             (*   ^ we return [t] to match the shallow checker, but we would
@@ -1050,7 +1081,7 @@ Module decltype.
             let* ft := require_functype gty in
             let* tes := traverse (T:=eta list) var_type vars in
             (* NOTE: constructors get an extra leading argument for <<this>> *)
-            let* _ := map2 (fun a b => require_eq a b) ft.(ft_params) (Tptr (Tnamed cls) :: tes) in
+            let* _ := map2 require_same_type ft.(ft_params) (Tptr (Tnamed cls) :: tes) in
             let* _ := check_constructor_result cls t in
             mret t
 
@@ -1085,11 +1116,11 @@ Module decltype.
             let* tels := of_expr els in
             let* _ :=
               if is_throw thn && negb (is_throw els) then mret ()
-              else require_eq t tthn
+              else require_same_type t tthn
             in
             let* _ :=
               if is_throw els && negb (is_throw thn) then mret ()
-              else require_eq t tels
+              else require_same_type t tels
             in
             mret t
         | Eif2 x lete tst thn els t =>
@@ -1097,8 +1128,8 @@ Module decltype.
             with_var (localname.anon x) lt $
               let* _ := of_expr tst >>= require_testable in
               let* tthn := of_expr thn in
-              let* _ := of_expr els >>= require_eq tthn in
-              let* _ := guard (t = tthn) in
+              let* _ := of_expr els >>= require_same_type tthn in
+              let* _ := require_same_type t tthn in
               mret t
         | Ethis t =>
             let* pt := require_ptr t in
@@ -1209,7 +1240,7 @@ Module decltype.
             mret $ Tptr aty
         | Edelete _ _ del e ty =>
             let* et := of_expr e >>= require_ptr in
-            let* _ := guard (ty = et) in (* TODO: constness check? *)
+            let* _ := require_same_type ty et in (* TODO: constness check? *)
             mret Tvoid
         | Eandclean e => of_expr e
         | Ematerialize_temp e vc =>
@@ -1265,7 +1296,7 @@ Module decltype.
           | None =>
               throw ("shallow failed to typecheck (term, expected)"%bs, e, result)
           | Some shallow =>
-            trace ("type mismatch"%bs, result, shallow) $ require_eq result shallow
+            trace ("type mismatch"%bs, result, shallow) $ require_same_type result shallow
           end
         in
         mret result.

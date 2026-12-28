@@ -16,6 +16,10 @@ of the release, and introduce a new heading.
   the value of the last statement, also with labels and attributes, or `void`
   if that statement does not have a value. Before, the checker rejected each
   `Estmt`.
+- `const` arrays through a typedef (`typedef int B[2];`). `const B` has two
+  forms in the AST, `Tconst (Tarray Tint 2)` and `Tarray (Tconst Tint) 2`, and
+  the checker now compares them as the same type. Before, it rejected for
+  example `g(B{1, 2})` with `void g(const B &);`.
 
 2026.12.28: `cpp2v` checks the alignment of a temporary that a reference to an
 over-aligned type refers to, for example `f(I64(5))` with
