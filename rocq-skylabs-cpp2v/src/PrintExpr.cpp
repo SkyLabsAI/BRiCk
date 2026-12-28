@@ -614,6 +614,51 @@ static void sameObject(const Expr *e,
     }
 }
 
+void ClangPrinter::placePrvalue(const Expr *e, const QualType &object) {
+    auto &ctxt = getContext();
+    if (!e || object.isNull() || object->isDependentType() ||
+        object->isIncompleteType() ||
+        !(object->isRecordType() || object->isArrayType()) ||
+        ctxt.getTypeAlign(object) <
+            modelTypeAlign(ctxt, object.getCanonicalType()))
+        return;
+    llvm::SmallVector<const Expr *, 4> nodes;
+    sameObject(e, nodes);
+    placedPrvalues.insert(nodes.begin(), nodes.end());
+}
+
+fmt::Formatter &ClangPrinter::printInitAt(CoqPrinter &print, const Expr *e,
+                                          const QualType &dest,
+                                          OpaqueNames &names) {
+    auto saved = placedPrvalues;
+    placePrvalue(e, dest);
+    printExprAt(print, e, dest, names);
+    placedPrvalues = saved;
+    return print.output();
+}
+
+fmt::Formatter &ClangPrinter::printInitAt(CoqPrinter &print, const Expr *e,
+                                          const QualType &dest) {
+    OpaqueNames names;
+    return printInitAt(print, e, dest, names);
+}
+
+fmt::Formatter &ClangPrinter::printMemberInitAt(CoqPrinter &print,
+                                                const Expr *e,
+                                                const FieldDecl &field,
+                                                OpaqueNames &names) {
+    auto &ctxt = getContext();
+    const auto ty = field.getType();
+    // A template has no layout.
+    const bool layout = !field.getParent()->isDependentContext() &&
+                        !ty->isDependentType() && !ty->isIncompleteType();
+    if (field.isPotentiallyOverlapping() ||
+        (layout && ctxt.toBits(ctxt.getDeclAlign(&field)) <
+                       ctxt.getTypeAlign(ty)))
+        return printExprAt(print, e, ty, names);
+    return printInitAt(print, e, ty, names);
+}
+
 /**
  * This class prints an expression (of Coq type [Expr] or [MExpr])
  */
@@ -804,7 +849,8 @@ public:
                                    "alignments");
         } else if (expr->isPRValue() && !expr->getType().isNull() &&
                    !expr->getType()->isScalarType() &&
-                   underAligned(expr->getType())) {
+                   underAligned(expr->getType()) &&
+                   !cprint.placedPrvalues.contains(expr)) {
             // Clang initializes a class or array prvalue of an under-aligned
             // type in a slot allocated at that type's alignment when the
             // context does not provide one (e.g. <<U();>> or <<make();>>,
@@ -2872,8 +2918,7 @@ public:
             cprint.printFieldName(print, *fld, loc::of(expr)) << fmt::nbsp;
             if (0 < expr->inits().size()) {
                 guard::some _{print};
-                cprint.printExprAt(print, expr->getInit(0), fld->getType(),
-                                   names);
+                cprint.printMemberInitAt(print, expr->getInit(0), *fld, names);
             } else {
                 print.none();
             }
@@ -2895,6 +2940,7 @@ public:
             // [ClangPrinter::printExprAt]): of the bases and fields, then of
             // the elements.
             std::vector<QualType> fieldTypes;
+            std::vector<const FieldDecl *> fields; // null for a base
             QualType elemType;
             if (auto at = ctxt.getAsArrayType(expr->getType()))
                 elemType = at->getElementType();
@@ -2903,6 +2949,7 @@ public:
                     fieldAligns.resize(crd->getNumBases());
                     for (auto &b : crd->bases())
                         fieldTypes.push_back(b.getType());
+                    fields.resize(crd->getNumBases());
                 }
                 for (auto f : rd->fields())
                     if (!f->isUnnamedBitField()) {
@@ -2911,6 +2958,7 @@ public:
                                 ? realignedFieldAlign(ctxt, *f)
                                 : std::nullopt);
                         fieldTypes.push_back(f->getType());
+                        fields.push_back(f);
                     }
             }
             unsigned index = 0;
@@ -2920,15 +2968,20 @@ public:
                     align = selfAlign;
                 else if (index < fieldAligns.size())
                     align = fieldAligns[index];
-                QualType dest =
-                    index < fieldTypes.size() ? fieldTypes[index] : elemType;
+                const bool subobject = index < fieldTypes.size();
+                QualType dest = subobject ? fieldTypes[index] : elemType;
+                auto field = subobject ? fields[index] : nullptr;
                 ++index;
                 cprint.realignedInit = align ? initCore(i) : nullptr;
                 cprint.realignedInitAlign = align ? *align : 0;
                 if (align)
                     cprint.printExpr(print, i, names);
-                else
+                else if (field)
+                    cprint.printMemberInitAt(print, i, *field, names);
+                else if (subobject)
                     cprint.printExprAt(print, i, dest, names);
+                else
+                    cprint.printInitAt(print, i, dest, names);
             };
             print.list(expr->inits(), printInit) << fmt::nbsp;
 
@@ -3049,9 +3102,13 @@ public:
                 cprint.printQualType(print, expr->getArgumentType(),
                                      loc::of(expr));
                 print.output() << fmt::rparen;
-            } else if (expr->getArgumentExpr()) {
+            } else if (auto arg = expr->getArgumentExpr()) {
                 print.ctor("inr", false);
-                cprint.printExpr(print, expr->getArgumentExpr(), names);
+                // The operand is not evaluated, so it needs no object.
+                auto saved = cprint.placedPrvalues;
+                cprint.placePrvalue(arg, arg->getType().getCanonicalType());
+                cprint.printExpr(print, arg, names);
+                cprint.placedPrvalues = saved;
                 print.output() << fmt::rparen;
             } else {
                 always_assert(false);
@@ -3241,7 +3298,7 @@ public:
 
         if (auto init = expr->getInitializer()) {
             guard::some _{print};
-            cprint.printExprAt(print, init, expr->getAllocatedType(), names);
+            cprint.printInitAt(print, init, expr->getAllocatedType(), names);
         } else
             print.none();
 
@@ -3651,8 +3708,10 @@ public:
 
 fmt::Formatter &ClangPrinter::printFieldInit(CoqPrinter &print,
                                              const clang::Expr *e,
-                                             const clang::QualType &ty,
+                                             const clang::FieldDecl &field,
                                              std::optional<uint64_t> align) {
+    const auto ty = field.getType();
+    OpaqueNames names;
     auto saved = realignedInit;
     auto savedAlign = realignedInitAlign;
     if (align && ty->isArrayType()) {
@@ -3670,7 +3729,7 @@ fmt::Formatter &ClangPrinter::printFieldInit(CoqPrinter &print,
         realignedInit = core;
         realignedInitAlign = *align;
     }
-    printExprAt(print, e, ty);
+    printMemberInitAt(print, e, field, names);
     realignedInit = saved;
     realignedInitAlign = savedAlign;
     return print.output();
