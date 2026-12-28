@@ -770,6 +770,17 @@ Section variants.
     plan_i (Finit tu ρ ty p (Earrayloop_init oname src level n init aty), K) = Aloop.
   Proof. reflexivity. Qed.
 
+  (** A member of reference type: the initializer gives the location that the
+      reference refers to. The incomplete machine loops. *)
+  Example init_ref_member_complete p x :
+    plan_c (Finitialize tu ρ (Tref Tint) p (Evar x Tint), K) =
+    Atau (Feval VCl tu ρ (Evar x Tint), KFinit_ref Tint p :: K).
+  Proof. reflexivity. Qed.
+
+  Example init_ref_member_incomplete p e :
+    plan_i (Finitialize tu ρ (Tref Tint) p e, K) = Aloop.
+  Proof. reflexivity. Qed.
+
   Example ptr2int_complete e ty1 :
     type_of e = Tptr ty1 ->
     plan_c (Feval VCo tu ρ (Ecast (Cptr2int Tulong) e), K) =
