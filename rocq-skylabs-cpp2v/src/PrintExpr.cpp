@@ -2670,15 +2670,27 @@ public:
             if (!capture)
                 return unsupported_expr(expr, "uncaptured this in lambda");
 
-            print.ctor("Ecapture_this", false);
+            // A capture <<[this]>> stores a pointer to the object, and the
+            // body reads the pointer ([Ecapture_this]). A by-copy capture
+            // <<[*this]>> stores a copy of the object, and <<this>> in the
+            // body is the address of the copy
+            // <https://eel.is/c++draft/expr.prim.lambda.capture#11>.
+            bool by_copy = !capture->getType()->isPointerType();
+            if (by_copy)
+                print.ctor("Eaddrof", false);
+            print.ctor(by_copy ? "Ecapture" : "Ecapture_this", false);
             // The qualifiers on the <<operator()>> method
             cprint.printQualifier(print, cv.hasConst(), cv.hasVolatile())
                 << fmt::nbsp;
+            if (by_copy)
+                print.output() << "field_name.CaptureThis" << fmt::nbsp;
             // The name of the lambda class
             cprint.printName(print, lambda, loc::of(expr)) << fmt::nbsp;
             // The type of the referenced field
             cprint.printQualType(print, capture->getType(), loc::of(expr));
             print.end_ctor();
+            if (by_copy)
+                print.end_ctor();
         } else {
             print.ctor("Ethis", false);
             done(expr);
