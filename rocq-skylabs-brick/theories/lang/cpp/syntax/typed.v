@@ -255,9 +255,23 @@ Module decltype.
       | _ => mfail
       end.
 
+    (** The value of the last statement of a statement expression ([Estmt]). An
+        expression statement has a value, also with labels or attributes. All
+        other statements have no value, for example a nested block, also if it
+        ends with an expression. *)
+    Variant stmt_value : Set :=
+    | Vnone
+    | Vtype (t : decltype) (** a value of type [t] *)
+    | Vtype_or_none (t : decltype)
+      (** The block ends with an expression statement and then [Sskip], which
+          cpp2v prints for <<;>> and for <<{}>>. With <<({ 1; {} })>>, there is
+          no value. With <<({ 1; ; })>>, there is no value in Clang 22, but
+          earlier versions of Clang ignore the last <<;>>. *)
+    | Vunsupported (** cpp2v did not print the statement ([Sunsupported]) *).
+
     Section fixpoint.
       Context (of_expr : Expr -> M decltype).
-      Context (of_stmt : Stmt -> M (option decltype)).
+      Context (of_stmt : Stmt -> M stmt_value).
 
       Definition of_unop (op : UnOp) (t : exprtype) : M decltype :=
         match op with
@@ -757,6 +771,25 @@ Module decltype.
         | _ => throw ("not a constructor type "%pstring, t, " expected type is "%pstring, c)
         end.
 
+      (** [check_stmt_value v t]: a statement expression ([Estmt]) with the
+          value [v] has the type [t]. The value of its last statement
+          initializes a prvalue of the same type without the cv-qualifiers.
+          The type of the last statement can have cv-qualifiers, for example
+          in a call of a function that returns <<const int>>. *)
+      Definition check_stmt_value (v : stmt_value) (t : exprtype) : M unit :=
+        let check_value vt :=
+          let* vt := requirePR vt in
+          trace ("value of a statement expression"%bs, vt, t) $
+          const () <$> guard (same_but_alignment (drop_qualifiers vt) t)
+        in
+        match v with
+        | Vnone => require_eq t Tvoid
+        | Vtype vt => check_value vt
+        | Vtype_or_none vt =>
+            if bool_decide (t = Tvoid) then mret () else check_value vt
+        | Vunsupported => mret ()
+        end.
+
       Definition of_expr_body (e : Expr) : M decltype :=
         trace e $
         let* result :=
@@ -1186,8 +1219,8 @@ Module decltype.
             let* tes := traverse (T:=eta list) of_expr es in
             mret t
         | Estmt s t =>
-            let* st := of_stmt s in
-            let* _ := require_eq st (Some t) in
+            let* v := of_stmt s in
+            let* _ := check_stmt_value v t in
             mret t
         | Eva_arg e t =>
             let* _ := of_expr e in (* TODO: what type should this have? *)
@@ -1296,25 +1329,39 @@ Module decltype.
       Definition check_decls (ds : list VarDecl) : M bindings :=
         big_op (T:=eta list) <$> traverse (F:=M) (T:=eta list) check_decl ds.
 
-      Fixpoint check_stmt_body (s : Stmt) : M (bindings * option decltype) :=
+      (** The value of the block [ss] as the body of a statement expression.
+          [v] is the value of the statements before [ss]. *)
+      Definition check_block (check_stmt : Stmt -> M (bindings * stmt_value))
+          : stmt_value -> list Stmt -> M stmt_value :=
+        fix block v ss :=
+          match ss with
+          | nil => mret v
+          | s :: ss =>
+              let* '(b, v') := check_stmt s in
+              let v :=
+                match s , v with
+                | Sseq nil , Vtype t => Vtype_or_none t (* [Sskip] *)
+                | Sseq nil , _ => v
+                | _ , _ => v'
+                end
+              in
+              with_bindings b $ block v ss
+          end.
+
+      Fixpoint check_stmt_body (s : Stmt) : M (bindings * stmt_value) :=
         let check_stmt := check_stmt_body in
         trace s
         match s with
-        | Sgoto _ => mret (∅, None)
+        | Sgoto _ => mret (∅, Vnone)
         | Slabeled _ s => check_stmt s
         | Sexpr e =>
-            pair monoid.monoid_unit ∘ Some <$> of_expr e
-        | Sdefault | Scase _ | Sbreak | Scontinue => mret (∅, None)
+            pair monoid.monoid_unit ∘ Vtype <$> of_expr e
+        | Sdefault | Scase _ | Sbreak | Scontinue => mret (∅, Vnone)
         | Sseq ss =>
-            (fix block ss :=
-               match ss with
-               | nil => mret (∅, None)
-               | s :: ss =>
-                   let* '(b,d) := check_stmt s in
-                   with_bindings b $ block ss
-               end) ss
+            let* _ := check_block check_stmt Vnone ss in
+            mret (∅, Vnone)
         | Sif os vd tst thn els =>
-            let* '(bs, ret) := from_option check_stmt (mret (monoid.monoid_unit, None)) os in
+            let* '(bs, ret) := from_option check_stmt (mret (monoid.monoid_unit, Vnone)) os in
             with_bindings bs $
             let* ds := from_option check_decl (mret monoid.monoid_unit) vd in
             with_bindings ds $
@@ -1322,59 +1369,60 @@ Module decltype.
               let* _ := of_expr tst >>= require_testable in
               let* _ := check_stmt thn in
               check_stmt els
-            in mret (∅, None)
+            in mret (∅, Vnone)
         | Sif_consteval thn els =>
             let* _ := check_stmt thn in
-            check_stmt els
+            let* _ := check_stmt els in
+            mret (∅, Vnone)
         | Sswitch os vd tst b =>
-            let* '(bs, ret) := from_option check_stmt (mret (monoid.monoid_unit, None)) os in
+            let* '(bs, ret) := from_option check_stmt (mret (monoid.monoid_unit, Vnone)) os in
             with_bindings bs $
             let* ds := from_option check_decl (mret monoid.monoid_unit) vd in
             with_bindings ds $
             let _ :=
               let* _ := of_expr tst >>= require_eq Tint in (* TODO: BAD *)
               check_stmt b
-            in mret (∅, None)
+            in mret (∅, Vnone)
         | Swhile vd tst body =>
             let* ds := from_option check_decl (mret monoid.monoid_unit) vd in
             let k :=
               with_bindings ds $
                 let* _ := of_expr tst >>= require_testable in
                 check_stmt body
-            in mret (∅, None)
+            in mret (∅, Vnone)
         | Sdo s tst =>
             let* _ := check_stmt s in
             let* _ := of_expr tst >>= require_testable in (* TODO *)
-            mret (∅, None)
+            mret (∅, Vnone)
         | Sfor init decl tst incr body =>
-            let* '(ds, _) := from_option check_stmt (mret (monoid.monoid_unit, None)) init in
+            let* '(ds, _) := from_option check_stmt (mret (monoid.monoid_unit, Vnone)) init in
             let* _ := with_bindings ds $
               let* cs := from_option check_decl (mret monoid.monoid_unit) decl in
               with_bindings cs $
                 let* _ := from_option (fun e => of_expr e >>= require_testable) (mret tt) tst in
                 let* _ := from_option (fun e => let* _ := of_expr e in mret tt) (mret tt) incr in
                 check_stmt body
-            in mret (∅, None)
+            in mret (∅, Vnone)
         | Sdecl ds =>
             let* b := check_decls ds in
-            mret (b, None)
+            mret (b, Vnone)
         | Sreturn None =>
             let* _ := ask_return >>= require_eq Tvoid in
-            mret (∅, None)
+            mret (∅, Vnone)
         | Sreturn (Some e) | Sreturn_nrvo _ e =>
             let* ret := ask_return in
             let* _ := of_expr e >>= can_initialize ret in
-            mret (∅, None)
+            mret (∅, Vnone)
         | Sattr _ s =>
             check_stmt s (* TODO: confirm scope *)
         | Sasm _ _ ins outs args =>
             let* _ := traverse (T:=eta list) (fun ab => of_expr ab.2) ins in
             let* _ := traverse (T:=eta list) (fun ab => of_expr ab.2) outs in
-            mret (∅, None)
+            mret (∅, Vnone)
         (* Not a typing question, like [Eunsupported] (see [supported.v]). It
            binds nothing, so a declaration it stands for leaves later uses of
            the variable unbound. *)
-        | Sunsupported _ => mret (∅, None)
+        | Sunsupported _ => mret (∅, Vunsupported)
         | Stry _ body hs =>
             let* _ := check_stmt body in
             let check_handler (h : Handler) : M unit :=
@@ -1410,14 +1458,18 @@ Module decltype.
               end
             in
             let* _ := traverse (T:=eta list) check_handler hs in
-            mret (∅, None)
+            mret (∅, Vnone)
         end.
     End stmt.
 
     Fixpoint of_expr (e : Expr) : M decltype :=
       of_expr_body of_expr check_stmt e
-    with check_stmt (s : Stmt) : M (option decltype) :=
-      snd <$> check_stmt_body of_expr s.
+    (** The body of a function or of a statement expression. *)
+    with check_stmt (s : Stmt) : M stmt_value :=
+      match s with
+      | Sseq ss => trace s $ check_block (check_stmt_body of_expr) Vnone ss
+      | _ => snd <$> check_stmt_body of_expr s
+      end.
 
 
     Definition Merr : Set -> Set :=
