@@ -65,7 +65,7 @@ The complete machine models these gaps of the incomplete machine (search
 - a <<switch>> whose body is one statement;
 - arrays whose elements are not scalar objects (local variables with an
   initializer, constructor calls for each element, destruction), and
-  classes with fields of array type ([struct_ok_c]);
+  classes with fields of array type or of reference type ([struct_ok_c]);
 - statement expressions ([Estmt]);
 - new-expressions for one object of class type, delete-expressions for one
   object ([KFdelete]), and the allocation and deallocation functions of the
@@ -1945,12 +1945,12 @@ Section with_mem.
     mjoin ((fun b => [DIsettle b.1; DIsub (o_base σ cls b.1) (FKclass b.1)]) <$> rev st.(s_bases)).
 
   (** The classes that only the complete machine supports: [struct_fields],
-      and fields of array type. An array field has a positive length and
-      elements of a type of [fld_ok_c]. *)
+      and fields of array type or of reference type. An array field has a
+      positive length and elements of a type of [fld_ok_c]. *)
   Fixpoint fld_ok_c (ty : type) : bool :=
     match ty with
     | Tarray ety n => bool_decide (0 < n)%N && fld_ok_c ety
-    | Tnamed _ => true
+    | Tnamed _ | Tref _ | Trv_ref _ => true
     | _ => if scalar_type ty is Some _ then true else false
     end.
 
@@ -2706,7 +2706,10 @@ Section with_mem.
   Definition plan_initref (tu : translation_unit) (ρ : region) (t : type) (rv : bool)
       (p : ptr) (e : Expr) (K : list frame) : action :=
     if ty_eq (type_of e) t then
-      match (if rv then Some VCx else glval_cat e) with
+      (* The complete machine: an rvalue reference to a function binds to an
+         lvalue ([dcl.init.ref]/5). *)
+      let fn_cat := if as_function t is Some _ then glval_cat e else Some VCx in
+      match (if rv then if complete then fn_cat else Some VCx else glval_cat e) with
       | Some vc => Atau (Feval vc tu ρ e, KFinit_ref (erase_qualifiers t) p :: K)
       | None => Agap
       end
@@ -3777,11 +3780,14 @@ Section with_mem.
               | (cv, Tnamed _) => if q_volatile cv then Agap else Atau (Finit tu ρ qty p e, K)
               | _ =>
                   (* The complete machine: an array whose elements are not
-                     scalar objects. *)
+                     scalar objects, and a member of reference type
+                     ([ref_type]). *)
                   Adiff
                     (match decompose_type qty with
                      | (cv, Tarray _ _) =>
                          if q_volatile cv then Agap else Atau (Finit tu ρ qty p e, K)
+                     | (_, Tref t) => plan_initref tu ρ t false p e K
+                     | (_, Trv_ref t) => plan_initref tu ρ t true p e K
                      | _ => Agap
                      end)
               end
@@ -4620,10 +4626,18 @@ Section with_mem.
       | nil => Atau (Fret (Renv ρ free), K)
       | Bvar x ty init :: ds =>
           Atau (Fdecl tu ρi (Dvar x ty (Some init)), KFbvar tu ρi x ds ρ free :: K)
-      | Bbind x _ init :: ds =>
-          match glval_cat init with
-          | Some vc => Atau (Feval vc tu ρi init, KFbbind tu ρi x ds ρ free :: K)
-          | None => Agap
+      | Bbind x ty init :: ds =>
+          match ref_type ty with
+          (* A member of reference type: an expression that uses the name
+             [x] loads a reference ([Evar] at a reference type). Thus the
+             machine declares a reference to the glvalue. *)
+          | Some (t, _) =>
+              Atau (Fdecl tu ρi (Dvar x (Tref t) (Some init)), KFbvar tu ρi x ds ρ free :: K)
+          | None =>
+              match glval_cat init with
+              | Some vc => Atau (Feval vc tu ρi init, KFbbind tu ρi x ds ρ free :: K)
+              | None => Agap
+              end
           end
       end.
 
@@ -5943,6 +5957,9 @@ Section with_mem.
                | Tarray ety n =>
                    Atau (Fconst_each from to
                            ((fun i => (p .[ erase_qualifiers ety ! Z.of_N i ], ety)) <$> seqN 0 n), K)
+               (* A reference: the machine stores it as a mutable object
+                  ([ref_type]), and no expression changes it. *)
+               | Tref _ | Trv_ref _ => Atau (Fret Rdone, K)
                | _ => Agap
                end)
         end
