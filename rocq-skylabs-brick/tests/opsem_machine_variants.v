@@ -69,6 +69,7 @@ Section variants.
   Proof. reflexivity. Qed.
 
   Example goto_complete :
+    let K := KFseq tu ρ [Slabeled "l"%pstring Sbreak] :: K in
     plan_c (Fexec tu ρ (Sgoto "l"%pstring), K) = Atau (Fret (Rstmt (Goto "l"%pstring)), K).
   Proof. reflexivity. Qed.
 
@@ -121,6 +122,77 @@ Section variants.
     plan_c (Fret (Rstmt (Goto "l"%pstring)),
             KFseq tu ρ [Sdecl [Dvar x Tint (Some e)]; Slabeled "l"%pstring Scontinue] :: K) =
     Atau (Fret (Rstmt (Goto "l"%pstring)), K).
+  Proof. reflexivity. Qed.
+
+  (** A jump goes into the body of a <<switch>> whose cases are items of the
+      body. *)
+  Example goto_into_switch e :
+    let sw := Sswitch None None e
+                (Sseq [Scase (Exact 0); Slabeled "l"%pstring Sbreak]) in
+    plan_c (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ [sw] :: K) =
+    Atau (Fexec tu ρ (Slabeled "l"%pstring Sbreak),
+          KFseq tu ρ [] :: KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Sbreak] ::
+          KFswitch_body :: KFseq tu ρ [] :: KFlabels tu ρ ["l"%pstring] [sw] :: K).
+  Proof. reflexivity. Qed.
+
+  (** [switch (e) { k: case 0: int x; l: break; }]: the block that cpp2v adds
+      around the labeled <<case>> ends the scope of [x] too early. The machine
+      stops at a <<goto>> into the body. *)
+  Example goto_into_switch_labeled_case e x :
+    plan_c (Fexec tu ρ (Sgoto "l"%pstring),
+            KFseq tu ρ
+              [Sswitch None None e
+                 (Sseq [Slabeled "k"%pstring
+                          (Sseq [Scase (Exact 0); Sdecl [Dvar x Tint None]]);
+                        Slabeled "l"%pstring Sbreak])] ::
+            KFscope tu FreeTemps.id :: KFcall Tint nil :: K) =
+    Aunsupported.
+  Proof. reflexivity. Qed.
+
+  (** [goto l; <unsupported>; l: break;]: the machine stops. *)
+  Example goto_past_unsupported u :
+    plan_c (Fexec tu ρ (Sgoto "l"%pstring),
+            KFseq tu ρ [Sunsupported u; Slabeled "l"%pstring Sbreak] :: KFcall Tint nil :: K) =
+    Aunsupported.
+  Proof. reflexivity. Qed.
+
+  (** [{ int y; goto l; int x = e; l: break; }]: the jump out of the scope does
+      not find the label in the block again. The machine stops at the
+      <<goto>>. *)
+  Example goto_past_init_stop x y e :
+    let ss := [Sdecl [Dvar x Tint (Some e)]; Slabeled "l"%pstring Sbreak] in
+    plan_c (Fexec tu ρ (Sgoto "l"%pstring),
+            KFseq tu ρ ss :: KFscope tu FreeTemps.id ::
+            KFlabels tu ρ ["l"%pstring] (Sdecl [Dvar y Tint None] :: Sgoto "l"%pstring :: ss) ::
+            KFcall Tint nil :: K) =
+    Aunsupported.
+  Proof. reflexivity. Qed.
+
+  (** The branch of an <<if>> can be a declaration. *)
+  Example branch_decl d :
+    plan_c (Fexec tu ρ (Sdecl d), K) = Atau (Fblock tu ρ [Sdecl d], K).
+  Proof. reflexivity. Qed.
+  Example branch_decl_incomplete d : plan_i (Fexec tu ρ (Sdecl d), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  (** A jump past the declaration [k: int x;]: a later <<goto k>> finds it. *)
+  Example goto_past_labeled_decl x :
+    let ss := [Slabeled "k"%pstring (Sdecl [Dvar x Tint None]); Slabeled "l"%pstring Scontinue] in
+    plan_c (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ ss :: K) =
+    Atau (Fdecls tu ρ [Dvar x Tint None] FreeTemps.id,
+          KFenter tu "l"%pstring [Slabeled "l"%pstring Scontinue] ::
+          KFlabels tu ρ ["k"%pstring] ss :: K).
+  Proof. reflexivity. Qed.
+
+  (** [{ __label__ l; l: continue; } l: break;]: the jump goes to the label
+      of the function, not to the local label. *)
+  Example goto_local_label :
+    let inner := Sseq [Sunsupported "__label__ l"%pstring; Slabeled "l"%pstring Scontinue] in
+    plan_c (Fret (Rstmt (Goto "l"%pstring)),
+            KFseq tu ρ [inner; Slabeled "l"%pstring Sbreak] :: K) =
+    Atau (Fexec tu ρ (Slabeled "l"%pstring Sbreak),
+          KFseq tu ρ [] ::
+          KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Sbreak] :: K).
   Proof. reflexivity. Qed.
 
   Example block_frames_incomplete s ss :
