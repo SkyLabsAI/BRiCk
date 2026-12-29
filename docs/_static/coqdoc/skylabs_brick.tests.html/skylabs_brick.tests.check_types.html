@@ -1,0 +1,363 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.check_types</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax.typed</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab4"></a><h1 class="section">Programs that the type checker accepts, and ASTs that it rejects</h1>
+
+
+<div class="paragraph"> </div>
+
+    <span class="inlinecode">#[<span class="id" title="library">check_types</span>]</span> fails if the type checker (<span class="inlinecode"><span class="id" title="library">syntax</span>/<span class="id" title="var">typed.v</span></span>) rejects one
+    of the functions of the program. The rejected ASTs are written by hand,
+    since they are not ASTs of C++ programs. 
+<div class="paragraph"> </div>
+
+<a id="lab5"></a><h2 class="section">Statement expressions</h2>
+
+</div>
+<div class="code">
+
+<br/>
+#[<span class="id" title="var">check_types</span>]<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">statement_expressions</span> <span class="id" title="var">flags</span> "-std=c++20 -Wno-everything" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; <span class="id" title="var">S</span>(<span class="id" title="var">int</span>); <span class="id" title="var">S</span>(<span class="id" title="var">const</span> <span class="id" title="var">S</span> &amp;); ~<span class="id" title="var">S</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Agg</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; <span class="id" title="var">int</span> <span class="id" title="var">b</span>; };<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">const</span> <span class="id" title="var">Agg</span> <span class="id" title="var">CAgg</span>;<br/>
+<span class="id" title="var">enum</span> <span class="id" title="var">E</span> { <span class="id" title="var">e0</span>, <span class="id" title="var">e1</span> };<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">X</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(16)));<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">v</span>();<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">g</span>(<span class="id" title="var">int</span>);<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">int</span> <span class="id" title="var">const_int</span>();<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">S</span> <span class="id" title="var">const_class</span>();<br/>
+<span class="id" title="var">int</span> &amp;<span class="id" title="var">ref</span>();<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">S</span> &amp;<span class="id" title="var">class_ref</span>();<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">volatile</span> <span class="id" title="var">int</span> <span class="id" title="var">vol</span>;<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">arr</span>[3];<br/>
+<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">local</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">int</span> <span class="id" title="var">x</span> = 3; <span class="id" title="var">x</span>; }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">null_before</span>() { <span class="id" title="keyword">return</span> ({ ; <span class="id" title="var">int</span> <span class="id" title="var">x</span> = 3; <span class="id" title="var">x</span>; }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">nested</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">int</span> <span class="id" title="var">x</span> = ({ <span class="id" title="var">int</span> <span class="id" title="var">y</span> = 1; <span class="id" title="var">y</span>; }); <span class="id" title="var">x</span> + 1; }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">only_nested</span>() { <span class="id" title="keyword">return</span> ({ ({ 1; }); }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">assignment</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">int</span> <span class="id" title="var">x</span>; <span class="id" title="var">x</span> = 3; }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">as_argument</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">g</span>(({ <span class="id" title="var">int</span> <span class="id" title="var">y</span> = 1; <span class="id" title="var">y</span>; })); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">as_condition</span>() { <span class="id" title="keyword">if</span> (({ <span class="id" title="var">bool</span> <span class="id" title="var">b</span> = <span class="id" title="var">true</span>; <span class="id" title="var">b</span>; })) <span class="id" title="keyword">return</span> 1; <span class="id" title="keyword">return</span> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">with_return</span>(<span class="id" title="var">int</span> <span class="id" title="var">n</span>) { <span class="id" title="keyword">return</span> ({ <span class="id" title="keyword">if</span> (<span class="id" title="var">n</span>) <span class="id" title="keyword">return</span> 1; 3; }); }<br/>
+<br/>
+/* <span class="id" title="var">The</span> <span class="id" title="var">operand</span> <span class="id" title="var">has</span> <span class="id" title="var">qualifiers</span>. */<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">const_operand</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">const</span> <span class="id" title="var">int</span> <span class="id" title="var">x</span> = 3; <span class="id" title="var">x</span>; }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">volatile_operand</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">vol</span>; }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">const_call</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">const_int</span>(); }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">const_cast_to_int</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">static_cast</span>&lt;<span class="id" title="var">const</span> <span class="id" title="var">int</span>&gt;(3); }); }<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">char</span> *<span class="id" title="var">pointer_to_const</span>() { <span class="id" title="keyword">return</span> ({ "ab"; }); }<br/>
+<br/>
+/* <span class="id" title="var">Other</span> <span class="id" title="var">types</span>. */<br/>
+<span class="id" title="var">E</span> <span class="id" title="var">enumerator</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">const</span> <span class="id" title="var">E</span> <span class="id" title="var">e</span> = <span class="id" title="var">e1</span>; <span class="id" title="var">e</span>; }); }<br/>
+<span class="id" title="var">double</span> <span class="id" title="var">floating</span>() { <span class="id" title="keyword">return</span> ({ 1.5; }); }<br/>
+<span class="id" title="var">decltype</span>(<span class="id" title="var">nullptr</span>) <span class="id" title="var">null_pointer</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">nullptr</span>; }); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">reference</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">ref</span>(); }); }<br/>
+<span class="id" title="var">int</span> *<span class="id" title="var">array</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">arr</span>; }); }<br/>
+<span class="id" title="var">int</span> <span class="comment">(*function())(int)&nbsp;{&nbsp;return&nbsp;({&nbsp;g;&nbsp;});&nbsp;}<br/>
+int&nbsp;aligned()&nbsp;{&nbsp;return&nbsp;({&nbsp;X&nbsp;x&nbsp;=&nbsp;3;&nbsp;x;&nbsp;});&nbsp;}<br/>
+<br/>
+/*&nbsp;A&nbsp;class&nbsp;type.&nbsp;*/<br/>
+S&nbsp;class_copy()&nbsp;{&nbsp;return&nbsp;({&nbsp;S&nbsp;s(1);&nbsp;s;&nbsp;});&nbsp;}<br/>
+S&nbsp;class_const_copy()&nbsp;{&nbsp;return&nbsp;({&nbsp;const&nbsp;S&nbsp;s(1);&nbsp;s;&nbsp;});&nbsp;}<br/>
+S&nbsp;class_move()&nbsp;{&nbsp;return&nbsp;({&nbsp;S&nbsp;s(1);&nbsp;static_cast&lt;S&nbsp;&amp;&amp;&gt;(s);&nbsp;});&nbsp;}<br/>
+S&nbsp;class_prvalue()&nbsp;{&nbsp;return&nbsp;({&nbsp;S(1);&nbsp;});&nbsp;}<br/>
+S&nbsp;class_const_prvalue()&nbsp;{&nbsp;return&nbsp;({&nbsp;const_class();&nbsp;});&nbsp;}<br/>
+S&nbsp;class_from_ref()&nbsp;{&nbsp;return&nbsp;({&nbsp;class_ref();&nbsp;});&nbsp;}<br/>
+Agg&nbsp;aggregate()&nbsp;{&nbsp;return&nbsp;({&nbsp;CAgg{1,&nbsp;2};&nbsp;});&nbsp;}<br/>
+int&nbsp;class_member()&nbsp;{&nbsp;return&nbsp;({&nbsp;S(1);&nbsp;}).a;&nbsp;}<br/>
+<br/>
+/*&nbsp;The&nbsp;type&nbsp;void,&nbsp;or&nbsp;no&nbsp;value.&nbsp;*/<br/>
+void&nbsp;void_call()&nbsp;{&nbsp;({&nbsp;v();&nbsp;});&nbsp;}<br/>
+void&nbsp;void_return()&nbsp;{&nbsp;return&nbsp;({&nbsp;v();&nbsp;});&nbsp;}<br/>
+void&nbsp;void_cast()&nbsp;{&nbsp;({&nbsp;(void)3;&nbsp;});&nbsp;}<br/>
+void&nbsp;empty()&nbsp;{&nbsp;({&nbsp;});&nbsp;}<br/>
+void&nbsp;null()&nbsp;{&nbsp;({&nbsp;;&nbsp;});&nbsp;}<br/>
+void&nbsp;last_declaration()&nbsp;{&nbsp;({&nbsp;1;&nbsp;int&nbsp;y;&nbsp;});&nbsp;}<br/>
+void&nbsp;last_typedef()&nbsp;{&nbsp;({&nbsp;1;&nbsp;typedef&nbsp;int&nbsp;T;&nbsp;});&nbsp;}<br/>
+void&nbsp;last_block()&nbsp;{&nbsp;({&nbsp;1;&nbsp;{&nbsp;2;&nbsp;}&nbsp;});&nbsp;}<br/>
+void&nbsp;last_empty_block()&nbsp;{&nbsp;({&nbsp;1;&nbsp;{&nbsp;}&nbsp;});&nbsp;}<br/>
+void&nbsp;last_if(int&nbsp;n)&nbsp;{&nbsp;({&nbsp;if&nbsp;(n)&nbsp;1;&nbsp;else&nbsp;2;&nbsp;});&nbsp;}<br/>
+void&nbsp;last_loop(int&nbsp;n)&nbsp;{&nbsp;({&nbsp;do&nbsp;n--;&nbsp;while&nbsp;(n);&nbsp;});&nbsp;}<br/>
+<br/>
+/*&nbsp;The&nbsp;last&nbsp;statement&nbsp;has&nbsp;labels&nbsp;or&nbsp;attributes.&nbsp;*/<br/>
+int&nbsp;label()&nbsp;{&nbsp;return&nbsp;({&nbsp;goto&nbsp;L;&nbsp;L:&nbsp;3;&nbsp;});&nbsp;}<br/>
+int&nbsp;labels()&nbsp;{&nbsp;return&nbsp;({&nbsp;goto&nbsp;L;&nbsp;L:&nbsp;M:&nbsp;3;&nbsp;});&nbsp;}<br/>
+int&nbsp;label_class()&nbsp;{&nbsp;return&nbsp;({&nbsp;goto&nbsp;L;&nbsp;L:&nbsp;S(3);&nbsp;}).a;&nbsp;}<br/>
+void&nbsp;label_null()&nbsp;{&nbsp;({&nbsp;goto&nbsp;L;&nbsp;3;&nbsp;L:&nbsp;;&nbsp;});&nbsp;}<br/>
+void&nbsp;label_block()&nbsp;{&nbsp;({&nbsp;goto&nbsp;L;&nbsp;L:&nbsp;{&nbsp;3;&nbsp;}&nbsp;});&nbsp;}<br/>
+int&nbsp;attribute()&nbsp;{&nbsp;return&nbsp;({&nbsp;<span class="inlinecode">[<span class="id" title="var">likely</span>]</span>&nbsp;g(3);&nbsp;});&nbsp;}<br/>
+int&nbsp;label_attribute()&nbsp;{&nbsp;return&nbsp;({&nbsp;goto&nbsp;L;&nbsp;L:&nbsp;<span class="inlinecode">[<span class="id" title="var">likely</span>]</span>&nbsp;g(3);&nbsp;});&nbsp;}<br/>
+void&nbsp;attribute_void()&nbsp;{&nbsp;({&nbsp;<span class="inlinecode">[<span class="id" title="var">likely</span>]</span>&nbsp;v();&nbsp;});&nbsp;}<br/>
+<br/>
+/*&nbsp;cpp2v&nbsp;does&nbsp;not&nbsp;support&nbsp;local&nbsp;labels.&nbsp;*/<br/>
+int&nbsp;local_label()&nbsp;{&nbsp;return&nbsp;({&nbsp;__label__&nbsp;L;&nbsp;goto&nbsp;L;&nbsp;L:&nbsp;3;&nbsp;});&nbsp;}<br/>
+<br/>
+template&nbsp;&lt;typename&nbsp;T&gt;&nbsp;T&nbsp;instance(T&nbsp;t)&nbsp;{&nbsp;return&nbsp;({&nbsp;const&nbsp;T&nbsp;u&nbsp;=&nbsp;t;&nbsp;u;&nbsp;});&nbsp;}<br/>
+int&nbsp;instances()&nbsp;{&nbsp;return&nbsp;instance(3)&nbsp;+&nbsp;instance(S(3)).a;&nbsp;}<br/>
+}}.<br/>
+<br/>
+<span class="comment">(**&nbsp;Since&nbsp;Clang&nbsp;22,&nbsp;a&nbsp;null&nbsp;statement&nbsp;at&nbsp;the&nbsp;end&nbsp;of&nbsp;a&nbsp;statement&nbsp;expression&nbsp;gives<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;it&nbsp;the&nbsp;type&nbsp;&lt;&lt;void&gt;&gt;.&nbsp;For&nbsp;earlier&nbsp;versions,&nbsp;it&nbsp;has&nbsp;no&nbsp;effect.&nbsp;*)</span><br/>
+[check_types]
+cpp.prog last_null_statement flags "-Wno-everything" prog cpp:{{
+void last_null() { ({ int x = 3; x; ; }); }
+void last_nulls() { ({ int x = 3; x; ; ; }); }
+void label_last_null() { ({ goto L; L: 3; ; }); }
+}}.
+
+Section reject.
+  <span class="inlinecode"><span class="id" title="var">local</span></span>&nbsp;Definition&nbsp;type_of&nbsp;(e&nbsp;:&nbsp;Expr)&nbsp;:&nbsp;option&nbsp;decltype&nbsp;:=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;trace.runO&nbsp;(typed.decltype.of_expr&nbsp;empty&nbsp;e).<br/>
+<br/>
+&nbsp;&nbsp;[local] Definition three : Stmt := Sexpr (Eint 3 Tint).
+  <span class="inlinecode"><span class="id" title="var">local</span></span>&nbsp;Definition&nbsp;x&nbsp;:&nbsp;VarDecl&nbsp;:=&nbsp;Dvar&nbsp;"x"&nbsp;Tint&nbsp;(Some&nbsp;(Eint&nbsp;3&nbsp;Tint)).<br/>
+<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;<span class="inlinecode"><span class="id" title="var">accepts</span></span> <span class="inlinecode"><span class="id" title="var">ss</span></span> <span class="inlinecode"><span class="id" title="var">t</span></span>&nbsp;and&nbsp;<span class="inlinecode"><span class="id" title="var">rejects</span></span> <span class="inlinecode"><span class="id" title="var">ss</span></span> <span class="inlinecode"><span class="id" title="var">t</span></span>:&nbsp;the&nbsp;block&nbsp;<span class="inlinecode"><span class="id" title="var">ss</span></span>&nbsp;can&nbsp;be,&nbsp;or&nbsp;cannot&nbsp;be,&nbsp;a<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;statement&nbsp;expression&nbsp;of&nbsp;type&nbsp;<span class="inlinecode"><span class="id" title="var">t</span></span>.&nbsp;*)</span><br/>
+&nbsp;&nbsp;[local] Notation accepts ss t :=
+    (type_of (Estmt (Sseq ss) t) = Some t) (only parsing).
+  <span class="inlinecode"><span class="id" title="var">local</span></span>&nbsp;Notation&nbsp;rejects&nbsp;ss&nbsp;t&nbsp;:=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(type_of&nbsp;(Estmt&nbsp;(Sseq&nbsp;ss)&nbsp;t)&nbsp;=&nbsp;None)&nbsp;(only&nbsp;parsing).<br/>
+<br/>
+&nbsp;&nbsp;Goal&nbsp;accepts&nbsp;<span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;Tbool.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;Tvoid.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;The&nbsp;type&nbsp;of&nbsp;a&nbsp;statement&nbsp;expression&nbsp;is&nbsp;not&nbsp;a&nbsp;reference&nbsp;and&nbsp;has&nbsp;no<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;cv-qualifiers.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;(Tref&nbsp;Tint).&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;(Tconst&nbsp;Tint).&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;The&nbsp;value&nbsp;of&nbsp;the&nbsp;last&nbsp;statement&nbsp;is&nbsp;a&nbsp;prvalue.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;accepts&nbsp;<span class="inlinecode"><span class="id" title="var">Sdecl</span></span> <span class="inlinecode">[<span class="id" title="var">x</span>];</span> <span class="inlinecode"><span class="id" title="var">Sexpr</span></span> <span class="inlinecode">(<span class="id" title="var">Ecast</span></span> <span class="inlinecode"><span class="id" title="var">Cl2r</span></span> <span class="inlinecode">(<span class="id" title="var">Evar</span></span> <span class="inlinecode">&quot;<span class="id" title="var">x</span>&quot;</span> <span class="inlinecode"><span class="id" title="var">Tint</span>))</span>&nbsp;Tint.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">Sdecl</span></span> <span class="inlinecode">[<span class="id" title="var">x</span>];</span> <span class="inlinecode"><span class="id" title="var">Sexpr</span></span> <span class="inlinecode">(<span class="id" title="var">Evar</span></span> <span class="inlinecode">&quot;<span class="id" title="var">x</span>&quot;</span> <span class="inlinecode"><span class="id" title="var">Tint</span>)</span>&nbsp;Tint.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;Only&nbsp;the&nbsp;last&nbsp;statement&nbsp;has&nbsp;an&nbsp;effect&nbsp;on&nbsp;the&nbsp;type.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;accepts&nbsp;<span class="inlinecode"><span class="id" title="var">three</span>;</span> <span class="inlinecode"><span class="id" title="var">Sexpr</span></span> <span class="inlinecode">(<span class="id" title="var">Ebool</span></span> <span class="inlinecode"><span class="id" title="var">true</span>)</span>&nbsp;Tbool.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">three</span>;</span> <span class="inlinecode"><span class="id" title="var">Sexpr</span></span> <span class="inlinecode">(<span class="id" title="var">Ebool</span></span> <span class="inlinecode"><span class="id" title="var">true</span>)</span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;These&nbsp;statements&nbsp;do&nbsp;not&nbsp;have&nbsp;a&nbsp;value.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"></span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">Sskip</span></span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">three</span>;</span> <span class="inlinecode"><span class="id" title="var">Sdecl</span></span> <span class="inlinecode">[<span class="id" title="var">x</span>]</span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">Sseq</span></span> <span class="inlinecode">[<span class="id" title="var">three</span>]</span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">Slabeled</span></span> <span class="inlinecode">&quot;<span class="id" title="var">L</span>&quot;</span> <span class="inlinecode">(<span class="id" title="var">Sseq</span></span> <span class="inlinecode">[<span class="id" title="var">three</span>])</span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">three</span>;</span> <span class="inlinecode"><span class="id" title="var">Slabeled</span></span> <span class="inlinecode">&quot;<span class="id" title="var">L</span>&quot;</span> <span class="inlinecode"><span class="id" title="var">Sskip</span></span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">Sif</span></span> <span class="inlinecode"><span class="id" title="var">None</span></span> <span class="inlinecode"><span class="id" title="var">None</span></span> <span class="inlinecode">(<span class="id" title="var">Ebool</span></span> <span class="inlinecode"><span class="id" title="var">true</span>)</span> <span class="inlinecode"><span class="id" title="var">three</span></span> <span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;Tint.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;Labels&nbsp;and&nbsp;attributes&nbsp;do&nbsp;not&nbsp;change&nbsp;the&nbsp;type.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">Slabeled</span></span> <span class="inlinecode">&quot;<span class="id" title="var">L</span>&quot;</span> <span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;Tbool.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">Sattr</span></span> <span class="inlinecode">[&quot;<span class="id" title="var">likely</span>&quot;%<span class="id" title="var">pstring</span>]</span> <span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;Tvoid.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;A&nbsp;null&nbsp;statement&nbsp;at&nbsp;the&nbsp;end:&nbsp;the&nbsp;two&nbsp;results&nbsp;are&nbsp;correct<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(<span class="inlinecode"><span class="id" title="var">last_null_statement</span></span>).&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;accepts&nbsp;<span class="inlinecode"><span class="id" title="var">three</span>;</span> <span class="inlinecode"><span class="id" title="var">Sskip</span>;</span> <span class="inlinecode"><span class="id" title="var">Sskip</span></span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;accepts&nbsp;<span class="inlinecode"><span class="id" title="var">three</span>;</span> <span class="inlinecode"><span class="id" title="var">Sskip</span>;</span> <span class="inlinecode"><span class="id" title="var">Sskip</span></span>&nbsp;Tvoid.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">three</span>;</span> <span class="inlinecode"><span class="id" title="var">Sskip</span>;</span> <span class="inlinecode"><span class="id" title="var">Sskip</span></span>&nbsp;Tbool.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;The&nbsp;statements&nbsp;of&nbsp;the&nbsp;block&nbsp;are&nbsp;checked.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;<span class="inlinecode"><span class="id" title="var">Sexpr</span></span> <span class="inlinecode">(<span class="id" title="var">Evar</span></span> <span class="inlinecode">&quot;<span class="id" title="var">x</span>&quot;</span> <span class="inlinecode"><span class="id" title="var">Tint</span>);</span> <span class="inlinecode"><span class="id" title="var">three</span></span>&nbsp;Tint.&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;The&nbsp;variables&nbsp;of&nbsp;the&nbsp;block&nbsp;are&nbsp;not&nbsp;visible&nbsp;after&nbsp;it.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;type_of&nbsp;(Ecomma&nbsp;(Estmt&nbsp;(Sseq&nbsp;<span class="inlinecode"><span class="id" title="var">Sdecl</span></span> <span class="inlinecode">[<span class="id" title="var">x</span>]</span>)&nbsp;Tvoid)&nbsp;(Evar&nbsp;"x"&nbsp;Tint))&nbsp;=&nbsp;None.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+End&nbsp;reject.<br/>
+<br/>
+<span class="comment">(**&nbsp;**&nbsp;References&nbsp;and&nbsp;pointers&nbsp;to&nbsp;&lt;&lt;const&gt;&gt;&nbsp;arrays&nbsp;*)</span><br/>
+<br/>
+[check_types]
+cpp.prog const_arrays flags "-std=c++20 -Wno-everything" prog cpp:{{
+typedef int B[2];
+typedef const int CB[2];
+typedef int B3[3][2];
+typedef int A16[3] __attribute__((aligned(16)));
+struct S { int a; S(); S(const S &); ~S(); };
+typedef S SB[2];
+
+void byref(const B &);
+void byref_c(CB &);
+void byrref(const B &&);
+void bycv(const volatile B &);
+void byptr(const B *)</span>;<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">byptrptr</span>(<span class="id" title="var">const</span> <span class="id" title="var">B</span> *<span class="id" title="var">const</span> *);<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">byref3</span>(<span class="id" title="var">const</span> <span class="id" title="var">B3</span> &amp;);<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">byref16</span>(<span class="id" title="var">const</span> <span class="id" title="var">A16</span> &amp;);<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">byrefS</span>(<span class="id" title="var">const</span> <span class="id" title="var">SB</span> &amp;);<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">byvariadic</span>(<span class="id" title="var">const</span> <span class="id" title="var">B</span> &amp;, ...);<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">typename</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">void</span> <span class="id" title="var">byT</span>(<span class="id" title="var">const</span> <span class="id" title="var">T</span> &amp;);<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">int</span> <span class="id" title="var">N</span>&gt; <span class="id" title="var">void</span> <span class="id" title="var">byN</span>(<span class="id" title="var">const</span> <span class="id" title="var">int</span> (&amp;)[<span class="id" title="var">N</span>]);<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">B</span> &amp;<span class="id" title="var">ref</span>();<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">B</span> *<span class="id" title="var">ptr</span>();<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">B</span> *&amp;<span class="id" title="var">refptr</span>();<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">B</span> <span class="id" title="var">b</span>;<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">const</span> <span class="id" title="var">B</span> <span class="id" title="var">cb</span>;<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">B3</span> <span class="id" title="var">b3</span>;<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">const</span> <span class="id" title="var">B3</span> <span class="id" title="var">cb3</span>;<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">const</span> <span class="id" title="var">SB</span> <span class="id" title="var">csb</span>;<br/>
+<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">temporary</span>() { <span class="id" title="var">byref</span>(<span class="id" title="var">B</span>{1, 2}); <span class="id" title="var">byref</span>(<span class="id" title="var">CB</span>{1, 2}); <span class="id" title="var">byref_c</span>(<span class="id" title="var">B</span>{1, 2}); <span class="id" title="var">byrref</span>(<span class="id" title="var">B</span>{1, 2}); }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">lvalue</span>() { <span class="id" title="var">byref</span>(<span class="id" title="var">b</span>); <span class="id" title="var">byref</span>(<span class="id" title="var">cb</span>); <span class="id" title="var">byref_c</span>(<span class="id" title="var">b</span>); <span class="id" title="var">byref_c</span>(<span class="id" title="var">cb</span>); <span class="id" title="var">bycv</span>(<span class="id" title="var">b</span>); <span class="id" title="var">bycv</span>(<span class="id" title="var">cb</span>); }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">local</span>() { <span class="id" title="var">B</span> <span class="id" title="var">x</span>; <span class="id" title="var">const</span> <span class="id" title="var">B</span> <span class="id" title="var">y</span> = {1, 2}; <span class="id" title="var">CB</span> <span class="id" title="var">z</span> = {1, 2}; <span class="id" title="var">byref</span>(<span class="id" title="var">x</span>); <span class="id" title="var">byref</span>(<span class="id" title="var">y</span>); <span class="id" title="var">byref</span>(<span class="id" title="var">z</span>); }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">pointer</span>() { <span class="id" title="var">byptr</span>(&amp;<span class="id" title="var">b</span>); <span class="id" title="var">byptr</span>(&amp;<span class="id" title="var">cb</span>); <span class="id" title="var">const</span> <span class="id" title="var">B</span> *<span class="id" title="var">p</span> = &amp;<span class="id" title="var">b</span>; <span class="id" title="var">byptrptr</span>(&amp;<span class="id" title="var">p</span>); <span class="id" title="var">byref</span><span class="comment">(*p);&nbsp;}<br/>
+void&nbsp;two_dimensions()&nbsp;{&nbsp;byref3(b3);&nbsp;byref3(cb3);&nbsp;byref(b3<span class="inlinecode">0</span>);&nbsp;byref(cb3<span class="inlinecode">1</span>);&nbsp;byptr(b3);&nbsp;byptr(cb3);&nbsp;}<br/>
+void&nbsp;alignment()&nbsp;{&nbsp;A16&nbsp;x;&nbsp;const&nbsp;A16&nbsp;y&nbsp;=&nbsp;{1};&nbsp;byref16(x);&nbsp;byref16(y);&nbsp;}<br/>
+void&nbsp;class_elements()&nbsp;{&nbsp;SB&nbsp;s;&nbsp;byrefS(s);&nbsp;byrefS(csb);&nbsp;byrefS(SB{});&nbsp;}<br/>
+void&nbsp;variadic()&nbsp;{&nbsp;byvariadic(b,&nbsp;1);&nbsp;byvariadic(cb);&nbsp;}<br/>
+void&nbsp;templates()&nbsp;{&nbsp;byT(b);&nbsp;byT(cb);&nbsp;byN(b);&nbsp;byN(cb);&nbsp;}<br/>
+void&nbsp;parameters(const&nbsp;B&nbsp;&amp;r,&nbsp;const&nbsp;B&nbsp;*p)&nbsp;{&nbsp;byref(r);&nbsp;byref<span class="comment">(*p);&nbsp;byptr(&amp;r);&nbsp;byptr(p);&nbsp;}<br/>
+void&nbsp;function_pointers()&nbsp;{&nbsp;void&nbsp;<span class="comment">(*f)(const&nbsp;B&nbsp;&amp;)&nbsp;=&nbsp;byref;&nbsp;f(b);&nbsp;f(cb);&nbsp;f(B{1,&nbsp;2});&nbsp;}<br/>
+void&nbsp;lambda()&nbsp;{&nbsp;const&nbsp;B&nbsp;x&nbsp;=&nbsp;{1,&nbsp;2};&nbsp;auto&nbsp;l&nbsp;=&nbsp;<span class="inlinecode"><span class="id" title="var">x</span></span>(const&nbsp;B&nbsp;&amp;y)&nbsp;{&nbsp;byref(x);&nbsp;return&nbsp;y<span class="inlinecode">0</span>;&nbsp;};&nbsp;l(b);&nbsp;l(cb);&nbsp;}<br/>
+void&nbsp;range()&nbsp;{&nbsp;for&nbsp;(const&nbsp;auto&nbsp;&amp;x&nbsp;:&nbsp;cb3)&nbsp;byref(x);&nbsp;}<br/>
+void&nbsp;bindings()&nbsp;{&nbsp;auto&nbsp;&amp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;cb;&nbsp;const&nbsp;auto&nbsp;&amp;<span class="inlinecode"><span class="id" title="var">z</span>,</span> <span class="inlinecode"><span class="id" title="var">w</span></span>&nbsp;=&nbsp;b;&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">u</span>,</span> <span class="inlinecode"><span class="id" title="var">v</span></span>&nbsp;=&nbsp;cb;&nbsp;}<br/>
+<br/>
+/*&nbsp;A&nbsp;function&nbsp;type&nbsp;gives&nbsp;the&nbsp;qualifiers&nbsp;to&nbsp;the&nbsp;elements.&nbsp;*/<br/>
+int&nbsp;results()&nbsp;{&nbsp;return&nbsp;ref()<span class="inlinecode">0</span>&nbsp;+&nbsp;<span class="comment">(*ptr())<span class="inlinecode">1</span>;&nbsp;}<br/>
+void&nbsp;variables()&nbsp;{&nbsp;const&nbsp;B&nbsp;&amp;r&nbsp;=&nbsp;ref();&nbsp;const&nbsp;B&nbsp;*p&nbsp;=&nbsp;ptr();&nbsp;p&nbsp;=&nbsp;ptr();&nbsp;p&nbsp;=&nbsp;&amp;cb;&nbsp;refptr()&nbsp;=&nbsp;ptr();&nbsp;++refptr();&nbsp;}<br/>
+void&nbsp;casts()&nbsp;{&nbsp;const&nbsp;B&nbsp;&amp;r&nbsp;=&nbsp;static_cast&lt;const&nbsp;B&nbsp;&amp;&gt;(ref());&nbsp;const&nbsp;B&nbsp;*p&nbsp;=&nbsp;static_cast&lt;const&nbsp;B&nbsp;*&gt;(ptr());&nbsp;}<br/>
+const&nbsp;B&nbsp;&amp;conditional(bool&nbsp;c)&nbsp;{&nbsp;return&nbsp;c&nbsp;?&nbsp;*ptr()&nbsp;:&nbsp;ref();&nbsp;}<br/>
+const&nbsp;B&nbsp;*conditional_pointer(bool&nbsp;c)&nbsp;{&nbsp;return&nbsp;c&nbsp;?&nbsp;ptr()&nbsp;:&nbsp;&amp;cb;&nbsp;}<br/>
+int&nbsp;statement_expression()&nbsp;{&nbsp;return&nbsp;<span class="comment">(*({&nbsp;ptr();&nbsp;}))<span class="inlinecode">0</span>;&nbsp;}<br/>
+<br/>
+struct&nbsp;F&nbsp;{<br/>
+&nbsp;&nbsp;B&nbsp;f;&nbsp;const&nbsp;B&nbsp;cf;&nbsp;const&nbsp;B&nbsp;&amp;r;&nbsp;const&nbsp;B&nbsp;*p;<br/>
+&nbsp;&nbsp;F(const&nbsp;B&nbsp;&amp;x)&nbsp;:&nbsp;f{1,&nbsp;2},&nbsp;cf{1,&nbsp;2},&nbsp;r(x),&nbsp;p(&amp;x)&nbsp;{}<br/>
+&nbsp;&nbsp;void&nbsp;m(const&nbsp;B&nbsp;&amp;)&nbsp;const;<br/>
+&nbsp;&nbsp;void&nbsp;operator()(const&nbsp;B&nbsp;&amp;);<br/>
+&nbsp;&nbsp;F&nbsp;&amp;operator&lt;&lt;(const&nbsp;B&nbsp;&amp;);<br/>
+&nbsp;&nbsp;const&nbsp;B&nbsp;&amp;get()&nbsp;const&nbsp;{&nbsp;return&nbsp;f;&nbsp;}<br/>
+};<br/>
+struct&nbsp;G&nbsp;:&nbsp;F&nbsp;{&nbsp;using&nbsp;F::F;&nbsp;};<br/>
+void&nbsp;members(F&nbsp;&amp;f,&nbsp;const&nbsp;F&nbsp;&amp;cf)&nbsp;{<br/>
+&nbsp;&nbsp;byref(f.f);&nbsp;byref(cf.f);&nbsp;byref(f.cf);&nbsp;byref(cf.r);&nbsp;byref<span class="comment">(*cf.p);&nbsp;byref(f.get());<br/>
+&nbsp;&nbsp;f.m(b);&nbsp;cf.m(cb);&nbsp;f(b);&nbsp;f(cb);&nbsp;f&nbsp;&lt;&lt;&nbsp;b&nbsp;&lt;&lt;&nbsp;cb;<br/>
+&nbsp;&nbsp;F&nbsp;f1(b);&nbsp;F&nbsp;f2(cb);&nbsp;G&nbsp;g(b);<br/>
+}<br/>
+}}.<br/>
+<br/>
+Section&nbsp;reject.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;<span class="inlinecode"><span class="id" title="var">accepts</span></span> <span class="inlinecode"><span class="id" title="var">dt</span></span> <span class="inlinecode"><span class="id" title="var">t</span></span>&nbsp;and&nbsp;<span class="inlinecode"><span class="id" title="var">rejects</span></span> <span class="inlinecode"><span class="id" title="var">dt</span></span> <span class="inlinecode"><span class="id" title="var">t</span></span>:&nbsp;an&nbsp;expression&nbsp;of&nbsp;type&nbsp;<span class="inlinecode"><span class="id" title="var">t</span></span>&nbsp;can,&nbsp;or<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;cannot,&nbsp;initialize&nbsp;a&nbsp;variable&nbsp;of&nbsp;type&nbsp;<span class="inlinecode"><span class="id" title="var">dt</span></span>.&nbsp;*)</span><br/>
+&nbsp;&nbsp;[local] Definition initialize (dt t : decltype) : option decltype :=
+    type_of (Estmt (Sseq [Sdecl
+      [Dvar "x" dt (Some (Ecast (Cnoop t) (Eint 0 Tint)))]]) Tvoid).
+  <span class="inlinecode"><span class="id" title="var">local</span></span>&nbsp;Notation&nbsp;accepts&nbsp;dt&nbsp;t&nbsp;:=&nbsp;(initialize&nbsp;dt&nbsp;t&nbsp;=&nbsp;Some&nbsp;Tvoid)&nbsp;(only&nbsp;parsing).<br/>
+&nbsp;&nbsp;[local] Notation rejects dt t := (initialize dt t = None) (only parsing).
+
+  <span class="inlinecode"><span class="id" title="var">local</span></span>&nbsp;Definition&nbsp;B&nbsp;:&nbsp;type&nbsp;:=&nbsp;Tarray&nbsp;Tint&nbsp;2.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;The&nbsp;two&nbsp;forms&nbsp;of&nbsp;&lt;&lt;const&nbsp;B&gt;&gt;.&nbsp;*)</span><br/>
+&nbsp;&nbsp;[local] Definition consts : list type := [Tconst B; Tarray (Tconst Tint) 2].
+
+  (** [vm_compute] comes last: it does not terminate in a reasonable time under
+      the binder of [Forall]. *)</span><br/>
+&nbsp;&nbsp;[local] Ltac solve :=
+    repeat first [apply Forall_cons_2 | apply Forall_nil_2 | split];
+    vm_compute; reflexivity.
+
+  Goal Forall (fun dt => Forall (fun t =>
+    accepts (Tref dt) (Tref t) /\ accepts (Tref dt) (Trv_ref t) /\
+    accepts (Trv_ref dt) (Trv_ref t) /\ accepts (Tptr dt) (Tptr t))
+    (B :: consts)) consts.
+  Proof. solve. Qed.
+
+  Goal Forall (fun c =>
+    (** The initialization removes <<const>>. *)</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tref&nbsp;B)&nbsp;(Tref&nbsp;c)&nbsp;/\&nbsp;rejects&nbsp;(Trv_ref&nbsp;B)&nbsp;(Trv_ref&nbsp;c)&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tptr&nbsp;B)&nbsp;(Tptr&nbsp;c)&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(**&nbsp;The&nbsp;initialization&nbsp;removes&nbsp;&lt;&lt;volatile&gt;&gt;.&nbsp;*)</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tref&nbsp;c)&nbsp;(Tref&nbsp;(Tvolatile&nbsp;B))&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tptr&nbsp;c)&nbsp;(Tptr&nbsp;(Tarray&nbsp;(Tvolatile&nbsp;Tint)&nbsp;2))&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(**&nbsp;A&nbsp;different&nbsp;length&nbsp;or&nbsp;type&nbsp;of&nbsp;the&nbsp;elements.&nbsp;*)</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tref&nbsp;c)&nbsp;(Tref&nbsp;(Tarray&nbsp;Tint&nbsp;3))&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tptr&nbsp;c)&nbsp;(Tptr&nbsp;(Tarray&nbsp;Tuint&nbsp;2))&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tref&nbsp;c)&nbsp;(Tref&nbsp;Tint)&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(**&nbsp;An&nbsp;array&nbsp;is&nbsp;not&nbsp;an&nbsp;array&nbsp;of&nbsp;arrays.&nbsp;*)</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tref&nbsp;c)&nbsp;(Tref&nbsp;(Tarray&nbsp;B&nbsp;1))&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(**&nbsp;The&nbsp;value&nbsp;category&nbsp;is&nbsp;not&nbsp;correct.&nbsp;*)</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Trv_ref&nbsp;c)&nbsp;(Tref&nbsp;c)&nbsp;/\&nbsp;rejects&nbsp;(Tref&nbsp;c)&nbsp;c&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(**&nbsp;A&nbsp;&lt;&lt;const&gt;&gt;&nbsp;below&nbsp;a&nbsp;pointer&nbsp;needs&nbsp;a&nbsp;conversion.&nbsp;*)</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tptr&nbsp;(Tptr&nbsp;c))&nbsp;(Tptr&nbsp;(Tptr&nbsp;B))&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;rejects&nbsp;(Tref&nbsp;(Tptr&nbsp;c))&nbsp;(Tref&nbsp;(Tptr&nbsp;B)))&nbsp;consts.<br/>
+&nbsp;&nbsp;Proof.&nbsp;solve.&nbsp;Qed.<br/>
+<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;A&nbsp;reference&nbsp;that&nbsp;is&nbsp;not&nbsp;to&nbsp;&lt;&lt;const&gt;&gt;&nbsp;does&nbsp;not&nbsp;bind&nbsp;to&nbsp;an&nbsp;xvalue,&nbsp;and&nbsp;a<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;reference&nbsp;to&nbsp;&lt;&lt;const&nbsp;volatile&gt;&gt;&nbsp;does&nbsp;not&nbsp;either.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;Forall&nbsp;(fun&nbsp;t&nbsp;=&gt;&nbsp;rejects&nbsp;(Tref&nbsp;t)&nbsp;(Trv_ref&nbsp;B))<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">B</span>;</span> <span class="inlinecode"><span class="id" title="var">Tvolatile</span></span> <span class="inlinecode"><span class="id" title="var">B</span>;</span> <span class="inlinecode"><span class="id" title="var">Tqualified</span></span> <span class="inlinecode"><span class="id" title="var">QCV</span></span> <span class="inlinecode"><span class="id" title="var">B</span>;</span> <span class="inlinecode"><span class="id" title="var">Tarray</span></span> <span class="inlinecode">(<span class="id" title="var">Tqualified</span></span> <span class="inlinecode"><span class="id" title="var">QCV</span></span> <span class="inlinecode"><span class="id" title="var">Tint</span>)</span> <span class="inlinecode">2;</span>
+     <span class="inlinecode"><span class="id" title="var">Tconst</span></span> <span class="inlinecode">(<span class="id" title="var">Tarray</span></span> <span class="inlinecode">(<span class="id" title="var">Tvolatile</span></span> <span class="inlinecode"><span class="id" title="var">Tint</span>)</span> <span class="inlinecode">2)</span>.<br/>
+&nbsp;&nbsp;Proof.&nbsp;solve.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;rejects&nbsp;(Tref&nbsp;(Tqualified&nbsp;QCV&nbsp;Tint))&nbsp;(Trv_ref&nbsp;Tint).<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;<span class="inlinecode"><span class="id" title="var">Ederef</span></span>&nbsp;gives&nbsp;the&nbsp;type&nbsp;of&nbsp;the&nbsp;pointee.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;Forall&nbsp;(fun&nbsp;c&nbsp;=&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;type_of&nbsp;(Ederef&nbsp;(Ecast&nbsp;(Cnoop&nbsp;(Tptr&nbsp;c))&nbsp;Enull)&nbsp;(Tconst&nbsp;B))&nbsp;=&nbsp;Some&nbsp;(Tref&nbsp;(Tconst&nbsp;B))&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;type_of&nbsp;(Ederef&nbsp;(Ecast&nbsp;(Cnoop&nbsp;(Tptr&nbsp;c))&nbsp;Enull)&nbsp;B)&nbsp;=&nbsp;None&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;type_of&nbsp;(Ederef&nbsp;(Ecast&nbsp;(Cnoop&nbsp;(Tptr&nbsp;B))&nbsp;Enull)&nbsp;c)&nbsp;=&nbsp;None)&nbsp;consts.<br/>
+&nbsp;&nbsp;Proof.&nbsp;solve.&nbsp;Qed.<br/>
+End&nbsp;reject.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

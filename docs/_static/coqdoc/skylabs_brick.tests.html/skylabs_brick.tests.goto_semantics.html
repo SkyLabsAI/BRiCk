@@ -50,7 +50,7 @@
 </div>
 
 <div class="doc">
-<a id="lab22"></a><h1 class="section"><code>goto</code> through <span class="inlinecode"><span class="id" title="constructor">Goto</span></span>, <span class="inlinecode"><span class="id" title="var">Kblock</span></span> and <span class="inlinecode"><span class="id" title="definition">Klabels</span></span></h1>
+<a id="lab24"></a><h1 class="section"><code>goto</code> through <span class="inlinecode"><span class="id" title="constructor">Goto</span></span>, <span class="inlinecode"><span class="id" title="var">Kblock</span></span> and <span class="inlinecode"><span class="id" title="definition">Klabels</span></span></h1>
 
 
 <div class="paragraph"> </div>
@@ -423,7 +423,7 @@ A <code>goto</code> to a label that no enclosing block has reached.
 </div>
 
 <div class="doc">
-<a id="lab23"></a><h2 class="section">Backward jumps</h2>
+<a id="lab25"></a><h2 class="section">Backward jumps</h2>
 
 
 <div class="paragraph"> </div>
@@ -475,7 +475,7 @@ A <code>goto</code> to a label that no enclosing block has reached.
 
 <div class="doc">
 (vi) A forward jump keeps the labels it skips:
-      <code>goto B; A: eA; B: eB; ...; goto A;</code>. At <span class="inlinecode"><span class="id" title="var">B</span></span>, the continuation
+      <code>goto B; A: eA; B: eB; ...; goto A;</code>. At <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.check_types.html#B"><span class="id" title="definition">B</span></a></span>, the continuation
       knows <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.instances.html#with_cpp.Qp.A"><span class="id" title="variable">A</span></a></span>. 
 </div>
 <div class="code">

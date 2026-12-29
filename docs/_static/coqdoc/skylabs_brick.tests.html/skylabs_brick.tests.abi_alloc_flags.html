@@ -51,7 +51,7 @@ Test: the ABI record contains the flags that change the selection of the
 
 <div class="paragraph"> </div>
 
-    With <code>-fsized-deallocation</code>, the virtual destructor of <span class="inlinecode"><span class="id" title="var">B</span></span> selects the
+    With <code>-fsized-deallocation</code>, the virtual destructor of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.check_types.html#B"><span class="id" title="definition">B</span></a></span> selects the
     sized global <code>operator delete</code>; without it, the unsized one. Two translation units compiled with different
     flags must not link: <span class="inlinecode"><span class="id" title="library">sub_module</span></span> requires equal ABI records, so the
     difference is an ABI mismatch. 
@@ -97,7 +97,7 @@ Test: the ABI record contains the flags that change the selection of the
 </div>
 
 <div class="doc">
-The two units select different functions for <span class="inlinecode"><span class="id" title="var">B</span></span>... 
+The two units select different functions for <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.check_types.html#B"><span class="id" title="definition">B</span></a></span>... 
 </div>
 <div class="code">
 #[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="delete_of" class="idref" href="#delete_of"><span class="id" title="definition">delete_of</span></a> (<a id="tu:1" class="idref" href="#tu:1"><span class="id" title="binder">tu</span></a> : <span class="id" title="record">translation_unit</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="definition">obj_name</span>) :=<br/>
