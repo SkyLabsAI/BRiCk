@@ -1714,13 +1714,16 @@ public:
                         return unsupported_expr(
                             expr, "member function with declarations of "
                                   "different alignments");
+                    auto fd = dyn_cast<FunctionDecl>(decl);
+                    auto type =
+                        fd ? emittedFunctionType(*fd) : decl->getType();
+                    if (isUnalignedFunction(type))
+                        return unsupported_expr(
+                            expr, "pointer to __unaligned member function");
                     guard::ctor _(print, "Eglobal_member");
                     cprint.printName(print, decl, loc::of(expr));
                     print.output() << fmt::nbsp;
-                    auto fd = dyn_cast<FunctionDecl>(decl);
-                    cprint.printQualType(print, fd ? emittedFunctionType(*fd)
-                                                   : decl->getType(),
-                                         loc::of(expr));
+                    cprint.printQualType(print, type, loc::of(expr));
                     return;
                 }
             }
