@@ -722,19 +722,127 @@ public:
         print.output() << "Sskip";
     }
 
+    /// The code of an `asm` statement as a template of extended `asm`. In
+    /// basic `asm`, the characters `%{|}` are not special, so they are
+    /// escaped.
+    static std::string asmCode(const GCCAsmStmt *stmt) {
+#if CLANG_VERSION_MAJOR > 20
+        std::string code = stmt->getAsmString();
+#else
+        std::string code = stmt->getAsmString()->getString().str();
+#endif
+        if (!stmt->isSimple())
+            return code;
+        std::string result;
+        for (char c : code) {
+            if (StringRef("%{|}").contains(c))
+                result += '%';
+            result += c;
+        }
+        return result;
+    }
+
+    /// Holds if a string of the statement depends on a template parameter, for
+    /// example in `asm volatile((T::code))`. Clang cannot extract such strings.
+    static bool hasDependentAsmString(const GCCAsmStmt *stmt) {
+#if CLANG_VERSION_MAJOR > 20
+        auto dependent = [](const Expr *e) {
+            return e->getDependence() != ExprDependence::None;
+        };
+        if (dependent(stmt->getAsmStringExpr()))
+            return true;
+        for (unsigned i = 0; i < stmt->getNumOutputs(); ++i)
+            if (dependent(stmt->getOutputConstraintExpr(i)))
+                return true;
+        for (unsigned i = 0; i < stmt->getNumInputs(); ++i)
+            if (dependent(stmt->getInputConstraintExpr(i)))
+                return true;
+        for (unsigned i = 0; i < stmt->getNumClobbers(); ++i)
+            if (dependent(stmt->getClobberExpr(i)))
+                return true;
+#endif
+        return false;
+    }
+
+    /// The register of an `asm` operand that is a register variable, for
+    /// example `register long x asm("r10")`. The operand must be the variable
+    /// itself, and the variable must not be `const`. For `(unsigned long)x` and
+    /// for a `const` variable, GCC can use another register
+    /// (<https://gcc.gnu.org/onlinedocs/gcc/Local-Register-Variables.html>).
+    /// The same holds for a variable that a lambda captures (the operand is a
+    /// member of the closure), and for a reference (the operand is the object,
+    /// and only its address is in the register).
+    /// The result is the name in the source. Clang can normalize it, but this
+    /// would change its meaning for GCC: for x86-64, the register `"38"` is `r8`
+    /// in Clang and `r10` in GCC.
+    static StringRef asmRegister(const Expr *expr) {
+        expr = expr->IgnoreParens();
+        if (auto cast = dyn_cast<ImplicitCastExpr>(expr))
+            if (cast->getCastKind() == CK_LValueToRValue)
+                expr = cast->getSubExpr()->IgnoreParens();
+        if (auto ref = dyn_cast<DeclRefExpr>(expr))
+            if (auto var = dyn_cast<VarDecl>(ref->getDecl()))
+                if (var->getStorageClass() == SC_Register &&
+                    !var->getType().isConstQualified() &&
+                    !var->getType()->isReferenceType() &&
+                    !ref->refersToEnclosingVariableOrCapture())
+                    if (auto label = var->getAttr<AsmLabelAttr>())
+                        return label->getLabel();
+        return "";
+    }
+
+    /// The constraint of an `asm` operand, after the other text that the
+    /// meaning of the block depends on: `[name] {register} constraint`. The
+    /// code can use the symbolic name of the operand. The result is not
+    /// ambiguous: in a constraint, a space can only occur after a `#`, which
+    /// starts a comment, and names and registers contain no space.
+    static std::string asmConstraint(StringRef name, StringRef constraint,
+                                     const Expr *expr) {
+        std::string result;
+        if (!name.empty())
+            result += ("[" + name + "] ").str();
+        if (auto reg = asmRegister(expr); !reg.empty())
+            result += ("{" + reg + "} ").str();
+        result += constraint;
+        return result;
+    }
+
+    /// Prints an output operand of an `asm` statement. An output that is the
+    /// name [x] of a structured binding is printed as `*&x`: it is the same
+    /// object, but for the compiler it is not a variable. For
+    /// `auto &[x, y] = *p`, it is `p->x`, and GCC can compute this address
+    /// after the block has changed another output
+    /// (<https://github.com/SkyLabsAI/BRiCk/issues/842>). [asm_outputs_stable]
+    /// accepts `Evar "x"`, but not `*&x`.
+    static void printAsmOutput(CoqPrinter &print, ClangPrinter &cprint,
+                               const Expr *expr) {
+        auto ref = dyn_cast<DeclRefExpr>(expr->IgnoreParens());
+        auto binding = ref ? dyn_cast<BindingDecl>(ref->getDecl()) : nullptr;
+        if (!binding || binding->getHoldingVar() || expr->refersToBitField() ||
+            ref->refersToEnclosingVariableOrCapture()) {
+            cprint.printExpr(print, expr);
+            return;
+        }
+        guard::ctor deref{print, "Ederef", false};
+        {
+            guard::ctor addrof{print, "Eaddrof", false};
+            cprint.printExpr(print, expr);
+        }
+        print.output() << fmt::nbsp;
+        cprint.printQualType(print, expr->getType(), loc::of(expr));
+    }
+
     void VisitGCCAsmStmt(const GCCAsmStmt *stmt, CoqPrinter &print,
                          ClangPrinter &cprint, ASTContext &) {
         // `asm goto` may jump to one of its labels, which [Sasm] cannot
         // express.
         if (stmt->isAsmGoto())
             return unsupportedStmt(stmt, print, cprint, "asm goto");
-        // todo(gmm): more to do here to support assembly
+        if (hasDependentAsmString(stmt))
+            return unsupportedStmt(stmt, print, cprint,
+                                   "asm with a dependent string");
         print.ctor("Sasm");
-#if CLANG_VERSION_MAJOR > 20
-        print.str(stmt->getAsmString()) << fmt::nbsp;
-#else
-        print.str(stmt->getAsmString()->getString()) << fmt::nbsp;
-#endif
+        print.str(asmCode(stmt)) << fmt::nbsp;
 
         print.output() << (stmt->isVolatile() ? "true" : "false") << fmt::nbsp;
 
@@ -742,7 +850,9 @@ public:
         print.begin_list();
         for (unsigned i = 0; i < stmt->getNumInputs(); ++i) {
             print.begin_tuple();
-            print.str(stmt->getInputConstraint(i));
+            print.str(asmConstraint(stmt->getInputName(i),
+                                    stmt->getInputConstraint(i),
+                                    stmt->getInputExpr(i)));
             print.next_tuple();
             cprint.printExpr(print, stmt->getInputExpr(i));
             print.end_tuple();
@@ -754,9 +864,11 @@ public:
         print.begin_list();
         for (unsigned i = 0; i < stmt->getNumOutputs(); ++i) {
             print.begin_tuple();
-            print.str(stmt->getOutputConstraint(i));
+            print.str(asmConstraint(stmt->getOutputName(i),
+                                    stmt->getOutputConstraint(i),
+                                    stmt->getOutputExpr(i)));
             print.next_tuple();
-            cprint.printExpr(print, stmt->getOutputExpr(i));
+            printAsmOutput(print, cprint, stmt->getOutputExpr(i));
             print.end_tuple();
             print.cons();
         }
@@ -768,6 +880,10 @@ public:
             print.str(stmt->getClobber(i));
             print.cons();
         }
+        // There is no `"memory"` for basic `asm`: GCC lets it access all
+        // memory (<https://gcc.gnu.org/onlinedocs/gcc/Basic-Asm.html>), but
+        // clang moves other memory accesses across it
+        // (<https://github.com/SkyLabsAI/BRiCk/issues/844>).
         print.end_list();
 
         print.end_ctor();

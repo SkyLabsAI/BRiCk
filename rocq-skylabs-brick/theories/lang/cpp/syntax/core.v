@@ -627,6 +627,37 @@ with Stmt : Set :=
        (inputs : list (ident * Expr))
        (outputs : list (ident * Expr))
        (clobbers : list ident)
+  (* ^^ An assembly block: GNU <<asm volatile("code" : outputs : inputs :
+     clobbers)>>. [volatile] is true when the keyword is there; see also
+     [asm_volatile] in ./asm.v. The code is a template in the syntax of extended
+     <<asm>> of GCC. cpp2v prints basic <<asm>> (without colons) as extended
+     <<asm>> without operands and clobbers. In basic <<asm>>, <<%>>, <<{>>, <<|>>
+     and <<}>> are ordinary characters, so cpp2v escapes them (<<%%>>, <<%{>>,
+     <<%|>>, <<%}>>). GCC lets basic <<asm>> access all memory, but clang does not
+     (<https://github.com/SkyLabsAI/BRiCk/issues/844>), so there is no clobber
+     <<"memory">>.
+
+     The string of an operand is its constraint, after the other text that the
+     meaning of the block depends on:
+     - <<[a] "r"(x)>> gives <<"[a] r">>: the code can refer to the operand as
+       <<%[a]>>;
+     - <<"r"(x)>>, where [x] is declared as <<register long x asm("r10")>>,
+       gives <<"{r10} r">>: the operand is in this register. cpp2v prints the
+       register as it is in the source, because compilers can give a different
+       meaning to a number (<<"38">>). The string is only <<"r">> if [x] is
+       [const], a reference, or a variable that a lambda captures, or if the
+       operand is a cast of [x]: the operand can be in [r10], but GCC can also
+       use another register (<https://github.com/SkyLabsAI/BRiCk/issues/785>).
+     - <<"0"(x)>>, for the same [x], gives <<"{r10} 0">>. The compilers do not
+       agree on this operand, unless output 0 is also in [r10]: GCC can use the
+       register of the output, and clang uses [r10] and ignores the <<0>>
+       (<https://github.com/SkyLabsAI/BRiCk/issues/843>).
+     These strings are not ambiguous: in a constraint, a space can only occur
+     after a <<#>>, and names and registers contain no space. An operand that the
+     block reads and writes (<<"+r">>) is an output only. An output that is the
+     name [x] of a structured binding is printed as <<*&x>>, see
+     [asm_outputs_stable] in ./asm.v.
+     <<asm goto>> is [Sunsupported]. *)
 
 | Slabeled (_ : ident) (_ : Stmt)
 | Sgoto (_ : ident)

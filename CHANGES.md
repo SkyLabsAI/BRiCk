@@ -61,6 +61,15 @@ type of a packed member `I64 *p` now keeps the alignment of the pointee,
 have different alignments in its type, a use of its name other than a direct
 call can now be `Eunsupported`.
 
+2026.12.29: Print more of what the meaning of an assembly block depends on.
+Before, blocks with a different meaning had the same `Sasm`. `cpp2v` now adds to
+the constraint of an operand its symbolic name and the register of a register
+variable: `[a] "r"(x)` gives `"[a] r"`, and `"r"(x)` gives `"{r10} r"` if `x` is
+declared as `register long x asm("r10")`. For basic `asm`, it escapes the
+characters `%{|}` in the code. An output that is the name `x` of a structured
+binding is now `*&x`. A block with a string that depends on a template parameter
+is now `Sunsupported`. Before, `cpp2v` crashed.
+
 2026.12.28: The logic no longer fixes the bits of a NaN that a floating-point
 operation gives. If the result of `+`, `-`, `*` or `/`, of unary `+` or `-`, of a
 conversion between floating-point types, or of a compound assignment is a NaN,
