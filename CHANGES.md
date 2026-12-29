@@ -10,6 +10,10 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.29: `type_of` and `valcat_of` (`syntax/typing.v`) support more expressions:
+- Member accesses and calls through a prvalue of type `T *const`, for example
+  `p()->n` with `S *const p();`.
+
 2026.12.29: `cpp2v` prints a class or array prvalue of a typedef that lowers the
 alignment, if it initializes an object which the program has and which has the
 natural alignment. For example, with

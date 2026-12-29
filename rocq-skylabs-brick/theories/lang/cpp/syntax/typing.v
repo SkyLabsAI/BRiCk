@@ -182,9 +182,16 @@ Module decltype.
         let* _ := guard (vc <> Prvalue) in
         mret $ Tptr et.
 
+      (** The type of a prvalue can have cv-qualifiers here, for example for a
+          call of <<S *const p();>>. The rules for calls need them (see
+          [operand_receive] in ../logic/call.v), but C++ ignores them, unless
+          the type is a class or array type
+          (https://www.eel.is/c++draft/expr.type#2). Thus [of_call],
+          [of_member] and [of_member_call] remove them from the type of an
+          operand that is a pointer. *)
       Definition of_call (f : Expr) : M decltype :=
         let* '(_, t) := to_exprtype <$> of_expr f in
-        match t with
+        match drop_qualifiers t with
         | Tptr ft => from_functype ft
         | _ => mfail
         end.
@@ -197,7 +204,7 @@ Module decltype.
           let* '(lval, oty) :=
             let* et := to_exprtype <$> of_expr e in
             if arrow then
-              match et.1 , et.2 with
+              match et.1 , drop_qualifiers et.2 with
               | Prvalue , Tptr t => mret (true, t)
               | _ , _ => mfail
               end
@@ -222,7 +229,7 @@ Module decltype.
             from_functype ft
         | inr e =>
             let* et := of_expr e in
-            match et with
+            match drop_qualifiers et with
             | Tmember_pointer cls ft => from_functype ft
             | _ => mfail
             end
