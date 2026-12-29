@@ -170,7 +170,7 @@ Fixpoint size_of (resolve : genv) (t : type) : option N :=
   | Tenum nm => glob_def resolve nm ≫= GlobDecl_size_of (genv_abi resolve)
   | Tfunction _ => None
   | Tbool => Some 1
-  | Tmember_pointer _ _ => Some (member_pointer_size resolve)
+  | Tmember_pointer _ t => member_pointer_size resolve t
   | Tqualified _ t => size_of resolve t
   | Trealigned _ t => size_of resolve t
   | Tnullptr => Some (pointer_size resolve)
@@ -206,7 +206,8 @@ Proof.
   have Habi := genv_abi_proper _ _ Hle.
   induction t; simpl; rewrite ?Habi; (try constructor) => //.
   all: try exact: pointer_size_proper.
-  all: try exact: member_pointer_size_proper.
+  all: try (rewrite (member_pointer_size_proper _ _ Hle _ _ eq_refl);
+    by case: member_pointer_size => *; constructor).
   - move: IHt. rewrite /=.
     case: (size_of x t) => [a|]; case: (size_of y t) => [b|] H; inversion H; subst;
       try by constructor.
@@ -300,9 +301,12 @@ Proof. reflexivity. Qed.
 Theorem size_of_pointer : forall {c : genv} t,
     @size_of c (Tptr t) = Some (pointer_size c).
 Proof. reflexivity. Qed.
-Theorem size_of_member_pointer : forall {c : genv} cls t,
-    @size_of c (Tmember_pointer cls t) = Some (member_pointer_size c).
-Proof. reflexivity. Qed.
+(** The size is known only if [t] tells if the member is a function: see
+    [abi.member_pointer_bitsize]. *)
+Theorem size_of_member_pointer {c : genv} {info} {HA : GenvAbi c info} cls t :
+    @size_of c (Tmember_pointer cls t) =
+    bitsize.bytesN <$> abi.member_pointer_bitsize info t.
+Proof. by destruct HA as [<-]. Qed.
 Theorem size_of_ref : forall {c : genv} t,
     @size_of c (Tref t) = Some (pointer_size c).
 Proof. reflexivity. Qed.
@@ -387,8 +391,10 @@ Lemma size_of_erase_qualifiers σ ty :
   size_of σ (erase_qualifiers ty) = size_of σ ty.
 Proof.
   induction ty => //=.
-  rewrite IHty. case: (size_of σ ty) => [sz|] //.
-  by rewrite realign_ok_erase_qualifiers.
+  - rewrite IHty. case: (size_of σ ty) => [sz|] //.
+    by rewrite realign_ok_erase_qualifiers.
+  - by rewrite /member_pointer_size /member_pointer_bitsize
+      abi.member_pointer_bitsize_erase_qualifiers.
 Qed.
 
 #[global] Instance RealignOk_erase_qualifiers {σ : genv} ty :
@@ -506,9 +512,10 @@ Proof. done. Qed.
   TCEq (pointer_size σ) n -> SizeOf (Tptr ty) n.
 Proof. by rewrite /SizeOf TCEq_eq=><-. Qed.
 
-#[global] Instance member_ptr_size_of {σ : genv} cls ty n :
-  TCEq (member_pointer_size σ) n -> SizeOf (Tmember_pointer cls ty) n.
-Proof. by rewrite /SizeOf TCEq_eq=><-. Qed.
+#[global] Instance member_ptr_size_of {σ : genv} {info} {HA : GenvAbi σ info} cls ty n :
+  TCEq (bitsize.bytesN <$> abi.member_pointer_bitsize info ty) (Some n) ->
+  SizeOf (Tmember_pointer cls ty) n.
+Proof. by rewrite /SizeOf !TCEq_eq size_of_member_pointer. Qed.
 
 #[global] Instance ref_size_of {σ : genv} ty n :
   TCEq (pointer_size σ) n -> SizeOf (Tref ty) n.

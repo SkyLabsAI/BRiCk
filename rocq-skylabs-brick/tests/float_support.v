@@ -415,8 +415,7 @@ Proof. move=> /float_result_Vfloat /= /(inj (Vfloat _)). done. Qed.
 
 Definition little_float_test_genv : genv :=
   {| genv_tu := empty_tu (abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
-                            Signed Signed Little lang_version.Cpp20 true true 16 true true 16)
-   ; member_pointer_bitsize := bitsize.W64 |}.
+                            Signed Signed Little lang_version.Cpp20 true true 16 true true 16) |}.
 
 Example char32_to_float_uses_full_unsigned_range :
   char_to_Z_for_float little_float_test_genv char_type.C32 65535 = 65535%Z.

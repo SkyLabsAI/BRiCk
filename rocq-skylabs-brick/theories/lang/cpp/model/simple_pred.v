@@ -1203,14 +1203,19 @@ Module SimpleCPP.
           | Vundef => pure_encodes_undef (char_type.bitsize ct) vs
           | _ => False
           end
-        | Tmember_pointer _ _ =>
-          match v with
-          | Vint v =>
-            (* note: this is really an offset *)
-            in_Z_to_bytes_bounds (member_pointer_bitsize σ) Unsigned v /\
-            vs = Z_to_bytes (member_pointer_bitsize σ) Unsigned v
-          | Vundef => pure_encodes_undef (member_pointer_bitsize σ) vs
-          | _ => False
+        | Tmember_pointer _ t =>
+          match member_pointer_bitsize σ t with
+          | Some sz =>
+            match v with
+            | Vint v =>
+              (* note: for a data member, this is really an offset. For a
+                 member function, it stands for the two words of the ABI. *)
+              in_Z_to_bytes_bounds sz Unsigned v /\
+              vs = Z_to_bytes sz Unsigned v
+            | Vundef => pure_encodes_undef sz vs
+            | _ => False
+            end
+          | None => False
           end
         | Tbool =>
           match v with
@@ -1286,7 +1291,11 @@ Module SimpleCPP.
                       | Tchar_ ct => N.to_nat (char_type.bytesN ct)
                       | Tfloat_ ft => bitsize.bytesNat (float_type.bitsize ft)
 
-                      | Tmember_pointer _ _ => bitsize.bytesNat (member_pointer_bitsize σ)
+                      | Tmember_pointer _ t =>
+                          match member_pointer_bitsize σ t with
+                          | Some sz => bitsize.bytesNat sz
+                          | None => 1 (* dummy, as below *)
+                          end
                       | Tnullptr | Tptr _
                       | Tfunction _ | Tref _ | Trv_ref _ =>
                                                  POINTER_BYTES
@@ -1296,6 +1305,7 @@ Module SimpleCPP.
       Proof.
         rewrite /pure_encodes => ?.
         destruct (encoding_type _) => //;
+          try (destruct (member_pointer_bitsize _ _) => //);
           destruct v => //; destruct_and? => //;
           repeat case_decide => //;
            simplify_eq; eauto.
@@ -1314,7 +1324,8 @@ Module SimpleCPP.
         length vs > 0.
       Proof.
         move=> /length_encodes ->. have ?: 1 > 0 by exact: le_n.
-        case: (encoding_type t) => *; simpl; try solve [ lia | exact: bytesNat_pos ].
+        case: (encoding_type t) => *; simpl; try destruct (member_pointer_bitsize _ _);
+          try solve [ lia | exact: bytesNat_pos ].
         all: lazymatch goal with
              | |- context [int_rank.bytesNat _ ?x] => destruct x
              | |- context [char_type.bytesN ?x] => destruct x

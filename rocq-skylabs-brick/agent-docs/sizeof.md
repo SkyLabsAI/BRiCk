@@ -55,6 +55,34 @@ So a class owns `sizeof` bytes at *every* position only when `dsize == sizeof`, 
 and, if it has virtual bases, `nvsize == sizeof`. cpp2v emits none of these facts today. It records only
 `s_size` (clang `getSize()`).
 
+## Pointers to members (Itanium ABI only)
+
+`size_of` computes the size of a pointer to a member from the type of the member
+(`abi.member_pointer_bitsize`, `syntax/abi.v`). In the
+[Itanium C++ ABI](https://itanium-cxx-abi.github.io/cxx-abi/abi.html#member-pointers), a pointer to a
+data member is a `ptrdiff_t`, and a pointer to a member function is a pair of a function pointer and a
+`ptrdiff_t`. As clang does, BRiCk computes the size of this pair as two times the size of `ptrdiff_t`.
+The class does not change the size.
+
+**This rule is wrong for the Microsoft C++ ABI.** There, the size depends on the inheritance model that
+the compiler selects for the class. These are the sizes in bytes on x86-64 (clang 22):
+
+| ABI | Inheritance model of `C` | `int C::*` | `void (C::*)()` |
+|---|---|---|---|
+| Itanium | any | 8 | 16 |
+| Microsoft | single | 4 | 8 |
+| Microsoft | multiple | 4 | 16 |
+| Microsoft | virtual | 8 | 16 |
+| Microsoft | unspecified (incomplete class) | 12 | 24 |
+
+A class with one base can have the multiple model, for example `struct C : B { virtual void f(); };` where
+`B` has no virtual functions.
+
+So cpp2v refuses each target that does not use an ABI of the Itanium family (`checkTargetLayout`,
+`rocq-skylabs-cpp2v/src/ToCoq.cpp`). To support the Microsoft ABI ([BRiCk#599](https://github.com/SkyLabsAI/BRiCk/issues/599)),
+one more field in `abi.t` is not sufficient: `size_of` also needs the inheritance of the class, and
+it needs to know if the class was complete at the point where the compiler chose the size.
+
 ## What BRiCk relies on
 
 Trusted, and justified by the table above:

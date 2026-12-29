@@ -48,7 +48,6 @@ Module canonical_tu.
   Record genv_canon : Set := Build_genv_canon
   { genv_tu : translation_unit_canon
     (* ^ the [translation_unit] *)
-  ; member_pointer_bitsize : bitsize
   }.
   #[global] Instance genv_canon_eq_dec : EqDecision genv_canon.
   Proof. solve_decision. Qed.
@@ -82,7 +81,7 @@ Module canonical_tu.
   Qed.
 
   #[local] Definition genv_to_canon σ : genv_canon :=
-    let '(Build_genv tu sz) := σ in Build_genv_canon (tu_to_canon tu) sz.
+    Build_genv_canon (tu_to_canon σ.(genv.genv_tu)).
 End canonical_tu.
 
 Definition null_alloc_id : alloc_id := MkAllocId 0.
