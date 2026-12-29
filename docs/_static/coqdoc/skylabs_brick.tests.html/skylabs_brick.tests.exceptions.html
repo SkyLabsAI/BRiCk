@@ -1,0 +1,722 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.exceptions</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.prelude.base</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax.supported</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="library">skylabs.lang.cpp.syntax.typed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab13"></a><h1 class="section">Exceptions in the AST</h1>
+
+
+<div class="paragraph"> </div>
+
+cpp2v prints <code>throw e</code> as <span class="inlinecode"><span class="id" title="constructor">Ethrow</span></span>, <code>throw;</code> as <span class="inlinecode"><span class="id" title="constructor">Erethrow</span></span>, and
+<code>try B catch ... H</code> as <span class="inlinecode"><span class="id" title="constructor">Stry</span></span> with a <span class="inlinecode"><span class="id" title="constructor">Hcatch</span></span> or <span class="inlinecode"><span class="id" title="var">Hcatch_all</span></span> for each
+handler. It also prints the deallocation function that Clang selected for an
+exception in the initialization of a new-expression (<span class="inlinecode"><span class="id" title="constructor">Enew</span></span>), and three facts in the ABI
+record.
+
+<div class="paragraph"> </div>
+
+This file shows the printed forms, and the verdict of <span class="inlinecode"><span class="id" title="var">supported.report</span></span>
+for the functions that use them. <span class="inlinecode"><span class="id" title="var">throw</span></span> has no rule in the program logic.
+The rule <span class="inlinecode"><span class="id" title="var">wp_try</span></span> gives <span class="inlinecode"><span class="id" title="tactic">try</span></span> the meaning of its try-block: see
+<span class="inlinecode"><a class="idref" href="skylabs_brick.tests.signed_integer_bytes.html#tests"><span class="id" title="section">tests</span></a>/<span class="id" title="var">supported_report.v</span></span>. 
+</div>
+<div class="code">
+
+<br/>
+#[<span class="id" title="var">check_types</span>]<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">source</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">E</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">code</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">E</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">E</span>(<span class="id" title="var">const</span> <span class="id" title="var">E</span> &amp;);<br/>
+&nbsp;&nbsp;~<span class="id" title="var">E</span>();<br/>
+};<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">T</span> { <span class="id" title="var">int</span> <span class="id" title="var">v</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">U</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">U</span>();<br/>
+&nbsp;&nbsp;<span class="id" title="var">U</span>(<span class="id" title="var">const</span> <span class="id" title="var">U</span> &amp;);<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">typename</span> <span class="id" title="var">V</span>&gt; <span class="id" title="var">U</span>(<span class="id" title="var">V</span> &amp;&amp;);<br/>
+};<br/>
+<a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">struct</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">B</span></a> { <span class="id" title="var">int</span> <span class="id" title="var">i</span> : 4; };<br/>
+<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">throw_int</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">throw_class</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">E</span>(<span class="id" title="var">x</span>); }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">throw_local</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="var">E</span> <span class="id" title="var">e</span>(<span class="id" title="var">x</span>); <span class="id" title="var">throw</span> <span class="id" title="var">e</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">throw_outer</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="var">E</span> <span class="id" title="var">e</span>(<span class="id" title="var">x</span>); <span class="id" title="tactic">try</span> { <span class="id" title="var">throw</span> <span class="id" title="var">e</span>; } <span class="id" title="var">catch</span> (<span class="id" title="var">int</span>) { } }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">throw_copy</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span><a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">)</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">E</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">e</span></a><a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">(</span></a><a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">x</span></a><a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">)</span></a>; <span class="id" title="var">throw</span> <span class="id" title="var">E</span>{<span class="id" title="var">e</span>}; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">throw_template</span>() { <span class="id" title="var">U</span> <span class="id" title="var">u</span>; <span class="id" title="var">throw</span> <span class="id" title="var">u</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">throw_bitfield</span>(<span class="id" title="var">B</span> &amp;<span class="id" title="var">b</span>, <span class="id" title="var">bool</span> <span class="id" title="var">c</span>) { (<span class="id" title="var">c</span> ? <span class="id" title="var">b.i</span> : <span class="id" title="var">throw</span> 1) = 3; }<br/>
+<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">typed</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">throw_int</span>(<span class="id" title="var">x</span>); } <span class="id" title="var">catch</span> (<span class="id" title="var">int</span> <span class="id" title="var">e</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">e</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> 0;<br/>
+}<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">by_reference</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">throw_class</span>(<span class="id" title="var">x</span>); } <span class="id" title="var">catch</span> (<span class="id" title="var">const</span> <span class="id" title="var">E</span> &amp;<span class="id" title="var">e</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">e.code</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> 0;<br/>
+}<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">by_value</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">throw_class</span>(<span class="id" title="var">x</span>); } <span class="id" title="var">catch</span> (<span class="id" title="var">E</span> <span class="id" title="var">e</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">e.code</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> 0;<br/>
+}<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">by_value_trivial</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">throw</span> <span class="id" title="var">T</span>{<span class="id" title="var">x</span>}; } <span class="id" title="var">catch</span> (<span class="id" title="var">T</span> <span class="id" title="var">t</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">t.v</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> 0;<br/>
+}<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">catch_all</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">throw_int</span>(<span class="id" title="var">x</span>); } <span class="id" title="var">catch</span> (...) { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> 0;<br/>
+}<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">rethrow</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">throw_int</span>(<span class="id" title="var">x</span>); } <span class="id" title="var">catch</span> (...) { <span class="id" title="var">throw</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> 0;<br/>
+}<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">nested</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">try</span> {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">throw_int</span>(<span class="id" title="var">x</span>); } <span class="id" title="var">catch</span> (<span class="id" title="var">long</span>) { <span class="id" title="keyword">return</span> 1; }<br/>
+&nbsp;&nbsp;} <span class="id" title="var">catch</span> (...) {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">throw</span>; } <span class="id" title="var">catch</span> (<span class="id" title="var">int</span> <span class="id" title="var">e</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">e</span>; }<br/>
+&nbsp;&nbsp;}<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> 0;<br/>
+}<br/>
+<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">E</span> <span class="id" title="var">e</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">S</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) <span class="id" title="tactic">try</span> : <span class="id" title="var">e</span>(<span class="id" title="var">x</span>) { <span class="id" title="var">e.code</span> = 0; } <span class="id" title="var">catch</span> (...) { }<br/>
+};<br/>
+<br/>
+<span class="id" title="var">E</span> *<span class="id" title="var">new_class</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">E</span>(<span class="id" title="var">x</span>); }<br/>
+<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">plain</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">calls</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">typed</span>(<span class="id" title="var">x</span>); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Definition</span> <a id="body_of" class="idref" href="#body_of"><span class="id" title="definition">body_of</span></a> (<a id="tu:1" class="idref" href="#tu:1"><span class="id" title="binder">tu</span></a> : <span class="id" title="record">translation_unit</span>) (<a id="n:2" class="idref" href="#n:2"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="inductive">Stmt</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#tu:1"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#n:2"><span class="id" title="variable">n</span></a> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Ofunction</span> <span class="id" title="var">f</span>) =&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <span class="id" title="var">f</span>.(<span class="id" title="projection">f_body</span>) <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Impl</span> <span class="id" title="var">s</span>) =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">s</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
+&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Oconstructor</span> <span class="id" title="var">c</span>) =&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <span class="id" title="var">c</span>.(<span class="id" title="projection">c_body</span>) <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">UserDefined</span> <span class="id" title="var">b</span>) =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">b</span><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#:::x_'.2'"><span class="id" title="notation">.2</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
+&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab14"></a><h2 class="section"><span class="inlinecode"><span class="id" title="var">throw</span></span></h2>
+
+
+<div class="paragraph"> </div>
+
+<span class="inlinecode"><span class="id" title="constructor">Ethrow</span></span> <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.ty"><span class="id" title="abbreviation">ty</span></a></span> <span class="inlinecode"><span class="id" title="var">elide</span></span> <span class="inlinecode"><span class="id" title="var">init</span></span>: <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.ty"><span class="id" title="abbreviation">ty</span></a></span> is the type of the exception object, and <span class="inlinecode"><span class="id" title="var">init</span></span>
+initializes it. 
+<div class="paragraph"> </div>
+
+ A scalar. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "throw_int(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A class prvalue: it initializes the exception object, without a copy. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "throw_class(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A local variable. Clang selects the copy constructor (<code>E</code> has no move
+    constructor). <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">&quot;<a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.e"><span class="id" title="abbreviation">e</span></a>&quot;</span>: an implementation can omit the copy. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">in</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "throw_local(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A variable that is declared outside the innermost try-block: <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a></span>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "throw_outer(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The operand is a new object, which is a copy of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.e"><span class="id" title="abbreviation">e</span></a></span>: <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a></span>. An
+    implementation cannot omit this copy. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "throw_copy(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Clang selects an instance of the constructor template, which is not a copy
+    or move constructor: also <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">&quot;<span class="id" title="var">u</span>&quot;</span>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "throw_template()".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+An operand of a conditional operator that gives a bit-field. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "throw_bitfield(B&amp;, bool)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab15"></a><h2 class="section"><span class="inlinecode"><span class="id" title="tactic">try</span></span></h2>
+
+
+<div class="paragraph"> </div>
+
+<span class="inlinecode"><span class="id" title="constructor">Stry</span></span> <span class="inlinecode"><span class="id" title="var">fn_try</span></span> <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.opaque_record_order.html#body"><span class="id" title="definition">body</span></a></span> <span class="inlinecode"><span class="id" title="var">handlers</span></span>. 
+<div class="paragraph"> </div>
+
+ A handler with a variable: <span class="inlinecode"><span class="id" title="constructor">Hcatch</span></span> <span class="inlinecode">(<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">&quot;<a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.e"><span class="id" title="abbreviation">e</span></a>&quot;)</span> <span class="inlinecode">&quot;<span class="id" title="var">int</span>&quot;</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a></span>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "typed(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A handler that binds a reference: the type is a reference type, and
+    there is no initializer. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "by_reference(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A handler that copies a class: the initializer is the call of the copy
+    constructor on <span class="inlinecode"><span class="id" title="constructor">Eopaque_ref</span></span> <span class="inlinecode">0</span>, the exception object. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "by_value(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+As above for a trivial copy constructor, which Clang's AST does not
+    keep. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "by_value_trivial(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<code>catch (...)</code> is <span class="inlinecode"><span class="id" title="var">Hcatch_all</span></span>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "catch_all(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<code>throw;</code> is <span class="inlinecode"><span class="id" title="constructor">Erethrow</span></span>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "rethrow(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<span class="inlinecode"><span class="id" title="constructor">Stry</span></span> in a try-block and in a handler. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "nested(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The function-try-block of a constructor is <span class="inlinecode"><span class="id" title="constructor">Stry</span></span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a></span>. The member
+    initializers are not in it. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "S::S(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab16"></a><h2 class="section">The deallocation function of a new-expression</h2>
+
+
+<div class="paragraph"> </div>
+
+The last argument of <span class="inlinecode"><span class="id" title="constructor">Enew</span></span>: <code>operator delete</code>, called with the size. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "new_class(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The type checker compares the type of the deallocation function with the
+    implicit arguments and with the allocation function. It accepts the
+    deallocation functions that Clang selects for the usual, placement,
+    aligned, sized, variadic and template forms, and with a default argument. 
+</div>
+<div class="code">
+#[<span class="id" title="var">check_types</span>]<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">new_forms</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="var">namespace</span> <span class="id" title="var">std</span> {<br/>
+<span class="id" title="keyword">using</span> <span class="id" title="var">size_t</span> = <span class="id" title="var">decltype</span>(<span class="id" title="var">sizeof</span>(0));<br/>
+<span class="id" title="var">enum</span> <span class="id" title="var">class</span> <span class="id" title="var">align_val_t</span> : <span class="id" title="var">size_t</span> {};<br/>
+<a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">struct</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#__cpp_prog"><span class="id" title="section">nothrow_t</span></a> { };<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">const</span> <span class="id" title="var">nothrow_t</span> <span class="id" title="var">nothrow</span>;<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">destroying_delete_t</span> { };<br/>
+}<br/>
+<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">nothrow_t</span> &amp;) <span class="id" title="var">noexcept</span>;<br/>
+<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>[](<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">nothrow_t</span> &amp;) <span class="id" title="var">noexcept</span>;<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">nothrow_t</span> &amp;) <span class="id" title="var">noexcept</span>;<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>[](<span class="id" title="var">void</span> *, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">nothrow_t</span> &amp;) <span class="id" title="var">noexcept</span>;<br/>
+<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span>, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">nothrow_t</span> &amp;) <span class="id" title="var">noexcept</span>;<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span>, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">nothrow_t</span> &amp;) <span class="id" title="var">noexcept</span>;<br/>
+<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">void</span> *) <span class="id" title="var">noexcept</span>;<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">void</span> *) <span class="id" title="var">noexcept</span>;<br/>
+<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">N</span> { <span class="id" title="var">N</span>(); <span class="id" title="var">N</span>(<span class="id" title="var">int</span>); };<br/>
+<span class="id" title="var">N</span> *<span class="id" title="var">nothrow</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (<span class="id" title="var">std</span>::<span class="id" title="var">nothrow</span>) <span class="id" title="var">N</span>(1); }<br/>
+<span class="id" title="var">int</span> *<span class="id" title="var">array</span>(<span class="id" title="var">int</span> <span class="id" title="var">n</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">int</span>[<span class="id" title="var">n</span>]; }<br/>
+<span class="id" title="var">N</span> *<span class="id" title="var">array_nothrow</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (<span class="id" title="var">std</span>::<span class="id" title="var">nothrow</span>) <span class="id" title="var">N</span>[2]{1}; }<br/>
+<span class="id" title="var">N</span> *<span class="id" title="var">reserved</span>(<span class="id" title="var">void</span> *<span class="id" title="var">p</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (<span class="id" title="var">p</span>) <span class="id" title="var">N</span>(1); }<br/>
+<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(64) <span class="id" title="var">O</span> { <span class="id" title="var">O</span>(); <span class="id" title="var">O</span>(<span class="id" title="var">int</span>); };<br/>
+<span class="id" title="var">O</span> *<span class="id" title="var">over</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">O</span>(1); }<br/>
+<span class="id" title="var">O</span> *<span class="id" title="var">over_array</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">O</span>[2]; }<br/>
+<span class="id" title="var">O</span> *<span class="id" title="var">over_nothrow</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (<span class="id" title="var">std</span>::<span class="id" title="var">nothrow</span>) <span class="id" title="var">O</span>(1); }<br/>
+<span class="id" title="var">N</span> *<span class="id" title="var">align_argument</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (<span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span>(32)) <span class="id" title="var">N</span>(1); }<br/>
+<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Destroying</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Destroying</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">Destroying</span> *, <span class="id" title="var">std</span>::<span class="id" title="var">destroying_delete_t</span>);<br/>
+};<br/>
+<span class="id" title="var">Destroying</span> *<span class="id" title="var">destroying</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">Destroying</span>(1); }<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Variadic</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Variadic</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, ...);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, ...);<br/>
+};<br/>
+<span class="id" title="var">Variadic</span> *<span class="id" title="var">variadic</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (1, 2) <span class="id" title="var">Variadic</span>(1); }<br/>
+<span class="id" title="var">Variadic</span> *<span class="id" title="var">variadic_none</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">Variadic</span>(1); }<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Template</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Template</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">T</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">T</span>);<br/>
+};<br/>
+<span class="id" title="var">Template</span> *<span class="id" title="var">instance</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> ('<span class="id" title="var">c'</span>) <span class="id" title="var">Template</span>(1); }<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Default</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Default</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">int</span> = 3);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">int</span>);<br/>
+};<br/>
+<span class="id" title="var">Default</span> *<span class="id" title="var">default_argument</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">Default</span>(1); }<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(64) <span class="id" title="var">Member</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Member</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span>, <span class="id" title="var">const</span> <span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span>, <span class="id" title="var">int</span>);<br/>
+};<br/>
+<span class="id" title="var">Member</span> *<span class="id" title="var">member</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (4) <span class="id" title="var">Member</span>(1); }<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Sized</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Sized</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>);<br/>
+};<br/>
+<span class="id" title="var">Sized</span> *<span class="id" title="var">sized</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">Sized</span>(1); }<br/>
+<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">I1</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(1)));<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Aligned</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Aligned</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">I1</span> *);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">int</span> *);<br/>
+};<br/>
+<span class="id" title="var">Aligned</span> *<span class="id" title="var">typedef_alignment</span>(<span class="id" title="var">I1</span> *<span class="id" title="var">p</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (<span class="id" title="var">p</span>) <span class="id" title="var">Aligned</span>(1); }<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">IA</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">may_alias</span>));<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Attribute</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Attribute</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">int</span> *);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">IA</span> *);<br/>
+};<br/>
+<span class="id" title="var">Attribute</span> *<span class="id" title="var">typedef_attribute</span>(<span class="id" title="var">int</span> *<span class="id" title="var">p</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (<span class="id" title="var">p</span>) <span class="id" title="var">Attribute</span>(1); }<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">void</span> *<span class="id" title="var">Pointer</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">may_alias</span>));<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">AttributedPointer</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">AttributedPointer</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">Pointer</span>);<br/>
+};<br/>
+<span class="id" title="var">AttributedPointer</span> *<span class="id" title="var">attributed_pointer</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">AttributedPointer</span>(1); }<br/>
+<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(64) <span class="id" title="var">Reference</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Reference</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span> &amp;);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span> &amp;, <span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span> &amp;);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, <span class="id" title="var">const</span> <span class="id" title="var">std</span>::<span class="id" title="var">align_val_t</span> &amp;, <span class="id" title="var">int</span>);<br/>
+};<br/>
+<span class="id" title="var">Reference</span> *<span class="id" title="var">reference</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">Reference</span>(1); }<br/>
+<span class="id" title="var">Reference</span> *<span class="id" title="var">reference_placement</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (3) <span class="id" title="var">Reference</span>(1); }<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">alignas</span>(64) <span class="id" title="var">Ellipsis</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Ellipsis</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> *<span class="id" title="var">operator</span> <span class="id" title="var">new</span>(<span class="id" title="var">std</span>::<span class="id" title="var">size_t</span>, ...);<br/>
+&nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *, ...);<br/>
+};<br/>
+<span class="id" title="var">Ellipsis</span> *<span class="id" title="var">ellipsis</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> (1) <span class="id" title="var">Ellipsis</span>(1); }<br/>
+}}.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Clang passes the alignment as a value, not as a reference: unsupported. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#new_forms"><span class="id" title="definition">new_forms</span></a> "reference()"<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#new_forms"><span class="id" title="definition">new_forms</span></a> "reference_placement()"<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">Section</span> <a id="check_cleanup" class="idref" href="#check_cleanup"><span class="id" title="section">check_cleanup</span></a>.<br/>
+&nbsp;&nbsp;#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="new_int" class="idref" href="#new_int"><span class="id" title="definition">new_int</span></a> (<a id="ps:3" class="idref" href="#ps:3"><span class="id" title="binder">ps</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <span class="id" title="inductive">type</span>) (<a id="es:4" class="idref" href="#es:4"><span class="id" title="binder">es</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <span class="id" title="inductive">Expr</span>) (<a id="r:5" class="idref" href="#r:5"><span class="id" title="binder">r</span></a> : <span class="id" title="inductive">type</span>)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(<a id="ds:6" class="idref" href="#ds:6"><span class="id" title="binder">ds</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <span class="id" title="inductive">type</span>) (<a id="pass_size:7" class="idref" href="#pass_size:7"><span class="id" title="binder">pass_size</span></a> <a id="pass_align:8" class="idref" href="#pass_align:8"><span class="id" title="binder">pass_align</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#bool"><span class="id" title="inductive">bool</span></a>) : <span class="id" title="inductive">Expr</span> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">Enew</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"allocate"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="constructor">core.Tfunction</span> (<span class="id" title="constructor">FunctionType</span> (<span class="id" title="constructor">Tptr</span> <span class="id" title="constructor">Tvoid</span>) (<span class="id" title="abbreviation">Tulong</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::list_scope:x_'::'_x"><span class="id" title="notation">::</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#ps:3"><span class="id" title="variable">ps</span></a>))<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.exceptions.html#es:4"><span class="id" title="variable">es</span></a> (<span class="id" title="constructor">new_form.Allocating</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a>) <span class="id" title="abbreviation">Tint</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">new_cleanup.mk</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"deallocate"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="constructor">core.Tfunction</span> (<span class="id" title="constructor">FunctionType</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#r:5"><span class="id" title="variable">r</span></a> (<span class="id" title="constructor">Tptr</span> <span class="id" title="constructor">Tvoid</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::list_scope:x_'::'_x"><span class="id" title="notation">::</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#ds:6"><span class="id" title="variable">ds</span></a>))<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.exceptions.html#pass_size:7"><span class="id" title="variable">pass_size</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#pass_align:8"><span class="id" title="variable">pass_align</span></a>)).<br/>
+&nbsp;&nbsp;#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="accepts" class="idref" href="#accepts"><span class="id" title="definition">accepts</span></a> (<a id="e:9" class="idref" href="#e:9"><span class="id" title="binder">e</span></a> : <span class="id" title="inductive">Expr</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#bool"><span class="id" title="inductive">bool</span></a> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">if</span></a> <span class="id" title="definition">trace.runO</span> (<span class="id" title="definition">typed.decltype.of_expr</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#e:9"><span class="id" title="variable">e</span></a>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">then</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.ssr.ssreflect.html#::general_if_scope:'if'_x_'then'_x_'else'_x"><span class="id" title="notation">else</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a>.<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">(</span></a><a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">new_int</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">Tvoid</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">false</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">false</span></a><a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">true</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">(</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">new_int</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">Tvoid</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">[</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">Tulong</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">]</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">true</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">false</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">true</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">(</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">new_int</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">[</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">Tint</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">]</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">[</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">Eint</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">1</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">Tint</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">]</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">Tvoid</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">[</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">Tint</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">]</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">false</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">false</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">true</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+An argument that the function does not have, a parameter without an
+      argument, a result that is not <span class="inlinecode"><span class="id" title="var">void</span></span>, and a type that is not the type of
+      a function. 
+</div>
+<div class="code">
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">(</span></a><a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">new_int</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">Tvoid</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">true</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">false</span></a><a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">false</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">new_int</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Tvoid</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">false</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">true</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">false</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">(</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">new_int</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Tvoid</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">[</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Tulong</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">]</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">false</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">false</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">false</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">(</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">new_int</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">[</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Tint</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">]</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">[</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Eint</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">1</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Tint</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">]</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Tvoid</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">false</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">false</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">false</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">(</span></a><a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">new_int</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">Tint</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">false</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">false</span></a><a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">false</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+A deallocation function that cannot take the argument for the ellipsis
+      of the allocation function. 
+</div>
+<div class="code">
+&nbsp;&nbsp;#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="new_variadic" class="idref" href="#new_variadic"><span class="id" title="definition">new_variadic</span></a> (<a id="ar:10" class="idref" href="#ar:10"><span class="id" title="binder">ar</span></a> : <span class="id" title="class">function_arity</span>) : <span class="id" title="inductive">Expr</span> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">Enew</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"allocate"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">core.Tfunction</span> (<span class="id" title="constructor">FunctionType</span> (<span class="id" title="var">ft_arity</span> := <span class="id" title="constructor">Ar_Variadic</span>) (<span class="id" title="constructor">Tptr</span> <span class="id" title="constructor">Tvoid</span>) <span class="id" title="notation">[</span><span class="id" title="abbreviation">Tulong</span><span class="id" title="notation">]</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><span class="id" title="constructor">Eint</span> 1 <span class="id" title="abbreviation">Tint</span><span class="id" title="notation">]</span> (<span class="id" title="constructor">new_form.Allocating</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a>) <span class="id" title="abbreviation">Tint</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">new_cleanup.mk</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a>"deallocate"%<span class="id" title="var">cpp_name</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">core.Tfunction</span> (<span class="id" title="constructor">FunctionType</span> (<span class="id" title="var">ft_arity</span> := <a class="idref" href="skylabs_brick.tests.exceptions.html#ar:10"><span class="id" title="variable">ar</span></a>) <span class="id" title="constructor">Tvoid</span> <span class="id" title="notation">[</span><span class="id" title="constructor">Tptr</span> <span class="id" title="constructor">Tvoid</span><span class="id" title="notation">]</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a>)).<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">(</span></a><a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">new_variadic</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">Ar_Variadic</span></a><a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">true</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm8" class="idref" href="#Unnamed_thm8"><span class="id" title="definition">accepts</span></a> <a id="Unnamed_thm8" class="idref" href="#Unnamed_thm8"><span class="id" title="definition">(</span></a><a id="Unnamed_thm8" class="idref" href="#Unnamed_thm8"><span class="id" title="definition">new_variadic</span></a> <a id="Unnamed_thm8" class="idref" href="#Unnamed_thm8"><span class="id" title="definition">Ar_Definite</span></a><a id="Unnamed_thm8" class="idref" href="#Unnamed_thm8"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm8" class="idref" href="#Unnamed_thm8"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm8" class="idref" href="#Unnamed_thm8"><span class="id" title="definition">false</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+An aligned allocation function without the alignment parameter. 
+</div>
+<div class="code">
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">accepts</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">(</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">Enew</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">(</span></a>"allocate"<a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">%</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">cpp_name</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">,</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">core.Tfunction</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">(</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">FunctionType</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">(</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">Tvoid</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">[</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">Tulong</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">]))</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">[]</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">(</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">new_form.Allocating</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">true</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">Tint</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">None</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">None</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">None</span></a><a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm9" class="idref" href="#Unnamed_thm9"><span class="id" title="definition">false</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#check_cleanup"><span class="id" title="section">check_cleanup</span></a>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The type checker accepts only the type of the operand as the type of the
+    exception object, and rejects the types that no handler can have
+    (&lt;https://eel.is/c++draft/except.handle1>). 
+</div>
+<div class="code">
+#[<span class="id" title="var">check_types</span>]<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">operands</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="var">enum</span> <span class="id" title="var">Plain</span> { <span class="id" title="var">A</span> };<br/>
+<span class="id" title="var">enum</span> <span class="id" title="var">class</span> <span class="id" title="var">Scoped</span> : <span class="id" title="var">char</span> { <span class="id" title="var">B</span> };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Aggregate</span> { <span class="id" title="var">int</span> <span class="id" title="var">i</span>; };<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">I1</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(1)));<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">f</span>();<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">plain</span>() { <span class="id" title="var">throw</span> <span class="id" title="var">A</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">scoped</span>(<span class="id" title="var">const</span> <span class="id" title="var">Scoped</span> &amp;<span class="id" title="var">x</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">null</span>() { <span class="id" title="var">throw</span> <span class="id" title="var">nullptr</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">array</span>() { <span class="id" title="var">static</span> <span class="id" title="var">const</span> <span class="id" title="var">int</span> <span class="id" title="var">a</span>[3] = {}; <span class="id" title="var">throw</span> <span class="id" title="var">a</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">function</span>() { <span class="id" title="var">throw</span> <span class="id" title="var">f</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">volatile_int</span>(<span class="id" title="var">volatile</span> <span class="id" title="var">int</span> &amp;<span class="id" title="var">x</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">member_pointer</span>(<span class="id" title="var">int</span> <span class="id" title="var">Aggregate</span>::*<span class="id" title="var">p</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">p</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">typedef_alignment</span>(<span class="id" title="var">I1</span> <span class="id" title="var">x</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">const_pointer</span>(<span class="id" title="var">const</span> <span class="id" title="var">char</span> *<span class="id" title="var">const</span> <span class="id" title="var">p</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">p</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">conditional</span>(<span class="id" title="var">bool</span> <span class="id" title="var">b</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">b</span> ? 1 : '<span class="id" title="var">c'</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">aggregate</span>() { <span class="id" title="var">throw</span> <span class="id" title="var">Aggregate</span>{1}; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">const_class</span>(<span class="id" title="var">const</span> <span class="id" title="var">Aggregate</span> &amp;<span class="id" title="var">x</span>) { <span class="id" title="var">throw</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">closure</span>() { <span class="id" title="var">throw</span> [](<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }; }<br/>
+<span class="id" title="keyword">using</span> <span class="id" title="var">Array</span> = <span class="id" title="var">int</span>[3];<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">IA</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">may_alias</span>));<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">const</span> <span class="id" title="var">Array</span> <span class="id" title="var">const_array</span>;<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">I1</span> <span class="id" title="var">aligned</span>;<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">IA</span> <span class="id" title="var">attribute</span>;<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">address_of_const_array</span>() { <span class="id" title="var">throw</span> &amp;<span class="id" title="var">const_array</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">address_of_aligned</span>() { <span class="id" title="var">throw</span> &amp;<span class="id" title="var">aligned</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">address_of_attribute</span>() { <span class="id" title="var">throw</span> &amp;<span class="id" title="var">attribute</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">row</span>(<span class="id" title="var">const</span> <span class="id" title="var">int</span> (&amp;<span class="id" title="var">a</span>)[2][3]) { <span class="id" title="var">throw</span> <span class="id" title="var">a</span>; }<br/>
+<span class="id" title="var">int</span> *<span class="id" title="var">redeclared</span>();<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">result</span>() { <span class="id" title="var">throw</span> <span class="id" title="var">redeclared</span>(); }<br/>
+<span class="id" title="var">IA</span> *<span class="id" title="var">redeclared</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">nullptr</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">handlers</span>() {<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">f</span>(); }<br/>
+&nbsp;&nbsp;<span class="id" title="var">catch</span> (<span class="id" title="var">Plain</span>) { } <span class="id" title="var">catch</span> (<span class="id" title="var">const</span> <span class="id" title="var">Scoped</span> &amp;) { } <span class="id" title="var">catch</span> (<span class="id" title="var">int</span> *<span class="id" title="var">const</span> &amp;) { }<br/>
+&nbsp;&nbsp;<span class="id" title="var">catch</span> (<span class="id" title="var">const</span> <span class="id" title="var">Aggregate</span>) { } <span class="id" title="var">catch</span> (<span class="id" title="var">I1</span> <span class="id" title="var">x</span>) { } <span class="id" title="var">catch</span> (<span class="id" title="var">int</span> <span class="id" title="var">Aggregate</span>::*<span class="id" title="var">p</span>) { }<br/>
+&nbsp;&nbsp;<span class="id" title="var">catch</span> (<span class="id" title="var">void</span> <span class="comment">(*)())&nbsp;{&nbsp;}&nbsp;catch&nbsp;(int&nbsp;(&amp;)<span class="inlinecode">3</span>)&nbsp;{&nbsp;}&nbsp;catch&nbsp;(volatile&nbsp;int&nbsp;&amp;)&nbsp;{&nbsp;}<br/>
+}<br/>
+}}.<br/>
+<br/>
+Section&nbsp;check_exceptions.<br/>
+&nbsp;&nbsp;[local] Definition accepts_stmt (s : Stmt) : bool :=
+    let env := (typed.decltype.tu_to_ext source, Tvoid, None, []) in
+    if trace.runO (readerT.run (typed.decltype.internal.check_stmt s) env)
+    then true else false.
+  <span class="inlinecode"><span class="id" title="var">local</span></span>&nbsp;Definition&nbsp;handler&nbsp;(t&nbsp;:&nbsp;type)&nbsp;:&nbsp;Stmt&nbsp;:=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;Stry&nbsp;false&nbsp;(Sseq&nbsp;<span class="inlinecode"></span>)&nbsp;<span class="inlinecode"><span class="id" title="var">Hcatch</span></span> <span class="inlinecode"><span class="id" title="var">None</span></span> <span class="inlinecode"><span class="id" title="var">t</span></span> <span class="inlinecode"><span class="id" title="var">None</span></span> <span class="inlinecode">(<span class="id" title="var">Sseq</span></span> <span class="inlinecode">[])</span>.<br/>
+<br/>
+&nbsp;&nbsp;Goal&nbsp;accepts_stmt&nbsp;(Sexpr&nbsp;(Ethrow&nbsp;(Tptr&nbsp;Tint)&nbsp;None&nbsp;(Ecast&nbsp;(Cnull2ptr&nbsp;(Tptr&nbsp;Tint))&nbsp;Enull)))&nbsp;=&nbsp;true.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;accepts_stmt&nbsp;(Sexpr&nbsp;(Ethrow&nbsp;(Tptr&nbsp;Tvoid)&nbsp;None&nbsp;(Ecast&nbsp;(Cnull2ptr&nbsp;(Tptr&nbsp;Tint))&nbsp;Enull)))&nbsp;=&nbsp;false.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;accepts_stmt&nbsp;(Sexpr&nbsp;(Ethrow&nbsp;Tvoid&nbsp;None&nbsp;Erethrow))&nbsp;=&nbsp;false.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+&nbsp;&nbsp;Goal&nbsp;List.map&nbsp;(fun&nbsp;t&nbsp;=&gt;&nbsp;accepts_stmt&nbsp;(handler&nbsp;t))&nbsp;<span class="inlinecode"><span class="id" title="var">Tint</span>;</span> <span class="inlinecode"><span class="id" title="var">Tref</span></span> <span class="inlinecode"><span class="id" title="var">Tint</span>;</span> <span class="inlinecode"><span class="id" title="var">Tptr</span></span> <span class="inlinecode"><span class="id" title="var">Tvoid</span></span>&nbsp;=&nbsp;<span class="inlinecode"><span class="id" title="var">true</span>;</span> <span class="inlinecode"><span class="id" title="var">true</span>;</span> <span class="inlinecode"><span class="id" title="var">true</span></span>.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;<span class="inlinecode"><span class="id" title="var">E</span></span>&nbsp;is&nbsp;a&nbsp;class:&nbsp;its&nbsp;handler&nbsp;needs&nbsp;an&nbsp;initializer.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;List.map&nbsp;(fun&nbsp;t&nbsp;=&gt;&nbsp;accepts_stmt&nbsp;(handler&nbsp;t))<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">Trv_ref</span></span> <span class="inlinecode"><span class="id" title="var">Tint</span>;</span> <span class="inlinecode"><span class="id" title="var">Tvoid</span>;</span> <span class="inlinecode"><span class="id" title="var">Tarray</span></span> <span class="inlinecode"><span class="id" title="var">Tint</span></span> <span class="inlinecode">3;</span> <span class="inlinecode"><span class="id" title="var">Tnamed</span></span> <span class="inlinecode">&quot;<span class="id" title="var">E</span>&quot;%<span class="id" title="var">cpp_name</span></span>&nbsp;=&nbsp;<span class="inlinecode"><span class="id" title="var">false</span>;</span> <span class="inlinecode"><span class="id" title="var">false</span>;</span> <span class="inlinecode"><span class="id" title="var">false</span>;</span> <span class="inlinecode"><span class="id" title="var">false</span></span>.<br/>
+&nbsp;&nbsp;Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+End&nbsp;check_exceptions.<br/>
+<br/>
+<span class="comment">(**&nbsp;&lt;&lt;__attribute__((cleanup(f)))&gt;&gt;&nbsp;on&nbsp;the&nbsp;variable&nbsp;of&nbsp;a&nbsp;handler:&nbsp;BRiCk&nbsp;has&nbsp;no<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;call&nbsp;of&nbsp;<span class="inlinecode"><span class="id" title="var">f</span></span>&nbsp;at&nbsp;the&nbsp;end&nbsp;of&nbsp;a&nbsp;scope.&nbsp;*)</span><br/>
+cpp.prog&nbsp;cleanup_attribute&nbsp;flags&nbsp;"-std=c++20&nbsp;--target=x86_64-linux-gnu"&nbsp;prog&nbsp;cpp:{{<br/>
+void&nbsp;clean(int&nbsp;*)</span>;<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">f</span>() { <span class="id" title="tactic">try</span> { <span class="id" title="var">throw</span> 1; } <span class="id" title="var">catch</span> ([[<span class="id" title="var">gnu</span>::<span class="id" title="var">cleanup</span>(<span class="id" title="var">clean</span>)]] <span class="id" title="var">int</span> <span class="id" title="var">e</span>) { } }<br/>
+}}.<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#cleanup_attribute"><span class="id" title="definition">cleanup_attribute</span></a> "f()".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab17"></a><h2 class="section">The ABI record</h2>
+
+
+<div class="paragraph"> </div>
+
+Its last three fields are <span class="inlinecode"><span class="id" title="library">exceptions</span></span>, <span class="inlinecode"><span class="id" title="projection">unwind</span></span> and <span class="inlinecode"><span class="id" title="var">exn_alignment</span></span>. With
+<code>-fno-exceptions</code>, <span class="inlinecode"><span class="id" title="library">exceptions</span></span> and <span class="inlinecode"><span class="id" title="projection">unwind</span></span> are <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#false"><span class="id" title="constructor">false</span></a></span>, and a
+new-expression has no deallocation function. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">no_exceptions</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu -fno-exceptions" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">E</span> { <span class="id" title="var">E</span>(<span class="id" title="var">int</span>); };<br/>
+<span class="id" title="var">E</span> *<span class="id" title="var">new_class</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">E</span>(<span class="id" title="var">x</span>); }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">abi</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#no_exceptions"><span class="id" title="definition">no_exceptions</span></a>.(<span class="id" title="projection">abi</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#no_exceptions"><span class="id" title="definition">no_exceptions</span></a> "new_class(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+With <code>-fexceptions -fno-cxx-exceptions</code>, the compiler rejects <code>throw</code>
+    and <code>try</code>, but the functions run the cleanup. With
+    <code>-fignore-exceptions</code>, it is the opposite. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">only_cleanup</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu -fexceptions -fno-cxx-exceptions" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">E</span> { <span class="id" title="var">E</span>(<span class="id" title="var">int</span>); };<br/>
+<span class="id" title="var">E</span> *<span class="id" title="var">new_class</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">E</span>(<span class="id" title="var">x</span>); }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">ignored</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu -fignore-exceptions" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">f</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="tactic">try</span> { <span class="id" title="var">throw</span> <span class="id" title="var">x</span>; } <span class="id" title="var">catch</span> (...) { <span class="id" title="keyword">return</span> 1; } <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<span class="id" title="abbreviation">List.map</span> (<span class="id" title="keyword">fun</span> <a id="tu:16" class="idref" href="#tu:16"><span class="id" title="binder">tu</span></a> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.exceptions.html#tu:16"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">abi</span>).(<span class="id" title="projection">abi.exceptions</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#tu:16"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">abi</span>).(<span class="id" title="projection">abi.unwind</span>)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#no_exceptions"><span class="id" title="definition">no_exceptions</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#only_cleanup"><span class="id" title="definition">only_cleanup</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#ignored"><span class="id" title="definition">ignored</span></a><span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#only_cleanup"><span class="id" title="definition">only_cleanup</span></a> "new_class(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab18"></a><h2 class="section">Verdicts</h2>
+
+
+<div class="paragraph"> </div>
+
+A function with a <span class="inlinecode"><span class="id" title="var">throw</span></span> that is not in a handler is unsupported. Any other
+function with <span class="inlinecode"><span class="id" title="tactic">try</span></span> is partial, also if a handler has a <span class="inlinecode"><span class="id" title="var">throw</span></span>, as in
+<span class="inlinecode"><span class="id" title="var">rethrow</span></span>: its proof uses the try-block only. A function that only calls one
+of them is supported: its proof uses the specification of the callee. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<span class="id" title="abbreviation">List.map</span> (<span class="id" title="keyword">fun</span> <a id="e:17" class="idref" href="#e:17"><span class="id" title="binder">e</span></a> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="projection">report.input</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#e:17"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="projection">report.status</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#e:17"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="projection">report.unsupported</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#e:17"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="projection">report.partial</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#e:17"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(<span class="id" title="definition">report.run</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">[</span> "throw_int(int)"<span class="id" title="notation">;</span> "throw_class(int)"<span class="id" title="notation">;</span> "throw_local(int)"<span class="id" title="notation">;</span> "typed(int)"<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">;</span> "by_reference(int)"<span class="id" title="notation">;</span> "by_value(int)"<span class="id" title="notation">;</span> "catch_all(int)"<span class="id" title="notation">;</span> "rethrow(int)"<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">;</span> "nested(int)"<span class="id" title="notation">;</span> "S::S(int)"<span class="id" title="notation">;</span> "plain(int)"<span class="id" title="notation">;</span> "calls(int)" <span class="id" title="notation">]</span>%<span class="id" title="var">pstring</span>).<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab19"></a><h2 class="section">Notations</h2>
+
+
+<div class="paragraph"> </div>
+
+The bodies as <span class="inlinecode"><span class="id" title="var">code_notations.v</span></span> prints them. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.code_notations</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Definition</span> <a id="show" class="idref" href="#show"><span class="id" title="definition">show</span></a> (<a id="n:18" class="idref" href="#n:18"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) : <span class="id" title="inductive">Stmt</span> := <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.option.html#default"><span class="id" title="abbreviation">default</span></a> <span class="id" title="constructor">Sbreak</span> (<a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#n:18"><span class="id" title="variable">n</span></a>).<br/>
+<span class="id" title="keyword">Arguments</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#show"><span class="id" title="definition">show</span></a> <span class="id" title="var">_</span>%<span class="id" title="var">_cpp_name</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#show"><span class="id" title="definition">show</span></a> "throw_local(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#show"><span class="id" title="definition">show</span></a> "nested(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#show"><span class="id" title="definition">show</span></a> "by_reference(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#show"><span class="id" title="definition">show</span></a> "S::S(int)".<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

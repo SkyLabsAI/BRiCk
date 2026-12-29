@@ -48,7 +48,7 @@
 </div>
 
 <div class="doc">
-<a id="lab352"></a><h1 class="section">Soundness of member calls with a virtual or a static dispatch</h1>
+<a id="lab353"></a><h1 class="section">Soundness of member calls with a virtual or a static dispatch</h1>
 
 
 <div class="paragraph"> </div>
@@ -68,7 +68,7 @@ The machine evaluates the object and the arguments as for a direct dispatch
 
 </li>
 <li> Static dispatch (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#CallSFin"><span class="id" title="constructor">CallSFin</span></a></span>): the machine evaluates the object, then calls
-  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.path_pred.html#_global"><span class="id" title="definition">_global</span></a></span> <span class="inlinecode"><span class="id" title="var">fn</span></span> without the object.
+  <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.path_pred.html#_global"><span class="id" title="definition">_global</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span> without the object.
 
 </li>
 </ul>
@@ -191,7 +191,7 @@ The end of a call: the immediate destructions, then the stack
 </div>
 
 <div class="doc">
-<a id="lab353"></a><h2 class="section">Virtual dispatch</h2>
+<a id="lab354"></a><h2 class="section">Virtual dispatch</h2>
 
 <div class="paragraph"> </div>
 
@@ -331,7 +331,7 @@ The machine loops on a virtual call whose object expression is a
 
 <div class="doc">
 The operator call with a method of virtual dispatch
-      (<span class="inlinecode"><span class="id" title="var">operator_impl.MFunc</span></span> <span class="inlinecode"><span class="id" title="var">fn</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#Virtual"><span class="id" title="constructor">Virtual</span></a></span> <span class="inlinecode"><span class="id" title="var">fty</span></span>). 
+      (<span class="inlinecode"><span class="id" title="var">operator_impl.MFunc</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#Virtual"><span class="id" title="constructor">Virtual</span></a></span> <span class="inlinecode"><span class="id" title="var">fty</span></span>). 
 </div>
 <div class="code">
 &nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="virt_sound_F.wp_opcall_virtual_sound" class="idref" href="#virt_sound_F.wp_opcall_virtual_sound"><span class="id" title="lemma">wp_opcall_virtual_sound</span></a> <a id="tu:111" class="idref" href="#tu:111"><span class="id" title="binder">tu</span></a> <a id="tu':112" class="idref" href="#tu':112"><span class="id" title="binder">tu'</span></a> <a id="e88e0f73ef9c4f3c641c72d642c38f28" class="idref" href="#e88e0f73ef9c4f3c641c72d642c38f28"><span class="id" title="binder">ρ</span></a> <a id="c:114" class="idref" href="#c:114"><span class="id" title="binder">c</span></a> <a id="vc:115" class="idref" href="#vc:115"><span class="id" title="binder">vc</span></a> <a id="eo:116" class="idref" href="#eo:116"><span class="id" title="binder">eo</span></a> <a id="fn:117" class="idref" href="#fn:117"><span class="id" title="binder">fn</span></a> <a id="fty:118" class="idref" href="#fty:118"><span class="id" title="binder">fty</span></a> <a id="eobj:119" class="idref" href="#eobj:119"><span class="id" title="binder">eobj</span></a> <a id="es:120" class="idref" href="#es:120"><span class="id" title="binder">es</span></a> <a id="rty:121" class="idref" href="#rty:121"><span class="id" title="binder">rty</span></a><br/>
@@ -359,12 +359,12 @@ The operator call with a method of virtual dispatch
 </div>
 
 <div class="doc">
-<a id="lab354"></a><h2 class="section">Static dispatch</h2>
+<a id="lab355"></a><h2 class="section">Static dispatch</h2>
 
 <div class="paragraph"> </div>
 
  A static member function called through an object: the object, the
-      arguments, then the call of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.path_pred.html#_global"><span class="id" title="definition">_global</span></a></span> <span class="inlinecode"><span class="id" title="var">fn</span></span> without the object. 
+      arguments, then the call of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.path_pred.html#_global"><span class="id" title="definition">_global</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span> without the object. 
 </div>
 <div class="code">
 &nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="virt_sound_F.wp_mcall_static_sound" class="idref" href="#virt_sound_F.wp_mcall_static_sound"><span class="id" title="lemma">wp_mcall_static_sound</span></a> <a id="tu:127" class="idref" href="#tu:127"><span class="id" title="binder">tu</span></a> <a id="tu':128" class="idref" href="#tu':128"><span class="id" title="binder">tu'</span></a> <a id="033f31f1d7cef1d5e115153a204e4df7" class="idref" href="#033f31f1d7cef1d5e115153a204e4df7"><span class="id" title="binder">ρ</span></a> <a id="c:130" class="idref" href="#c:130"><span class="id" title="binder">c</span></a> <a id="vc:131" class="idref" href="#vc:131"><span class="id" title="binder">vc</span></a> <a id="eo:132" class="idref" href="#eo:132"><span class="id" title="binder">eo</span></a> <a id="arrow:133" class="idref" href="#arrow:133"><span class="id" title="binder">arrow</span></a> <a id="fn:134" class="idref" href="#fn:134"><span class="id" title="binder">fn</span></a> <a id="this_ty:135" class="idref" href="#this_ty:135"><span class="id" title="binder">this_ty</span></a> <a id="fty:136" class="idref" href="#fty:136"><span class="id" title="binder">fty</span></a> <a id="obj:137" class="idref" href="#obj:137"><span class="id" title="binder">obj</span></a> <a id="es:138" class="idref" href="#es:138"><span class="id" title="binder">es</span></a> <a id="rty:139" class="idref" href="#rty:139"><span class="id" title="binder">rty</span></a><br/>

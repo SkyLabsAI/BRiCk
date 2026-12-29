@@ -54,7 +54,7 @@
 </div>
 
 <div class="doc">
-<a id="lab62"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">supported.report</span></span>: one case per status and per failure</h1>
+<a id="lab69"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">supported.report</span></span>: one case per status and per failure</h1>
 
 </div>
 <div class="code">
@@ -127,6 +127,8 @@
 <span class="id" title="var">int</span> <span class="id" title="var">flat_switch</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="var">switch</span> (<span class="id" title="var">x</span>) { <span class="id" title="tactic">case</span> 0: <span class="id" title="keyword">return</span> 1; <span class="id" title="var">default</span>: <span class="id" title="keyword">return</span> 0; } }<br/>
 <span class="id" title="var">int</span> <span class="id" title="var">nested_case</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="var">switch</span> (<span class="id" title="var">x</span>) { <span class="id" title="tactic">case</span> 0: { <span class="id" title="tactic">case</span> 1: <span class="id" title="keyword">return</span> 1; } <span class="id" title="var">default</span>: <span class="id" title="keyword">return</span> 0; } }<br/>
 <span class="id" title="var">int</span> <span class="id" title="var">case_after_decl</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="var">switch</span> (<span class="id" title="var">x</span>) { <span class="id" title="tactic">case</span> 0: <span class="id" title="var">int</span> <span class="id" title="var">y</span>; <span class="id" title="var">y</span> = 1; <span class="id" title="keyword">return</span> <span class="id" title="var">y</span>; <span class="id" title="tactic">case</span> 1: <span class="id" title="keyword">return</span> 1; } <span class="id" title="keyword">return</span> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">with_try</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="tactic">try</span> { <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; } <span class="id" title="var">catch</span> (...) { <span class="id" title="keyword">return</span> 0; } }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">with_throw</span>() { <span class="id" title="var">throw</span> 1; }<br/>
 }}.<br/>
 
 <br/>
@@ -142,7 +144,7 @@
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "volatile_local()"<span class="id" title="notation">;</span> "dyn(Base*)"<span class="id" title="notation">;</span> "same_type(Base&amp;, Base&amp;)"<span class="id" title="notation">;</span> "inline_asm()"<span class="id" title="notation">;</span> "cas_ptr(int**, int**, int*)"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "cas_int(int*, int*, int)"<span class="id" title="notation">;</span> "overloaded(int)"<span class="id" title="notation">;</span> "overloaded(long)"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "unknown_builtin(unsigned int)"<span class="id" title="notation">;</span> "known_builtin(long)"<span class="id" title="notation">;</span> "flat_switch(int)"<br/>
-&nbsp;&nbsp;<span class="id" title="notation">;</span> "nested_case(int)"<span class="id" title="notation">;</span> "case_after_decl(int)"<br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> "nested_case(int)"<span class="id" title="notation">;</span> "case_after_decl(int)"<span class="id" title="notation">;</span> "with_try(int)"<span class="id" title="notation">;</span> "with_throw()"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "Anon::Anon()"<span class="id" title="notation">;</span> "Bits"<span class="id" title="notation">;</span> "HasBits"<span class="id" title="notation">;</span> "Node"<span class="id" title="notation">;</span> "U"<span class="id" title="notation">;</span> "missing()" <span class="id" title="notation">]</span>%<span class="id" title="var">pstring</span>.<br/>
 
 <br/>
@@ -169,7 +171,7 @@
 </div>
 
 <div class="doc">
-<a id="lab63"></a><h1 class="section">The semantics gets stuck where <span class="inlinecode"><span class="id" title="library">supported</span></span> fails</h1>
+<a id="lab70"></a><h1 class="section">The semantics gets stuck where <span class="inlinecode"><span class="id" title="library">supported</span></span> fails</h1>
 
 
 <div class="paragraph"> </div>
@@ -200,6 +202,18 @@ No rule: inline assembly, lvalue bitcasts, unsupported casts.
 <span class="id" title="keyword">Search</span> <span class="id" title="constructor">Sasm</span> -"_ind" -"_rec" -"_rect" -"_sind".<br/>
 <span class="id" title="keyword">Search</span> <span class="id" title="constructor">Clvaluebitcast</span> -"_ind" -"_rec" -"_rect" -"_sind".<br/>
 <span class="id" title="keyword">Search</span> <span class="id" title="constructor">Cunsupported</span> -"_ind" -"_rec" -"_rect" -"_sind".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Exceptions: no rule for <span class="inlinecode"><span class="id" title="var">throw</span></span>. The only rule for <span class="inlinecode"><span class="id" title="tactic">try</span></span>, <span class="inlinecode"><span class="id" title="var">wp_try</span></span>, runs
+    the try-block and not the handlers. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Search</span> <span class="id" title="constructor">Ethrow</span> -"_ind" -"_rec" -"_rect" -"_sind".<br/>
+<span class="id" title="keyword">Search</span> <span class="id" title="constructor">Erethrow</span> -"_ind" -"_rec" -"_rect" -"_sind".<br/>
+<span class="id" title="keyword">Search</span> <span class="id" title="constructor">Stry</span> -"_ind" -"_rec" -"_rect" -"_sind".<br/>
 
 <br/>
 </div>
@@ -335,7 +349,7 @@ Volatile objects cannot be initialized.
 </div>
 
 <div class="doc">
-<a id="lab64"></a><h1 class="section">Label names are unique in a function body</h1>
+<a id="lab71"></a><h1 class="section">Label names are unique in a function body</h1>
 
 
 <div class="paragraph"> </div>

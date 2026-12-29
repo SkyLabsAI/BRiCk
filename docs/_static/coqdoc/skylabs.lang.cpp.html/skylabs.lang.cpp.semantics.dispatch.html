@@ -141,8 +141,8 @@ Dispatching to a virtual function contains two pieces:
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span> <span class="inlinecode"><span class="id" title="var">path</span></span> <span class="inlinecode"><span class="id" title="var">fn</span></span> <span class="inlinecode">=</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">(<span class="id" title="var">impl_class</span>,</span> <span class="inlinecode"><span class="id" title="var">impl_path</span>,</span> <span class="inlinecode"><span class="id" title="var">impl_fn</span>)</span>
-      dispatches <span class="inlinecode"><span class="id" title="var">fn</span></span> (the name of a member function on <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tnamed"><span class="id" title="constructor">Tnamed</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defaulted_copy.base"><span class="id" title="definition">base</span></a></span>)
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span> <span class="inlinecode"><span class="id" title="var">path</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span> <span class="inlinecode">=</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">(<span class="id" title="var">impl_class</span>,</span> <span class="inlinecode"><span class="id" title="var">impl_path</span>,</span> <span class="inlinecode"><span class="id" title="var">impl_fn</span>)</span>
+      dispatches <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span> (the name of a member function on <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tnamed"><span class="id" title="constructor">Tnamed</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defaulted_copy.base"><span class="id" title="definition">base</span></a></span>)
       given the path <span class="inlinecode"><span class="id" title="var">path</span></span> (which is <span class="inlinecode"><span class="id" title="var">mdc</span>..<a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defaulted_copy.base"><span class="id" title="definition">base</span></a></span>.
       NOTE: <span class="inlinecode"><span class="id" title="var">path</span></span> takes the form of the <span class="inlinecode"><span class="id" title="var">path</span></span> argument to <span class="inlinecode"><span class="id" title="library">identity</span></span>.
       NOTE: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.dispatch.html#base_to_derived"><span class="id" title="definition">base_to_derived</span></a></span> <span class="inlinecode"><span class="id" title="var">impl_class</span></span> <span class="inlinecode"><span class="id" title="var">impl_path</span></span> is the cast used to
@@ -284,7 +284,7 @@ Dispatching to a virtual function contains two pieces:
 </div>
 
 <div class="doc">
-<a id="lab378"></a><h1 class="section">Paths through a virtual base, and dispatch through them</h1>
+<a id="lab379"></a><h1 class="section">Paths through a virtual base, and dispatch through them</h1>
 
 
 <div class="paragraph"> </div>
@@ -354,7 +354,7 @@ All the virtual bases of a class, direct or indirect.
 </div>
 
 <div class="doc">
-<a id="lab379"></a><h2 class="section">The shape of a path</h2>
+<a id="lab380"></a><h2 class="section">The shape of a path</h2>
 
 <div class="paragraph"> </div>
 
@@ -431,7 +431,7 @@ the first step goes to the virtual base <span class="inlinecode"><a class="idref
 </div>
 
 <div class="doc">
-<a id="lab380"></a><h2 class="section">The classes below a class</h2>
+<a id="lab381"></a><h2 class="section">The classes below a class</h2>
 
 </div>
 <div class="code">
@@ -483,7 +483,7 @@ More fuel, and the whole program, give the same result.
 </div>
 
 <div class="doc">
-<a id="lab381"></a><h2 class="section">The final overrider through a virtual base</h2>
+<a id="lab382"></a><h2 class="section">The final overrider through a virtual base</h2>
 
 
 <div class="paragraph"> </div>
@@ -653,7 +653,7 @@ The result of dispatch through a virtual base.
 &nbsp;&nbsp;</div>
 
 <div class="doc">
-as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span>: <span class="inlinecode"><span class="id" title="var">fn</span></span> of the class <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.aggregate.html#borrow_structR.cls"><span class="id" title="variable">cls</span></a></span> on the path; its <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.namemap.html#NM.this"><span class="id" title="projection">this</span></a></span> is at
+as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span>: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span> of the class <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.aggregate.html#borrow_structR.cls"><span class="id" title="variable">cls</span></a></span> on the path; its <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.namemap.html#NM.this"><span class="id" title="projection">this</span></a></span> is at
       <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.dispatch.html#base_to_derived"><span class="id" title="definition">base_to_derived</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.aggregate.html#borrow_structR.cls"><span class="id" title="variable">cls</span></a></span> <span class="inlinecode"><span class="id" title="var">path</span></span> from the subobject 
 </div>
 <div class="code">
@@ -662,7 +662,7 @@ as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.di
 &nbsp;&nbsp;</div>
 
 <div class="doc">
-<span class="inlinecode"><span class="id" title="var">fn</span></span> of the class <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.aggregate.html#borrow_structR.cls"><span class="id" title="variable">cls</span></a></span>, in the subobject <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.printer.html#with_lang.atomic_name.top"><span class="id" title="variable">top</span></a>,</span> <span class="inlinecode"><span class="id" title="var">tpath</span>)</span> of the <span class="inlinecode"><span class="id" title="var">phase</span></span>
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span> of the class <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.heap_pred.aggregate.html#borrow_structR.cls"><span class="id" title="variable">cls</span></a></span>, in the subobject <span class="inlinecode">(<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.printer.html#with_lang.atomic_name.top"><span class="id" title="variable">top</span></a>,</span> <span class="inlinecode"><span class="id" title="var">tpath</span>)</span> of the <span class="inlinecode"><span class="id" title="var">phase</span></span>
       object. The <span class="inlinecode"><span class="id" title="var">phase</span></span> object is found from its virtual base <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#final_overrider.vb"><span class="id" title="variable">vb</span></a></span>, which is
       at <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.logic.dispatch.html#base_to_derived"><span class="id" title="definition">base_to_derived</span></a></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#final_overrider.vb"><span class="id" title="variable">vb</span></a></span> <span class="inlinecode"><span class="id" title="var">rest</span></span> from the subobject. </div>
 <div class="code">
@@ -722,7 +722,7 @@ as <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.di
 </div>
 
 <div class="doc">
-<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#vdispatch"><span class="id" title="definition">vdispatch</span></a></span> <span class="inlinecode">σ</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defaulted_copy.base"><span class="id" title="definition">base</span></a></span> <span class="inlinecode"><span class="id" title="var">path</span></span> <span class="inlinecode"><span class="id" title="var">fn</span></span>: dispatch of <span class="inlinecode"><span class="id" title="var">fn</span></span> (a function of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defaulted_copy.base"><span class="id" title="definition">base</span></a></span>) on
+<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#vdispatch"><span class="id" title="definition">vdispatch</span></a></span> <span class="inlinecode">σ</span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defaulted_copy.base"><span class="id" title="definition">base</span></a></span> <span class="inlinecode"><span class="id" title="var">path</span></span> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span>: dispatch of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.preliminary.html#new_cleanup.fn"><span class="id" title="projection">fn</span></a></span> (a function of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.translation_unit.html#defaulted_copy.base"><span class="id" title="definition">base</span></a></span>) on
     the subobject at the end of <span class="inlinecode"><span class="id" title="var">path</span></span>, when the first step of <span class="inlinecode"><span class="id" title="var">path</span></span> goes to
     a virtual base. 
 </div>

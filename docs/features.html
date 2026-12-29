@@ -197,11 +197,22 @@ evaluated where the type is declared and must be greater than zero
 are unsupported.
 <a class="reference external" href="https://github.com/SkyLabsAI/BRiCk/issues/59">BRiCk#59</a></p></td>
 </tr>
-<tr class="row-even"><td><p>Exceptions: <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">throw</span></code>, <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">try</span></code>, dynamic exception
-specifications</p></td>
-<td><p>Unsupported syntax</p></td>
-<td><p>BRiCk additionally <em>assumes</em> that function calls do not throw.
+<tr class="row-even"><td><p>Exceptions: <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">throw</span></code></p></td>
+<td><p>No semantics</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cpp2v</span></code> emits <code class="docutils literal notranslate"><span class="pre">Ethrow</span></code> and <code class="docutils literal notranslate"><span class="pre">Erethrow</span></code>.
+BRiCk additionally <em>assumes</em> that function calls do not throw.
 <a class="reference external" href="https://github.com/SkyLabsAI/BRiCk/issues/15">BRiCk#15</a></p></td>
+</tr>
+<tr class="row-odd"><td><p>Exceptions: <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">try</span></code> and its handlers</p></td>
+<td><p>Partial</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cpp2v</span></code> emits <code class="docutils literal notranslate"><span class="pre">Stry</span></code>, with a <code class="docutils literal notranslate"><span class="pre">Hcatch</span></code> or <code class="docutils literal notranslate"><span class="pre">Hcatch_all</span></code> for each
+handler. The rule <code class="docutils literal notranslate"><span class="pre">wp_try</span></code> runs the try-block and ignores the
+handlers: the logic assumes that the try-block does not throw.
+<a class="reference external" href="https://github.com/SkyLabsAI/BRiCk/issues/15">BRiCk#15</a></p></td>
+</tr>
+<tr class="row-even"><td><p>Dynamic exception specifications</p></td>
+<td><p>Unsupported syntax</p></td>
+<td><p><a class="reference external" href="https://github.com/SkyLabsAI/BRiCk/issues/15">BRiCk#15</a></p></td>
 </tr>
 <tr class="row-odd"><td><p>Lifetime-extended temporaries, e.g. <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">const</span><span class="w"> </span><span class="n">T</span><span class="o">&amp;</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">f</span><span class="p">();</span></code> or
 <code class="code highlight cpp docutils literal highlight-cpp"><span class="n">std</span><span class="o">::</span><span class="n">initializer_list</span><span class="o">&lt;</span><span class="kt">int</span><span class="o">&gt;</span><span class="w"> </span><span class="n">il</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">};</span></code></p></td>
@@ -339,7 +350,7 @@ not supported.</p></td>
 </tr>
 <tr class="row-odd"><td><p>Atomics</p></td>
 <td><p>Partial</p></td>
-<td><p>All atomic accesses must be sequentially consistent <a class="footnote-reference brackets" href="#weak-mem" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>.
+<td><p>All atomic accesses must be sequentially consistent <a class="footnote-reference brackets" href="#weak-mem" id="id3" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>.
 Compare-exchange is supported on integers, not pointers.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="code highlight cpp docutils literal highlight-cpp"><span class="k">template</span></code> code</p></td>
@@ -412,7 +423,7 @@ For example, inter-operation with assembly (see <a class="reference internal" hr
 We believe that our extensions are conservative and characterize the way that low-level programmers rely on compilers to work.</p>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="weak-mem" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id1">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id3">1</a><span class="fn-bracket">]</span></span>
 <p>We plan to support weak memory C++ in the future based on other work in Iris.</p>
 </aside>
 </aside>
