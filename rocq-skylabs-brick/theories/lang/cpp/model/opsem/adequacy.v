@@ -75,6 +75,9 @@ The limits of the statement for the incomplete machine are:
   lemma [_at_func_atR_ok] of [func_sound.v]). Thus the theorems say nothing
   about a run after a call of a builtin function, for example
   <<__builtin_unreachable>>, <<std::move>> or <<__builtin_expect>>.
+- The machine loops on an assembly block, and the model of [wp_asm] is
+  [True] ([asm_sound.v]). Thus the theorems say nothing about a run after an
+  assembly block.
 
 This is the port of [model_adequacy] and [call_adequacy] from
 [BRiCk/Model/Adequacy.lean] of brick-lean.

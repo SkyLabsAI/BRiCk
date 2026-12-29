@@ -10,6 +10,7 @@ Require Import skylabs.prelude.base.
 Require Import skylabs.lang.cpp.syntax.core.
 Require Import skylabs.lang.cpp.syntax.stmt.
 Require Import skylabs.lang.cpp.syntax.goto.
+Require Import skylabs.lang.cpp.syntax.asm.
 Require Import skylabs.lang.cpp.syntax.types.
 Require Import skylabs.lang.cpp.syntax.typing.
 Require Import skylabs.lang.cpp.syntax.translation_unit.
@@ -303,6 +304,11 @@ Section with_monad.
       if drop_qualifiers (type_of e) is Tnamed n then REF n else OK
     else OK.
 
+  Definition is_class_prvalue (e : Expr) : bool :=
+    if valcat_of e is Prvalue then
+      if drop_qualifiers (type_of e) is Tnamed _ then true else false
+    else false.
+
   Definition receiver (ct : dispatch_type) (obj : Expr) : M :=
     (* A virtual call on an object expression that is an implicit conversion
        to a virtual base is supported only if that conversion is the last
@@ -576,8 +582,24 @@ Section with_monad.
     | Sreturn oe => opt expr oe
     | Sreturn_nrvo _ e => expr e
     | Sexpr e => expr e
-    | Sasm _ _ lpe1 lpe2 _ =>
-        FAIL "inline assembly" <+> lst (expr ∘ snd) lpe1 <+> lst (expr ∘ snd) lpe2
+    | Sasm _ volatile ins outs clobbers =>
+        (if asm_volatile volatile outs then
+           PARTIAL "inline assembly: needs an assumed specification of the block"
+         else FAIL "inline assembly that is not volatile")
+        <+> (if existsb (is_bf_glvalue ∘ snd) outs
+             then FAIL "inline assembly: bit-field output" else OK)
+        <+> (if existsb (fun op => if valcat_of op.2 is Prvalue then true else false) outs
+             then FAIL "inline assembly: output that is a cast" else OK)
+        <+> (if existsb (is_class_prvalue ∘ snd) ins
+             then FAIL "inline assembly: input that is a prvalue of class type" else OK)
+        <+> (if existsb (fun op => asm_memory_only op.1 &&
+                           if valcat_of op.2 is Prvalue then true else false) ins
+             then FAIL "inline assembly: input in memory that is a cast" else OK)
+        <+> (if asm_operands_pure outs ins then OK
+             else FAIL "inline assembly: operand that can have a side effect")
+        <+> (if asm_outputs_stable outs clobbers then OK
+             else FAIL "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory")
+        <+> lst (expr ∘ snd) ins <+> lst (expr ∘ snd) outs
     | Sattr _ s => stmt s
     | Slabeled _ s => stmt s
     | Sgoto _ => OK

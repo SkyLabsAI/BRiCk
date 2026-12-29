@@ -116,8 +116,10 @@ Set Printing Depth 5.
     [supported.v]. *)
 Search UNSUPPORTED.
 
-(** No rule: inline assembly, lvalue bitcasts, unsupported casts. *)
+(** The only rule for inline assembly is for volatile blocks. *)
 Search Sasm -"_ind" -"_rec" -"_rect" -"_sind".
+
+(** No rule: lvalue bitcasts, unsupported casts. *)
 Search Clvaluebitcast -"_ind" -"_rec" -"_rect" -"_sind".
 Search Cunsupported -"_ind" -"_rec" -"_rect" -"_sind".
 

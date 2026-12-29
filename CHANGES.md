@@ -61,6 +61,17 @@ type of a packed member `I64 *p` now keeps the alignment of the pointee,
 have different alignments in its type, a use of its name other than a direct
 call can now be `Eunsupported`.
 
+2026.12.29: Add a rule for volatile assembly blocks, `wp_asm_volatile`
+(`logic/asm.v`). It covers `asm volatile`, and `asm` without output operands,
+which is also volatile. No operand may have a side effect (`asm_operands_pure`
+in `syntax/asm.v`). An output that can be in a register must be a scalar
+variable, or the block must have no other output and no clobber `"memory"`
+(`asm_outputs_stable`). The rule leaves the abstract predicate
+`wp_asm`. Only an assumed specification of the block proves it (`asm_spec` in
+`specs/asm_spec.v`).
+`syntax/supported.v` reports a block with a rule as partial, and no longer as
+unsupported. For the other blocks, its message says why there is no rule.
+
 2026.12.29: Print more of what the meaning of an assembly block depends on.
 Before, blocks with a different meaning had the same `Sasm`. `cpp2v` now adds to
 the constraint of an operand its symbolic name and the register of a register

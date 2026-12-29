@@ -331,9 +331,10 @@
         {|
           report.input := "inline_asm()";
           report.resolved := "inline_asm()";
-          report.status := "unsupported";
-          report.unsupported := ["inline assembly"%pstring];
-          report.partial := [];
+          report.status := "partial";
+          report.unsupported := [];
+          report.partial :=
+            ["inline assembly: needs an assumed specification of the block"%pstring];
           report.blocked_by := [];
           report.unsupported_refs := []
         |};
@@ -521,7 +522,7 @@
         ("dyn(Base*)"%pstring, "supported"%pstring);
         ("explicit_assign(N*, P)"%pstring, "partial"%pstring);
         ("flat_switch(int)"%pstring, "supported"%pstring);
-        ("inline_asm()"%pstring, "unsupported"%pstring);
+        ("inline_asm()"%pstring, "partial"%pstring);
         ("known_builtin(long)"%pstring, "supported"%pstring);
         ("linked(Node)"%pstring, "supported"%pstring);
         ("member_union_assign(W*, U)"%pstring, "supported"%pstring);
@@ -687,7 +688,6 @@
      : list (string * string)
      = ["atomic compare-exchange on non-integer values"%pstring;
         "switch: case or default nested in a statement or after a declaration"%pstring;
-        "inline assembly"%pstring;
         "switch: case or default nested in a statement or after a declaration"%pstring;
         "static local variable"%pstring; "volatile object"%pstring;
         "unsupported attribute: InferredNoReturn"%pstring;
@@ -742,6 +742,7 @@ wp_ctor_intro: ..., ...
 wp_ctor_elim: ..., ...
 wp_ctor.unlock: ... = ...
 wp_base_ctor_call.unlock: ... = ...
+wp_asm_volatile: ..., ...
 wp_try: ..., ...
 init_state_initialized_pers: ..., ...
 init_state_initialized_affine: ..., ...

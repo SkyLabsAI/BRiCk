@@ -5,6 +5,8 @@
  *)
 Require Import skylabs.prelude.base.
 Require Import skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.syntax.asm.
+Require Import skylabs.lang.cpp.syntax.supported.
 Require Import skylabs.lang.cpp.parser.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
 
@@ -97,6 +99,7 @@ cpp.prog source flags "-std=c++17 --target=x86_64-linux-gnu -w -fheinous-gnu-ext
   void bitfield_out(BF &s) { asm volatile("nop" : "=r"(s.b)); }
   // An extension of clang ([-fheinous-gnu-extensions]).
   void cast_out(int x) { asm volatile("nop" : "=r"((int)x)); }
+  void cast_in(int x) { asm volatile("nop" :: "m"((int)x)); }
 
   // Clang and GCC accept classes. A prvalue of class type has no value.
   struct C { int x; C(int); };
@@ -123,6 +126,38 @@ cpp.prog source flags "-std=c++17 --target=x86_64-linux-gnu -w -fheinous-gnu-ext
     asm volatile("nop" : "=m"(*reinterpret_cast<char (*)[4]>(p)) : "i"(sizeof(*p)));
     asm volatile("nop" :: "m"(static_cast<const int &>(x + 1)));
   }
+
+  // GCC can compute the address of an output in a register after the block.
+  struct T { long x, y; void outputs_this(T *q); };
+  long global;
+  void outputs_ok(long *p, long x, unsigned long y) {
+    static long s;
+    asm volatile("nop" : [a] "=r"(x), [m] "=&r"(y));
+    asm volatile("nop" : "+r"(p), "+m"( *p));
+    asm volatile("nop" : [r] "=m"( *p), "=r"(x), "=&m"(p[1]) :: "memory");
+    asm volatile("nop" : "=r"(global), "=r"(s));
+    asm volatile("nop" : "=r"(p[x]) : "r"(&p) : "cc");
+    asm volatile("nop" : "=r"(x) :: "cc", "memory");
+    asm volatile("nop" ::: "memory");
+    register long v asm("r10");
+    asm volatile("nop" : "=r"(x), "=r"(v), "=r"(p));
+  }
+  void outputs_bad(long *p, long x, long &r, T t) {
+    asm volatile("nop" : "+&r"(p), "=&r"( *p));
+    asm volatile("nop" : "+m"(p), "=&r"(p[1]));
+    asm volatile("nop" : "=&r"(p[1]) : "r"(&p) : "cc", "memory");
+    asm volatile("nop" : "=r"(x), "=r"(r));
+    asm volatile("nop" : "=r"(x), "=rm"( *p));
+    asm volatile("nop" : [m] "=r"(x), [n] "=r"(p[1]));
+    asm volatile("nop" : "=r"(x), "=r"(t.x));
+    asm volatile("nop" : "=r,r"(x), "=m,r"( *p));
+  }
+  void outputs_binding(T *q) {
+    auto &[x, y] = *q;
+    asm volatile("nop" : "+&r"(q), "=&r"(x));
+    asm volatile("nop" : "=m"(x) : "r"(y));
+  }
+  void T::outputs_this(T *q) { asm volatile("nop" : "+&r"(q), "=&r"(x)); }
 }}.
 
 (** The blocks at the top level of a function: the code, the keyword
@@ -190,3 +225,66 @@ Goal blocks "not_volatile(int)" = [("mov %1, %0", false, ["=r"], ["r"], [])].
 Proof. by vm_compute. Qed.
 Goal blocks "jumps()" = [].
 Proof. by vm_compute. Qed.
+
+(** A block without outputs is volatile. *)
+Goal asm_volatile false [] = true. Proof. done. Qed.
+Goal forall o outs, asm_volatile false (o :: outs) = false. Proof. done. Qed.
+
+(** [asm_operands_pure] for the blocks at the top level of a function. *)
+Definition operands_pure (f : name) : list bool :=
+  match source.(symbols) !! f with
+  | Some (Ofunction {| f_body := Some (Impl (Sseq ss)) |}) =>
+      omap (fun s => if s is Sasm _ _ ins outs _ then Some (asm_operands_pure outs ins) else None) ss
+  | _ => []
+  end.
+Goal operands_pure "operands(int)" = [true; true; true; true; true].
+Proof. by vm_compute. Qed.
+Goal operands_pure "pure(int*, int)" = [true; true; true]. Proof. by vm_compute. Qed.
+Goal operands_pure "read_write_call(int)" = [false]. Proof. by vm_compute. Qed.
+Goal operands_pure "two_effects(int)" = [false]. Proof. by vm_compute. Qed.
+Goal operands_pure "immediate(int)" = [false]. Proof. by vm_compute. Qed.
+Goal operands_pure "vla(int)" = [false; false; false]. Proof. by vm_compute. Qed.
+
+(** The outputs of the last block of [outputs_binding]. *)
+Goal match source.(symbols) !! "outputs_binding(T*)"%cpp_name with
+     | Some (Ofunction {| f_body := Some (Impl (Sseq [_; _; Sasm _ _ ins outs _])) |}) =>
+         outs = [("=m", Ederef (Eaddrof (Evar "x" Tlong)) Tlong)] /\
+         ins = [("r", Ecast Cl2r (Evar "y" Tlong))]
+     | _ => False
+     end.
+Proof. by vm_compute. Qed.
+
+Goal List.map asm_memory_only
+       ["=m"; "+m"; "=&m"; "[a] =m"; "[a] {r10} =m"; "m"] = repeat true 6.
+Proof. by vm_compute. Qed.
+Goal List.map asm_memory_only
+       [""; "=r"; "=rm"; "=g"; "=m,r"; "[m] =r"; "[m] {m} =r"; "=r# m"; "[a] =r# m"; "=Q"; "[m]"; "0"] =
+     repeat false 12.
+Proof. by vm_compute. Qed.
+
+(** [asm_outputs_stable] for the blocks at the top level of a function. *)
+Definition outputs_stable (f : name) : list bool :=
+  match source.(symbols) !! f with
+  | Some (Ofunction {| f_body := Some (Impl (Sseq ss)) |})
+  | Some (Omethod {| m_body := Some (UserDefined (Sseq ss)) |}) =>
+      omap (fun s =>
+        if s is Sasm _ _ _ outs clobbers then Some (asm_outputs_stable outs clobbers) else None) ss
+  | _ => []
+  end.
+Goal outputs_stable "operands(int)" = [true; true; true; true; true].
+Proof. by vm_compute. Qed.
+Goal outputs_stable "outputs_ok(long*, long, unsigned long)" = repeat true 8.
+Proof. by vm_compute. Qed.
+Goal outputs_stable "outputs_bad(long*, long, long&, T)" = repeat false 8.
+Proof. by vm_compute. Qed.
+Goal outputs_stable "outputs_binding(T*)" = [false; true]. Proof. by vm_compute. Qed.
+Goal outputs_stable "T::outputs_this(T*)" = [false]. Proof. by vm_compute. Qed.
+
+(** What the support report says. *)
+Eval vm_compute in
+  List.map (fun e => (report.input e, report.status e, report.unsupported e, report.partial e))
+    (report.run source
+      ["operands(int)"; "no_outputs(int)"; "not_volatile(int)"; "jumps()";
+       "bitfield_in(BF&)"; "bitfield_out(BF&)"; "cast_out(int)"; "cast_in(int)";
+       "class_glvalue(C&)"; "class_prvalue()"; "read_write_call(int)"; "pure(int*, int)";
+       "outputs_ok(long*, long, unsigned long)"; "outputs_bad(long*, long, long&, T)"]).
