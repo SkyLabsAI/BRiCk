@@ -104,6 +104,28 @@ those of the alias that it names. With `using R = int &;` and
 around the type of the alias, thus `X<const R>` and `X<int &>` had different
 names.
 
+2026.12.29: `cpp2v` prints the initializer of a structured binding declaration
+with automatic storage duration as
+`Eunsupported "under-aligned structured binding declaration"` in three cases where
+a compiler can give the object less alignment than its type. In the first and the
+last case, `wp_decl` gave the object the alignment of its type before.
+
+- The declaration has less alignment than its type, or than the elements of an
+  array. An example is `__attribute__((aligned(1))) auto [x, y] = e;` for a class
+  with an `int` member. An ordinary variable of a class type with such an
+  attribute already had the type `Tunsupported "under-aligned variable"`.
+- The type of the declaration names a typedef that raises the alignment, as in
+  `auto [x, y] = p;` with `typedef S S8 __attribute__((aligned(8))); S8 p;`. GCC
+  ignores this typedef for a class. The rules did not support the bindings of such
+  an object before.
+- The declaration copies an array, and its initializer uses an array type with
+  the same type of elements and a lower alignment, or an array that is declared
+  with an attribute that lowers its alignment. An example is
+  `auto [x, y] = c ? a : b;` with
+  `typedef int I1 __attribute__((aligned(1))); I1 a[2]; int b[2];`. GCC gives this
+  expression the type of its second operand. `cpp2v` refuses such an initializer
+  also where the object has the natural alignment, as in `c ? b : a`.
+
 2026.12.28: The logic no longer fixes the bits of a NaN that a floating-point
 operation gives. If the result of `+`, `-`, `*` or `/`, of unary `+` or `-`, of a
 conversion between floating-point types, or of a compound assignment is a NaN,

@@ -21,6 +21,7 @@ namespace clang {
 class Attr;
 class TypedefType;
 class Decl;
+class DecompositionDecl;
 class Stmt;
 class Expr;
 class NamedDecl;
@@ -548,9 +549,19 @@ public:
                                        OpaqueNames &);
     fmt::Formatter &printValueDeclExpr(CoqPrinter &, const clang::ValueDecl *);
 
-    // Prints [Eunsupported] in the place of the initializer of [decl], the
+    // Whether Clang or GCC can give the object of [decl], a structured binding
+    // declaration at block scope, less alignment than its type has in BRiCk.
+    // For an array, this is conservative: it refuses each initializer that uses
+    // an array type with a lower alignment and the same type of elements. It
+    // trusts the type that Clang gives a declaration, which GCC can give a lower
+    // alignment, as in <<decltype(c ? a : b) r = b; auto [x, y] = r;>>.
+    bool underAlignedBinding(const clang::DecompositionDecl &decl);
+
+    // Prints [Eunsupported] in the place of the initializer of [decl]: the
     // hidden variable of a structured binding declaration with static or
-    // thread storage duration, or a variable that holds one of its bindings.
+    // thread storage duration, a variable that holds one of its bindings, or
+    // the hidden variable of an under-aligned structured binding declaration
+    // ([underAlignedBinding]).
     fmt::Formatter &printUnsupportedBindingInit(CoqPrinter &,
                                                 const clang::VarDecl &decl);
 
