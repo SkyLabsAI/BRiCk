@@ -17,6 +17,20 @@ cpp.prog source prog cpp:{{
   using cTrr_r = cTrr&;
   using cTrr_rr = cTrr&&;
   using Ci = const int;
+  using Const_fn = const int(const int);
+  using Mut_fn = int(int);
+  // Function pointers use an alias: `rocq dep` reads their usual syntax as the
+  // start of a comment, and then ignores the `Require` commands below.
+  int k(Const_fn *);
+  int k(Mut_fn *);
+  struct S;
+  using M = int S::*;
+  using Const_memptr_fn = const M();
+  using Mut_memptr_fn = M();
+  int k(Const_memptr_fn *);
+  int k(Mut_memptr_fn *);
+  template<> struct Box<const int(int)> { char c[1]; };
+  template<> struct Box<int(int)> { char c[2]; };
 }}.
 
 Require Import skylabs.lang.cpp.syntax.dealias.
@@ -60,3 +74,40 @@ Example aligned_alias_in_decl :
 Example const_reference_alias :
   trace.runO (resolveT source "Box<const Tr>") = Some "Box<int&>"%cpp_type := eq_refl.
 Example volatile_const_alias := TEST "test(volatile Ci*)" "test(const volatile int*)".
+
+(** A function type keeps the qualifiers of its return type, and drops those of
+    its parameters ([dcl.fct]). Thus the two overloads of <<k>> and the two
+    specializations of <<Box>> have different names. *)
+Definition declared (n : name) : bool :=
+  bool_decide (is_Some (source.(symbols) !! n)) || bool_decide (is_Some (source.(types) !! n)).
+Example const_return_names_declared :
+  forallb declared
+    ["k(const int (*)(int))"; "k(int (*)(int))"; "Box<const int(int)>"; "Box<int(int)>"]%cpp_name
+  = true := eq_refl.
+Example const_return_changes_the_name :
+  "k(const int (*)(int))"%cpp_name <> "k(int (*)(int))"%cpp_name /\
+  "Box<const int(int)>"%cpp_name <> "Box<int(int)>"%cpp_name.
+Proof. split; discriminate. Qed.
+Example const_return_in_function_name := TEST "k(const int (*)(int))" "k(const int (*)(int))".
+Example no_const_return_in_function_name := TEST "k(int (*)(int))" "k(int (*)(int))".
+Example const_param_only := TEST "k(int (*)(Ci))" "k(int (*)(int))".
+Example const_return_alias := TEST "k(Ci (*)(Ci))" "k(const int (*)(int))".
+Example const_return_function_alias := TEST "k(Const_fn*)" "k(const int (*)(int))".
+Example const_reference_return_alias := TEST "k(const Tr (*)(int))" "k(int& (*)(int))".
+Example volatile_const_return_alias :=
+  TEST "k(volatile Ci (*)(int))" "k(const volatile int (*)(int))".
+Example const_return_in_class_name :
+  trace.runO (resolveT source "Box<Ci(Ci)>") = Some "Box<const int(int)>"%cpp_type := eq_refl.
+Example no_const_return_in_class_name :
+  trace.runO (resolveT source "Box<int(Ci)>") = Some "Box<int(int)>"%cpp_type := eq_refl.
+
+(** The same for a function that returns a pointer to member. *)
+Notation k_memptr_name ret :=
+  (Nglobal (Nfunction function_qualifiers.N "k" [Tptr (Tfunction (FunctionType ret []))])).
+Notation memptr := (Tmember_pointer (Tnamed (Nglobal (Nid "S"))) Tint).
+Example const_memptr_return_names_declared :
+  forallb declared [k_memptr_name (Tconst memptr); k_memptr_name memptr] = true := eq_refl.
+Example const_memptr_return_alias :
+  trace.runO (resolveValue source "k(const M (*)())") = Some (k_memptr_name (Tconst memptr)) := eq_refl.
+Example no_const_memptr_return_alias :
+  trace.runO (resolveValue source "k(M (*)())") = Some (k_memptr_name memptr) := eq_refl.

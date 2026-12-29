@@ -195,10 +195,15 @@ Module WithAlignment.
       | Tvariable_array t e => Tvariable_array <$> traverseT t <*> traverseE e
       | Tenum gn => Tenum <$> traverseN gn
       | Tfunction ft =>
-          (* function types do not include leading qualifiers on types, e.g. the type
-             <<(const int) -> int>> is the same as the type <<(int) -> int>>.
+          (* Function types do not include the outer qualifiers of their
+             parameters: <<int(const int)>> and <<int(int)>> are the same type.
+             They do include those of the return type: <<const int()>> and
+             <<int()>> are different types ([dcl.fct]).
            *)
-          Tfunction <$> function_type.traverse (fun t => types.drop_qualifiers <$> traverseT t) ft
+          (fun ft => Tfunction $
+            FunctionType (ft_cc:=ft.(ft_cc)) (ft_arity:=ft.(ft_arity))
+              ft.(ft_return) (List.map types.drop_qualifiers ft.(ft_params)))
+          <$> function_type.traverse traverseT ft
       | Tbool => mret Tbool
       | Tmember_pointer gn t => Tmember_pointer <$> traverseT gn <*> traverseT t
       | Tfloat_ t => mret $ Tfloat_ t
