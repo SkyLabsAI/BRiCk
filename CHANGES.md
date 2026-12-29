@@ -10,7 +10,11 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
-2026.12.29: `type_of` and `valcat_of` (`syntax/typing.v`) support more expressions:
+2026.12.29: The printer of names puts the cv-qualifiers of a pointer to member after `::*`.
+Before, `int S::* const` was printed as `const int S::*`, which is a different
+type.
+
+`type_of` and `valcat_of` (`syntax/typing.v`) support more expressions:
 - Member accesses and calls through a prvalue of type `T *const`, for example
   `p()->n` with `S *const p();`.
 - Calls through a cast to an rvalue reference to a function type, for example

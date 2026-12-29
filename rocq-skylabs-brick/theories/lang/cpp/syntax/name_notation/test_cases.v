@@ -53,6 +53,9 @@ Definition canonical : list (PrimString.string * name) :=
   ; ("f(const int(&)[3])", Nglobal (Nfunction function_qualifiers.N "f" [Tref (Tarray (Tconst Tint) 3)]))
   ; ("f(int(&)[])", Nglobal (Nfunction function_qualifiers.N "f" [Tref (Tincomplete_array Tint)]))
   ; ("f(int(* const&)[3])", Nglobal (Nfunction function_qualifiers.N "f" [Tref (Tconst (Tptr (Tarray Tint 3)))]))
+  ; ("f(int Msg::* const&)", Nglobal (Nfunction function_qualifiers.N "f" [Tref (Tconst (Tmember_pointer (Tnamed Msg) Tint))]))
+  ; ("f(const int Msg::*&)", Nglobal (Nfunction function_qualifiers.N "f" [Tref (Tmember_pointer (Tnamed Msg) (Tconst Tint))]))
+  ; ("f(int( Msg::* const&)(int))", Nglobal (Nfunction function_qualifiers.N "f" [Tref (Tconst (Tmember_pointer (Tnamed Msg) (Tfunction (FunctionType Tint [Tint]))))]))
   ; ("f(int(&)(int))", Nglobal (Nfunction function_qualifiers.N "f" [Tref (Tfunction (FunctionType Tint [Tint]))]))
   ; ("f(int(*(&)[3])(int))", Nglobal (Nfunction function_qualifiers.N "f" [Tref (Tarray (Tptr (Tfunction (FunctionType Tint [Tint]))) 3)]))
   ; ("DlistInternal::iterator::operator!=(const DlistInternal::iterator&) const",

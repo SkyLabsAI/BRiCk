@@ -214,7 +214,7 @@ Section with_lang.
         let q_ls := ((if q_const cv then ["const"] else []) ++
                      (if q_volatile cv then ["volatile"] else []))%list in
         match t with
-        | Tptr _ | Tref _ | Trv_ref _ =>
+        | Tptr _ | Tref _ | Trv_ref _ | Tmember_pointer _ _ =>
             printTD false (" " ++ sepBy " " q_ls ++ decl) is_prefix t
         | _ => (fun t => sepBy " " (q_ls ++ [t])%list) <$> printTD false decl is_prefix t
         end
