@@ -141,7 +141,8 @@ has no step.
 - [mem_ref σ m ty p]: [p] is a valid reference to an object of type [ty] in
   [m]. The computation of the address of a member or of an array element
   needs it: in C++, an invalid address is undefined behavior even without an
-  access.
+  access. A valid reference has the alignment of [ty]; for a class with
+  virtual bases, that of a base class subobject ([vs_nv_alignment]).
 - [mem_alloc_array σ m ty n p m']: [m'] is [m] with a new array of [n]
   uninitialized elements of the scalar type [ty] at [p]. The machine keeps
   the elements: the program does not own them yet.
@@ -1047,8 +1048,9 @@ Inductive frame : Type :=
 | KFfree_ret (ty : type) (p : ptr) (r : res)
   (* ^^ the deallocation of the result object [p], then the result [r] *)
 | KFthis (ty : type)
-  (* ^^ after the object of a member call: the pointer to the object must be
-     a valid reference to an object of type [ty] *)
+  (* ^^ after the object of a member call, or after an explicit cast to a
+     reference ([align_frames]): the pointer to the object must be a valid
+     reference to an object of type [ty] *)
 (* constructors and destructors *)
 | KFcbind (ts : list (ident * decltype)) (args : list ptr) (ρ : region)
     (consts : list (ptr * decltype)) (cls : globname) (p : ptr)
@@ -1457,6 +1459,35 @@ Section with_mem.
       | ls => KFlabels tu ρ ls b :: KFswitch_body :: K
       end.
 
+  (** The glvalue [e] without the implicit casts between types that can differ
+      in the alignment of a typedef ([Trealigned]). *)
+  Fixpoint under_noop (e : Expr) : Expr :=
+    match e with
+    | Ecast (Cnoop (Tref _ | Trv_ref _)) e => under_noop e
+    | _ => e
+    end.
+
+  (** An explicit cast of a glvalue to a reference ([wp_lval_cast_noop]): [e]
+      is the operand of the [Eexplicit_cast]. If a typedef changes the
+      alignment of one of the two types ([Trealigned]), the complete machine
+      checks that the object has the alignment of the new type ([KFthis],
+      [mem_ref]). cpp2v prints the same cast without an [Eexplicit_cast] where
+      the program does not write one: before the binding of a reference, which
+      has its own check ([KFinit_ref]), and where the program only reads the
+      object, for example in an operand of a conditional expression. The
+      machine does not check these. *)
+  Definition align_frames (e : Expr) (K : list frame) : list frame :=
+    if complete then
+      match e with
+      | Ecast (Cnoop (Tref t | Trv_ref t)) e' =>
+          match realigned_head t , realigned_head (type_of (under_noop e')) with
+          | None , None => K
+          | _ , _ => KFthis (erase_qualifiers t) :: K
+          end
+      | _ => K
+      end
+    else K.
+
   (** The configuration after a jump to the label [l] in the statement [s],
       where [l] is in [goto_targets s] ([wp_enter] of the logic,
       [stmt.goto]): the statement with the label, over the frames that the
@@ -1631,6 +1662,24 @@ Section with_mem.
     end.
 
 
+  (** The type [t] without the alignments of typedefs ([Trealigned]) at the
+      head, in the elements of arrays, and in the types that [t] points or
+      refers to. The alignments in the types of functions and in the classes
+      of member pointers stay: a function relies on the alignment of a
+      parameter of reference type. *)
+  Fixpoint unalign (t : type) : type :=
+    match t with
+    | Trealigned _ t => unalign t
+    | Tqualified q t => Tqualified q (unalign t)
+    | Tptr t => Tptr (unalign t)
+    | Tref t => Tref (unalign t)
+    | Trv_ref t => Trv_ref (unalign t)
+    | Tarray t n => Tarray (unalign t) n
+    | Tincomplete_array t => Tincomplete_array (unalign t)
+    | Tmember_pointer c t => Tmember_pointer c (unalign t)
+    | _ => t
+    end.
+
   (**
   The static checks on an expression that the machine evaluates in the mode
   [vc]. The machine loops on an expression that fails its check. Each check
@@ -1684,7 +1733,15 @@ Section with_mem.
         | _ => ty_eq (type_of e) ty
         end
     | VCo , Eaddrof e' => ty_eq (type_of e) (Tptr (type_of e'))
-    | VCo , Ecast (Cnoop t) e' => ty_eq (type_of e) t && ty_eq t (type_of e')
+    | VCo , Ecast (Cnoop t) e' =>
+        ty_eq (type_of e) t &&
+        (if complete
+         then
+           (* A value has no alignment, and a type that a value points to can
+              have another alignment. The machine does not check the alignment
+              of a converted pointer: only its use needs it ([KFderef]). *)
+           ty_eq t (type_of e') || ty_eq (unalign t) (unalign (type_of e'))
+         else ty_eq t (type_of e'))
     | VCl , Ecast (Cnoop (Tref t)) _ | VCx , Ecast (Cnoop (Trv_ref t)) _ =>
         ty_eq (type_of e) t
     | VCl , Ecast (Cderived2base _ (Tref t)) _ | VCx , Ecast (Cderived2base _ (Trv_ref t)) _
@@ -2115,14 +2172,28 @@ Section with_mem.
       TODO: the enumerations and the member pointers are not here, because
       BRiCk does not give [v <> Vundef] from [has_type_prop v ty] for them
       (see the aborted lemma [has_type_prop_not_vundef] in
-      [semantics/values.v]). For them, the machine reads an indeterminate
-      value without undefined behavior. *)
+      [semantics/values.v]). For them, the incomplete machine reads an
+      indeterminate value without undefined behavior ([read_checked]). *)
   Definition init_checked (ty : type) : bool :=
     match drop_qualifiers ty with
     | Tptr _ | Tnullptr | Tref _ | Trv_ref _ | Tchar_ _ | Tbool | Tfloat_ _
     | Tnum _ _ => true
     | _ => false
     end.
+
+  (** [init_checked] for a read in an expression. The complete machine also
+      checks the reads at a type with the alignment of a typedef, at an
+      enumeration type and at the type of a pointer to member. The read of an
+      indeterminate <<std::byte>> is not undefined behavior ([basic.indet]/2). *)
+  Definition read_checked (ty : type) : bool :=
+    if complete then
+      let ty := unrealign_head ty in
+      match drop_qualifiers ty with
+      | Tenum n => bool_decide (n <> Nscoped (Nglobal (Nid "std")) (Nid "byte"))
+      | Tmember_pointer _ _ => true
+      | _ => init_checked ty
+      end
+    else init_checked ty.
 
   (** The evaluation of two computations in the order [eo]: the first focus
       gives the left result. *)
@@ -3923,7 +3994,7 @@ Section with_mem.
       | Ethrow ty _ init => Adiff (plan_throw tu ρ ty init K)
       | Erethrow => Adiff (plan_rethrow K)
       (* This follows [wp_lval_explicit_cast]. *)
-      | Eexplicit_cast _ _ e => Atau (Feval VCl tu ρ e, K)
+      | Eexplicit_cast _ _ e => Atau (Feval VCl tu ρ e, align_frames e K)
       (* This follows [wp_lval_opaque_ref]. *)
       | Eopaque_ref n (Tref t) => Atau (Feval VCl tu ρ (Evar (localname.opaque n) t), K)
       (* This follows [wp_lval_typeid_type] and [wp_lval_typeid_expr]. *)
@@ -3977,7 +4048,7 @@ Section with_mem.
       | Ethrow ty _ init => Adiff (plan_throw tu ρ ty init K)
       | Erethrow => Adiff (plan_rethrow K)
       (* This follows [wp_xval_explicit_cast]. *)
-      | Eexplicit_cast _ _ e => Atau (Feval VCx tu ρ e, K)
+      | Eexplicit_cast _ _ e => Atau (Feval VCx tu ρ e, align_frames e K)
       (* This follows [wp_xval_opaque_ref]. *)
       | Eopaque_ref n (Trv_ref t) => Atau (Feval VCl tu ρ (Evar (localname.opaque n) t), K)
       | _ => Agap
@@ -5070,14 +5141,14 @@ Section with_mem.
       | Oassign_op tu o sty from tl tr resT to , Rloc p _ , Rval w2 _ =>
           (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w1 =>
-            if init_checked sty && bool_decide (w1 = Vundef) then (Fstuck, K)
+            if read_checked sty && bool_decide (w1 = Vundef) then (Fstuck, K)
             else (Fret (Rval w1 1),
                   KFarith tu o from tl tr resT to w2 :: KFany_nan to ::
                   KFstore sty p (Rloc p free) :: K))
       | Oassign_ptr tu o sty t1 t2 , Rloc p _ , Rval w2 _ =>
           (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w1 =>
-            if init_checked sty && bool_decide (w1 = Vundef) then (Fstuck, K)
+            if read_checked sty && bool_decide (w1 = Vundef) then (Fstuck, K)
             else (Fret (Rval w1 1),
                   KFbinop1 tu o t1 t2 t1 w2 :: KFstore sty p (Rloc p free) :: K))
       | Obf_assign ty , Rbf p None _ , Rval w _ =>
@@ -5144,7 +5215,7 @@ Section with_mem.
           (* The lvalue-to-rvalue conversion of an indeterminate value is
              undefined behavior. *)
           Aload ty p (fun w =>
-            if init_checked ty && bool_decide (w = Vundef) then (Fstuck, K)
+            if read_checked ty && bool_decide (w = Vundef) then (Fstuck, K)
             else (Fret (Rval w free), K))
       | KFunop tu o t1 t , Rval w free =>
           Apure (fun c' => exists v',
@@ -5324,7 +5395,7 @@ Section with_mem.
       | KFincdec tu o sty t ity pre , Rloc p free =>
           (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w =>
-            if init_checked sty && bool_decide (w = Vundef) then (Fstuck, K)
+            if read_checked sty && bool_decide (w = Vundef) then (Fstuck, K)
             else (Fret (Rval w 1),
                   KFarith tu o t ity ity ity t (Vint 1) ::
                   KFstore sty p (if pre then Rloc p free else Rval w free) :: K))
@@ -5335,7 +5406,7 @@ Section with_mem.
       | KFincdec_ptr tu o sty pre , Rloc p free =>
           (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w =>
-            if init_checked sty && bool_decide (w = Vundef) then (Fstuck, K)
+            if read_checked sty && bool_decide (w = Vundef) then (Fstuck, K)
             else (Fret (Rval w 1),
                   KFbinop1 tu o sty Tint sty (Vint 1) ::
                   KFstore sty p (if pre then Rloc p free else Rval w free) :: K))

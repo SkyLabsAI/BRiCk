@@ -178,6 +178,53 @@ Section variants.
   Example terminate_complete : plan_c (Fterminate, K) = Aunsupported.
   Proof. reflexivity. Qed.
 
+  (** An explicit cast to a reference, if one of the types has the alignment
+      of a typedef: only the complete machine has a step that checks the
+      alignment of the object at the cast ([KFthis], [mem_ref]). *)
+  Example align_cast_complete x st t' :
+    let e := Ecast (Cnoop (Tref (Tconst (Trealigned 64 Tint)))) (Evar x Tint) in
+    align_frames (CF:=complete_machine) e K = KFthis (Trealigned 64 Tint) :: K /\
+    (type_of e = t' ->
+     plan_c (Feval VCl tu ρ (Eexplicit_cast st t' e), K) =
+     Atau (Feval VCl tu ρ e, KFthis (Trealigned 64 Tint) :: K)).
+  Proof. split; [reflexivity|]. move=> <-. reflexivity. Qed.
+
+  Example align_cast_incomplete e : align_frames (CF:=incomplete_machine) e K = K.
+  Proof. reflexivity. Qed.
+
+  Example align_cast_natural x :
+    let e := Evar x (Trealigned 1 Tint) in
+    align_frames (CF:=complete_machine)
+      (Ecast (Cnoop (Tref Tint)) (Ecast (Cnoop (Tref (Tconst Tint))) e)) K = KFthis Tint :: K.
+  Proof. reflexivity. Qed.
+
+  (** The read of an indeterminate value of an enumeration type. *)
+  Example read_enum :
+    read_checked (CF:=complete_machine) (Tenum "E") = true /\
+    read_checked (CF:=complete_machine) (Tenum "std::byte") = false /\
+    read_checked (CF:=incomplete_machine) (Tenum "E") = false.
+  Proof. split_and!; reflexivity. Qed.
+
+  (** The same cast without an [Eexplicit_cast]: the program binds a reference
+      later, or only reads the object. *)
+  Example align_cast_implicit x :
+    let e := Evar x (Trealigned 1 Tint) in
+    plan_c (Feval VCl tu ρ (Ecast (Cnoop (Tref Tint)) e), K) = Atau (Feval VCl tu ρ e, K).
+  Proof. reflexivity. Qed.
+
+  (** A cast between values whose types differ only in such an alignment. *)
+  Example align_cast_value x :
+    let e := Ecast (Cnoop (Tptr (Tptr Tint)))
+               (Ecast Cl2r (Evar x (Tptr (Tptr (Trealigned 64 Tint))))) in
+    plan_c (Feval VCo tu ρ e, K) =
+    Atau (Feval VCo tu ρ (Ecast Cl2r (Evar x (Tptr (Tptr (Trealigned 64 Tint))))), K).
+  Proof. reflexivity. Qed.
+
+  Example const_cast_no_check x :
+    let e := Ecast (Cnoop (Tref (Tconst Tint))) (Evar x Tint) in
+    plan_c (Feval VCl tu ρ e, K) = Atau (Feval VCl tu ρ (Evar x Tint), K).
+  Proof. reflexivity. Qed.
+
   (** *** <<goto>>
 
       Both machines run it. The statement ends with [Goto l]. The frame of the
