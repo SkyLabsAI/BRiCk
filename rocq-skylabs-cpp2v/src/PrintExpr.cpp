@@ -1311,6 +1311,10 @@ public:
     //   cv-qualifiers removed ([expr.typeid]/5-7), so that two [typeid]s of
     //   the same type carry syntactically equal types.
     void VisitCXXTypeidExpr(const CXXTypeidExpr *expr) {
+        if (!expr->isTypeOperand() &&
+            typeDependsOnCompiler(expr->getExprOperand(), ctxt))
+            return unsupported_expr(
+                expr, "operand whose type is different in Clang and GCC");
         auto print_type = [&](QualType ty) {
             ty = ty.getNonReferenceType().getCanonicalType();
             ty = ctxt.getUnqualifiedArrayType(ty).getCanonicalType();
@@ -3112,7 +3116,183 @@ public:
         done(expr, Done::DT);
     }
 
+    // Whether each evaluation of the glvalue [e] gives the same object, also if
+    // other code runs between the two evaluations. GCC evaluates an expression
+    // with side effects, such as a call, only one time.
+    static bool stableLocation(const Expr *e) {
+        e = e->IgnoreParens();
+        if (isa<MaterializeTemporaryExpr>(e))
+            return true;
+        // A structured binding can name a reference member.
+        if (auto ref = dyn_cast<DeclRefExpr>(e))
+            return !isa<BindingDecl>(ref->getDecl());
+        if (auto call = dyn_cast<CallExpr>(e)) {
+            auto callee = call->getDirectCallee();
+            return callee && !callee->hasAttr<PureAttr>() &&
+                   !callee->hasAttr<ConstAttr>();
+        }
+        auto isThis = [](const Expr *e) {
+            return isa<CXXThisExpr>(e->IgnoreParenImpCasts());
+        };
+        if (auto member = dyn_cast<MemberExpr>(e)) {
+            if (member->getMemberDecl()->getType()->isReferenceType())
+                return false;
+            return member->isArrow() ? isThis(member->getBase())
+                                     : stableLocation(member->getBase());
+        }
+        if (auto op = dyn_cast<UnaryOperator>(e))
+            return op->getOpcode() == UO_Deref && isThis(op->getSubExpr());
+        if (auto sub = dyn_cast<ArraySubscriptExpr>(e)) {
+            auto base = dyn_cast<ImplicitCastExpr>(sub->getBase());
+            return base && base->getCastKind() == CK_ArrayToPointerDecay &&
+                   stableLocation(base->getSubExpr()) &&
+                   isa<IntegerLiteral>(sub->getIdx()->IgnoreParenImpCasts());
+        }
+        if (auto cast = dyn_cast<CastExpr>(e))
+            switch (cast->getCastKind()) {
+            case CK_NoOp:
+            case CK_DerivedToBase:
+            case CK_UncheckedDerivedToBase:
+                return cast->getSubExpr()->isGLValue() &&
+                       stableLocation(cast->getSubExpr());
+            default:
+                return false;
+            }
+        return false;
+    }
+
+    // Whether the class types [ta] and [tb] are the same class, or one class is
+    // derived from the other.
+    static bool relatedClasses(QualType ta, QualType tb, const ASTContext &ctxt) {
+        if (ctxt.hasSameUnqualifiedType(ta, tb))
+            return true;
+        auto derived = [](QualType d, QualType b) {
+            auto rd = d->getAsCXXRecordDecl();
+            auto rb = b->getAsCXXRecordDecl();
+            return rd && rb && rd->hasDefinition() && rb->hasDefinition() &&
+                   rd->isDerivedFrom(rb);
+        };
+        return derived(ta, tb) || derived(tb, ta);
+    }
+
+    // Whether Clang and GCC can give a meaning to `a ?: b` that is not the
+    // same. The operator is an extension. GCC evaluates `a ? a : b`, where the
+    // two `a` are one evaluation if `a` has side effects, and applies
+    // [expr.cond]. Clang evaluates `a` one time, and first applies the usual
+    // unary conversions to it, except if `a` and `b` are glvalues of the same
+    // type and value category. Then the results can differ:
+    // - in the type: `b ?: false` with `bool b` is an `int` in Clang and a
+    //   `bool` in GCC;
+    // - in the object: `const int &r = i ?: c` with `int i` and `const int c` is
+    //   a temporary in Clang and `i` in GCC; `*p ?: x` is another object in GCC
+    //   if the conversion of `*p` to `bool` changes `p`.
+    // See SkyLabsAI/BRiCk#789 (Clang) and SkyLabsAI/BRiCk#790 (GCC).
+    static bool compilersDisagree(const BinaryConditionalOperator *expr,
+                                  const ASTContext &ctxt) {
+        if (expr->isTypeDependent() || expr->getCommon()->isTypeDependent() ||
+            expr->getFalseExpr()->isTypeDependent())
+            return false;
+
+        const Expr *common = expr->getCommon()->IgnoreParens();
+        // [a] without the conversions
+        const Expr *a = common;
+        while (auto c = dyn_cast<ImplicitCastExpr>(a)) {
+            auto kind = c->getCastKind();
+            if (kind != CK_LValueToRValue && kind != CK_IntegralCast &&
+                kind != CK_FloatingCast && kind != CK_ArrayToPointerDecay &&
+                kind != CK_FunctionToPointerDecay &&
+                kind != CK_NullToPointer) // the conversion of a `nullptr_t` glvalue
+                break;
+            a = c->getSubExpr()->IgnoreParens();
+        }
+        // [b] without the conversions, also those that call a constructor
+        const Expr *b = expr->getFalseExpr();
+        while (true) {
+            b = b->IgnoreParens();
+            if (auto c = dyn_cast<ImplicitCastExpr>(b))
+                b = c->getSubExprAsWritten();
+            else if (auto c = dyn_cast<CXXConstructExpr>(b);
+                     c && !isa<CXXTemporaryObjectExpr>(c) &&
+                     c->getNumArgs() >= 1 &&
+                     c->getParenOrBraceRange().isInvalid())
+                b = c->getArg(0);
+            else if (b->IgnoreImplicit() != b)
+                b = b->IgnoreImplicit();
+            else
+                break;
+        }
+
+        // Only Clang applies the promotion of a bit-field. Also, [Eif2] cannot
+        // represent a bit-field glvalue.
+        if (a->refersToBitField() || b->refersToBitField())
+            return true;
+        // Clang materializes `a` before it finds the type of the result.
+        if (isa<MaterializeTemporaryExpr>(common) && expr->isGLValue())
+            return true;
+        const auto ta = a->getType();
+        const auto tb = b->getType();
+        // The conversion to `bool` can run code that changes the location of `a`.
+        if (ta->isRecordType() && !stableLocation(common))
+            return true;
+        // The conversion of an operand to a reference to its base class, or to a
+        // reference to the `const` class: `B() ?: b` with `const B b` is a copy
+        // in Clang and a move in GCC (SkyLabsAI/BRiCk#837). A conversion function
+        // to an rvalue reference has the same effect.
+        if (ta->isRecordType() && tb->isRecordType()) {
+            if (!relatedClasses(ta, tb, ctxt))
+                return true;
+            if (a->getValueKind() != b->getValueKind() &&
+                !(b->isPRValue() ? ctxt.hasSameUnqualifiedType(ta, tb)
+                                 : ctxt.hasSameType(ta, tb)))
+                return true;
+        }
+        // The numbers of reads of `a` can differ, also if the result is unused.
+        if (a->isGLValue() && ta.isVolatileQualified())
+            return true;
+        if (a == common)
+            return false;
+
+        // `b` can convert to the type of `a`, or to a reference to `a`.
+        if (tb->isRecordType() || isa<CXXThrowExpr>(b))
+            return true;
+        const bool same = ctxt.hasSameUnqualifiedType(ta, tb);
+        // the integral promotions
+        if (!ta->isArrayType() && !ta->isFunctionType() &&
+            !ctxt.hasSameUnqualifiedType(common->getType(), ta))
+            return same;
+        // The result is a glvalue in GCC.
+        return same && a->isGLValue() && a->getValueKind() == b->getValueKind();
+    }
+
+    // Whether the type of [e] can depend on the compiler. An operator such as
+    // `sizeof` does not evaluate its operand, but its value can depend on this
+    // type, also if the operand is unsupported.
+    static bool typeDependsOnCompiler(const Stmt *e, const ASTContext &ctxt) {
+        if (!e)
+            return false;
+        if (auto cond = dyn_cast<BinaryConditionalOperator>(e))
+            if (compilersDisagree(cond, ctxt))
+                return true;
+        // The method [children] omits these expressions.
+        if (auto arg = dyn_cast<CXXDefaultArgExpr>(e))
+            return typeDependsOnCompiler(arg->getExpr(), ctxt);
+        if (auto init = dyn_cast<CXXDefaultInitExpr>(e))
+            return typeDependsOnCompiler(init->getExpr(), ctxt);
+        if (auto list = dyn_cast<InitListExpr>(e))
+            if (typeDependsOnCompiler(list->getArrayFiller(), ctxt))
+                return true;
+        if (auto list = dyn_cast<CXXParenListInitExpr>(e))
+            if (typeDependsOnCompiler(list->getArrayFiller(), ctxt))
+                return true;
+        return llvm::any_of(e->children(), [&](const Stmt *child) {
+            return typeDependsOnCompiler(child, ctxt);
+        });
+    }
+
     void VisitBinaryConditionalOperator(const BinaryConditionalOperator *expr) {
+        if (compilersDisagree(expr, ctxt))
+            return unsupported_expr(
+                expr, "`a ?: b` that has a different meaning in Clang and GCC");
         print.ctor("Eif2");
         auto index = names.fresh(expr->getOpaqueValue());
         print.output() << index << fmt::nbsp;
@@ -3367,6 +3547,10 @@ public:
     }
 
     void VisitUnaryExprOrTypeTraitExpr(const UnaryExprOrTypeTraitExpr *expr) {
+        if (!expr->isArgumentType() &&
+            typeDependsOnCompiler(expr->getArgumentExpr(), ctxt))
+            return unsupported_expr(
+                expr, "operand whose type is different in Clang and GCC");
         auto do_arg = [&]() {
             if (expr->isArgumentType()) {
                 print.ctor("inl", false);
@@ -3876,6 +4060,9 @@ public:
     }
 
     void VisitCXXNoexceptExpr(const CXXNoexceptExpr *expr) {
+        if (typeDependsOnCompiler(expr->getOperand(), ctxt))
+            return unsupported_expr(
+                expr, "operand whose type is different in Clang and GCC");
         print.ctor("Enoexcept");
         cprint.printExpr(print, expr->getOperand(), names) << fmt::nbsp;
         print.boolean(expr->getValue());

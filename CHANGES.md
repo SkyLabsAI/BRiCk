@@ -126,6 +126,18 @@ last case, `wp_decl` gave the object the alignment of its type before.
   expression the type of its second operand. `cpp2v` refuses such an initializer
   also where the object has the natural alignment, as in `c ? b : a`.
 
+2026.12.29: `cpp2v` prints the GNU operator `a ?: b` as `Eunsupported` where Clang
+and GCC can give it a different type, value category or object. Examples are
+`b ?: false` with `bool b` (`int` in Clang, `bool` in GCC), `const int &r = i ?: c`
+with `int i = 1` and `const int c` (a temporary in Clang, `i` in GCC), and `*p ?: x`
+with a class type, because GCC evaluates `*p` again after the conversion to `bool`.
+For operands of class type, Clang can also copy a result that GCC moves, for example
+`D() ?: d` with `const D d`. So `a ?: b` is unsupported for two classes if neither is
+derived from the other.
+The expression is unsupported too if `a` is `volatile` or if an operand is a
+bit-field, and so are `sizeof`, `alignof`, `typeid` and `noexcept` of an unsupported
+`a ?: b`.
+
 2026.12.28: The logic no longer fixes the bits of a NaN that a floating-point
 operation gives. If the result of `+`, `-`, `*` or `/`, of unary `+` or `-`, of a
 conversion between floating-point types, or of a compound assignment is a NaN,
