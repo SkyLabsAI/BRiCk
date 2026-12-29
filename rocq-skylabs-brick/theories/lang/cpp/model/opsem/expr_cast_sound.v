@@ -553,7 +553,7 @@ Section with_cpp.
   Proof.
     intros tu ρ c t e Q. apply: passthrough_sound.
     - move=> tu' ρ' K Hok. by rewrite /= Hok.
-    - by move=> /Is_true_true.
+    - by rewrite /static_ok => /Is_true_true.
   Qed.
   (** ** Conversions from glvalues to pointers *)
 

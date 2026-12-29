@@ -80,3 +80,45 @@ Section type_of.
   Goal decltype.of_expr (core.Emember true (Evar "p" (Tptr S)) (Nid "n") false Tint) = None.
   Proof. reflexivity. Qed.
 End type_of.
+
+(** ** Casts to an rvalue reference to a function type
+
+    Such a cast is an lvalue
+    (https://www.eel.is/c++draft/expr.static.cast#1). *)
+
+#[check_types]
+cpp.prog function_casts flags "-std=c++20 -Wno-everything" prog cpp:{{
+typedef int F(int);
+int f(int);
+template <class T> T &&move(T &);
+
+int calls() {
+  return static_cast<F &&>(f)(1) + ((F &&)f)(1) + reinterpret_cast<F &&>(f)(1) +
+    (*static_cast<F &&>(f))(1) + move(f)(1);
+}
+F *pointer() { return static_cast<F &&>(f); }
+F *address() { return &static_cast<F &&>(f); }
+F &reference() { return static_cast<F &&>(f); }
+void loop() { while (static_cast<F &&>(f)(1)) {} }
+}}.
+
+Section casts.
+  (** The AST of <<static_cast<t>(f)>>, for a reference [t] to the function type
+      [F]. For the other types [t] below, it is not the AST of a C++ program:
+      [decltype.of_expr] uses only [t]. *)
+  #[local] Definition cast (t : type) : Expr :=
+    Eexplicit_cast cast_style.static t (Ecast (Cnoop (Tref F)) (Eglobal "f" F)).
+
+  Goal decltype.of_expr (cast (Trv_ref F)) = Some (Tref F).
+  Proof. reflexivity. Qed.
+  Goal decltype.of_expr (cast (Tref F)) = Some (Tref F).
+  Proof. reflexivity. Qed.
+  Goal exprtype_of_expr (Ecall (Ecast Cfun2ptr (cast (Trv_ref F))) [Eint 1 Tint]) =
+    (Prvalue, Tint).
+  Proof. reflexivity. Qed.
+  (** Other casts to an rvalue reference are xvalues. *)
+  Goal decltype.of_expr (cast (Trv_ref (Tptr F))) = Some (Trv_ref (Tptr F)).
+  Proof. reflexivity. Qed.
+  Goal decltype.of_expr (cast (Trv_ref (Tconst S))) = Some (Trv_ref (Tconst S)).
+  Proof. reflexivity. Qed.
+End casts.

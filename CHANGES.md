@@ -13,6 +13,9 @@ of the release, and introduce a new heading.
 2026.12.29: `type_of` and `valcat_of` (`syntax/typing.v`) support more expressions:
 - Member accesses and calls through a prvalue of type `T *const`, for example
   `p()->n` with `S *const p();`.
+- Calls through a cast to an rvalue reference to a function type, for example
+  `static_cast<F &&>(f)(1)`. The cast has the declaration type `Tref F`, not
+  `Trv_ref F`.
 
 2026.12.29: `cpp2v` prints a class or array prvalue of a typedef that lowers the
 alignment, if it initializes an object which the program has and which has the

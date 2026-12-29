@@ -268,6 +268,10 @@ Module decltype.
 
       #[local] Notation traverse_list := mapM.
 
+      (** The type of an explicit cast to the type [t]. For the rvalue
+          references to function types, see [to_exprtype]. We do not use
+          [normalize]: with a variable [t], its nested matches make conversion
+          slow. *)
       Definition cast_result : decltype -> decltype :=
         qual_norm (fun cv t =>
           match t with
@@ -276,6 +280,11 @@ Module decltype.
           | Tincomplete_array _
           | Tvariable_array _ _
           | Tenum _ => tqualified cv t
+          | Trv_ref u =>
+              match drop_qualifiers u with
+              | Tfunction _ as f => Tref f
+              | _ => t
+              end
           | _ => t
           end).
 
