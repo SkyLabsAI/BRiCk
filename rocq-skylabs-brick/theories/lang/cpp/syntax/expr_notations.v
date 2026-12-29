@@ -558,13 +558,13 @@ Module ExprNotations.
          , only printing).
 
   Notation "'new' ty"
-      := (Enew _ nil _ ty None _)
+      := (Enew _ nil _ ty None _ _)
          ( in custom CPP_expr at level 30
          , ty custom CPP_type at level 200
          , format "'[' new  ty ']'"
          , only printing).
   Notation "'new' ( a1 , .. , a2 ) ty"
-      := (Enew _ (cons a1 .. (cons a2 nil) ..) _ ty None _)
+      := (Enew _ (cons a1 .. (cons a2 nil) ..) _ ty None _ _)
          ( in custom CPP_expr at level 30
          , a1 custom CPP_expr at level 200
          , a2 custom CPP_expr at level 200
@@ -573,7 +573,7 @@ Module ExprNotations.
          , only printing).
 
   Notation "'new' ty [ esz ]"
-      := (Enew _ nil _ ty (Some esz) _)
+      := (Enew _ nil _ ty (Some esz) _ _)
          ( in custom CPP_expr at level 30
          , esz custom CPP_expr at level 200
          , ty custom CPP_type at level 200
@@ -581,7 +581,7 @@ Module ExprNotations.
          , only printing).
 
   Notation "'new' ( a1 , .. , a2 ) ty [ esz ]"
-      := (Enew _ (cons a1 .. (cons a2 nil) ..) _ ty (Some esz) _)
+      := (Enew _ (cons a1 .. (cons a2 nil) ..) _ ty (Some esz) _ _)
          ( in custom CPP_expr at level 30
          , a1 custom CPP_expr at level 200
          , a2 custom CPP_expr at level 200
@@ -658,6 +658,19 @@ Module ExprNotations.
 
 
   (* TODO (JH): [Earrayloop_init]/[Earrayloop_index]/[Eopaque_ref] *)
+
+  (* The initializer shows the conversions of the operand. *)
+  Notation "'throw' e"
+      := (Ethrow _ _ e)
+         ( in custom CPP_expr at level 160
+         , e custom CPP_expr at level 200
+         , format "'[' throw  e ']'"
+         , only printing).
+  Notation "'throw'"
+      := (Erethrow)
+         ( in custom CPP_expr at level 0
+         , format "'[' throw ']'"
+         , only printing).
 
   Notation "'{UNSUPPORTED:' msg '}'"
       := (Eunsupported msg _ _)

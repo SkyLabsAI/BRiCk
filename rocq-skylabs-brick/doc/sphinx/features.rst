@@ -102,11 +102,20 @@ Unsupported Features
        (``Dvla_bounds``). Condition variables of, and casts to, such types
        are unsupported.
        `BRiCk#59 <https://github.com/SkyLabsAI/BRiCk/issues/59>`_
-   * - Exceptions: :cpp:`throw`, :cpp:`try`, dynamic exception
-       specifications
-     - Unsupported syntax
-     - |project| additionally *assumes* that function calls do not throw.
+   * - Exceptions: :cpp:`throw`
+     - No semantics
+     - ``cpp2v`` emits ``Ethrow`` and ``Erethrow``.
+       |project| additionally *assumes* that function calls do not throw.
        `BRiCk#15 <https://github.com/SkyLabsAI/BRiCk/issues/15>`_
+   * - Exceptions: :cpp:`try` and its handlers
+     - Partial
+     - ``cpp2v`` emits ``Stry``, with a ``Hcatch`` or ``Hcatch_all`` for each
+       handler. The rule ``wp_try`` runs the try-block and ignores the
+       handlers: the logic assumes that the try-block does not throw.
+       `BRiCk#15 <https://github.com/SkyLabsAI/BRiCk/issues/15>`_
+   * - Dynamic exception specifications
+     - Unsupported syntax
+     - `BRiCk#15 <https://github.com/SkyLabsAI/BRiCk/issues/15>`_
    * - Lifetime-extended temporaries, e.g. :cpp:`const T& x = f();` or
        :cpp:`std::initializer_list<int> il = {1, 2, 3};`
      - Unsupported syntax

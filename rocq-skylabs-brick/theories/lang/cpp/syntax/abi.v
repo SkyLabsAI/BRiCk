@@ -74,13 +74,13 @@ NES.Begin abi.
 
   Definition x64_linux : t :=
     mkT Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
-      Signed Signed Little lang_version.Cpp17 true true 16.
+      Signed Signed Little lang_version.Cpp17 true true 16 true true 16.
   Definition armle64_linux : t :=
     mkT Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
-      Unsigned Unsigned Little lang_version.Cpp17 true true 16.
+      Unsigned Unsigned Little lang_version.Cpp17 true true 16 true true 16.
   Definition arm32_linux : t :=
     mkT Long32 int_rank.Iint int_rank.Iint int_rank.Iint
-      Unsigned Unsigned Little lang_version.Cpp17 true true 8.
+      Unsigned Unsigned Little lang_version.Cpp17 true true 8 true true 8.
 
   Definition abi_default : t := x64_linux.
 NES.End abi.

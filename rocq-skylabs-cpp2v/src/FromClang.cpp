@@ -11,6 +11,10 @@
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/Version.inc"
+#include "clang/AST/ExprCXX.h"
+#include "clang/AST/StmtCXX.h"
+#include "clang/Sema/EnterExpressionEvaluationContext.h"
+#include "clang/Sema/Initialization.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/DenseMap.h"
 #include <optional>
@@ -134,6 +138,76 @@ void FindVirtualDestructorDeallocation(TranslationUnitDecl *tu, Sema &sema) {
         diags.setSuppressAllDiagnostics(suppressed);
         virtual_dtor_delete[dtor] = del;
     }
+}
+
+namespace {
+struct CollectHandlerVariables : RecursiveASTVisitor<CollectHandlerVariables> {
+    std::vector<VarDecl *> variables;
+    bool shouldVisitTemplateInstantiations() const { return true; }
+    bool shouldVisitImplicitCode() const { return true; }
+    bool VisitCXXCatchStmt(CXXCatchStmt *handler) {
+        if (auto var = handler->getExceptionDecl())
+            variables.push_back(var);
+        return true;
+    }
+};
+
+// The results of [BuildHandlerVariableInits], by variable. cpp2v keeps them
+// here and does not change the variables in Clang's AST. The table is for
+// the translation unit that [toCoqModule] prints;
+// [BuildHandlerVariableInits] clears it.
+llvm::DenseMap<const VarDecl *, const Expr *> handler_variable_inits;
+} // namespace
+
+// The variable of a handler is copy-initialized from the exception object
+// (https://eel.is/c++draft/except.handle#15). For a variable of class type,
+// Clang builds this initialization, a constructor call on an opaque value
+// that stands for the exception object, and then keeps it only if the
+// constructor is not trivial (Sema::BuildExceptionDeclaration). So Clang's
+// AST does not name the constructor of a trivial copy.
+//
+// This builds the same initialization again, in the context of the function
+// of the handler, for each variable of class type without an initializer.
+// The constructor is trivial, and Clang already used it for the first
+// initialization, so this declares and defines nothing new. It suppresses
+// all diagnostics. If the initialization fails, there is no result.
+void BuildHandlerVariableInits(TranslationUnitDecl *tu, Sema &sema) {
+    handler_variable_inits.clear();
+    CollectHandlerVariables collect;
+    collect.TraverseDecl(tu);
+    auto &ctxt = sema.getASTContext();
+    auto &diags = sema.getDiagnostics();
+    for (auto var : collect.variables) {
+        auto type = var->getType();
+        if (var->getInit() || var->isInvalidDecl() || type->isDependentType() ||
+            !type->getAsCXXRecordDecl())
+            continue;
+        auto loc = var->getLocation();
+        bool suppressed = diags.getSuppressAllDiagnostics();
+        diags.setSuppressAllDiagnostics(true);
+        {
+            Sema::ContextRAII context(sema, var->getDeclContext());
+            EnterExpressionEvaluationContext scope(
+                sema, Sema::ExpressionEvaluationContext::PotentiallyEvaluated);
+            auto entity = InitializedEntity::InitializeVariable(var);
+            auto kind = InitializationKind::CreateCopy(loc, SourceLocation());
+            Expr *object = new (ctxt) OpaqueValueExpr(
+                loc, ctxt.getExceptionObjectType(type), VK_LValue, OK_Ordinary);
+            InitializationSequence sequence(sema, entity, kind, object);
+            auto result = sequence.Perform(sema, entity, kind, object);
+            if (!result.isInvalid())
+                if (auto init = dyn_cast_or_null<CXXConstructExpr>(result.get()))
+                    handler_variable_inits[var] = init;
+        }
+        diags.setSuppressAllDiagnostics(suppressed);
+    }
+}
+
+const Expr *HandlerVariableInit(const VarDecl &var) {
+    if (auto init = var.getInit())
+        return init;
+    auto it = handler_variable_inits.find(&var);
+    return it == handler_variable_inits.end() ? nullptr : it->second;
 }
 
 bool NeedsDestructorDeallocationLookup(const CXXRecordDecl &decl) {

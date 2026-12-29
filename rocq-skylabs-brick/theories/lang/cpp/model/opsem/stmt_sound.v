@@ -111,6 +111,16 @@ Section with_cpp.
     iIntros (rt _) "Q". by iApply ("HK" with "[//] Q").
   Qed.
 
+  (** The machine runs the try-block of [Stry], and not its handlers: it has
+      no exceptions. *)
+  Lemma wp_try : RULE (@S_rules.wp_try).
+  Proof.
+    intros tu ρ fn_try body handlers Q. rewrite wp_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    wp_tau. iApply ("H" $! tu' with "[//] M").
+    iIntros (rt _) "Q". by iApply ("HK" with "[//] Q").
+  Qed.
+
   Lemma wp_expr : RULE (@S_rules.wp_expr).
   Proof.
     intros tu ρ e Q. rewrite wp_unseal.

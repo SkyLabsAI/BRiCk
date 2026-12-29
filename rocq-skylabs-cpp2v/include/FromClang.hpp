@@ -34,3 +34,13 @@ bool NeedsDestructorDeallocationLookup(const clang::CXXRecordDecl &decl);
 // else [std::nullopt] if neither has a result.
 std::optional<const clang::FunctionDecl *>
 VirtualDestructorDeallocation(const clang::CXXDestructorDecl &dtor);
+
+// For each handler whose variable has a class type and no initializer in
+// Clang's AST, build the initializer of the variable.
+// See the definition for the details.
+void BuildHandlerVariableInits(clang::TranslationUnitDecl *tu,
+                               clang::Sema &sema);
+
+// The initializer of the variable [var] of a handler: the one in Clang's AST,
+// or else the result of [BuildHandlerVariableInits], or else [nullptr].
+const clang::Expr *HandlerVariableInit(const clang::VarDecl &var);

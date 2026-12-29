@@ -7,7 +7,9 @@
 #include "ClangPrinter.hpp"
 #include "CoqPrinter.hpp"
 #include "Formatter.hpp"
+#include "FromClang.hpp"
 #include "Logging.hpp"
+#include "OpaqueNames.hpp"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Mangle.h"
@@ -734,12 +736,92 @@ public:
         print.end_ctor();
     }
 
+    // The opaque value that stands for the exception object in the
+    // initializer of the variable of a handler
+    // (`Sema::BuildExceptionDeclaration`). It has no source expression,
+    // unlike the opaque value of <<a ?: b>>.
+    static const OpaqueValueExpr *exceptionObject(const Stmt *s) {
+        if (!s)
+            return nullptr;
+        if (auto ove = dyn_cast<OpaqueValueExpr>(s))
+            return ove->getSourceExpr() ? nullptr : ove;
+        for (auto c : s->children())
+            if (auto ove = exceptionObject(c))
+                return ove;
+        return nullptr;
+    }
+
+    // A handler prints as [Hcatch x ty init body], or as [Hcatch_all body]
+    // for <<catch (...)>>.
+    // - [x] is [None] for an exception-declaration without a name.
+    // - [ty] is the declared type (a reference type for a handler that binds
+    //   a reference).
+    // - [init] is the initializer of a variable of class type: the call of
+    //   a constructor on an opaque value for the exception object, which
+    //   prints as [Eopaque_ref 0]. Clang's AST has it only if the
+    //   constructor is not trivial; [HandlerVariableInit] has the others.
+    void printHandler(const CXXCatchStmt *handler, CoqPrinter &print,
+                      ClangPrinter &cprint) {
+        auto var = handler->getExceptionDecl();
+        if (!var) {
+            guard::ctor _(print, "Hcatch_all");
+            cprint.printStmt(print, handler->getHandlerBlock());
+            return;
+        }
+        guard::ctor _(print, "Hcatch");
+        if (var->getIdentifier()) {
+            guard::some some(print, false);
+            print.str(var->getName());
+        } else {
+            print.none();
+        }
+        print.output() << fmt::nbsp;
+        cprint.printVarType(print, *var) << fmt::nbsp;
+        if (auto init = HandlerVariableInit(*var)) {
+            OpaqueNames names;
+            if (auto ove = exceptionObject(init))
+                names.fresh(ove);
+            guard::some some(print);
+            cprint.printExprAt(print, init, var->getType(), names);
+        } else {
+            print.none();
+        }
+        print.output() << fmt::nbsp;
+        // See [declaresCleanupVar].
+        if (var->hasAttr<CleanupAttr>()) {
+            cprint.error_prefix(logging::unsupported(), loc::of(handler))
+                << "warning: unsupported cleanup attribute\n";
+            guard::ctor _{print, "Sunsupported"};
+            print.str("variable with a cleanup attribute");
+            return;
+        }
+        cprint.printStmt(print, handler->getHandlerBlock());
+    }
+
+    // <<try body handlers>> prints as [Stry fn_try body handlers]. cpp2v
+    // prints the handlers and gives them no meaning: the rule of the
+    // statement in the program logic ([wp_try]) decides. [fn_try] says that
+    // the statement is a function-try-block: Clang has no flag for that, the
+    // statement is then the body of its function.
     void VisitCXXTryStmt(const CXXTryStmt *stmt, CoqPrinter &print,
                          ClangPrinter &cprint, ASTContext &) {
-        // Under BRiCk's non-throwing semantics (where throw expressions have
-        // no WP rule), a verified try-block never throws, so the catch
-        // handlers are unreachable and lowering to the try-block is sound.
-        cprint.printStmt(print, stmt->getTryBlock());
+        auto fd = cprint.getFunction();
+        const bool fn_try =
+            fd && fd->doesThisDeclarationHaveABody() && fd->getBody() == stmt;
+        guard::ctor _(print, "Stry");
+        print.output() << fmt::BOOL(fn_try) << fmt::nbsp;
+        {
+            // The handlers are outside the try-block.
+            auto saved = cprint.innermostTryBlock;
+            cprint.innermostTryBlock = stmt->getTryBlock();
+            cprint.printStmt(print, stmt->getTryBlock()) << fmt::nbsp;
+            cprint.innermostTryBlock = saved;
+        }
+        guard::list handlers(print);
+        for (unsigned i = 0; i < stmt->getNumHandlers(); ++i) {
+            printHandler(stmt->getHandler(i), print, cprint);
+            print.cons();
+        }
     }
 };
 

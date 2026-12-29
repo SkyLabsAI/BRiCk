@@ -79,6 +79,8 @@ long known_builtin(long x) { return __builtin_expect(x, 0); }
 int flat_switch(int x) { switch (x) { case 0: return 1; default: return 0; } }
 int nested_case(int x) { switch (x) { case 0: { case 1: return 1; } default: return 0; } }
 int case_after_decl(int x) { switch (x) { case 0: int y; y = 1; return y; case 1: return 1; } return 0; }
+int with_try(int x) { try { return x; } catch (...) { return 0; } }
+void with_throw() { throw 1; }
 }}.
 
 Eval vm_compute in supported.report.run source
@@ -93,7 +95,7 @@ Eval vm_compute in supported.report.run source
   ; "volatile_local()"; "dyn(Base*)"; "same_type(Base&, Base&)"; "inline_asm()"; "cas_ptr(int**, int**, int*)"
   ; "cas_int(int*, int*, int)"; "overloaded(int)"; "overloaded(long)"
   ; "unknown_builtin(unsigned int)"; "known_builtin(long)"; "flat_switch(int)"
-  ; "nested_case(int)"; "case_after_decl(int)"
+  ; "nested_case(int)"; "case_after_decl(int)"; "with_try(int)"; "with_throw()"
   ; "Anon::Anon()"; "Bits"; "HasBits"; "Node"; "U"; "missing()" ]%pstring.
 
 (** [all] reports on every non-template entity, without resolving names. *)
@@ -118,6 +120,12 @@ Search UNSUPPORTED.
 Search Sasm -"_ind" -"_rec" -"_rect" -"_sind".
 Search Clvaluebitcast -"_ind" -"_rec" -"_rect" -"_sind".
 Search Cunsupported -"_ind" -"_rec" -"_rect" -"_sind".
+
+(** Exceptions: no rule for [throw]. The only rule for [try], [wp_try], runs
+    the try-block and not the handlers. *)
+Search Ethrow -"_ind" -"_rec" -"_rect" -"_sind".
+Search Erethrow -"_ind" -"_rec" -"_rect" -"_sind".
+Search Stry -"_ind" -"_rec" -"_rect" -"_sind".
 
 (** Nothing establishes [static_initialized], which static locals need. *)
 Search static_initialized.

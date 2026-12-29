@@ -45,6 +45,7 @@ Fixpoint no_case (s : Stmt) : bool :=
   | Sasm _ _ _ _ _ => true
   | Slabeled _ s => no_case s
   | Sgoto _ => true
+  | Stry _ b hs => no_case b && forallb (fun h => no_case (Handler.body h)) hs
   | Sunsupported _ => false
   end.
 

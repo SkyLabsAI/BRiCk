@@ -561,6 +561,21 @@ Module new_form.
 End new_form.
 #[global] Instance new_form_compare : Compare new_form := new_form.compare.
 
+Module new_cleanup.
+  Export preliminary.new_cleanup.
+
+  Section compare.
+    Context {obj_name type : Set}.
+    Context (compareON : obj_name -> obj_name -> comparison).
+    Context (compareT : type -> type -> comparison).
+
+    Definition compare (a b : t obj_name type) : comparison :=
+      compare_lex (prod.compare compareON compareT a.(fn) b.(fn)) $ fun _ =>
+      compare_lex (Bool.compare a.(pass_size) b.(pass_size)) $ fun _ =>
+      Bool.compare a.(pass_align) b.(pass_align).
+  End compare.
+End new_cleanup.
+
 Module function_type.
 
   Definition compare {type : Set} (compareT : type -> type -> comparison)
@@ -1789,6 +1804,7 @@ Module Expr.
       box_Enew_3 : type;
       box_Enew_4 : option Expr;
       box_Enew_5 : option Expr;
+      box_Enew_6 : option (new_cleanup.t name type);
     }.
     Definition box_Enew_compare (b1 b2 : box_Enew) : comparison :=
       compare_lex (prod.compare compareN compareT b1.(box_Enew_0) b2.(box_Enew_0)) $ fun _ =>
@@ -1796,7 +1812,8 @@ Module Expr.
       compare_lex (new_form.compare b1.(box_Enew_2) b2.(box_Enew_2)) $ fun _ =>
       compare_lex (compareT b1.(box_Enew_3) b2.(box_Enew_3)) $ fun _ =>
       compare_lex (option.compare compareE b1.(box_Enew_4) b2.(box_Enew_4)) $ fun _ =>
-      option.compare compareE b1.(box_Enew_5) b2.(box_Enew_5).
+      compare_lex (option.compare compareE b1.(box_Enew_5) b2.(box_Enew_5)) $ fun _ =>
+      option.compare (new_cleanup.compare compareN compareT) b1.(box_Enew_6) b2.(box_Enew_6).
 
     Record box_Edelete : Set := Box_Edelete {
       box_Edelete_0 : bool;
@@ -1871,6 +1888,16 @@ Module Expr.
     Definition box_Eunsupported_compare (b1 b2 : box_Eunsupported) : comparison :=
       compare_lex (PrimString.compare b1.(box_Eunsupported_0) b2.(box_Eunsupported_0)) $ fun _ =>
       compareT b1.(box_Eunsupported_1) b2.(box_Eunsupported_1).
+
+    Record box_Ethrow : Set := Box_Ethrow {
+      box_Ethrow_0 : type;
+      box_Ethrow_1 : option localname;
+      box_Ethrow_2 : Expr;
+    }.
+    Definition box_Ethrow_compare (b1 b2 : box_Ethrow) : comparison :=
+      compare_lex (compareT b1.(box_Ethrow_0) b2.(box_Ethrow_0)) $ fun _ =>
+      compare_lex (option.compare PrimString.compare b1.(box_Ethrow_1) b2.(box_Ethrow_1)) $ fun _ =>
+      compareE b1.(box_Ethrow_2) b2.(box_Ethrow_2).
 
     Record box_Estmt : Set := Box_Estmt {
       box_Estmt_0 : Stmt;
@@ -1948,7 +1975,7 @@ Module Expr.
       | Einitlist _ _ _ => 45
       | Einitlist_union _ _ _ => 60
       | Einitlist_std _ _ => 68
-      | Enew _ _ _ _ _ _ => 46
+      | Enew _ _ _ _ _ _ _ => 46
       | Edelete _ _ _ _ _ => 47
       | Eandclean _ => 48
       | Ematerialize_temp _ _ => 49
@@ -1960,6 +1987,8 @@ Module Expr.
       | Eopaque_ref _ _ => 55
       | Eglobal_member _ _ => 56
       | Eunsupported _ _ => 57
+      | Ethrow _ _ _ => 81
+      | Erethrow => 82
       | Estmt _ _ => 58
       | Efloat _ _ => 63
       end.
@@ -2016,6 +2045,8 @@ Module Expr.
       | 55 => box_Eopaque_ref
       | 56 => box_Eglobal
       | 58 => box_Estmt
+      | 81 => box_Ethrow
+      | 82 => unit
       | 59 => box_Eexplicit_cast
       | 60 => box_Einitlist_union
       | 61 => box_Elambda
@@ -2105,7 +2136,7 @@ Module Expr.
       | Einitlist es i t => Box_Einitlist es i t
       | Einitlist_union es i t => Box_Einitlist_union es i t
       | Einitlist_std e t => Box_Einitlist_std e t
-      | Enew fn es a ty sz i => Box_Enew fn es a ty sz i
+      | Enew fn es a ty sz i c => Box_Enew fn es a ty sz i c
       | Edelete a g fn e t => Box_Edelete a g fn e t
       | Eandclean e => e
       | Ematerialize_temp e vc => Box_Ematerialize_temp e vc
@@ -2117,6 +2148,8 @@ Module Expr.
       | Earrayloop_index c t => Box_Echar c t
       | Eopaque_ref n t => Box_Eopaque_ref n t
       | Eunsupported msg t => Box_Eunsupported msg t
+      | Ethrow t x e => Box_Ethrow t x e
+      | Erethrow => ()
       end.
     Definition compare_data (t : positive) : car t -> car t -> comparison :=
       match t as t return car t -> car t -> comparison with
@@ -2171,6 +2204,8 @@ Module Expr.
       | 55 => box_Eopaque_ref_compare
       | 56 => box_Eglobal_compare
       | 58 => box_Estmt_compare
+      | 81 => box_Ethrow_compare
+      | 82 => fun _ _ => Eq
       | 59 => box_Eexplicit_cast_compare
       | 60 => box_Einitlist_union_compare
       | 61 => box_Elambda_compare
@@ -2279,7 +2314,7 @@ Module Expr.
       | Einitlist_union es i t => COMP (Einitlist_union es i t)
       | Einitlist_std e t => COMP (Einitlist_std e t)
 
-      | Enew fn es a ty sz i => COMP (Enew fn es a ty sz i)
+      | Enew fn es a ty sz i c => COMP (Enew fn es a ty sz i c)
       | Edelete a g fn e t => COMP (Edelete a g fn e t)
       | Eandclean e => COMP (Eandclean e)
       | Ematerialize_temp e vc => COMP (Ematerialize_temp e vc)
@@ -2292,6 +2327,8 @@ Module Expr.
 
       | Eopaque_ref n t => COMP (Eopaque_ref n t)
       | Eunsupported msg t => COMP (Eunsupported msg t)
+      | Ethrow t x e => COMP (Ethrow t x e)
+      | Erethrow => compare_tag (Reduce (tag Erethrow))
       | Estmt s t => compare_ctor (Reduce (tag $ Estmt s t)) (fun _ => Reduce (data $ Estmt s t))
       end.
   End compare_body.
@@ -2423,6 +2460,22 @@ Module Stmt.
       {| _car := _
       ; _compare := compareS |}.
 
+    (** [Hcatch] is less than [Hcatch_all]. *)
+    Definition Handler_compare (h1 h2 : Handler) : comparison :=
+      match h1 , h2 with
+      | Hcatch x1 t1 i1 s1 , Hcatch x2 t2 i2 s2 =>
+          compare_lex (option.compare PrimString.compare x1 x2) $ fun _ =>
+          compare_lex (compareT t1 t2) $ fun _ =>
+          compare_lex (option.compare compareE i1 i2) $ fun _ =>
+          compareS s1 s2
+      | Hcatch _ _ _ _ , Hcatch_all _ => Lt
+      | Hcatch_all _ , Hcatch _ _ _ _ => Gt
+      | Hcatch_all s1 , Hcatch_all s2 => compareS s1 s2
+      end.
+    #[local] Canonical Handler_comparator :=
+      {| _car := Handler
+      ; _compare := Handler_compare |}.
+
     Definition tag (s : Stmt) : positive :=
       match s with
       | Sseq _ => 1
@@ -2444,6 +2497,7 @@ Module Stmt.
       | Sasm _ _ _ _ _ => 15
       | Slabeled _ _ => 16
       | Sgoto _ => 17
+      | Stry _ _ _ => 21
       | Sunsupported _ => 18
       end.
     Definition car (k : positive) : Set :=
@@ -2467,6 +2521,7 @@ Module Stmt.
       | 15 => PrimString.string * bool * list (ident * Expr) * list (ident * Expr) * list ident
       | 16 => ident * Stmt
       | 17 => ident
+      | 21 => bool * Stmt * list Handler
       | _ => PrimString.string
       end.
     Definition data (s : Stmt) : car (tag s) :=
@@ -2490,6 +2545,7 @@ Module Stmt.
       | Sasm a b c d e => (a,b,c,d,e)
       | Slabeled a b => (a,b)
       | Sgoto a => a
+      | Stry a b c => (a,b,c)
       | Sunsupported a => a
       end.
 
@@ -2514,6 +2570,7 @@ Module Stmt.
       | 17 => _compare
       | 19 => _compare
       | 20 => _compare
+      | 21 => _compare
       | _ => _compare
       end.
 
@@ -2539,6 +2596,7 @@ Module Stmt.
       | Sasm a b c d e => compare_ctor (Sasm a b c d e)
       | Slabeled a b => compare_ctor (Slabeled a b)
       | Sgoto a => compare_ctor (Sgoto a)
+      | Stry a b c => compare_ctor (Stry a b c)
       | Sunsupported a => compare_ctor (Sunsupported a)
       end.
 
@@ -2573,7 +2631,7 @@ Section compare.
     BindingDecl.compare_body compareT compareE bd
 
   with compareS (s : Stmt) {struct s} : Stmt -> comparison :=
-    Stmt.compare_body compareE compareVD compareS s
+    Stmt.compare_body compareT compareE compareVD compareS s
 
   with compareC (s : Cast) {struct s} : Cast -> comparison :=
     Cast.compare_body compareT s

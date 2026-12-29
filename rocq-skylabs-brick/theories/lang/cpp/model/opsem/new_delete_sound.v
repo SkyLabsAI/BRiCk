@@ -190,10 +190,10 @@ Section with_cpp.
 
   Lemma wp_operand_new : RULE (@E__newdelete.wp_operand_new).
   Proof.
-    intros ρ tu oinit new_fn pa new_args aty Q targs nfty Htargs sz al Hsz Hal.
+    intros ρ tu oinit cleanup new_fn pa new_args aty Q targs nfty Htargs sz al Hsz Hal.
     rewrite wp_operand_unseal. iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     set es := new_implicits tu.(abi) pa sz al ++ new_args.
-    have Hp : plan σ (Feval VCo tu' ρ (Enew new_fn new_args (new_form.Allocating pa) aty None oinit), K) =
+    have Hp : plan σ (Feval VCo tu' ρ (Enew new_fn new_args (new_form.Allocating pa) aty None oinit cleanup), K) =
               plan_new σ tu' ρ new_fn new_args pa aty oinit K by reflexivity.
     rewrite /plan_new Hsz Hal -(abi_compat _ _ Hsub) in Hp.
     destruct (scalar_type aty) as [[ty c]|] eqn:Hs; last by iApply mwp_loop.
@@ -218,10 +218,10 @@ Section with_cpp.
 
   Lemma wp_operand_non_allocating_new : RULE (@E__newdelete.wp_operand_non_allocating_new).
   Proof.
-    intros ρ tu oinit new_fn storage_expr aty Q nfty Hargs.
+    intros ρ tu oinit cleanup new_fn storage_expr aty Q nfty Hargs.
     rewrite wp_operand_unseal. iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     iDestruct "H" as (sz al Hsz Hal) "H".
-    have Hp : plan σ (Feval VCo tu' ρ (Enew new_fn [storage_expr] new_form.NonAllocating aty None oinit), K) =
+    have Hp : plan σ (Feval VCo tu' ρ (Enew new_fn [storage_expr] new_form.NonAllocating aty None oinit cleanup), K) =
               plan_new σ tu' ρ new_fn [storage_expr] false aty oinit K by reflexivity.
     rewrite /plan_new Hsz Hal -(abi_compat _ _ Hsub) in Hp.
     destruct (scalar_type aty) as [[ty c]|] eqn:Hs; last by iApply mwp_loop.

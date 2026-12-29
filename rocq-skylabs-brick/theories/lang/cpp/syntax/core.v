@@ -424,8 +424,8 @@ of an expression is a bit-field (<https://eel.is/c++draft/expr.cond#5>,
 - [Ebf_comma], [Ebf_if], [Ebf_assign], [Ebf_assign_op], [Ebf_preinc] and
   [Ebf_predec] are [Ecomma], [Eif], [Eassign], [Eassign_op], [Epreinc] and
   [Epredec] when their result is a bit-field glvalue;
-- [Ebf_glvalue e] is an arm [e] of an [Ebf_if] that is an ordinary glvalue;
-  it occurs nowhere else;
+- [Ebf_glvalue e] is an arm [e] of an [Ebf_if] that is an ordinary glvalue
+  or a throw-expression; it occurs nowhere else;
 - [Ebf_andclean e] is [Eandclean e], the cleanup of the temporaries of a
   full-expression, when [e] is a bit-field glvalue;
 - [Ebf_postinc] and [Ebf_postdec] are [Epostinc] and [Epostdec] on a
@@ -508,8 +508,14 @@ The expression is always a prvalue of class type, so it is consumed by
 *)
 | Einitlist_std (backing : Expr) (t : type)
 
+(* [cleanup] is the deallocation function that Clang selected for the case
+   that the initialization exits by an exception (see [new_cleanup.t]). The
+   new-expression calls it then, if [abi.unwind] is [true]. [cleanup] is
+   [None] if the lookup of Clang finds no such function; then the storage
+   is not freed (<https://eel.is/c++draft/expr.new#27>). *)
 | Enew (new_fn : name * type) (new_args : list Expr) (pass_align : new_form)
   (alloc_ty : type) (array_size : option Expr) (init : option Expr)
+  (cleanup : option (new_cleanup.t name type))
 (* [is_global] is [true] for <<::delete>>, which looks up the deallocation
    function only in the global scope (<https://eel.is/c++draft/expr.delete#8>).
    [del_fn] alone cannot tell: for <<delete p>> where <<p>>'s static type has
@@ -541,6 +547,44 @@ The expression is always a prvalue of class type, so it is consumed by
 | Earrayloop_init (oname : N) (src : Expr) (level : N) (length : N) (init : Expr) (t : type)
 | Earrayloop_index (level : N) (t : type)
 | Eopaque_ref (name : N) (t : type)
+(**
+[Ethrow ty elide init] is the throw-expression <<throw e>> ([expr.throw],
+<https://eel.is/c++draft/expr.throw#2>). The expression is a prvalue of
+type <<void>>.
+
+- [ty] is the type of the exception object: the type of the operand after
+  the array-to-pointer and function-to-pointer conversions, without
+  top-level cv-qualifiers.
+- [init] is the initializer of the exception object: the operand with the
+  conversions that copy-initialize an object of type [ty] from it. For a
+  class type, [init] is the call of the constructor that Clang selected
+  for the copy or move, or the operand itself if the operand is a prvalue of
+  type [ty]. [init] is a prvalue of type [ty], as the initializer of a
+  variable of type [ty] is.
+- [elide] is [Some x] if the operand is the name of the automatic variable
+  [x] and an implementation can omit the copy or move, and construct [x]
+  directly into the exception object
+  (<https://eel.is/c++draft/class.copy.elision#1.2>). Then [init] is the
+  call of the constructor that an implementation can omit.
+
+The storage of the exception object is allocated in an unspecified way
+(<https://eel.is/c++draft/except.throw#4>). The alignment of that storage
+is a property of the ABI, and the syntax does not have it. [ty] has no
+alignment from a typedef.
+
+[Erethrow] is <<throw;>>, which throws the currently handled exception
+again (<https://eel.is/c++draft/expr.throw#3>).
+
+In a template, the operand of [Ethrow] can be type-dependent. Then [init]
+is the operand without the initialization, and [ty] comes from the type of
+the operand as above: for an operand of type [T[3]], it is
+[Tdecay_type (Tarray T 3) (Tptr T)].
+
+These expressions have no semantics: no rule of the program logic applies
+to them, and [supported.v] reports them as unsupported.
+*)
+| Ethrow (ty : type) (elide : option localname) (init : Expr)
+| Erethrow
 | Eunsupported (s : PrimString.string) (t : type)
 
 with Stmt : Set :=
@@ -586,6 +630,34 @@ with Stmt : Set :=
 
 | Slabeled (_ : ident) (_ : Stmt)
 | Sgoto (_ : ident)
+(**
+[Stry fn_try body handlers] is <<try body handler-seq>>
+(<https://eel.is/c++draft/except.pre>). An exception that the execution of
+[body] throws is given to the first handler of [handlers] that matches the
+type of the exception object (<https://eel.is/c++draft/except.handle#3>,
+<https://eel.is/c++draft/except.handle#4>). See [Handler_] for a handler.
+
+[fn_try] is [true] for a function-try-block, the form
+<<f() try { ... } catch (...) { ... }>> of a function body. Then the
+statement is the body of a function, and:
+
+- For a constructor or destructor, the handlers also apply to the
+  exceptions of the member initializers, and of the destruction of the
+  subobjects (<https://eel.is/c++draft/except.pre#4>). The initializers are
+  not in [body]: they are the initializer list of the constructor.
+- If control reaches the end of a handler of a constructor or destructor,
+  the currently handled exception is thrown again. For other functions,
+  control flows off the end of the function
+  (<https://eel.is/c++draft/except.handle#14>).
+
+cpp2v gives <<main>> an explicit <<return 0;>> after its body. The
+function-try-block of <<main>> is thus the first statement of a sequence.
+
+The program logic has no exceptions. Its rule [wp_try] (in
+[logic/stmt.v]) runs [body] and does not use [handlers], and
+[supported.v] reports the statement as partial.
+*)
+| Stry (fn_try : bool) (body : Stmt) (handlers : list (Handler_ type Expr Stmt))
 | Sunsupported (_ : PrimString.string)
 
 with VarDecl : Set :=
@@ -938,6 +1010,7 @@ Notation classname := name (only parsing).
 (** ** C++ with structured names *)
 Notation operator_impl := (operator_impl.t obj_name type).
 Notation MethodRef := (MethodRef_ obj_name functype Expr).
+Notation Handler := (Handler_ type Expr Stmt).
 
 Module field_name.
   Definition t := atomic_name.
@@ -1192,7 +1265,7 @@ with is_dependentE (e : Expr) : bool :=
   | Einitlist_union f oe t => option.existsb is_dependentE oe || is_dependentT t
   | Einitlist_std e t => is_dependentE e || is_dependentT t
 
-  | Enew p es _ t e1 e2 => is_dependentN p.1 || is_dependentT p.2 || existsb is_dependentE es || is_dependentT t || option.existsb is_dependentE e1 || option.existsb is_dependentE e2
+  | Enew p es _ t e1 e2 c => is_dependentN p.1 || is_dependentT p.2 || existsb is_dependentE es || is_dependentT t || option.existsb is_dependentE e1 || option.existsb is_dependentE e2 || option.existsb (new_cleanup.existsb is_dependentN is_dependentT) c
   | Edelete _ _ p e t => is_dependentN p || is_dependentE e || is_dependentT t
   | Eandclean e => is_dependentE e
   | Ematerialize_temp e _ => is_dependentE e
@@ -1203,6 +1276,8 @@ with is_dependentE (e : Expr) : bool :=
   | Earrayloop_init _ e1 _ _ e2 t => is_dependentE e1 || is_dependentE e2 || is_dependentT t
   | Earrayloop_index _ t => is_dependentT t
   | Eopaque_ref _ t => is_dependentT t
+  | Ethrow t _ e => is_dependentT t || is_dependentE e
+  | Erethrow => false
   | Eunsupported _ t => is_dependentT t
   end
 
@@ -1250,6 +1325,8 @@ with is_dependentS (s : Stmt) : bool :=
       List.existsb (is_dependentE ∘ snd) ins || List.existsb (is_dependentE ∘ snd) outs
   | Slabeled _ s => is_dependentS s
   | Sgoto _ => false
+  | Stry _ b hs =>
+      is_dependentS b || List.existsb (Handler.existsb is_dependentT is_dependentE is_dependentS) hs
   | Sunsupported _ => false
   end.
 
@@ -1390,7 +1467,7 @@ with has_unsupportedE (e : Expr) : bool :=
   | Einitlist_union f oe t => option.existsb has_unsupportedE oe || has_unsupportedT t
   | Einitlist_std e t => has_unsupportedE e || has_unsupportedT t
 
-  | Enew p es _ t e1 e2 => has_unsupportedN p.1 || has_unsupportedT p.2 || existsb has_unsupportedE es || has_unsupportedT t || option.existsb has_unsupportedE e1 || option.existsb has_unsupportedE e2
+  | Enew p es _ t e1 e2 c => has_unsupportedN p.1 || has_unsupportedT p.2 || existsb has_unsupportedE es || has_unsupportedT t || option.existsb has_unsupportedE e1 || option.existsb has_unsupportedE e2 || option.existsb (new_cleanup.existsb has_unsupportedN has_unsupportedT) c
   | Edelete _ _ p e t => has_unsupportedN p || has_unsupportedE e || has_unsupportedT t
   | Eandclean e => has_unsupportedE e
   | Ematerialize_temp e _ => has_unsupportedE e
@@ -1401,6 +1478,8 @@ with has_unsupportedE (e : Expr) : bool :=
   | Earrayloop_init _ e1 _ _ e2 t => has_unsupportedE e1 || has_unsupportedE e2 || has_unsupportedT t
   | Earrayloop_index _ t => has_unsupportedT t
   | Eopaque_ref _ t => has_unsupportedT t
+  | Ethrow t _ e => has_unsupportedT t || has_unsupportedE e
+  | Erethrow => false
   | Eunsupported _ _ => true
   end
 
@@ -1448,5 +1527,7 @@ with has_unsupportedS (s : Stmt) : bool :=
       List.existsb (has_unsupportedE ∘ snd) ins || List.existsb (has_unsupportedE ∘ snd) outs
   | Slabeled _ s => has_unsupportedS s
   | Sgoto _ => false
+  | Stry _ b hs =>
+      has_unsupportedS b || List.existsb (Handler.existsb has_unsupportedT has_unsupportedE has_unsupportedS) hs
   | Sunsupported _ => true
   end.

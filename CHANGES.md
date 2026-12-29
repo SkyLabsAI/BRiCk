@@ -39,6 +39,28 @@ copy of the object, and `cpp2v` prints `this` in the body of the lambda as the
 address of the field, `Eaddrof (Ecapture q field_name.CaptureThis cls ty)`.
 Before, it printed `Ecapture_this`, which reads a pointer from the field.
 
+2026.12.26: `cpp2v` prints exceptions. `throw e` is `Ethrow ty elide init`,
+`throw;` is `Erethrow`, and `try B catch ... H` is `Stry fn_try B handlers`,
+with a `Hcatch x ty init body` or a `Hcatch_all body` for each handler
+(`syntax/core.v`, `syntax/preliminary.v`). Before, `throw` was
+`Eunsupported "CXXThrowExpr"`, and a `try` block was printed as its try-block,
+without the handlers. `Ethrow` and `Erethrow` have no rule. The new rule
+`wp_try` (`logic/stmt.v`) gives `Stry` the meaning of its try-block, as
+before; `syntax/supported.v` reports such a statement as partial. Four more
+facts about exceptions are printed, and no rule uses them: `Enew` has a new
+last argument `cleanup`, the deallocation function that Clang selected for an
+exception in the initialization (`new_cleanup.t`); and `abi.t` has the new
+fields `exceptions` (the compiler accepts `throw` and `try`), `unwind` (the
+functions run the cleanup and the handlers of an exception) and
+`exn_alignment` (the alignment of the storage of an exception object).
+`-fno-exceptions` makes `exceptions` and `unwind` `false`. A new-expression
+that passes the alignment to a parameter that is not a `std::align_val_t`, for
+example a reference, is now `Eunsupported`: Clang passes the alignment as a
+value there. Terms and patterns
+with `Enew` or `abi.mkT` need the new arguments, and code that matches on all
+constructors of `Expr` or `Stmt` needs the new cases. Translation units
+compiled with and without `-fno-exceptions` now have different ABI records.
+
 2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
 defaulted copy/move operations, gives the bytes of the copied member the
 ownership `(mut_type m q).1`, as `union_defR` does: `cQp.c q` for a `const`

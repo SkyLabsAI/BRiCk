@@ -5,7 +5,7 @@ Require test.x64.
 
 Goal arm.source.(abi) =
   abi.mkT abi.Long32 int_rank.Iint int_rank.Iint int_rank.Iint
-    Unsigned Unsigned Little lang_version.Cpp17 true true 8.
+    Unsigned Unsigned Little lang_version.Cpp17 true true 8 true true 8.
 Proof. vm_compute; reflexivity. Qed.
 
 Goal int_rank.bytesN arm.source.(abi) int_rank.Ilong = 4%N.

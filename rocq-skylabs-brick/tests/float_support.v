@@ -371,7 +371,7 @@ Proof. vm_compute; reflexivity. Qed.
 
 Definition little_float_test_genv : genv :=
   {| genv_tu := empty_tu (abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
-                            Signed Signed Little lang_version.Cpp20 true true 16)
+                            Signed Signed Little lang_version.Cpp20 true true 16 true true 16)
    ; member_pointer_bitsize := bitsize.W64 |}.
 
 Example char32_to_float_uses_full_unsigned_range :

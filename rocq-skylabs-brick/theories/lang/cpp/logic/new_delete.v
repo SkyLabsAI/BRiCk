@@ -497,7 +497,7 @@ Ltac do_frame :=
            alignment that is different than the alignment of the object type?
          *)
         Axiom wp_operand_new :
-          forall (oinit : option Expr)
+          forall (oinit : option Expr) cleanup
             new_fn (pass_align : bool) new_args aty Q targs
             (nfty := normalize_type new_fn.2)
             (_ : (args_for <$> as_function nfty) = Some targs)
@@ -533,7 +533,7 @@ Ltac do_frame :=
                         *)
                         obj_ptr |-> new_token.R 1 (new_token.mk aty storage_ptr 0) -*
                         Q (Vptr obj_ptr) (free' >*> free)))
-        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty None oinit) Q.
+        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty None oinit cleanup) Q.
 
         (** The C++ standard distinguishes placement/non-allocating forms in
          *  <https://eel.is/c++draft/new.delete.placement#1>.
@@ -543,7 +543,7 @@ Ltac do_frame :=
          *  object.
          *)
         Axiom wp_operand_non_allocating_new :
-          forall (oinit : option Expr)
+          forall (oinit : option Expr) cleanup
             new_fn storage_expr aty Q
             (nfty := normalize_type new_fn.2)
             (_ : args_for <$> as_function nfty = Some ([abi.size_t_type tu.(abi); Tptr Tvoid], Ar_Definite)),
@@ -580,7 +580,7 @@ Ltac do_frame :=
                         *)
                         obj_ptr |-> new_token.R 1 (new_token.mk aty storage_ptr 0) -*
                         Q (Vptr obj_ptr) (free' >*> free))))
-        |-- wp_operand (Enew new_fn [storage_expr] new_form.NonAllocating aty None oinit) Q.
+        |-- wp_operand (Enew new_fn [storage_expr] new_form.NonAllocating aty None oinit cleanup) Q.
 
         (* A size such that if the requested allocation size is less than this, the C++
            abstract machine is guaranteed to be able to find a suitable overhead such
@@ -592,7 +592,7 @@ Ltac do_frame :=
         Parameter SIZE_MAX : N.
 
         Axiom wp_operand_array_new :
-          forall (array_size : Expr) (oinit : option Expr)
+          forall (array_size : Expr) (oinit : option Expr) cleanup
             new_fn (pass_align : bool) new_args aty Q targs
             (nfty := normalize_type new_fn.2)
             (_ : args_for <$> as_function nfty = Some targs),
@@ -662,9 +662,9 @@ Ltac do_frame :=
                               *)
                            obj_ptr |-> new_token.R 1 (new_token.mkBase array_ty storage_base overhead_sz) -*
                            Q (Vptr obj_ptr) (free'' >*> (free' >*> free)))))
-        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty (Some array_size) oinit) Q.
+        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty (Some array_size) oinit cleanup) Q.
         (** [wp_operand_array_new_abi] is the axiom [wp_operand_array_new] with the ABI from [GenvAbi]. *)
-        Lemma wp_operand_array_new_abi {info} {HA : GenvAbi σ info} : forall (array_size : Expr) (oinit : option Expr)
+        Lemma wp_operand_array_new_abi {info} {HA : GenvAbi σ info} : forall (array_size : Expr) (oinit : option Expr) cleanup
             new_fn (pass_align : bool) new_args aty Q targs
             (nfty := normalize_type new_fn.2)
             (_ : args_for <$> as_function nfty = Some targs),
@@ -702,7 +702,7 @@ Ltac do_frame :=
                            letI* free'' := wp_opt_initialize oinit array_ty obj_ptr in
                            obj_ptr |-> new_token.R 1 (new_token.mkBase array_ty storage_base overhead_sz) -*
                            Q (Vptr obj_ptr) (free'' >*> (free' >*> free)))))
-        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty (Some array_size) oinit) Q.
+        |-- wp_operand (Enew new_fn new_args (new_form.Allocating pass_align) aty (Some array_size) oinit cleanup) Q.
         Proof. destruct HA as [<-]. exact: wp_operand_array_new. Qed.
 
         (* We deliberately avoid giving a reasoning principle for array-placement <<new>> since

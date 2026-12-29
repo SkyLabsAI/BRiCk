@@ -497,7 +497,9 @@ Section with_monad.
             REF n <+> receiver ct obj <+>
             (if is_assign_op n && negb arrow then assigns obj else OK)
         end <+> expr obj <+> lst expr es
-    | Enew (n, t) es _ t1 oe1 oe2 =>
+    (* The deallocation function for an exception is not walked: no rule
+       uses it. *)
+    | Enew (n, t) es _ t1 oe1 oe2 _ =>
         REF n <+> name n <+> type t <+> lst expr es <+> type t1 <+> opt expr oe1 <+> opt expr oe2
     | Edelete _ _ n e t => REF n <+> name n <+> expr e <+> type t
     | Eexplicit_cast _ t e => type t <+> expr e
@@ -544,6 +546,9 @@ Section with_monad.
     | Earrayloop_init _ e _ _ e2 t => expr e <+> expr e2 <+> type t
     | Earrayloop_index _ t => type t
     | Eunsupported msg t => FAIL msg
+    (* No rule: exceptions have no semantics. *)
+    | Ethrow t _ e => FAIL "throw-expression" <+> dtor_of t <+> type t <+> expr e
+    | Erethrow => FAIL "throw-expression"
     end
 
   with stmt (s : Stmt) : M :=
@@ -571,6 +576,9 @@ Section with_monad.
     | Sattr _ s => stmt s
     | Slabeled _ s => stmt s
     | Sgoto _ => OK
+    (* [wp_try] uses only the try-block: the logic assumes that it does not
+       throw. The handlers are not walked: no proof reaches them. *)
+    | Stry _ b _ => PARTIAL "try: the handlers are not modelled" <+> stmt b
     | Sunsupported msg => FAIL msg
     end
 
@@ -628,6 +636,7 @@ Section with_monad.
     | Swhile _ _ b | Sdo b _ | Sattr _ b => stmt_labels b acc
     | Sfor os _ _ _ b | Sswitch os _ _ b => opt_labels os (stmt_labels b acc)
     | Slabeled l b => l :: stmt_labels b acc
+    | Stry _ b hs => stmt_labels b (foldr (fun h => stmt_labels (Handler.body h)) acc hs)
     | _ => acc
     end.
 
