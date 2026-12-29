@@ -85,7 +85,7 @@ void test() {
       UNRESOLVED_UNOP(--t);
       UNRESOLVED_UNOP(++t);
 
-      RESOLVED(+p, long long);
+      RESOLVED(+p, T*);
       UNRESOLVED_UNOP(+t);
       UNRESOLVED_UNOP(-t);
     }

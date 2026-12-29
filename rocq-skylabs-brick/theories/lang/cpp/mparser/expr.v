@@ -220,7 +220,7 @@ Module UnOp.
       | Rpredec , (Tptr _) => Epredec e t
       | Rpostinc , (Tptr _) => Epostinc e t
       | Rpostdec , (Tptr _) => Epostdec e t
-      | Runop Uplus , Tptr _ => Eunop Uplus e Tlonglong
+      | Runop Uplus , Tptr _ => Eunop Uplus e t
       | _ , _ =>
         if is_dependentT t then
           Eunresolved_unop op e

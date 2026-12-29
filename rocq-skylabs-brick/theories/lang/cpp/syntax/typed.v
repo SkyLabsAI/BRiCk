@@ -290,7 +290,11 @@ Module decltype.
 
       Definition of_unop (op : UnOp) (t : exprtype) : M decltype :=
         match op with
-        | Uminus | Uplus =>
+        | Uplus =>
+          (* also for pointers (https://www.eel.is/c++draft/expr.unary.op#7) *)
+          if t is Tptr _ then mret t
+          else if is_arithmetic t then mret t else mfail
+        | Uminus =>
           if is_arithmetic t then mret t else mfail (* TODO: check this *)
         | Unot => if is_arithmetic t then mret Tbool else mfail
         | Ubnot => if is_arithmetic t then mret t else mfail
