@@ -225,6 +225,12 @@ definitions directly:
 The proofs of `model/opsem` cover these rules. The incomplete machine
 (`machine.v`) now runs `goto` as the complete machine does; before, it looped.
 
+2026.12.28: `cpp2v` gives the right number to each `Eopaque_ref` when it prints
+one expression more than one time, for example the default argument `f() ?: 3` in
+`g() + g()`. Before, the second copy referred to the number of the first copy,
+which can be the number of an enclosing `Eif2`. The operands of `,`, `&&` and
+`||` do not start again with the number 0.
+
 2026.12.26: `cpp2v` names the closure field that holds a capture of `this` or
 of `*this` `field_name.CaptureThis` (`Nid ".this"`), the name that
 `Ecapture_this` reads. Before, the field had the name `Nid "this"`, and no

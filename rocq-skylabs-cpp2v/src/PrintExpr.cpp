@@ -1587,21 +1587,21 @@ public:
             if (cprint.discardedExpr == expr)
                 printDiscarded(expr->getRHS());
             else
-                cprint.printExpr(print, expr->getRHS());
+                cprint.printExpr(print, expr->getRHS(), names);
             print.end_ctor(); // no type information
             return;
         case BinaryOperatorKind::BO_LAnd:
             print.ctor("Eseqand");
-            cprint.printExpr(print, expr->getLHS());
+            cprint.printExpr(print, expr->getLHS(), names);
             print.output() << fmt::nbsp;
-            cprint.printExpr(print, expr->getRHS());
+            cprint.printExpr(print, expr->getRHS(), names);
             print.end_ctor(); // no type information
             return;
         case BinaryOperatorKind::BO_LOr:
             print.ctor("Eseqor");
-            cprint.printExpr(print, expr->getLHS());
+            cprint.printExpr(print, expr->getLHS(), names);
             print.output() << fmt::nbsp;
-            cprint.printExpr(print, expr->getRHS());
+            cprint.printExpr(print, expr->getRHS(), names);
             print.end_ctor(); // no type information
             return;
         case BinaryOperatorKind::BO_Assign:

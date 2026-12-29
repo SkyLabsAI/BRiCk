@@ -25,12 +25,14 @@ struct OpaqueNames {
     // We don't need to reuse names (it would be an optimization), so we don't
     // bother removing them from the `SmallVector`
     void free(const clang::OpaqueValueExpr *e) {}
+    // The latest index of [e]. One expression can be in the list more than one
+    // time: Clang shares the expression of a default argument (or of a default
+    // member initializer) between all its uses, and cpp2v prints it at each
+    // use. The latest index belongs to the use that is being printed.
     int find(const clang::OpaqueValueExpr *e) {
-        int result = 0;
-        for (auto i : indexes) {
-            if (i == e)
-                return result;
-            ++result;
+        for (int i = indexes.size() - 1; i >= 0; --i) {
+            if (indexes[i] == e)
+                return i;
         }
         return -1;
     }
