@@ -694,23 +694,46 @@ Module float_value.
   Lemma is_true_zero (ft : t) : is_true (zero ft) = false.
   Proof. by destruct ft. Qed.
 
-  Definition default_nan (ft : t) : { nan : car ft | is_nan _ _ nan = true } :=
-    match ft return { nan : car ft | is_nan _ _ nan = true } with
-    | Ffloat16 => exist _ (@B754_nan 11 16 false xH eq_refl) eq_refl
-    | Ffloat => exist _ (@B754_nan 24 128 false xH eq_refl) eq_refl
-    | Fdouble => exist _ (@B754_nan 53 1024 false xH eq_refl) eq_refl
-    | Flongdouble => exist _ (@B754_nan 64 16384 false xH eq_refl) eq_refl
-    | Ffloat128 => exist _ (@B754_nan 113 16384 false xH eq_refl) eq_refl
+  Definition is_nan {ft : t} (v : car ft) : bool :=
+    Binary.is_nan _ _ v.
+
+  (** A signaling NaN has a clear quiet bit, which is the most significant bit
+      of the payload (IEEE 754-2019 6.2.1). MIPS processors without IEEE 754-2008
+      NaNs give this bit the opposite meaning. The rules of the logic do not
+      depend on it.
+
+      An operation such as [+], [*] or a conversion that gets a signaling NaN
+      raises the invalid-operation exception, if the compiled program does this
+      operation: compilers can remove it, for example replace [x * 1] by [x].
+      Unary minus does not raise it. In the default floating-point environment,
+      the exception only sets a status flag. *)
+  Definition is_signaling_nan {ft : t} (v : car ft) : bool :=
+    match v with
+    | B754_nan _ _ _ pl _ => negb (Z.testbit (Zpos pl) (mw ft - 2)%Z)
+    | _ => false
+    end.
+
+  (** One quiet NaN of the format. It stands for "some NaN" in the functions
+      below: the rules of the logic do not say which NaN an operation gives
+      ([float_result] in [semantics/values.v]). *)
+  Definition default_nan (ft : t) : { nan : car ft | Binary.is_nan _ _ nan = true } :=
+    match ft return { nan : car ft | Binary.is_nan _ _ nan = true } with
+    | Ffloat16 => exist _ (@B754_nan 11 16 false (Reduce (2 ^ 9)%positive) eq_refl) eq_refl
+    | Ffloat => exist _ (@B754_nan 24 128 false (Reduce (2 ^ 22)%positive) eq_refl) eq_refl
+    | Fdouble => exist _ (@B754_nan 53 1024 false (Reduce (2 ^ 51)%positive) eq_refl) eq_refl
+    | Flongdouble => exist _ (@B754_nan 64 16384 false (Reduce (2 ^ 62)%positive) eq_refl) eq_refl
+    | Ffloat128 => exist _ (@B754_nan 113 16384 false (Reduce (2 ^ 111)%positive) eq_refl) eq_refl
     end.
 
   (** The negation of a NaN: only the sign changes. *)
-  Definition opp_nan {ft : t} (v : car ft) : { nan : car ft | is_nan _ _ nan = true } :=
+  Definition opp_nan {ft : t} (v : car ft) : { nan : car ft | Binary.is_nan _ _ nan = true } :=
     match v with
     | B754_nan _ _ s pl Hpl => exist _ (B754_nan _ _ (negb s) pl Hpl) eq_refl
     | _ => default_nan ft
     end.
 
-  Definition binop_nan {ft : t} (v1 v2 : car ft) : { nan : car ft | is_nan _ _ nan = true } :=
+  (** As [default_nan], this stands for "some NaN". *)
+  Definition binop_nan {ft : t} (v1 v2 : car ft) : { nan : car ft | Binary.is_nan _ _ nan = true } :=
     match v1, v2 with
     | B754_nan _ _ s pl Hpl, _ => exist _ (B754_nan _ _ s pl Hpl) eq_refl
     | _, B754_nan _ _ s pl Hpl => exist _ (B754_nan _ _ s pl Hpl) eq_refl
@@ -718,7 +741,8 @@ Module float_value.
     end.
 
   (** Unary minus changes the sign bit and nothing else, also for a NaN
-      (IEEE 754-2019 5.5.1, <<negate>>). *)
+      (IEEE 754-2019 5.5.1, <<negate>>). But the rules of the logic do not say
+      which NaN the program gives ([float_result] in [semantics/values.v]). *)
   Definition opp {ft : t} (v : car ft) : car ft :=
     Bopp _ _ opp_nan v.
 
@@ -931,6 +955,30 @@ Module float_value.
     by apply value_compare_zero_zero.
   Qed.
 
+  Lemma is_nan_normalize_with_mode m ft z e s :
+    is_nan (normalize_with_mode m ft z e s) = false.
+  Proof.
+    rewrite /is_nan /normalize_with_mode /binary_normalize is_nan_BSN2B'. done.
+  Qed.
+
+  (** An integer does not convert to a NaN. *)
+  Lemma is_nan_of_int ft z : is_nan (of_int ft z) = false.
+  Proof. apply is_nan_normalize_with_mode. Qed.
+
+  Lemma is_nan_opp {ft : t} (v : car ft) : is_nan (opp v) = is_nan v.
+  Proof. by destruct v. Qed.
+
+  (** Only a NaN converts to a NaN. *)
+  Lemma is_nan_cast from to (v : car from) v' :
+    cast from to v = Some v' -> is_nan v' = is_nan v.
+  Proof.
+    intros [= <-]. destruct v; rewrite ?is_nan_normalize_with_mode //.
+    by destruct to.
+  Qed.
+
+  Lemma is_nan_signaling {ft : t} (v : car ft) :
+    is_signaling_nan v = true -> is_nan v = true.
+  Proof. by destruct v. Qed.
 End float_value.
 
 (** * Expression Preliminaries *)

@@ -163,8 +163,6 @@ Axiom eval_plus_float : forall f a,
    promoted operand. For unsigned a, the value of -a is 2^b -a, where b
    is the number of bits after promotion.
    https://eel.is/c++draft/expr.unary.op#8
-   For a floating-point type the operator changes the sign bit and nothing
-   else, also for a NaN ([float_value.opp]).
  *)
 Axiom eval_minus_int : forall ty a c,
     has_type_prop (Vint a) ty ->
@@ -186,6 +184,8 @@ Lemma eval_minus_int_abi {info} {HA : GenvAbi σ info} : forall ty a c,
     has_type_prop (Vint c) ty ->
     eval_unop Uminus ty ty (Vint a) (Vint c).
 Proof. destruct HA as [<-]. exact: eval_minus_int. Qed.
+(** If the operand is a NaN, the bits of the result are not specified. This axiom
+    gives one NaN; [wp_operand_unop] adds the other ones with [float_result]. *)
 Axiom eval_minus_float : forall f a,
     eval_unop Uminus (Tfloat_ f) (Tfloat_ f)
       (Vfloat f a) (Vfloat f (float_value.opp a)).
@@ -231,6 +231,10 @@ Proof. destruct HA as [<-]. exact: eval_mul. Qed.
     (<https://eel.is/c++draft/expr.add#4>,
     <https://eel.is/c++draft/expr.mul#1>). The arithmetic operations are
     implemented by [float_value] using Flocq's binary IEEE operators.
+
+    If the result is a NaN, its bits are not specified. These axioms give one
+    NaN; the rules that use them ([wp_operand_binop], [wp_lval_bop_assign]) add
+    the other ones with [float_result].
  *)
 Let eval_float_op (bo : BinOp)
     (o : forall f, float_type.car f -> float_type.car f -> float_type.car f) : Prop :=

@@ -201,6 +201,32 @@ Section with_cpp.
       suff -> : b' = b by done.
       apply: m_truth_det; first exact: Hb'. by exists v.
   Qed.
+
+  (** The step of [KFany_nan]. *)
+  Lemma any_nan_sound ty v free K Φ :
+    has_type_prop v ty ->
+    ▷ (∀ v', [| float_result v v' |] -∗ [| has_type_prop v' ty |] -∗
+         WPm (Fret (Rval v' free), K) Φ)
+    ⊢ WPm (Fret (Rval v free), KFany_nan ty :: K) Φ.
+  Proof.
+    iIntros (Hv) "H". iApply mwp_pure; first done.
+    { exists (Fret (Rval v free), K), v. by split_and!. }
+    iIntros "!>" (c' (v' & (Hn & Hv') & ->)). by iApply "H".
+  Qed.
+
+  (** A NaN is not a pointer. *)
+  Lemma float_result_has_type ty v v' :
+    float_result v v' -> has_type_prop v' ty ->
+    nonptr_prim_type ty || is_ptr_type ty ->
+    has_type v ty ⊢ has_type v' ty.
+  Proof.
+    move=> [->|[ft [f [f' [-> [-> _]]]]]] Ht Hty; first done.
+    move: Hty => /Is_true_true /orb_true_iff [Hnp|Hptr].
+    { iIntros "_". iApply has_type_prop_has_type_noptr; first by apply Is_true_true. done. }
+    iIntros "_". iExFalso. iPureIntro.
+    move: Ht Hptr. rewrite has_type_prop_drop_qualifiers /is_ptr_type.
+    case: (drop_qualifiers ty) => // t. by rewrite has_type_prop_pointer => -[].
+  Qed.
 End with_cpp.
 
 (** ** Tactics *)

@@ -369,11 +369,49 @@ Example float_nan_opp :
   (f32_nan_payload_bits + 2 ^ 31)%Z.
 Proof. vm_compute; reflexivity. Qed.
 
-Example float_nan_payload_add_preserved :
-  float_value.to_bits
-    (float_value.add f32_nan_payload f32_one) =
-  f32_nan_payload_bits.
+#[local] Ltac solve_nan_result :=
+  right; do 3 eexists;
+  split_and!; [reflexivity|reflexivity|by vm_compute|by vm_compute].
+
+(** The bits of a NaN result are not specified: the results of [float_value.add]
+    and [float_value.sub] stand for each NaN, also with another sign and
+    payload. *)
+Example float_nan_add_any :
+  float_result
+    (Vfloat float_type.Ffloat (float_value.add f32_nan_payload f32_one))
+    (Vfloat float_type.Ffloat f32_nan).
+Proof. solve_nan_result. Qed.
+Example float_inf_sub_inf_any :
+  float_result
+    (Vfloat float_type.Ffloat (float_value.sub f32_inf f32_inf))
+    (Vfloat float_type.Ffloat (float_value.opp f32_nan_payload)).
+Proof. solve_nan_result. Qed.
+
+(** The numbers are the bits of the C++ values
+    <<std::numeric_limits<float>::quiet_NaN()>> and <<signaling_NaN()>>. *)
+Definition f32_snan : float_type.car float_type.Ffloat :=
+  float_value.of_bits float_type.Ffloat 0x7fa00000%Z.
+
+Example float_quiet_nan : float_value.to_bits f32_nan = 0x7fc00000%Z.
 Proof. vm_compute; reflexivity. Qed.
+Example float_quiet_nan_quiet : float_value.is_signaling_nan f32_nan = false.
+Proof. vm_compute; reflexivity. Qed.
+Example float_signaling_nan : float_value.is_signaling_nan f32_snan = true.
+Proof. vm_compute; reflexivity. Qed.
+
+(** An operation on a signalling NaN can give a quiet one, and also the converse:
+    compilers can remove two conversions (see [float_result]). *)
+Example float_signaling_nan_any :
+  float_result (Vfloat float_type.Ffloat f32_snan) (Vfloat float_type.Ffloat f32_nan) /\
+  float_result (Vfloat float_type.Ffloat f32_nan) (Vfloat float_type.Ffloat f32_snan).
+Proof. split; solve_nan_result. Qed.
+
+(** [float_result] is equality for the other values, also for the zeros. *)
+Example float_zero_not_neg_zero :
+  ~ float_result
+      (Vfloat float_type.Ffloat (float_value.zero float_type.Ffloat))
+      (Vfloat float_type.Ffloat (float_value.signed_zero float_type.Ffloat true)).
+Proof. move=> /float_result_Vfloat /= /(inj (Vfloat _)). done. Qed.
 
 Definition little_float_test_genv : genv :=
   {| genv_tu := empty_tu (abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong

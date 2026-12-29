@@ -274,6 +274,21 @@ Section conv_int.
     rewrite /conv_int.
     repeat (case_match; try tauto); intuition; try congruence.
   Qed.
+
+  Lemma conv_int_not_nan from to v v' :
+    conv_int tu from to v v' -> is_nan v' = false.
+  Proof using Hmod.
+    rewrite /conv_int. intros [Hty Hc].
+    apply has_type_prop_representation_type in Hty. move: Hty Hc.
+    destruct (representation_type tu from) => //=;
+      destruct (representation_type tu to) => //=;
+      repeat case_match => //; intros; subst => //.
+    - destruct_and!. subst.
+      by match goal with H : has_type_prop _ _ |- _ =>
+        apply has_int_type' in H as [(? & -> & _)|(? & -> & _)] end.
+    - by match goal with H : has_type_prop _ _ |- _ =>
+        apply has_type_prop_bool in H as [? ->] end.
+  Qed.
 End conv_int.
 
 (** Floating point conversions.
@@ -300,6 +315,11 @@ End conv_int.
     there is no defined
     truncated integer value, such as NaN or infinity; destination
     representability is checked by the [has_type_prop] side condition below.
+
+    The conversion of a NaN to a floating-point type gives a NaN whose bits are
+    not specified. [conv_float] gives one such NaN; the rules that use it
+    ([wp_operand_cast_float], [wp_lval_bop_assign]) add the other ones with
+    [float_result].
  *)
 Definition conv_float {σ : genv} (tu : translation_unit) (from to : type) (v v' : val) : Prop :=
   has_type_prop v from /\

@@ -233,7 +233,9 @@ Module Type Expr__bitfield
          bf_write (erase_qualifiers ty) lr rv (Q lr free))
       |-- wp_bitfield_glval (Ebf_assign l r ty) Q.
 
-    (** <<l op= r>>: compare [wp_lval_bop_assign]. *)
+    (** <<l op= r>>: compare [wp_lval_bop_assign]. A bit-field is not of a
+        floating-point type, thus the stored value is not a NaN and this rule
+        does not need [float_result]. *)
     Axiom wp_bitfield_glval_bop_assign : forall ty o oo l r Q,
         to_operator_equal o = Some oo ->
         match convert_type_op tu o (type_of l) (type_of r) with

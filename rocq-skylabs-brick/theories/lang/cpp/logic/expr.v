@@ -1428,13 +1428,16 @@ Module Type EXPR_RULES
 
     (** "pure" unary operators on primitives, e.g. `-`, `!`, etc.
 
-        NOTE this rule assumes that [eval_unop] is deterministic.
+        NOTE this rule assumes that [eval_unop] is deterministic, but for the
+        bits of a NaN: the prover gives one result [v'], and the postcondition
+        must hold for each value [v''] that the program can give then
+        ([float_result]).
      *)
     Axiom wp_operand_unop : forall o e ty Q,
         wp_operand e (fun v free => (* todo: rval? *)
           Exists v',
           [| eval_unop tu o (drop_qualifiers (type_of e)) (drop_qualifiers ty) v v' |] **
-          Q v' free)
+          Forall v'', [| float_result v' v'' |] -* Q v'' free)
         |-- wp_operand (Eunop o e ty) Q.
 
     (** `++e`
@@ -1462,7 +1465,10 @@ Module Type EXPR_RULES
         post_op Bsub ty e Q |-- wp_operand (Epostdec e ty) Q.
 
     (** * Binary Operators *)
-    (* NOTE the following axioms assume that [eval_binop] is deterministic *)
+    (* NOTE the following axioms assume that [eval_binop] is deterministic, but
+       for the bits of a NaN: the prover gives one result [v'], and the
+       postcondition must hold for each value [v''] that the program can give
+       then ([float_result]). *)
     Axiom wp_operand_binop : forall o oo e1 e2 ty Q,
         to_operator o = Some oo ->
         (let ooe := evaluation_order.order_of (language_version tu) oo in
@@ -1471,7 +1477,7 @@ Module Type EXPR_RULES
             (eval_binop tu o
                 (drop_qualifiers (type_of e1)) (drop_qualifiers (type_of e2))
                 (drop_qualifiers ty) v1 v2 v' ** True) //\\
-            Q v' free)
+            Forall v'', [| float_result v' v'' |] -* Q v'' free)
         |-- wp_operand (Ebinop o e1 e2 ty) Q.
 
     Axiom wp_init_binop_spaceship : forall e1 e2 ty (addr : ptr) Q,
@@ -1508,7 +1514,12 @@ Module Type EXPR_RULES
 
     (** The computation of a compound assignment to an under-aligned object
         ([Trealigned n t]) happens at its underlying type [t] ([unrealign_head]);
-        the object is accessed at its own type. *)
+        the object is accessed at its own type.
+
+        Each conversion, and the operation, can give a NaN whose bits are not
+        specified. Each later one that has a floating-point result then gives a
+        NaN too. Thus it is sufficient to use [float_result] for the stored
+        value. *)
     Axiom wp_lval_bop_assign : forall ty o oo l r Q,
             to_operator_equal o = Some oo ->
             match convert_type_op tu o (unrealign_head (type_of l)) (type_of r) with
@@ -1522,8 +1533,9 @@ Module Type EXPR_RULES
                       eval_binop tu o tl tr resultT clv rv resv **
                         (* convert the value back to the target type so it can be stored *)
                         [| convert tu resultT (unrealign_head ty) resv storedv |] ** True) //\\
-                    (la |-> primR (erase_qualifiers ty) 1$m lv **
-                      (la |-> primR (erase_qualifiers ty) 1$m storedv -* Q la free))
+                    (Forall storedv', [| float_result storedv storedv' |] -*
+                     la |-> primR (erase_qualifiers ty) 1$m lv **
+                      (la |-> primR (erase_qualifiers ty) 1$m storedv' -* Q la free))
             | _ => False%I
             end
         |-- wp_lval (Eassign_op o l r ty) Q.
@@ -1740,9 +1752,12 @@ Module Type EXPR_RULES
            Exists v', [| conv_float tu (type_of e) t v v' |] ** Q v' free)
         |-- wp_operand (Ecast (Cint2float t) e) Q.
 
+    (** The bits of the result are not specified if [v] is a NaN
+        ([float_result]). *)
     Axiom wp_operand_cast_float : forall e t Q,
         wp_operand e (fun v free =>
-           Exists v', [| conv_float tu (type_of e) t v v' |] ** Q v' free)
+           Exists v', [| conv_float tu (type_of e) t v v' |] **
+           Forall v'', [| float_result v' v'' |] -* Q v'' free)
         |-- wp_operand (Ecast (Cfloat t) e) Q.
 
     Axiom wp_operand_cast_null : forall e ty Q,

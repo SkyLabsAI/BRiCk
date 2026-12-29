@@ -826,6 +826,8 @@ Inductive frame : Type :=
 | KFptr2bool
 | KFintegral (tu : translation_unit) (from to : type)
 | KFfloat (tu : translation_unit) (from to : type)
+| KFany_nan (ty : type)
+    (* ^ the bits of a NaN of type [ty] are not fully specified ([m_any_nan]) *)
 | KFconst (v : val)
 | KFoffset (off : offset)
   (* ^^ a pointer to a base or a derived class; the null pointer stays null *)
@@ -2061,6 +2063,11 @@ Section with_mem.
     exists v, val_related (σ:=σ) from v w /\
       conv_float (σ:=σ) tu from to v v' /\ enum_conv_ok tu to to v'.
 
+  (** Where [float_value] computes [v_computed], the program can give
+      [v_returned], of type [ty]: see [float_result] in [semantics/values.v]. *)
+  Definition m_any_nan (σ : genv) (ty : type) (v_computed v_returned : val) : Prop :=
+    float_result v_computed v_returned /\ has_type_prop (σ:=σ) v_returned ty.
+
   (** An arithmetic conversion ([convert] in [semantics/cast.v]). *)
   Definition m_convert (σ : genv) (tu : translation_unit) (from to : type)
       (w v' : val) : Prop :=
@@ -3060,8 +3067,10 @@ Section with_mem.
       | Ecast Cptr2bool e => Atau (Feval VCo tu ρ e, KFptr2bool :: K)
       | Ecast (Cintegral t) e => Atau (Feval VCo tu ρ e, KFintegral tu (type_of e) t :: K)
       | Ecast Cfloat2bool e => Atau (Feval VCo tu ρ e, KFfloat tu (type_of e) Tbool :: K)
-      | Ecast (Cfloat2int t) e | Ecast (Cint2float t) e | Ecast (Cfloat t) e =>
+      | Ecast (Cfloat2int t) e | Ecast (Cint2float t) e =>
           Atau (Feval VCo tu ρ e, KFfloat tu (type_of e) t :: K)
+      | Ecast (Cfloat t) e =>
+          Atau (Feval VCo tu ρ e, KFfloat tu (type_of e) t :: KFany_nan t :: K)
       | Ecast (Cnull2ptr _) e => Atau (Fdiscard tu ρ e, KFconst (Vptr nullptr) :: K)
       | Ecast (Cnull2memberptr (Tmember_pointer (Tnamed cls) _)) e =>
           Atau (Fdiscard tu ρ e, KFconst (Vmember_ptr cls None) :: K)
@@ -4587,7 +4596,8 @@ Section with_mem.
       match o , r1 , r2 with
       | Obinop tu o t1 t2 t , Rval w1 _ , Rval w2 _ =>
           Amem (fun m c' => exists v',
-            m_binop σ m tu o t1 t2 t w1 w2 v' /\ c' = (Fret (Rval v' free), K))
+            m_binop σ m tu o t1 t2 t w1 w2 v' /\
+            c' = (Fret (Rval v' free), KFany_nan t :: K))
       | Oassign ty , Rloc p _ , Rval w _ =>
           match scalar_type ty with
           | Some (ty, _) => Astore ty false p w (Fret (Rloc p free), K)
@@ -4598,7 +4608,8 @@ Section with_mem.
           Aload sty p (fun w1 =>
             if init_checked sty && bool_decide (w1 = Vundef) then (Fstuck, K)
             else (Fret (Rval w1 1),
-                  KFarith tu o from tl tr resT to w2 :: KFstore sty p (Rloc p free) :: K))
+                  KFarith tu o from tl tr resT to w2 :: KFany_nan to ::
+                  KFstore sty p (Rloc p free) :: K))
       | Oassign_ptr tu o sty t1 t2 , Rloc p _ , Rval w2 _ =>
           (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w1 =>
@@ -4673,7 +4684,7 @@ Section with_mem.
             else (Fret (Rval w free), K))
       | KFunop tu o t1 t , Rval w free =>
           Apure (fun c' => exists v',
-            m_unop σ tu o t1 t w v' /\ c' = (Fret (Rval v' free), K))
+            m_unop σ tu o t1 t w v' /\ c' = (Fret (Rval v' free), KFany_nan t :: K))
       | KF2fst lf second o , r1 => Atau (second, KF2snd lf r1 o :: K)
       | KF2snd lf r1 o , r2 =>
           (* [r1] is the result of the first evaluation. *)
@@ -4767,6 +4778,9 @@ Section with_mem.
       | KFfloat tu from to , Rval w free =>
           Apure (fun c' => exists v',
             m_float σ tu from to w v' /\ c' = (Fret (Rval v' free), K))
+      | KFany_nan ty , Rval w free =>
+          Apure (fun c' => exists v',
+            m_any_nan σ ty w v' /\ c' = (Fret (Rval v' free), K))
       | KFconst v , Rtemps free => Atau (Fret (Rval v free), K)
       | KFoffset off , Rval (Vptr p) free =>
           Atau (Fret (Rval (Vptr (if bool_decide (p = nullptr) then nullptr else p ,, off)) free), K)
@@ -6119,7 +6133,7 @@ Section with_mem.
       | KFbf_l2r _ | KFunop _ _ _ _ | KF2fst _ _ _ | KFseqand _ _ _ _ _ | KFseqor _ _ _ _ _
       | KFcomma _ _ _ _ | KFdiscard | KFbf_discard | KFaddrof | KFderef _
       | KFcond _ _ _ _ _ _ | KFclean _ | KFint2bool _ | KFptr2bool | KFintegral _ _ _
-      | KFfloat _ _ _ | KFconst _ | KFoffset _ | KFoffset_loc _ _ | KFdyncast _ _
+      | KFfloat _ _ _ | KFany_nan _ | KFconst _ | KFoffset _ | KFoffset_loc _ _ | KFdyncast _ _
       | KFdyncast_loc _ _ | KFtypeid _ _ | KFinit_store _ _ _ | KFinit_ref _ _
       | KFincdec _ _ _ _ _ _ | KFarith _ _ _ _ _ _ _ _ | KFincdec_ptr _ _ _ _
       | KFbinop1 _ _ _ _ _ _ | KFmember _ _ _ | KFignore _ _ _ _ _ | KFinit_comma _ _ _ _ _
@@ -6527,7 +6541,9 @@ Definition complete_machine : MachineVariant := true.
 The rules of the logic give one result for each operator ("NOTE the following
 axioms assume that [eval_binop] is deterministic", in [expr.v]). BRiCk gives
 these operators as parameters with introduction rules only, thus their
-determinism is an assumption about the instance of that interface. *)
+determinism is an assumption about the instance of that interface. The bits of
+a NaN are an exception: the operators give one NaN, and the machine then has a
+step to each NaN that the program can give ([KFany_nan], [m_any_nan]). *)
 Class MachineDet {MM : MachineMem} : Prop :=
 { m_truth_det : forall σ ty w b1 b2,
     m_truth σ ty w b1 -> m_truth σ ty w b2 -> b1 = b2
