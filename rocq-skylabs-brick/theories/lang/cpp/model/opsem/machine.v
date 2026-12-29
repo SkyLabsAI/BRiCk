@@ -811,13 +811,14 @@ Inductive frame : Type :=
 | KFaddrof
 | KFderef (ty : type)
 | KFcond (vc : vcat) (ty : type) (tu : translation_unit) (ρ : region) (th el : Expr)
-(** [Eif2]: the common operand is in the temporary [p]. The frame evaluates
-    the test in the region [ρ] that binds [p]. *)
-| KFcond2 (vc : vcat) (tu : translation_unit) (ρ : region) (tst th el : Expr)
-    (ty : type) (p : ptr)
-(** [Eif2]: the frame selects a branch. [free1] destroys the temporary. *)
+(** [Eif2]: after the common operand ([plan_cond2_common]). The frame binds
+    its location to [localname.opaque n] and evaluates the test. *)
+| KFcond2 (vc : vcat) (tu : translation_unit) (ρ : region) (n : N)
+    (tst th el : Expr)
+(** [Eif2]: the frame selects a branch. [free1] destroys the temporaries of
+    the common operand. *)
 | KFcond2_br (vc : vcat) (tty : type) (tu : translation_unit) (ρ : region)
-    (th el : Expr) (ty : type) (p : ptr) (free1 : FreeTemps.t)
+    (th el : Expr) (free1 : FreeTemps.t)
 | KFclean (tu : translation_unit)
 | KFinit_clean (tu : translation_unit)
   (* ^^ after the initialization of [Eandclean e] ([wp_init_clean]): the
@@ -881,6 +882,15 @@ Inductive frame : Type :=
     (th el : Expr)
   (* ^^ after the test of type [tty] of [Eif] ([wp_init_condition]): the
      initialization of the object of type [ty] at [p] with a branch *)
+| KFinit_cond2 (tu : translation_unit) (ρ : region) (n : N) (ty : type) (p : ptr)
+    (tst th el : Expr)
+  (* ^^ after the common operand of [Eif2] ([wp_init_condition2]): the frame
+     binds its location to [localname.opaque n] and evaluates the test. The
+     conditional initializes the object of type [ty] at [p]. *)
+| KFinit_cond2_br (tty : type) (tu : translation_unit) (ρ : region) (ty : type) (p : ptr)
+    (th el : Expr) (free1 : FreeTemps.t)
+  (* ^^ after the test of type [tty] of [Eif2]: the initialization with a
+     branch. [free1] destroys the temporaries of the common operand. *)
 | KFinit_addfree (free1 : FreeTemps.t)
 | KFatom_arg (tu : translation_unit) (ρ : region) (ao : AtomicOp) (ty : type)
     (pending : list Expr) (acc : list (nat * val * FreeTemps.t)) (pos : nat)
@@ -1577,6 +1587,8 @@ Section with_mem.
     | VCo , Einitlist _ None t => ty_eq (type_of e) t
     | VCl , Eopaque_ref n (Tref t) | VCx , Eopaque_ref n (Trv_ref t) =>
         ty_eq (type_of e) (type_of (Evar (localname.opaque n) t))
+    | VCo , Eopaque_ref n t =>
+        ty_eq (type_of e) (type_of (Ecast Cl2r (Evar (localname.opaque n) t)))
     | VCl , Evar _ ty =>
         match drop_qualifiers ty with
         | Tref rty | Trv_ref rty => ty_eq (type_of e) rty
@@ -1611,12 +1623,11 @@ Section with_mem.
         end
     (* In the complete machine, an arm can be a throw-expression
        ([expr.cond]/2). *)
-    | _ , Eif _ th el _ =>
+    | _ , Eif _ th el _ | _ , Eif2 _ _ _ th el _ =>
         (if complete then is_throw th || ty_eq (type_of e) (type_of th)
          else ty_eq (type_of e) (type_of th)) &&
         (if complete then is_throw el || ty_eq (type_of e) (type_of el)
          else ty_eq (type_of e) (type_of el))
-    | _ , Eif2 _ _ _ th el _ => ty_eq (type_of e) (type_of th) && ty_eq (type_of e) (type_of el)
     | VCl , Ematerialize_temp e' _ | VCx , Ematerialize_temp e' _ =>
         ty_eq (type_of e) (type_of e')
     | _ , _ => true
@@ -2638,22 +2649,19 @@ Section with_mem.
     | None => Atau (Fterminate, K)
     end.
 
-  (** This follows [wp_cond2]. The machine puts the common operand in a new
-      temporary [p], as [plan_temp] does, and binds [p] to
-      [localname.anon n]. *)
-  Definition plan_cond2 (vc : vcat) (tu : translation_unit) (ρ : region) (n : N)
-      (common tst th el : Expr) (ty : type) (K : list frame) : action :=
-    let k p := KFcond2 vc tu (Rbind (localname.anon n) p ρ) tst th el ty p :: K in
-    match scalar_type (type_of common) with
-    | Some (sty, _) =>
-        Aalloc sty (fun p => (Finitialize tu ρ (type_of common) p common, k p))
+  (** This follows [wp_cond2_common]: the evaluation of the common operand of
+      [Eif2]. The frame [k] gets the location that [localname.opaque n]
+      denotes. A glvalue operand is the object itself. A prvalue operand of
+      value type goes into a temporary, as for [Ematerialize_temp]. Clang
+      materializes a prvalue operand of class type before [Eif2] sees it. *)
+  Definition plan_cond2_common (tu : translation_unit) (ρ : region)
+      (common : Expr) (k : frame) (K : list frame) : action :=
+    match glval_cat common with
+    | Some vc => Atau (Feval vc tu ρ common, k :: K)
     | None =>
-        match decompose_type (type_of common) with
-        | (_, Tnamed cls) =>
-            Aalloc_obj (Tnamed cls) (fun p =>
-              (Finitialize tu ρ (type_of common) p common, k p))
-        | _ => Agap
-        end
+        if is_value_type (type_of common)
+        then Atau (Feval VCx tu ρ (Ematerialize_temp common Xvalue), k :: K)
+        else Agap
     end.
 
   (** This follows [wp_initialize] for a reference of type [Tref t]
@@ -3150,7 +3158,13 @@ Section with_mem.
       | Ecomma e1 e2 => Atau (Fdiscard tu ρ e1, KFcomma VCo tu ρ e2 :: K)
       | Eif tst th el _ =>
           Atau (Feval VCo tu ρ tst, KFcond VCo (type_of tst) tu ρ th el :: K)
-      | Eif2 n common tst th el ty => plan_cond2 VCo tu ρ n common tst th el ty K
+      | Eif2 n common tst th el _ =>
+          plan_cond2_common tu ρ common (KFcond2 VCo tu ρ n tst th el) K
+      (* This follows [wp_operand_opaque_ref]. *)
+      | Eopaque_ref n t =>
+          if is_value_type t
+          then Atau (Feval VCo tu ρ (Ecast Cl2r (Evar (localname.opaque n) t)), K)
+          else Agap
       | Eimplicit e => Atau (Feval VCo tu ρ e, K)
       | Eandclean e => Atau (Feval VCo tu ρ e, KFclean tu :: K)
       | Ecast (Cnoop _) e => Atau (Feval VCo tu ρ e, K)
@@ -3458,7 +3472,8 @@ Section with_mem.
       | Ecomma e1 e2 => Atau (Fdiscard tu ρ e1, KFcomma VCl tu ρ e2 :: K)
       | Eif tst th el _ =>
           Atau (Feval VCo tu ρ tst, KFcond VCl (type_of tst) tu ρ th el :: K)
-      | Eif2 n common tst th el ty => plan_cond2 VCl tu ρ n common tst th el ty K
+      | Eif2 n common tst th el _ =>
+          plan_cond2_common tu ρ common (KFcond2 VCl tu ρ n tst th el) K
       | Eimplicit e => Atau (Feval VCl tu ρ e, K)
       | Eandclean e => Atau (Feval VCl tu ρ e, KFclean tu :: K)
       | Eglobal x ty =>
@@ -3535,7 +3550,8 @@ Section with_mem.
       | Ecomma e1 e2 => Atau (Fdiscard tu ρ e1, KFcomma VCx tu ρ e2 :: K)
       | Eif tst th el _ =>
           Atau (Feval VCo tu ρ tst, KFcond VCx (type_of tst) tu ρ th el :: K)
-      | Eif2 n common tst th el ty => plan_cond2 VCx tu ρ n common tst th el ty K
+      | Eif2 n common tst th el _ =>
+          plan_cond2_common tu ρ common (KFcond2 VCx tu ρ n tst th el) K
       | Eimplicit e => Atau (Feval VCx tu ρ e, K)
       | Eandclean e => Atau (Feval VCx tu ρ e, KFclean tu :: K)
       | Ecast (Cnoop (Trv_ref _)) e =>
@@ -4104,6 +4120,9 @@ Section with_mem.
       | Ecomma e1 e2 => Atau (Fdiscard tu ρ e1, KFinit_comma tu ρ ty p e2 :: K)
       | Eif tst th el _ =>
           Atau (Feval VCo tu ρ tst, KFinit_cond (type_of tst) tu ρ ty p th el :: K)
+      (* This follows [wp_init_condition2]. *)
+      | Eif2 n common tst th el _ =>
+          plan_cond2_common tu ρ common (KFinit_cond2 tu ρ n ty p tst th el) K
       | Eexplicit_cast _ _ e => Atau (Finit tu ρ ty p e, K)
       (* The complete machine: [wp_init_cast_user], [wp_init_cast_ctor],
          [wp_init_implicit] and [wp_init_lambda]. The incomplete machine
@@ -4726,12 +4745,12 @@ Section with_mem.
       | KFcond vc ty tu ρ th el , Rval w free =>
           truth σ ty w (fun b =>
             (Feval vc tu ρ (if b then th else el), KFaddfree free :: K))
-      | KFcond2 vc tu ρ tst th el ty p , Rtemps free1 =>
-          Atau (Feval VCo tu ρ tst, KFcond2_br vc (type_of tst) tu ρ th el ty p free1 :: K)
-      | KFcond2_br vc tty tu ρ th el ty p free1 , Rval w free2 =>
+      | KFcond2 vc tu ρ n tst th el , Rloc p free1 =>
+          let ρ' := Rbind (localname.opaque n) p ρ in
+          Atau (Feval VCo tu ρ' tst, KFcond2_br vc (type_of tst) tu ρ' th el free1 :: K)
+      | KFcond2_br vc tty tu ρ th el free1 , Rval w free2 =>
           truth σ tty w (fun b =>
-            (Feval vc tu ρ (if b then th else el),
-             KFaddfree (free2 >*> FreeTemps.delete None ty p >*> free1)%free :: K))
+            (Feval vc tu ρ (if b then th else el), KFaddfree (free2 >*> free1)%free :: K))
       (* The end of a full-expression. If it initializes a scalar object or a
          reference, the complete machine does the initialization before it
          destroys the temporaries ([intro.execution]/5,
@@ -4773,6 +4792,12 @@ Section with_mem.
       | KFinit_cond tty tu ρ ty p th el , Rval w free =>
           truth σ tty w (fun b =>
             (Finit tu ρ ty p (if b then th else el), KFinit_addfree free :: K))
+      | KFinit_cond2 tu ρ n ty p tst th el , Rloc p' free1 =>
+          let ρ' := Rbind (localname.opaque n) p' ρ in
+          Atau (Feval VCo tu ρ' tst, KFinit_cond2_br (type_of tst) tu ρ' ty p th el free1 :: K)
+      | KFinit_cond2_br tty tu ρ ty p th el free1 , Rval w free2 =>
+          truth σ tty w (fun b =>
+            (Finit tu ρ ty p (if b then th else el), KFinit_addfree (free2 >*> free1)%free :: K))
       | KFinit_addfree free1 , Rtemps free2 => Atau (Fret (Rtemps (free2 >*> free1)), K)
       | KFatom_arg tu ρ ao ty pending acc n , Rval w free =>
           Atau (Fatom_args tu ρ ao ty pending ((n, w, free) :: acc), K)
@@ -6228,6 +6253,7 @@ Section with_mem.
       | KFdyncast_loc _ _ | KFtypeid _ _ | KFinit_store _ _ _ | KFinit_ref _ _
       | KFincdec _ _ _ _ _ _ | KFarith _ _ _ _ _ _ _ _ | KFincdec_ptr _ _ _ _
       | KFbinop1 _ _ _ _ _ _ | KFmember _ _ _ | KFignore _ _ _ _ _ | KFinit_comma _ _ _ _ _
+      | KFcond2 _ _ _ _ _ _ _ | KFinit_cond2 _ _ _ _ _ _ _ _
       | KFinit_cond _ _ _ _ _ _ _ | KFexpr _ | KFif _ _ _ _ _ | KFseq _ _ _ | KFdecl_block _ _
       | KFloop _ _ _ | KFdo _ _ _ | KFfor _ _ _ | KFfor_decl _ _ _ _ | KFswitch _ _ _ _
       | KFswitch_sel _ _ _ _ _ | KFswitch_body | KFlabels _ _ _ _
@@ -6240,7 +6266,8 @@ Section with_mem.
       (* temporaries of the finished operands *)
       | KF2snd _ r _ | KFbf_store _ _ r | KFstore _ _ r | KFfree_ret _ _ r | KFthen_ret r =>
           next (res_temps r)
-      | KFtobool _ f | KFaddfree f | KFcond2_br _ _ _ _ _ _ _ _ f | KFrecv _ _ f
+      | KFtobool _ f | KFaddfree f | KFcond2_br _ _ _ _ _ _ f
+      | KFinit_cond2_br _ _ _ _ _ _ _ f | KFrecv _ _ f
       | KFbvar _ _ _ _ _ f | KFbbind _ _ _ _ _ f | KFnew_arr _ _ _ _ _ f => next f
       | KFatom_arg _ _ _ _ _ acc _ => next (foldr (fun a f => a.2 >*> f) FreeTemps.id acc)
       | KFargs _ _ _ _ acc _ _ => next (foldr (fun a f => a.2 >*> f) FreeTemps.id acc)
@@ -6281,7 +6308,7 @@ Section with_mem.
           | _ => Agap
           end
       (* objects in initialization *)
-      | KFcond2 _ _ _ _ _ _ _ q | KFargobj q => abandon q FreeTemps.id
+      | KFargobj q => abandon q FreeTemps.id
       | KFtemp t q | KFargcls t q =>
           if done then next (FreeTemps.delete None t q) else abandon q FreeTemps.id
       | KFthrow tu t q =>
