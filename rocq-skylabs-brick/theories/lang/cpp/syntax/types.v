@@ -821,7 +821,7 @@ Fixpoint normalize_type' (cv : type_qualifiers) (t : type) : type :=
     Tfunction $ FunctionType (ft_cc:=ft.(ft_cc)) (ft_arity:=ft.(ft_arity))
       (normalize_type ft.(ft_return))
       (List.map (fun t => to_arg_type $ normalize_type' QM t) ft.(ft_params))
-  | Tmember_pointer gn t => Tmember_pointer gn (normalize_type t)
+  | Tmember_pointer gn t => tqualified cv $ Tmember_pointer gn (normalize_type t)
   | Tqualified q t => normalize_type' (merge_tq cv q) t
   | Trealigned n t => tqualified cv $ Trealigned n (normalize_type t)
   | Tnum _ _
@@ -863,6 +863,8 @@ Proof.
       induction (ft_params t); simpl; f_equal; [ | apply IHl ].
       rewrite to_arg_type_normalize_type'_idempotent.
       by rewrite to_arg_type_idempotent. }
+    { destruct cv1, cv2; simpl; f_equal; try first [ apply normalize_type'_idempotent
+                                                  | f_equal; apply normalize_type'_idempotent ]. }
     { intros; rewrite normalize_type'_idempotent.
       by rewrite assoc_L. }
     { destruct cv1, cv2; simpl; f_equal; try first [ apply normalize_type'_idempotent

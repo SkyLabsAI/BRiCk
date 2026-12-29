@@ -10,7 +10,18 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
-2026.12.29: The printer of names puts the cv-qualifiers of a pointer to member after `::*`.
+2026.12.29: `normalize_type` keeps the cv-qualifiers of a pointer to member.
+Before, `M const **` and `M **` with `using M = int S::*;` became the same type.
+`cpp2v` normalizes function types and the parameter types in names. Thus:
+- Two overloads that differ only in such a qualifier have different names.
+  Before, the parser dropped both functions.
+- Two instances of a template that differ only in such a qualifier, for example
+  `X<void(M const *)>` and `X<void(M *)>`, are different types. Before, the
+  parser made their common name a `Gunsupported` type.
+- The name of a function with such a parameter changes: use
+  `"h(int S::* const**)"` in place of `"h(int S::***)"`.
+
+The printer of names puts the cv-qualifiers of a pointer to member after `::*`.
 Before, `int S::* const` was printed as `const int S::*`, which is a different
 type.
 

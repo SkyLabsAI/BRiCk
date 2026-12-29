@@ -6,15 +6,125 @@
 Require Import skylabs.lang.cpp.syntax.
 Require Import skylabs.lang.cpp.syntax.typed.
 Require Import skylabs.lang.cpp.parser.
+Require Import skylabs.lang.cpp.semantics.link_check.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
 
-(** * The types of expressions in [type_of] *)
+(** * The cv-qualifiers in [normalize_type] and [type_of] *)
 
 #[local] Definition S : type := Tnamed "S".
 (** <<using M = int S::*;>> *)
 #[local] Definition M : type := Tmember_pointer S Tint.
 (** <<using F = int(int);>> *)
 #[local] Definition F : type := core.Tfunction (FunctionType Tint [Tint]).
+
+(** ** [normalize_type] on pointers to members
+
+    A pointer to member is an object type, thus it can have cv-qualifiers, as a
+    pointer. *)
+
+Goal forall cv, normalize_type (Tqualified cv M) = tqualified cv M.
+Proof. by destruct cv. Qed.
+Goal normalize_type (Tptr (Tptr (Tconst M))) = Tptr (Tptr (Tconst M)).
+Proof. reflexivity. Qed.
+Goal normalize_type (Tconst (Tvolatile M)) = Tqualified QCV M.
+Proof. reflexivity. Qed.
+(** The elements of an array get its cv-qualifiers. *)
+Goal normalize_type (Tconst (Tarray M 2)) = Tarray (Tconst M) 2.
+Proof. reflexivity. Qed.
+(** The type of a function does not have the top-level cv-qualifiers of a
+    parameter, but it has all others. *)
+Goal normalize_type (core.Tfunction (FunctionType (Tconst M) [Tconst M; Tptr (Tconst M)])) =
+  core.Tfunction (FunctionType (Tconst M) [M; Tptr (Tconst M)]).
+Proof. reflexivity. Qed.
+
+(** *** Overloads
+
+    cpp2v normalizes the function types and the parameter types in names. These
+    overloads thus had one name, and the parser dropped both functions. *)
+#[check_types]
+cpp.prog overloads flags "-std=c++20 -Wno-everything" prog cpp:{{
+struct S { int n; int f(int); };
+using M = int S::*;
+using MF = int (S::*)(int);
+int h(M const **) { return 0; }
+int h(M **) { return 1; }
+int k(void ( *)(M const *)) { return 0; }
+int k(void ( *)(M *)) { return 1; }
+int l(const MF &) { return 0; }
+int l(volatile MF &) { return 1; }
+template <class T> struct X { int a; };
+template <> struct X<void(M const *)> { char c[2]; };
+X<void(M const *)> x;
+X<void(M *)> y;
+int calls(M const **p, M **q, void ( *f)(M const *), void ( *g)(M *)) {
+  return h(p) + h(q) + k(f) + k(g);
+}
+}}.
+
+#[local] Definition returns (tu : translation_unit) (n : name) (r : Z) : Prop :=
+  match tu.(symbols) !! n with
+  | Some (Ofunction f) => f.(f_body) = Some (Impl (Sseq [Sreturn (Some (Eint r Tint))]))
+  | _ => False
+  end.
+#[local] Definition fn (n : ident) (t : type) : name :=
+  Nglobal (core.Nfunction function_qualifiers.N n [t]).
+#[local] Definition callback (t : type) : type :=
+  core.Tfunction (FunctionType Tvoid [Tptr t]).
+
+Example overloads_kept : overloads.(dropped_symbols) = [].
+Proof. vm_compute. reflexivity. Qed.
+
+Example overloads_bodies :
+  returns overloads (fn "h" (Tptr (Tptr (Tconst M)))) 0 /\
+  returns overloads (fn "h" (Tptr (Tptr M))) 1 /\
+  returns overloads (fn "k" (Tptr (callback (Tconst M)))) 0 /\
+  returns overloads (fn "k" (Tptr (callback M))) 1.
+Proof. repeat split; vm_compute; reflexivity. Qed.
+
+(** The instances of a template are different types. *)
+Example instances_kept :
+  let size n :=
+    match overloads.(types) !! n with
+    | Some (Gstruct s) => Some s.(s_size)
+    | _ => None
+    end
+  in
+  let X t := Ninst (Nglobal (Nid "X")) [Atype (callback t)] in
+  size (X (Tconst M)) = Some 2%N /\ size (X M) = Some 4%N.
+Proof. split; vm_compute; reflexivity. Qed.
+
+(** The same overloads in two translation units. *)
+cpp.prog unit_const flags "-std=c++20" prog cpp:{{
+struct S { int n; };
+int h(int S::*const **) { return 0; }
+}}.
+cpp.prog unit_mut flags "-std=c++20" prog cpp:{{
+struct S { int n; };
+int h(int S::***) { return 1; }
+}}.
+Example overloads_linked : link_check [unit_const; unit_mut] = [].
+Proof. vm_compute. reflexivity. Qed.
+
+(** *** The type checker
+
+    [same_type] compares normalized types, thus <<M **q = p;>> with
+    <<M const **p>> is an error. *)
+
+Section initialize.
+  (** [initialize dt t]: <<dt x = e;>>, where [e] has the type [t]. *)
+  #[local] Definition initialize (dt t : type) : option decltype :=
+    let x := Dvar "x" dt (Some (Ecast (Cnoop t) (Eint 0 Tint))) in
+    trace.runO (typed.decltype.of_expr empty (Estmt (Sseq [Sdecl [x]]) Tvoid)).
+
+  Goal initialize (Tptr (Tptr M)) (Tptr (Tptr M)) = Some Tvoid.
+  Proof. vm_compute. reflexivity. Qed.
+  Goal initialize (Tptr (Tptr M)) (Tptr (Tptr (Tconst M))) = None.
+  Proof. vm_compute. reflexivity. Qed.
+  Goal initialize (Tptr (Tconst M)) (Tptr M) = Some Tvoid.
+  Proof. vm_compute. reflexivity. Qed.
+  Goal initialize (Tptr M) (Tptr (Tconst M)) = None.
+  Proof. vm_compute. reflexivity. Qed.
+End initialize.
 
 (** ** [type_of] on prvalues with cv-qualifiers
 
@@ -53,6 +163,8 @@ Section type_of.
 
   (** The rules for calls use the cv-qualifiers of the return type. *)
   Goal exprtype_of_expr (call (Tconst (Tptr S))) = (Prvalue, Tconst (Tptr S)).
+  Proof. reflexivity. Qed.
+  Goal exprtype_of_expr (call (Tconst M)) = (Prvalue, Tconst M).
   Proof. reflexivity. Qed.
 
   Goal Forall (fun cv =>
