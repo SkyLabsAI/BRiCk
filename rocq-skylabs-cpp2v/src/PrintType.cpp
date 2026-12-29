@@ -769,6 +769,8 @@ static QualType printedSugarStep(const Type *ty) {
     }
     if (auto t = dyn_cast<DecltypeType>(ty))
         return t->isSugared() ? t->desugar() : QualType();
+    if (auto t = dyn_cast<UnaryTransformType>(ty))
+        return t->isSugared() ? t->desugar() : QualType();
     if (auto t = dyn_cast<TypeOfExprType>(ty))
         return t->isSugared() ? t->desugar() : QualType();
     if (auto t = dyn_cast<MacroQualifiedType>(ty))
@@ -1002,6 +1004,73 @@ uint64_t modelTypeAlign(const ASTContext &ctxt, const QualType &qt) {
 
 uint64_t printedTypeAlign(const ASTContext &ctxt, const QualType &qt) {
     return typeAlign(ctxt, qt, true);
+}
+
+// Whether [pred] holds for the type [t], as Clang sees it or as cpp2v prints
+// it, without the typedefs and the other sugar at its head. For a typedef with
+// several declarations, cpp2v prints the underlying type of the first one, and
+// Clang can use another one.
+static bool seenOrPrinted(QualType t, llvm::function_ref<bool(QualType)> pred) {
+    if (pred(t))
+        return true;
+    for (;;) {
+        auto tt = dyn_cast<TypedefType>(t.getTypePtr());
+        auto next = tt ? tt->getDecl()->getCanonicalDecl()->getUnderlyingType()
+                       : printedSugarStep(t.getTypePtr());
+        if (next.isNull())
+            return pred(t);
+        t = next;
+    }
+}
+
+// Whether [t] is a reference to a type that BRiCk or Clang aligns less than
+// Clang aligns its canonical type.
+static bool underAlignedReference(const ASTContext &ctxt, QualType t) {
+    return seenOrPrinted(t, [&](QualType t) {
+        auto rt = t->getAs<ReferenceType>();
+        if (!rt)
+            return false;
+        const auto obj = rt->getPointeeType();
+        if (obj->isDependentType() || obj->isUndeducedType() ||
+            obj->isPlaceholderType() || !obj->isObjectType())
+            return false;
+        const auto elem = ctxt.getBaseElementType(obj);
+        // The natural alignment of an incomplete type is not known here.
+        if (elem->isIncompleteType())
+            return realignedDiffer(ctxt, obj, obj.getCanonicalType(), false);
+        return std::min<uint64_t>(printedTypeAlign(ctxt, obj),
+                                  ctxt.getTypeAlign(obj)) <
+               ctxt.getTypeAlign(elem.getCanonicalType());
+    });
+}
+
+bool hasUnderAlignedReference(const ASTContext &ctxt, QualType t) {
+    if (t.isNull())
+        return false;
+    return seenOrPrinted(t, [&](QualType t) {
+        if (auto pt = t->getAs<PointerType>())
+            return hasUnderAlignedReference(ctxt, pt->getPointeeType());
+        if (auto mp = t->getAs<MemberPointerType>())
+            return hasUnderAlignedReference(ctxt, mp->getPointeeType());
+        auto ft = t->getAs<FunctionType>();
+        if (!ft)
+            return false;
+        if (underAlignedReference(ctxt, ft->getReturnType()))
+            return true;
+        auto proto = dyn_cast<FunctionProtoType>(ft);
+        return proto && llvm::any_of(proto->param_types(), [&](QualType p) {
+                   return underAlignedReference(ctxt, p);
+               });
+    });
+}
+
+bool hasUnderAlignedReference(const ASTContext &ctxt, const FunctionDecl &fd) {
+    return llvm::any_of(fd.redecls(), [&](const FunctionDecl *decl) {
+        return hasUnderAlignedReference(ctxt, decl->getType()) ||
+               llvm::any_of(decl->parameters(), [&](const ParmVarDecl *p) {
+                   return underAlignedReference(ctxt, p->getType());
+               });
+    });
 }
 
 fmt::Formatter &ClangPrinter::printVarType(CoqPrinter &print,

@@ -9,7 +9,7 @@ struct alignas(32) S {
 typedef S U __attribute__((aligned(1)));
 typedef int I1 __attribute__((aligned(1)));
 
-unsigned long low(const U &r) { return (unsigned long)&r % alignof(S); }
+unsigned long low(const S &r) { return (unsigned long)&r % alignof(S); }
 int take(const int &r) { return r; }
 U make();
 

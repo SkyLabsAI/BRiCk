@@ -50,6 +50,16 @@ natural alignment. For example, with
 structured bindings, `[[no_unique_address]]` members and base classes stay
 `Eunsupported`. The operand of `sizeof` needs no object, and is printed.
 
+2026.12.29: `cpp2v` refuses a function with a parameter or a result that is a
+reference to a type with less than its natural alignment, such as `const I1 &`
+with `typedef int I1 __attribute__((aligned(1)));`. The function is
+`Dunsupported`. A call to it, a use of its name, and a call where the callee is
+a pointer of such a type are `Eunsupported`. Clang assumes the natural alignment
+of `int` for the reference, and GCC does not, so false specifications had
+proofs. This also refuses calls where the object has the natural alignment.
+Pointers to these typedefs, and other references to them, stay supported. To
+verify such a function, change its parameter to `const int &` or `int`.
+
 2026.12.29: `cpp2v` checks the alignment in a default member initializer, a braced
 initializer, and the initializer of a member of a union or of an anonymous
 struct. For example, with `typedef int I64 __attribute__((aligned(64)));` and an

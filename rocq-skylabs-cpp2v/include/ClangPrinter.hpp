@@ -135,6 +135,26 @@ bool realignedTypedefHead(const clang::ASTContext &ctxt,
 bool realignedDiffer(const clang::ASTContext &ctxt, clang::QualType a,
                      clang::QualType b, bool head);
 
+// Whether the function type [t], or the type of a pointer to a function, has a
+// parameter or a result that is a reference to a type with less than its natural
+// alignment, such as <<const I1 &>> with
+// <<typedef int I1 __attribute__((aligned(1)))>>. Clang generates the code of a
+// function and of a call from the canonical function type, which has no
+// typedefs. So it assumes the natural alignment of <<int>> for the reference,
+// where BRiCk only knows the alignment of [I1]. GCC does not assume it. cpp2v
+// supports no such function and no use of one.
+//
+// A pointer to a function can lose such a type, as in <<(b ? f : g)(i)>> where
+// only [f] has it, or as an argument of a template. cpp2v supports a call through
+// it. This is sound: Clang and cpp2v then both use the natural alignment for the
+// arguments and the result of the call.
+bool hasUnderAlignedReference(const clang::ASTContext &ctxt, clang::QualType t);
+// Whether a declaration of [fd] has such a type, or such a parameter: for an
+// instance of a template, the types of the parameters can be those of the
+// definition, which can use another typedef than the type of the function.
+bool hasUnderAlignedReference(const clang::ASTContext &ctxt,
+                              const clang::FunctionDecl &fd);
+
 // The alignment, in bytes, of a field that cpp2v prints with a [Trealigned]
 // type, if [field] is one.
 std::optional<uint64_t> realignedFieldAlign(const clang::ASTContext &ctxt,

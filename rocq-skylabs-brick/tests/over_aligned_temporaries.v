@@ -45,8 +45,8 @@ I1 make_low();
 P32 make_ptr();
 void lowI64(const I64 &);
 void lowI64r(I64 &&);
+void lowTransformed(const __remove_const(const I64) &);
 void lowI(const int &);
-void lowI1(const I1 &);
 void lowIr(int &&);
 void lowO(const O &);
 void lowS(const S &);
@@ -69,6 +69,7 @@ void object_member() { make().x; }
 void array_brace() { lowA(A64{1, 2}); }
 
 void scalar_literal() { lowI64(5); }
+void scalar_transformed() { lowTransformed(5); }
 void scalar_cast() { lowI64(I64(5)); }
 void scalar_cast_call() { lowI64((I64)make_plain()); }
 void scalar_comma() { lowI64((0, 5)); }
@@ -97,7 +98,7 @@ void object_natural_ref() { lowS(static_cast<O>(S('a'))); }
 void object_ctor_natural_ref() { lowS(O('a')); }
 
 void low_cast() { lowI((int)make_low()); }
-void low_ref() { lowI1(5); }
+void low_ref() { lowI(static_cast<const I1 &>(5)); }
 void low_ref_redeclared() { low_later(5); }
 void low_later(const int &) {}
 void raised_elements() { lowRows(Rows{}); }
@@ -112,8 +113,9 @@ cpp.prog unchecked flags "-std=c++23 --target=x86_64-linux-gnu -w" prog cpp:{{
 typedef int I64 __attribute__((aligned(64)));
 typedef int I1 __attribute__((aligned(1)));
 typedef I1 L[2];
-void lowL(const L &);
-void low_elements() { lowL(L{1, 2}); }
+typedef int N[2];
+void lowN(const N &);
+void low_elements() { lowN(L{1, 2}); }
 
 struct Explicit { void operator()(this Explicit, const I64 &); };
 struct Implicit { void operator()(const I64 &); };
@@ -215,6 +217,9 @@ Goal arg "object_copy(S&)"%cpp_name =
 Proof. vm_compute. reflexivity. Qed.
 
 Goal arg "scalar_literal()"%cpp_name = Some (checked Tint (Eint 5 Tint)).
+Proof. vm_compute. reflexivity. Qed.
+(** The typedef can be under a type transformation. *)
+Goal arg "scalar_transformed()"%cpp_name = arg "scalar_literal()"%cpp_name.
 Proof. vm_compute. reflexivity. Qed.
 
 Goal arg "scalar_cast()"%cpp_name =
@@ -364,20 +369,24 @@ Goal arg "low_cast()"%cpp_name =
 Proof. vm_compute. reflexivity. Qed.
 
 Goal arg "low_ref()"%cpp_name =
-  Some (Ecast (Cnoop (Tref (Tconst (Trealigned 1 Tint))))
-    (Eunsupported "MaterializeTemporaryExpr"%pstring (Tref (Tconst Tint)))).
+  Some (Ecast (Cnoop (Tref (Tconst Tint)))
+    (Eexplicit_cast cast_style.static (Tref (Tconst (Trealigned 1 Tint)))
+      (Ecast (Cnoop (Tref (Tconst (Trealigned 1 Tint))))
+        (Eunsupported "MaterializeTemporaryExpr"%pstring (Tref (Tconst Tint)))))).
 Proof. vm_compute. reflexivity. Qed.
 
-(** GCC uses the type in the declaration that the call sees. *)
-Goal arg "low_ref_redeclared()"%cpp_name =
-  Some (Eunsupported "MaterializeTemporaryExpr"%pstring (Tref (Tconst Tint))).
+(** GCC uses the type in the declaration that the call sees. cpp2v refuses the
+    call. *)
+Goal expr "low_ref_redeclared()"%cpp_name =
+  Some (Eunsupported "CallExpr"%pstring Tvoid).
 Proof. vm_compute. reflexivity. Qed.
 
 (** Clang gives the array the alignment of its elements, but assumes the natural
     one behind the reference. *)
 Goal arg_in unchecked "low_elements()"%cpp_name =
-  Some (Eunsupported "MaterializeTemporaryExpr"%pstring
-    (Tref (Tconst (Tarray (Trealigned 1 Tint) 2)))).
+  Some (Ecast (Cnoop (Tref (Tconst (Tarray Tint 2))))
+    (Eunsupported "MaterializeTemporaryExpr"%pstring
+      (Tref (Tconst (Tarray (Trealigned 1 Tint) 2))))).
 Proof. vm_compute. reflexivity. Qed.
 
 (** ** Elements with a raised alignment
