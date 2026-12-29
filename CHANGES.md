@@ -11,6 +11,34 @@ of the release, and introduce a new heading.
 ## Since Last Release
 
 2026.12.28: The type checker (`cpp2v -check-types` and `#[check_types]`,
+`syntax/typed.v`) checks the condition and the body of `while` and `switch`.
+Before, it ignored each error there. The condition of a `switch` must have an
+enumeration type, or an integral type that the integral promotions do not
+change.
+
+The type checker also accepts more valid programs:
+- The GNU operator `p ?: q`. `Eopaque_ref` must have the type and the value
+  category of the expression that `Eif2` or `Earrayloop_init` binds.
+- Calls and explicit casts that give a prvalue of a type such as `const bool`,
+  for example `if (f())` with `const bool f();`, or `static_cast<const E>(1)`
+  with an enumeration `E`. The cv-qualifiers are not part of the type of the
+  prvalue.
+- Declarations where a variable uses an earlier one (`int x = 1, y = x;`), and
+  arrays that a string literal initializes (`char s[] = "abc";`).
+- Compound assignments, `++` and `--` for `volatile` objects.
+- Templates (`check_mtu`): initializations, conditions and operators with a
+  dependent operand or a dependent type.
+- `return;` in a function that returns `const void`.
+- Calls of a function that returns an rvalue reference to a function, and unary
+  `+` on a pointer.
+
+The type and the length of an `Earrayloop_init` must be those of its source
+array, and its second operand must initialize an element.
+
+In the AST of a template, unary `+` on a pointer to a dependent type has the type
+of the pointer. Before, it had the type `long long`.
+
+2026.12.28: The type checker (`cpp2v -check-types` and `#[check_types]`,
 `syntax/typed.v`) accepts more valid programs:
 - GNU statement expressions. The type of `({ int x = 3; x; })` is the type of
   the value of the last statement, also with labels and attributes, or `void`
