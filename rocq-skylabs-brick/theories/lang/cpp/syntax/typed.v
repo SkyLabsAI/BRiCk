@@ -526,6 +526,30 @@ Module decltype.
       Definition require_testable (e : Expr) (t : decltype) : M unit :=
         or_dependent [e] (testable t) $ dependent_testable t.
 
+      (** Determine if a prvalue of this type can be the condition of a
+          <<switch>>: an integral or enumeration type after the integral
+          promotions (https://www.eel.is/c++draft/stmt.switch#2). The
+          promotions change <<bool>>, the character types, the types with a
+          lower rank than <<int>>, and the unscoped enumerations. A [Tenum] is
+          thus a scoped enumeration, but the AST does not have this
+          information. *)
+      Definition require_switchable (e : Expr) (t : decltype) : M unit :=
+        trace ("condition of a switch"%bs, t) $
+        or_dependent [e]
+          match t with
+          | Tnum (int_rank.Ichar | int_rank.Ishort) _ => mfail
+          | Tnum _ _
+          | Tenum _ => mret ()
+          | _ => mfail
+          end $
+          (* without the integral promotions *)
+          let t := decay t in
+          if_builtin [t]
+            match t with
+            | Tnum _ _ | Tchar_ _ | Tbool => mret ()
+            | _ => mfail
+            end.
+
       Definition require_ptr (t : decltype) : M exprtype :=
         match t with
         | Tptr t => mret t
@@ -1656,13 +1680,13 @@ Module decltype.
             with_bindings bs $
             let* ds := from_option check_decl (mret monoid.monoid_unit) vd in
             with_bindings ds $
-            let _ :=
-              let* _ := of_expr tst >>= require_eq Tint in (* TODO: BAD *)
+            let* _ :=
+              let* _ := of_expr tst >>= require_switchable tst in
               check_stmt b
             in mret (∅, Vnone)
         | Swhile vd tst body =>
             let* ds := from_option check_decl (mret monoid.monoid_unit) vd in
-            let k :=
+            let* _ :=
               with_bindings ds $
                 let* _ := of_expr tst >>= require_testable tst in
                 check_stmt body

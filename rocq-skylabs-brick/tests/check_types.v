@@ -715,3 +715,204 @@ Section dependent.
     rejects [Sexpr (dependent_copy 2 Trv_ref)].
   Proof. repeat split; vm_compute; reflexivity. Qed.
 End dependent.
+
+(** ** <<while>> and <<switch>> *)
+
+#[check_types]
+cpp.prog loops flags "-std=c++20 -Wno-everything" prog cpp:{{
+struct S { int a; S(int); S(const S &); ~S(); explicit operator bool() const; };
+struct ToInt { operator int() const; };
+struct ToRef { operator const long &() const; };
+enum E { e0, e1 };
+enum Small : unsigned char { s0 };
+enum class F : short { f0, f1 };
+struct Bits { int b : 3; unsigned u : 32; long long l : 40; bool c : 1; E e : 2; F f : 2; };
+int g(int);
+const int const_int();
+const bool const_bool();
+const E const_enum();
+const F const_scoped();
+using Function = bool();
+Function &&get_function();
+typedef int Row[2];
+const Row *rows();
+extern volatile int vol;
+
+void while_int(int n) { while (n) n--; while (n--); while (true) { break; } }
+void while_pointer(int *p) { while (p) p++; while (+p) p++; }
+/* A call that returns <<Function &&>> is an lvalue. */
+void while_function() { while (get_function()()); }
+const void return_const_void(int n) { while (true) return; }
+/* The two forms of the type <<const Row>>. */
+void while_row() { while (+rows()) break; }
+void while_floating(double d) { while (d) d--; }
+void while_enum(E e) { while (e) e = e0; }
+void while_volatile() { while (vol); }
+void while_class() { while (S(1)); }
+void while_nested(int n) { while (n) { int x = n; while (x) { if (x == 3) continue; x--; } n--; } }
+void while_and(int n) { while ((n = g(n)) > 0 && n < 3) { S s(n); s.a = n; } }
+/* The variable is visible in the condition and in the body. */
+void while_variable(int n, int *p) {
+  while (int x = g(n)) n = x;
+  while (const int x = g(n)) { n = x; }
+  while (int *q = p) p = q + 1;
+  while (S s = S(1)) s.a = 3;
+}
+/* A call that returns <<const bool>>. */
+int const_bool_condition() {
+  while (const_bool());
+  do; while (const_bool());
+  for (; const_bool(); );
+  if (const_bool() && const_bool() || !const_bool()) return 1;
+  return const_bool() ? 2 : 3;
+}
+
+int switch_int(int n) {
+  switch (n) { case 1: return 2; case 2: { int x = 3; return x; } default: break; }
+  switch (const_int()) { case 1 ... 3: return 1; }
+  switch (vol) { }
+  switch (n);
+  return 0;
+}
+/* The integral promotions change the type of the condition. */
+int switch_promotion(bool b, char c, signed char sc, short s, unsigned short us, wchar_t w, char16_t c16, char32_t c32) {
+  switch (b) { case true: return 1; }
+  switch (c) { case 'a': return 1; }
+  switch (sc) { case 'a': return 1; }
+  switch (s) { case 1: return 1; }
+  switch (us) { case 1: return 1; }
+  switch (w) { case L'a': return 1; }
+  switch (c16) { case u'a': return 1; }
+  switch (c32) { case U'a': return 1; }
+  return 0;
+}
+int switch_long(unsigned u, long l, unsigned long ul, long long ll, __int128 i) {
+  switch (u) { case 1: return 1; }
+  switch (l) { case 1: return 1; }
+  switch (ul) { case 1: return 1; }
+  switch (ll) { case 1: return 1; }
+  switch (i) { case 1: return 1; }
+  switch (sizeof(u)) { case 4: return 1; }
+  return 0;
+}
+int switch_enum(E e, Small s, F f) {
+  switch (e) { case e0: return 1; case e1: return 2; }
+  switch (s) { case s0: return 1; }
+  switch (f) { case F::f0: return 1; case F::f1: return 2; }
+  switch (const_enum()) { case e0: return 1; }
+  switch (const_scoped()) { case F::f0: return 1; }
+  return 0;
+}
+int switch_bitfield(Bits &x) {
+  switch (x.b) { case 1: return 1; }
+  switch (x.u) { case 1: return 1; }
+  switch (x.l) { case 1: return 1; }
+  switch (x.c) { case 1: return 1; }
+  switch (x.e) { case 1: return 1; }
+  switch (x.f) { case F::f0: return 1; }
+  return 0;
+}
+int switch_class(ToInt i, ToRef r) {
+  switch (i) { case 1: return 1; }
+  switch (r) { case 1: return 1; }
+  return 0;
+}
+/* The variables are visible in the condition and in the body. */
+int switch_variable(int n) {
+  switch (int x = g(n)) { case 1: return x; }
+  switch (const short x = g(n)) { case 1: return x; }
+  switch (F x = const_scoped()) { case F::f0: return (int)x; }
+  switch (ToInt x = ToInt()) { case 1: return x; }
+  switch (int x = g(n); x) { case 1: return x; }
+  switch (S s(n); int x = s.a) { case 1: return x + s.a; }
+  switch (n) { int x; case 1: x = 2; return x; case 2: x = 3; int y; y = x; }
+  return 0;
+}
+int switch_body(int n) {
+  switch (n) case 0: default: return 1;
+  switch (n) { case 1: n++; [[fallthrough]]; case 2: [[likely]] return 3; }
+  switch (n) { case 1: switch (n) { case 2: while (n) { n--; break; } } }
+  while (n) { switch (n) { case 1: continue; case 2: break; default: return 3; } n--; }
+  switch (n % 4) { case 0: do { n--; case 3: n--; case 2: n--; } while (n > 0); }
+  return ({ switch (n) { case 1: n; } 3; });
+}
+template <typename T> int loop(T t) { while (t) { switch (t) { case 1: return 1; } t--; } return 0; }
+int instances() { return loop(3) + loop(3ul) + loop<short>(3) + loop('a'); }
+}}.
+
+Section reject.
+  (** [accepts s] and [rejects s]: the statement [s] is, or is not, correct in
+      a function that returns <<void>>. *)
+  #[local] Notation accepts s :=
+    (type_of (Estmt (Sseq [s]) Tvoid) = Some Tvoid) (only parsing).
+  #[local] Notation rejects s :=
+    (type_of (Estmt (Sseq [s]) Tvoid) = None) (only parsing).
+
+  #[local] Notation Swhile := (Swhile None) (only parsing).
+  #[local] Notation Sswitch := (Sswitch None None) (only parsing).
+  #[local] Definition read_x : Expr := Ecast Cl2r (Evar "x" Tint).
+  #[local] Definition prvalue (t : type) : Expr := Ecast (Cnoop t) (Eint 0 Tint).
+  #[local] Definition t : VarDecl := Dvar "t" (Tparam "T") (Some (Eint 3 Tint)).
+
+  (** The body is checked. *)
+  Goal accepts (Swhile (Ebool true) (Sexpr (Eint 3 Tint))). Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Swhile (Ebool true) (Sexpr read_x)). Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Swhile (Ebool true) (Sreturn (Some (Eint 3 Tint)))).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal accepts (Sswitch (Eint 1 Tint) (Sseq [Scase (Exact 1); Sexpr (Eint 3 Tint)])).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Sswitch (Eint 1 Tint) (Sseq [Scase (Exact 1); Sexpr read_x])).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Sswitch (Eint 1 Tint) (Sseq [Sdefault; Sreturn (Some (Eint 3 Tint))])).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Sswitch (Eint 1 Tint) (Sseq [Swhile (Ebool true) (Sexpr read_x)])).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** The condition is checked. *)
+  Goal rejects (Swhile read_x Sskip). Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Sswitch read_x Sskip). Proof. vm_compute. reflexivity. Qed.
+
+  (** The variables of the condition are not visible after the statement. *)
+  Goal accepts (core.Swhile (Some x) read_x (Sexpr read_x)).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Sseq [core.Swhile (Some x) read_x Sskip; Sexpr read_x]).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal accepts (core.Sswitch None (Some x) read_x (Sexpr read_x)).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal accepts (core.Sswitch (Some (Sdecl [x])) None read_x (Sexpr read_x)).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Sseq [core.Sswitch (Some (Sdecl [x])) None read_x Sskip; Sexpr read_x]).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** The type of the condition. *)
+  Goal Forall (fun t => accepts (Swhile (prvalue t) Sskip))
+    [Tbool; Tint; Tptr Tint; Tnullptr].
+  Proof. solve_cases. Qed.
+  Goal Forall (fun t => rejects (Swhile (prvalue t) Sskip))
+    [Tvoid; Tnamed "S"; Tenum "F"; Tref Tbool; Trv_ref Tbool; Tarray Tint 2].
+  Proof. solve_cases. Qed.
+  Goal Forall (fun t => accepts (Sswitch (prvalue t) Sskip))
+    [Tint; Tuint; Tlong; Tulonglong; Tint128_t; Tenum "F"].
+  Proof. solve_cases. Qed.
+  Goal Forall (fun t => rejects (Sswitch (prvalue t) Sskip))
+    [Tbool; Tchar; Tuchar; Tshort; Tushort; Tfloat; Tptr Tint; Tnullptr; Tvoid;
+     Tnamed "S"; Tref Tint; Trv_ref Tint].
+  Proof. solve_cases. Qed.
+
+  (** The body is checked also if the condition has a dependent type. *)
+  Goal Forall (fun e => accepts (Sseq [Sdecl [t]; Swhile (Evar "t" (Tparam "T")) (Sexpr e)]) /\
+      accepts (Sseq [Sdecl [t]; Sswitch (Evar "t" (Tparam "T")) (Sexpr e)]))
+    [Eint 3 Tint; Evar "t" (Tparam "T")].
+  Proof. repeat constructor; vm_compute; reflexivity. Qed.
+  (** A pointer cannot be the condition of a <<switch>>, also if the pointee is
+      dependent. *)
+  Goal Forall (fun t => rejects (Sswitch (prvalue t) Sskip))
+    [Tptr (Tparam "T"); Tconst (Tptr (Tparam "T")); Tref (Tptr (Tparam "T")); Tref (Tarray (Tparam "T") 2)].
+  Proof. solve_cases. Qed.
+  Goal Forall (fun e => rejects (Sswitch (Esizeof (inl (Tparam "T")) e) Sskip)) [Tint; Tbool] /\
+    accepts (Sswitch (Esizeof (inl (Tparam "T")) Tulong) Sskip).
+  Proof. split; [solve_cases|vm_compute; reflexivity]. Qed.
+  Goal rejects (Sseq [Sdecl [t]; Swhile (Evar "t" (Tparam "T")) (Sexpr read_x)]) /\
+    rejects (Sseq [Sdecl [t]; Sswitch (Evar "t" (Tparam "T")) (Sexpr read_x)]).
+  Proof. split; vm_compute; reflexivity. Qed.
+End reject.
