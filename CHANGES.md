@@ -71,6 +71,13 @@ type of a packed member `I64 *p` now keeps the alignment of the pointee,
 have different alignments in its type, a use of its name other than a direct
 call can now be `Eunsupported`.
 
+2026.12.29: The functions of `dealias` combine the cv-qualifiers of a type with
+those of the alias that it names. With `using R = int &;` and
+`using Ci = const int;`, `const R` is now `int &`, and `volatile Ci` is
+`const volatile int`. Before, the result had an additional `Tqualified` node
+around the type of the alias, thus `X<const R>` and `X<int &>` had different
+names.
+
 2026.12.28: The logic no longer fixes the bits of a NaN that a floating-point
 operation gives. If the result of `+`, `-`, `*` or `/`, of unary `+` or `-`, of a
 conversion between floating-point types, or of a compound assignment is a NaN,

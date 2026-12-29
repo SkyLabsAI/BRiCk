@@ -73,12 +73,18 @@ Module internal.
       tref QM <$> traverse ().
     Definition handle_Trv_ref (_ : type) (traverse : unit -> scoped type) : scoped type :=
       trv_ref QM <$> traverse ().
+    (** An alias can give a type that has qualifiers, or a reference, which
+        ignores them ([dcl.ref]). *)
+    Definition handle_Tqualified (cv : type_qualifiers) (_ : type)
+        (traverse : unit -> scoped type) : scoped type :=
+      tqualified cv <$> traverse ().
 
     Definition handle_type : type_handler scoped :=
       (handle_type_traverse
        &: _handle_Tnamed  .= handle_Tnamed
        &: _handle_Tref    .= handle_Tref
-       &: _handle_Trv_ref .= handle_Trv_ref)%lens.
+       &: _handle_Trv_ref .= handle_Trv_ref
+       &: _handle_Tqualified .= handle_Tqualified)%lens.
   End resolve.
 End internal.
 

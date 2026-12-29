@@ -16,6 +16,7 @@ cpp.prog source prog cpp:{{
   using cTr_rr = cTr&&;
   using cTrr_r = cTrr&;
   using cTrr_rr = cTrr&&;
+  using Ci = const int;
 }}.
 
 Require Import skylabs.lang.cpp.syntax.dealias.
@@ -53,3 +54,9 @@ Example aligned_alias_in_stmt :
 Example aligned_alias_in_decl :
   trace.runO (resolveVD source (Dvar "x" "Box<Under>::Member" None)) =
   Some (Dvar "x" (Trealigned 1 Tushort) None) := eq_refl.
+
+(** The qualifiers of a type combine with those of the alias that it names. An
+    alias of a reference ignores them ([dcl.ref]). *)
+Example const_reference_alias :
+  trace.runO (resolveT source "Box<const Tr>") = Some "Box<int&>"%cpp_type := eq_refl.
+Example volatile_const_alias := TEST "test(volatile Ci*)" "test(const volatile int*)".
