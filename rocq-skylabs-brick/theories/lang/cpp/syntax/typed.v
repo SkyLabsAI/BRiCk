@@ -355,22 +355,29 @@ Module decltype.
         | _ , _ => mfail
         end.
 
+      (** In a template, an expression can have a type and a value category that
+          are not known before the instantiation. *)
+      Definition is_unknown (t : decltype) : bool :=
+        match t with
+        | Tresult_param _ | Tresult_global _ | Tresult_unop _ _ | Tresult_binop _ _ _
+        | Tresult_call _ _ | Tresult_member_call _ _ _ | Tresult_parenlist _ _
+        | Tresult_member _ _ | Tauto | Tdecltype _ | Texprtype _ => true
+        | _ => false
+        end.
+
       Definition requireL (t : decltype) : M exprtype :=
         match t with
         | Tref t => mret t
-        | _ => mfail
+        | _ => if is_unknown t then mret t else mfail
         end.
       Definition requireGL_get (t : decltype) : M (bool * exprtype) :=
         match t with
         | Tref t => mret (false, t)
         | Trv_ref t => mret (true, t)
-        | _ => mfail
+        | _ => if is_unknown t then mret (false, t) else mfail
         end.
       Definition requireGL (t : decltype) : M exprtype :=
-        match t with
-        | Tref t | Trv_ref t => mret t
-        | _ => mfail
-        end.
+        snd <$> requireGL_get t.
       Definition requirePR (t : decltype) : M exprtype :=
         match t with
         | Tref _ | Trv_ref _ => mfail
@@ -416,8 +423,92 @@ Module decltype.
         | _ => (QM, t)
         end.
 
+      (** [unless_dependent ts m]: the check [m], if no type of [ts] is
+          dependent. The AST of a template does not have the implicit
+          conversions to a dependent type, and of an expression that is
+          type-dependent, since Clang adds them in the instantiation. *)
+      Definition unless_dependent (ts : list type) (m : M unit) : M unit :=
+        if List.existsb is_dependentT ts then mret () else m.
+
+      (** Whether Clang treats [e] as type-dependent
+          (https://www.eel.is/c++draft/temp.dep.expr). The type of a
+          type-dependent expression can be known, for example of <<this->i>>,
+          where [i] is a member of a base class that is not dependent. On the
+          other hand, <<sizeof(T)>> is not type-dependent. *)
+      Fixpoint is_type_dependent (e : Expr) : bool :=
+        match e with
+        | Eparam _ | Eunresolved_global _ | Eunresolved_unop _ _
+        | Eunresolved_binop _ _ _ | Eunresolved_call _ _
+        | Eunresolved_member_call _ _ _ | Eunresolved_member _ _ => true
+        | Eunresolved_parenlist ot _ | Eunresolved_initlist ot _ =>
+            from_option is_dependentT true ot
+        | Eunresolved_sizeof_pack _ _ | Esizeof _ _ | Ealignof _ _ | Etypeid _ _
+        | Eoffsetof _ _ _ | Edelete _ _ _ _ _ | Epseudo_destructor _ _ _
+        | Ebool _ | Efloat _ _ | Enull | Ethrow _ _ _ | Erethrow => false
+        | Eunop _ e t | Ederef e t | Epreinc e t | Epredec e t | Epostinc e t
+        | Epostdec e t | Ebf_preinc e t | Ebf_predec e t | Ebf_postinc e t
+        | Ebf_postdec e t | Emember _ e _ _ t | Ebitfield _ e _ t =>
+            is_type_dependent e || is_dependentT t
+        | Eaddrof e | Eimplicit e | Eandclean e | Ebf_andclean e | Ebf_glvalue e
+        | Ematerialize_temp e _ | Emember_ignore _ _ e => is_type_dependent e
+        | Ebinop _ e1 e2 t | Eassign e1 e2 t | Eassign_op _ e1 e2 t
+        | Ebf_assign e1 e2 t | Ebf_assign_op _ e1 e2 t | Esubscript e1 e2 t =>
+            is_type_dependent e1 || is_type_dependent e2 || is_dependentT t
+        | Eif _ e1 e2 t | Ebf_if _ e1 e2 t | Eif2 _ _ _ e1 e2 t =>
+            is_type_dependent e1 || is_type_dependent e2 || is_dependentT t
+        | Eseqand e1 e2 | Eseqor e1 e2 | Ecomma e1 e2 | Ebf_comma e1 e2 =>
+            is_type_dependent e1 || is_type_dependent e2
+        | Ecall e es => is_type_dependent e || List.existsb is_type_dependent es
+        | Ecast c e' =>
+            match c with
+            | Cl2r | Cl2r_bitfield | Carray2ptr | Cfun2ptr | Cuser =>
+                is_type_dependent e'
+            | _ => from_option is_dependentT false (decltype.of_expr e)
+            end
+        | _ => from_option is_dependentT false (decltype.of_expr e)
+        end.
+
+      (** [or_dependent es strict lenient]: the check [strict] of the operands
+          [es]. If one of them is type-dependent, no operand has its implicit
+          conversions in the AST, for example the operand [i] of <<p += i>> with
+          <<T *p>>. Then the check [lenient] is sufficient. *)
+      Definition or_dependent (es : list Expr) (strict lenient : M unit) : M unit :=
+        readerT.mk $ fun s =>
+          match readerT.run strict s with
+          | trace.Success x => trace.Success x
+          | r => if List.existsb is_type_dependent es then readerT.run lenient s else r
+          end.
+
+      (** The type of an operand after the lvalue-to-rvalue, array-to-pointer and
+          function-to-pointer conversions. *)
+      Definition decay (t : decltype) : decltype :=
+        let p := to_exprtype t in
+        match p.1 with
+        | Prvalue => t
+        | _ =>
+            let q := split_qualifiers p.2 in
+            match unrealign_head q.2 with
+            | Tarray t _ | Tincomplete_array t | Tvariable_array t _ =>
+                Tptr (tqualified q.1 t)
+            | Tfunction _ as t => Tptr t
+            | t => t
+            end
+        end.
+
+      (** A type that cannot be a class or an enumeration in an instantiation.
+          Thus an operator with operands of these types is not overloaded. *)
+      Definition is_builtin (t : decltype) : bool :=
+        match unrealign_head (drop_qualifiers (to_exprtype t).2) with
+        | Tptr _ | Tnum _ _ | Tchar_ _ | Tbool | Tfloat_ _ | Tnullptr | Tvoid
+        | Tmember_pointer _ _ | Tarray _ _ | Tincomplete_array _
+        | Tvariable_array _ _ | Tfunction _ => true
+        | _ => false
+        end.
+      Definition if_builtin (ts : list decltype) (m : M unit) : M unit :=
+        if List.forallb is_builtin ts then m else mret ().
+
       (* determine if this type can be used in an <<if>> *)
-      Definition require_testable (t : exprtype) : M unit :=
+      Definition testable (t : exprtype) : M unit :=
         match t with
         | Tnum _ _
         | Tptr _
@@ -427,11 +518,18 @@ Module decltype.
         | Tfloat_ _ => mret ()
         | _ => mfail
         end.
+      (** the same without the implicit conversions *)
+      Definition dependent_testable (t : decltype) : M unit :=
+        let t := decay t in
+        if t is Tmember_pointer _ _ then mret () else
+        if_builtin [t] $ testable t.
+      Definition require_testable (e : Expr) (t : decltype) : M unit :=
+        or_dependent [e] (testable t) $ dependent_testable t.
 
       Definition require_ptr (t : decltype) : M exprtype :=
         match t with
         | Tptr t => mret t
-        | _ => mfail
+        | _ => if is_unknown t then mret Tauto else mfail
         end.
 
       Definition arrow_deref (arrow : bool) : decltype -> M exprtype :=
@@ -477,11 +575,8 @@ Module decltype.
           mret ()
         in
         trace (Can_initialize dt t) $
+          unless_dependent [dt; t] $
           match (split_qualifiers dt).2 , (split_qualifiers t).2 with
-          | Tauto , _ =>
-              (* Anything can initialize <auto>.
-                 TODO: make this only apply when checking template code *)
-              mret ()
           | Tref dt , Tref t
           | Trv_ref dt , Trv_ref t =>
               ref_conv dt t
@@ -496,6 +591,25 @@ Module decltype.
           | dt , t =>
               let* _ := guard (same_but_alignment dt t) in mret ()
           end.
+
+      (** No instantiation has an implicit conversion of [e], which has the type
+          [t], to the type [dt]: between pointers and numbers, except for the
+          literal <<0>> (https://www.eel.is/c++draft/conv.ptr#1). *)
+      Definition never_converts (dt : decltype) (e : Expr) (t : decltype) : bool :=
+        match unrealign_head (drop_qualifiers dt) ,
+              unrealign_head (drop_qualifiers (decay t)) with
+        | Tptr _ , (Tnum _ _ | Tchar_ _ | Tbool | Tfloat_ _) =>
+            if e is Eint 0 _ then false else true
+        | (Tnum _ _ | Tchar_ _ | Tfloat_ _) , Tptr _ => true
+        | _ , _ => false
+        end.
+
+      (** [e] has the type [t] and initializes an object or a reference of the
+          type [dt]. *)
+      Definition initialize (dt : decltype) (e : Expr) (t : decltype) : M unit :=
+        or_dependent [e] (can_initialize dt t) $ mret () ;;
+        trace (Can_initialize dt t) $
+          const () <$> guard (Is_true $ negb $ never_converts dt e t).
 
       Fixpoint check_args (ar : function_arity) (ts : list decltype) (tes : list decltype) : M unit :=
         match ts , tes with
@@ -604,6 +718,7 @@ Module decltype.
             throw ("not a class "%bs, from)
         end.
       Definition check_list (from : exprtype) (ts : list exprtype) (result : exprtype) : M () :=
+        unless_dependent (from :: result :: ts) $
         match drop_qualifiers from , drop_qualifiers result with
         | Tnamed bc , Tnamed rc =>
             check_list' bc ts rc
@@ -614,6 +729,7 @@ Module decltype.
       (** [check_vbase from result]: [result] is a virtual base class of
           [from] (see [Cderived2vbase]). *)
       Definition check_vbase (from : exprtype) (result : exprtype) : M () :=
+        unless_dependent [from; result] $
         match drop_qualifiers from , drop_qualifiers result with
         | Tnamed fc , Tnamed rc =>
             let* (gd : GlobDecl) := global fc in
@@ -773,14 +889,15 @@ Module decltype.
 
       (** The type of the global or field [n]. A reference to a dropped symbol
           at the type [ty] is unsupported, not ill-typed: no fact about the
-          symbol is available, so its type is [ty]. *)
+          symbol is available, so its type is [ty]. The same applies to a
+          member of a template, which the translation unit does not have. *)
       Definition type_of_global_or_field (n : name) (ty : decltype) : M decltype :=
         let* osym := readerT.asks (fun '(tu, _, _, _) => tu.(ext_symbols) n) in
         match osym with
         | Some sym => mret sym
         | None =>
             let* dropped := is_dropped n in
-            if (dropped : bool) then mret ty else
+            if (dropped : bool) || is_dependentN n then mret ty else
             match n with
             | Nscoped cls fld =>
                 let* gd := global cls in
@@ -825,6 +942,7 @@ Module decltype.
           in a call of a function that returns <<const int>>. *)
       Definition check_stmt_value (v : stmt_value) (t : exprtype) : M unit :=
         let check_value vt :=
+          unless_dependent [vt; t] $
           let* vt := requirePR vt in
           trace ("value of a statement expression"%bs, vt, t) $
           const () <$> guard (same_but_alignment (drop_qualifiers vt) t)
@@ -837,6 +955,37 @@ Module decltype.
         | Vunsupported => mret ()
         end.
 
+      Fixpoint is_throw (e : Expr) : bool :=
+        match e with
+        | Ethrow _ _ _ | Erethrow => true
+        | Ebf_glvalue e => is_throw e
+        | _ => false
+        end.
+
+      (** The operands [thn] and [els] of a conditional operator have the type
+          [t] of the result. If only one operand is a <<throw>>, it does not
+          affect [t] (https://www.eel.is/c++draft/expr.cond#2). *)
+      Definition check_cond_operands (t : decltype)
+          (thn : Expr) (tthn : decltype) (els : Expr) (tels : decltype) : M unit :=
+        let check et :=
+          or_dependent [thn; els]
+            (unless_dependent [t; et] $ require_same_type t et) $ mret ()
+        in
+        match is_throw thn , is_throw els with
+        | true , false => check tels
+        | false , true => check tthn
+        | _ , _ => let* _ := check tthn in check tels
+        end.
+
+      (** The type of [e] in <typing.v>. *)
+      Definition shallow_type (e : Expr) : M decltype :=
+        match decltype.of_expr e with
+        | None =>
+            if is_dependentE e then mret Tauto
+            else throw ("shallow failed to typecheck "%bs, e)
+        | Some t => mret t
+        end.
+
       Definition of_expr_body (e : Expr) : M decltype :=
         trace e $
         let* result :=
@@ -846,15 +995,29 @@ Module decltype.
         | Eunresolved_sizeof_pack _ t =>
             let* size_t := ask_size_t in
             const size_t <$> guard (t = size_t)
-        | Eunresolved_unop o e => Tresult_unop o <$> of_expr e
-        | Eunresolved_binop o l r => Tresult_binop o <$> of_expr l <*> of_expr r
-        | Eunresolved_call on es => Tresult_call on <$> traverse (T:=eta list) of_expr es
-        | Eunresolved_member_call on obj es => Tresult_member_call on <$> of_expr obj <*> traverse (T:=eta list) of_expr es
+        (* The type of these nodes contains the types of the operands as in
+           <typing.v>, thus without [adjust_prvalue]. *)
+        | Eunresolved_unop _ e1 =>
+            let* _ := of_expr e1 in
+            shallow_type e
+        | Eunresolved_binop _ l r =>
+            let* _ := of_expr l in
+            let* _ := of_expr r in
+            shallow_type e
+        | Eunresolved_call _ es =>
+            let* _ := traverse (T:=eta list) of_expr es in
+            shallow_type e
+        | Eunresolved_member_call _ obj es =>
+            let* _ := of_expr obj in
+            let* _ := traverse (T:=eta list) of_expr es in
+            shallow_type e
         | Eunresolved_parenlist (Some t) es => mret t (* Tresult_parenlist t <$> traverse (T:=eta list) of_expr es *)
-        | Eunresolved_parenlist None _ => mfail
+        | Eunresolved_parenlist None _ => mret Tauto
         | Eunresolved_initlist (Some t) es => mret t (* Tresult_parenlist t <$> traverse (T:=eta list) of_expr es (* TODO: this is a bit awkward, do we need [Tresult_parenlist] at all? isn't it always going to be the type? *) *)
-        | Eunresolved_initlist None _ => mfail
-        | Eunresolved_member obj fld => Tresult_member <$> of_expr obj <*> mret fld
+        | Eunresolved_initlist None _ => mret Tauto
+        | Eunresolved_member obj _ =>
+            let* _ := of_expr obj in
+            shallow_type e
 
         | Evar ln t =>
             let* vt := var_type ln in
@@ -897,12 +1060,16 @@ Module decltype.
         | Ebool _ => mret Tbool
         | Efloat ft _ => mret $ Tfloat_ ft
         | Eunop op e t =>
-            let* et := of_expr e >>= requirePR in
-            (* Like [Bunsupported] in [of_binop], an unsupported operator has
-               the type cpp2v recorded; whether it is supported is not a
-               typing question (see [supported.v]). *)
-            let* t' := if op is Uunsupported _ then mret t else of_unop op et >>= requirePR in
-            let* _ := guard (t = t') in
+            let* et := of_expr e in
+            let check et :=
+              let* et := requirePR et in
+              (* Like [Bunsupported] in [of_binop], an unsupported operator has
+                 the type cpp2v recorded; whether it is supported is not a
+                 typing question (see [supported.v]). *)
+              let* t' := if op is Uunsupported _ then mret t else of_unop op et >>= requirePR in
+              require_same_type t t'
+            in
+            let* _ := or_dependent [e] (check et) $ if_builtin [et] $ check (decay et) in
             mret t
         | Ebinop op l r t =>
             (* TODO (NAMES): i still need to check that the operation is permitted at this type *)
@@ -910,61 +1077,89 @@ Module decltype.
             let* rt := of_expr r in
             of_binop op lt rt t
         | Ederef e t =>
-            let* t' := of_expr e >>= require_ptr in
-            let* _ := require_same_type t t' in (* TODO: redundant type *)
+            let* et := of_expr e in
+            let check et := require_ptr et >>= require_same_type t in (* TODO: redundant type *)
+            let* _ := or_dependent [e] (check et) $ if_builtin [et] $ check (decay et) in
             mret $ Tref t
         | Eaddrof e =>
             let* t := of_expr e >>= requireGL in
             mret $ Tptr t
         | Eassign le re t
         | Ebf_assign le re t =>
-            let* lt := of_expr le >>= requireL in
-            let* rt := of_expr re >>= requireR in
-            let* _ := not_const lt in
-            (* An assignment to an under-aligned object stores a value of its
-               underlying type. *)
-            let* _ := require_same_type (unrealign (drop_qualifiers lt)) rt in
-            let* _ := require_same_type lt t in
-            mret $ Tref lt
+            let* lt := of_expr le in
+            let* rt := of_expr re in
+            let check_left :=
+              let* lt := requireL lt in
+              let* _ := not_const lt in
+              require_same_type lt t
+            in
+            let check_right :=
+              let* lt := requireL lt in
+              let* rt := requireR rt in
+              (* An assignment to an under-aligned object stores a value of its
+                 underlying type. *)
+              require_same_type (unrealign (drop_qualifiers lt)) rt
+            in
+            let* _ := or_dependent [le; re] check_left $ if_builtin [lt] check_left in
+            let* _ :=
+              or_dependent [le; re] check_right $
+                const () <$> guard (Is_true $ negb $ never_converts (to_exprtype lt).2 re rt)
+            in
+            mret $ Tref t
         | Eassign_op op le re t
         | Ebf_assign_op op le re t =>
             (* TODO (NAMES): i still need to check that the operation is permitted at this type *)
-            let* lt := of_expr le >>= requireL in
-            let* rt := of_expr re >>= requireR in
-            (* For <<volatile>>, C++20 deprecates <<op=>>, <<++>> and <<-->>,
-               but permits them
-               (https://www.eel.is/c++draft/depr.volatile.type). *)
-            let* _ := not_const lt in
-            let* _ := require_same_type lt t in
-            mret $ Tref lt
+            let* lt := of_expr le in
+            let* rt := of_expr re in
+            let check_left :=
+              let* lt := requireL lt in
+              (* For <<volatile>>, C++20 deprecates <<op=>>, <<++>> and <<-->>,
+                 but permits them
+                 (https://www.eel.is/c++draft/depr.volatile.type). *)
+              let* _ := not_const lt in
+              require_same_type lt t
+            in
+            let* _ := or_dependent [le; re] check_left $ if_builtin [lt; rt] check_left in
+            let* _ := or_dependent [le; re] (const () <$> requireR rt) $ mret () in
+            mret $ Tref t
 
         | Epreinc e t
         | Epredec e t
         | Ebf_preinc e t
         | Ebf_predec e t =>
-            let* lt := of_expr e >>= requireL in
-            let* _ := require_same_type lt t in (* TODO: redundant type *)
-            let* _ := not_const lt in
-            (* An under-aligned object is updated at its underlying type. *)
-            let* _ := supports_inc_dec (drop_qualifiers (unrealign_head lt)) in
-            mret $ Tref lt
+            let* lt := of_expr e in
+            let check :=
+              let* lt := requireL lt in
+              let* _ := require_same_type lt t in (* TODO: redundant type *)
+              let* _ := not_const lt in
+              (* An under-aligned object is updated at its underlying type. *)
+              supports_inc_dec (drop_qualifiers (unrealign_head lt))
+            in
+            let* _ := or_dependent [e] check $ if_builtin [lt] check in
+            mret $ Tref t
         | Epostinc e t
         | Epostdec e t
         | Ebf_postinc e t
         | Ebf_postdec e t =>
-            let* lt := of_expr e >>= requireL in
-            let* _ := not_const lt in
-            (* The result is a value of the underlying type of an
-               under-aligned object, without cv-qualifiers. *)
-            let lt := adjust_prvalue (unrealign_head lt) in
-            let* _ := require_same_type lt t in (* TODO: redundant type *)
-            let* _ := supports_inc_dec lt in
-            mret lt
+            let* lt := of_expr e in
+            let check :=
+              let* lt := requireL lt in
+              let* _ := not_const lt in
+              (* The result is a value of the underlying type of an
+                 under-aligned object, without cv-qualifiers. *)
+              let lt := adjust_prvalue (unrealign_head lt) in
+              let* _ := require_same_type lt t in (* TODO: redundant type *)
+              supports_inc_dec lt
+            in
+            let* _ := or_dependent [e] check $ if_builtin [lt] check in
+            mret t
 
         | Eseqand le re
         | Eseqor le re =>
-            let* _ := of_expr le >>= require_testable in
-            let* _ := of_expr re >>= require_testable in
+            let* lt := of_expr le in
+            let* rt := of_expr re in
+            let* _ := or_dependent [le; re] (testable lt) $ dependent_testable lt in
+            let* _ := or_dependent [le; re] (testable rt) $ dependent_testable rt in
             mret Tbool
         | Ecomma e1 e2
         | Ebf_comma e1 e2 =>
@@ -1111,40 +1306,24 @@ Module decltype.
             mret t
         | Eif tst thn els t
         | Ebf_if tst thn els t =>
-            let* _ := of_expr tst >>= require_testable in
-            (* If one of the two operands is a throw-expression, the result
-               has the type and value category of the other operand
-               (<https://eel.is/c++draft/expr.cond#2.1>). *)
-            let fix is_throw (e : Expr) : bool :=
-              match e with
-              | Ethrow _ _ _ | Erethrow => true
-              | Ebf_glvalue e => is_throw e
-              | _ => false
-              end
-            in
+            let* _ := of_expr tst >>= require_testable tst in
             let* tthn := of_expr thn in
             let* tels := of_expr els in
-            let* _ :=
-              if is_throw thn && negb (is_throw els) then mret ()
-              else require_same_type t tthn
-            in
-            let* _ :=
-              if is_throw els && negb (is_throw thn) then mret ()
-              else require_same_type t tels
-            in
+            let* _ := check_cond_operands t thn tthn els tels in
             mret t
         | Eif2 x lete tst thn els t =>
             (* [Eopaque_ref x] is the value of [lete]. *)
             let* lt := of_expr lete in
             with_var (localname.opaque x) lt $
-              let* _ := of_expr tst >>= require_testable in
+              let* _ := of_expr tst >>= require_testable tst in
               let* tthn := of_expr thn in
-              let* _ := of_expr els >>= require_same_type tthn in
-              let* _ := require_same_type t tthn in
+              let* tels := of_expr els in
+              let* _ := check_cond_operands t thn tthn els tels in
               mret t
         | Ethis t =>
             let* pt := require_ptr t in
-            let* _ := ask_this >>= require_eq pt in
+            let* this := ask_this in
+            let* _ := unless_dependent [pt; this] $ require_eq pt this in
             mret t
         | Enull => mret Tnullptr
         | Einitlist es oe t =>
@@ -1239,7 +1418,9 @@ Module decltype.
               | None => mret tt
               | Some sz =>
                   let* tsz := of_expr sz in
-                  if is_arithmetic tsz then mret tt else mfail
+                  let check t := guard (Is_true $ is_arithmetic t) in
+                  or_dependent [sz] (const () <$> check tsz) $
+                    if_builtin [tsz] $ const () <$> check (decay tsz)
               end
             in
             let* _ :=
@@ -1250,8 +1431,9 @@ Module decltype.
             in
             mret $ Tptr aty
         | Edelete _ _ del e ty =>
-            let* et := of_expr e >>= require_ptr in
-            let* _ := require_same_type ty et in (* TODO: constness check? *)
+            let* et := of_expr e in
+            let check et := require_ptr et >>= require_same_type ty in (* TODO: constness check? *)
+            let* _ := or_dependent [e] (check et) $ if_builtin [et] $ check (decay et) in
             mret Tvoid
         | Eandclean e => of_expr e
         | Ematerialize_temp e vc =>
@@ -1269,7 +1451,7 @@ Module decltype.
             mret $ normalize t
         | Epseudo_destructor arr t e =>
             let* et := of_expr e >>= arrow_deref arr in
-            let* _ := require_eq t (drop_qualifiers et) in
+            let* _ := unless_dependent [t; et] $ require_eq t (drop_qualifiers et) in
             mret Tvoid
         | Earrayloop_init n e level len e2 t =>
             (* [Eopaque_ref n] is the array [e]. The result has the same type,
@@ -1283,14 +1465,13 @@ Module decltype.
                 of_expr e2 in
             let* _ :=
               trace ("copy of an array "%bs, aty, t, len) $
-              let* _ :=
-                guard (same_but_alignment (split_qualifiers t).2 (split_qualifiers aty).2)
-              in
-              match unrealign_head (split_qualifiers t).2 with
-              | Tarray ety n =>
-                  let* _ := guard (n = len) in
+              match unrealign_head (split_qualifiers t).2 ,
+                    unrealign_head (split_qualifiers aty).2 with
+              | Tarray ety n , Tarray ety' n' =>
+                  let* _ := guard (n = len /\ n' = len) in
+                  let* _ := unless_dependent [ety; ety'] $ require_same_type ety ety' in
                   can_initialize ety et2
-              | _ => mfail
+              | _ , _ => unless_dependent [aty; t] mfail
               end
             in
             mret t
@@ -1300,7 +1481,9 @@ Module decltype.
         | Eopaque_ref n t =>
             (* The type and the value category are those of the expression
                that [Eif2] or [Earrayloop_init] binds. *)
-            let* _ := var_type (localname.opaque n) >>= require_same_type t in
+            let* vt := var_type (localname.opaque n) in
+            let* _ := guard (is_unknown vt \/ to_valcat t = to_valcat vt) in
+            let* _ := unless_dependent [t; vt] $ require_same_type t vt in
             mret t
         | Eunsupported _ t => mret t
         | Ethrow ty _ init =>
@@ -1319,7 +1502,10 @@ Module decltype.
              and "deep typing" (implemented here) *)
           match decltype.of_expr e with
           | None =>
-              throw ("shallow failed to typecheck (term, expected)"%bs, e, result)
+              (* <typing.v> has no type for some nodes with a dependent
+                 subexpression, for example for the address of <<p->n>>. *)
+              if is_dependentE e then mret ()
+              else throw ("shallow failed to typecheck (term, expected)"%bs, e, result)
           | Some shallow =>
             (* The shallow type of a prvalue does not have the adjustment, and
                thus also not the type of a temporary that is materialized from
@@ -1346,10 +1532,16 @@ Module decltype.
       Definition check_binding (d : BindingDecl) : M bindings :=
         match d with
         | Bvar lname ty init =>
-            let* _ := of_expr init >>= can_initialize ty in
+            let* t := of_expr init in
+            let* _ := initialize ty init t in
             mret ({| _bindings := [(lname, ty)] |})
         | Bbind lname ty init =>
-            let* _ := (of_expr init >>= requireGL) >>= can_initialize ty in
+            let* t := of_expr init in
+            let* _ :=
+              or_dependent [init]
+                (unless_dependent [ty; t] $ requireGL t >>= can_initialize ty) $
+                mret ()
+            in
             mret ({| _bindings := [(lname, ty)] |})
         end.
 
@@ -1361,9 +1553,9 @@ Module decltype.
         match init , unrealign_head (split_qualifiers ty).2 , (split_qualifiers (drop_reference t)).2 with
         | Estring _ _ , Tarray ety n , Tarray ety' n' =>
             trace (Can_initialize ty t) $
-            let* _ := require_same_type ety ety' in
+            let* _ := unless_dependent [ety; ety'] $ require_same_type ety ety' in
             const () <$> guard (n' <= n)%N
-        | _ , _ , _ => can_initialize ty t
+        | _ , _ , _ => initialize ty init t
         end.
 
       Definition check_decl (d : VarDecl) : M bindings :=
@@ -1451,7 +1643,7 @@ Module decltype.
             let* ds := from_option check_decl (mret monoid.monoid_unit) vd in
             with_bindings ds $
             let* _ :=
-              let* _ := of_expr tst >>= require_testable in
+              let* _ := of_expr tst >>= require_testable tst in
               let* _ := check_stmt thn in
               check_stmt els
             in mret (∅, Vnone)
@@ -1472,19 +1664,19 @@ Module decltype.
             let* ds := from_option check_decl (mret monoid.monoid_unit) vd in
             let k :=
               with_bindings ds $
-                let* _ := of_expr tst >>= require_testable in
+                let* _ := of_expr tst >>= require_testable tst in
                 check_stmt body
             in mret (∅, Vnone)
         | Sdo s tst =>
             let* _ := check_stmt s in
-            let* _ := of_expr tst >>= require_testable in (* TODO *)
+            let* _ := of_expr tst >>= require_testable tst in (* TODO *)
             mret (∅, Vnone)
         | Sfor init decl tst incr body =>
             let* '(ds, _) := from_option check_stmt (mret (monoid.monoid_unit, Vnone)) init in
             let* _ := with_bindings ds $
               let* cs := from_option check_decl (mret monoid.monoid_unit) decl in
               with_bindings cs $
-                let* _ := from_option (fun e => of_expr e >>= require_testable) (mret tt) tst in
+                let* _ := from_option (fun e => of_expr e >>= require_testable e) (mret tt) tst in
                 let* _ := from_option (fun e => let* _ := of_expr e in mret tt) (mret tt) incr in
                 check_stmt body
             in mret (∅, Vnone)
@@ -1492,11 +1684,13 @@ Module decltype.
             let* b := check_decls ds in
             mret (b, Vnone)
         | Sreturn None =>
-            let* _ := ask_return >>= require_eq Tvoid in
+            let* ret := ask_return in
+            let* _ := unless_dependent [ret] $ require_eq Tvoid (drop_qualifiers ret) in
             mret (∅, Vnone)
         | Sreturn (Some e) | Sreturn_nrvo _ e =>
             let* ret := ask_return in
-            let* _ := of_expr e >>= can_initialize ret in
+            let* t := of_expr e in
+            let* _ := initialize ret e t in
             mret (∅, Vnone)
         | Sattr _ s =>
             check_stmt s (* TODO: confirm scope *)

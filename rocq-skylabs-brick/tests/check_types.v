@@ -577,6 +577,18 @@ Section reject.
   Proof. vm_compute. reflexivity. Qed.
   Goal rejects (gnu_cond (lvalue Tint) (Eopaque_ref 0 (Tref Tint)) one Tint).
   Proof. vm_compute. reflexivity. Qed.
+  (** One operand or both operands can be a <<throw>>. *)
+  #[local] Definition throws : Expr := Ethrow Tint None one.
+  Goal accepts (gnu_cond one (Eopaque_ref 0 Tint) throws Tint) Tint /\
+    accepts (Eif (Ebool true) one throws Tint) Tint /\
+    accepts (Eif (Ebool true) throws (lvalue Tint) (Tref Tint)) (Tref Tint) /\
+    accepts (Ebf_if (Ebool true) (Ebf_glvalue (lvalue Tint)) (Ebf_glvalue throws) (Tref Tint)) (Tref Tint) /\
+    accepts (Eif (Ebool true) throws throws Tvoid) Tvoid.
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+  Goal rejects (Eif (Ebool true) one throws Tuint) /\
+    rejects (Eif (Ebool true) throws throws Tint) /\
+    rejects (Eif (Ebool true) one (Eunsupported "other" Tvoid) Tint).
+  Proof. repeat split; vm_compute; reflexivity. Qed.
   (** The condition is a scalar. *)
   Goal rejects (Eif2 0 one (Ecast C2void (Eopaque_ref 0 Tint)) one one Tint).
   Proof. vm_compute. reflexivity. Qed.
@@ -613,3 +625,93 @@ Section reject.
     [0%N; 1%N; 3%N].
   Proof. solve_cases. Qed.
 End reject.
+
+(** ** Dependent types
+
+    The AST of a template does not have the implicit conversions of an
+    expression with a dependent type, so the checker cannot compare such a type.
+    It checks the other types. The programs are in the cram test
+    [templates/dependent_types.t] of [cpp2v]. *)
+Section dependent.
+  (** The last declaration gives the block the type <<void>>. *)
+  #[local] Notation accepts ss :=
+    (type_of (Estmt (Sseq (ss ++ [Sdecl []])) Tvoid) = Some Tvoid) (only parsing).
+  #[local] Notation rejects ss :=
+    (type_of (Estmt (Sseq (ss ++ [Sdecl []])) Tvoid) = None) (only parsing).
+
+  #[local] Notation T := (Tparam "T") (only parsing).
+  #[local] Notation three := (Eint 3 Tint) (only parsing).
+  #[local] Definition decl_t : Stmt := Sdecl [Dvar "t" T (Some three)].
+  #[local] Definition undeclared : Expr := Evar "x" Tint.
+  #[local] Notation Sif := (Sif None None) (only parsing).
+
+  Goal accepts [decl_t; Sif (Evar "t" T) (Sexpr three) Sskip].
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects [decl_t; Sif (Evar "t" T) (Sexpr undeclared) Sskip].
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects [decl_t; Sif (Evar "u" T) (Sexpr three) Sskip].
+  Proof. vm_compute. reflexivity. Qed.
+
+  Goal accepts [decl_t; Sexpr (Eif (Ebool true) (Evar "t" T) three T)].
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects [decl_t; Sexpr (Eif (Ebool true) (Evar "t" T) undeclared T)].
+  Proof. vm_compute. reflexivity. Qed.
+  Goal accepts [decl_t; Sexpr (Eif (Ebool true) (Evar "t" T) three Tint)].
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** In an operator with a type-dependent operand, no operand has its implicit
+      conversions. *)
+  #[local] Definition decl_p : Stmt :=
+    Sdecl [Dvar "p" (Tptr T) (Some Enull); Dvar "i" Tint (Some three);
+           Dvar "c" (Tconst (Tptr T)) (Some Enull)].
+  #[local] Definition p : Expr := Evar "p" (Tptr T).
+  #[local] Definition i : Expr := Evar "i" Tint.
+  #[local] Definition c : Expr := Evar "c" (Tconst (Tptr T)).
+  (** <<p->n>> *)
+  #[local] Definition p_n : Expr := Eunresolved_member (Ederef p T) (Nglobal (Nid "n")).
+  Goal Forall (fun e => accepts [decl_p; Sexpr e])
+    [Eassign p p (Tptr T); Eassign p c (Tptr T); Eassign p Enull (Tptr T);
+     Eassign_op Badd p i (Tptr T); Epreinc p (Tptr T); Epostinc p (Tptr T);
+     Eseqand i p; Ederef p T; Eunop Uplus p (Tptr T); Ebinop Badd p i (Tptr T);
+     Eaddrof p_n; Eunresolved_binop Rassign p_n i].
+  Proof. solve_cases. Qed.
+  Goal Forall (fun e => rejects [decl_p; Sexpr e])
+    [(** a subexpression *)
+     Eassign p undeclared (Tptr T); Eassign_op Badd p undeclared (Tptr T); Eseqand undeclared p;
+     Eaddrof (Eunresolved_member undeclared (Nglobal (Nid "n")));
+     (** the operands are not type-dependent *)
+     Eassign i i Tint; Eassign_op Badd i i Tint; Eseqand i i;
+     (** the left operand is <<const>> or not an lvalue *)
+     Eassign c p (Tconst (Tptr T)); Eassign_op Badd c i (Tconst (Tptr T));
+     Epreinc c (Tconst (Tptr T)); Epostinc c (Tptr T);
+     Eassign (Ecast Cl2r p) p (Tptr T); Epreinc (Ecast Cl2r p) (Tptr T);
+     (** no conversion in any instance *)
+     Eassign p three (Tptr T); Eassign i p Tint;
+     (** the type of the result *)
+     Eassign p p Tint; Epreinc p Tint; Ederef p Tint; Eunop Uplus p Tlonglong; Ederef i Tint].
+  Proof. solve_cases. Qed.
+
+  (** A number does not initialize a pointer, except for the literal <<0>>. *)
+  Goal Forall (fun e => accepts [decl_t; Sdecl [Dvar "q" (Tptr T) (Some e)]])
+    [Evar "t" T; Eint 0 Tint; Enull].
+  Proof. solve_cases. Qed.
+  Goal Forall (fun t => rejects [decl_t; Sdecl [Dvar "q" t (Some three)]])
+    [Tptr Tint; Tptr T; Tconst (Tptr T)].
+  Proof. solve_cases. Qed.
+
+  (** <<sizeof(T)>> and a cast to <<int>> are not type-dependent. *)
+  Goal Forall (fun e =>
+      accepts [decl_t; Sdecl [Dvar "x" Tint (Some (Ecast (Cintegral Tint) e))]] /\
+      rejects [decl_t; Sdecl [Dvar "x" (Tptr Tint) (Some e)]])
+    [Esizeof (inl T) Tulong; Ecast (Cdependent Tint) (Evar "t" T)].
+  Proof. solve_cases. Qed.
+
+  (** The copy of an array: only the type of the elements is not known. *)
+  #[local] Definition dependent_copy (len : N) (vc : type -> type) : Expr :=
+    let a := Tarray T 2 in
+    Earrayloop_init 0 (Ecast (Cnoop (Tref a)) three) 0 len
+      (Ecast Cl2r (Esubscript (Eopaque_ref 0 (vc a)) (Earrayloop_index 0 Tulong) T)) a.
+  Goal accepts [Sexpr (dependent_copy 2 Tref)] /\ rejects [Sexpr (dependent_copy 3 Tref)] /\
+    rejects [Sexpr (dependent_copy 2 Trv_ref)].
+  Proof. repeat split; vm_compute; reflexivity. Qed.
+End dependent.
