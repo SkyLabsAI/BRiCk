@@ -544,8 +544,8 @@ fmt::Formatter &ClangPrinter::printExprAt(CoqPrinter &print, const Expr *e,
         convertedTemp = boundGlvalue(e);
         if (underAlignedScalar(ctxt, rt->getPointeeType()))
             underAlignedTemp = convertedTemp;
-    } else
-        printValueQualType(print, dest, loc::of(e));
+    } else // A value of a scalar type has no qualifiers.
+        printValueQualType(print, dest.getUnqualifiedType(), loc::of(e));
     print.end_ctor() << fmt::nbsp;
     return printExpr(print, e, names);
 }
@@ -762,6 +762,25 @@ public:
                realignedDiffer(ctxt, actual, expected, call->isPRValue());
     }
 
+    // Whether [expr] uses the name of a function, other than to call it, where
+    // the declaration that it sees has a type with other alignments than the
+    // one that cpp2v prints (see [emittedFunctionType]).
+    bool redeclaredFunction(const Expr *expr) const {
+        const ValueDecl *decl = nullptr;
+        if (auto name = dyn_cast<DeclRefExpr>(expr))
+            decl = name->getDecl();
+        else if (auto member = dyn_cast<MemberExpr>(expr)) // a static member
+            decl = member->getMemberDecl();
+        auto fd = dyn_cast_or_null<FunctionDecl>(decl);
+        if (!fd || expr == cprint.directCallee ||
+            expr->getType()->isDependentType())
+            return false;
+        // The name of a builtin or of a non-static member has a type of its own.
+        return ctxt.hasSameType(emittedFunctionType(*fd), expr->getType()) &&
+               realignedDiffer(ctxt, emittedFunctionType(*fd), expr->getType(),
+                               false);
+    }
+
     void Visit(const Expr *expr) {
         if (expr == nullptr) [[unlikely]] {
             guard::ctor _{print, "Eunsupported"};
@@ -780,6 +799,9 @@ public:
             unsupported_expr(expr, *why);
         } else if (variablyModifiedCast(expr)) {
             unsupported_expr(expr, "cast to a variably modified type");
+        } else if (redeclaredFunction(expr)) {
+            unsupported_expr(expr, "function with declarations of different "
+                                   "alignments");
         } else if (expr->isPRValue() && !expr->getType().isNull() &&
                    !expr->getType()->isScalarType() &&
                    underAligned(expr->getType())) {
@@ -1386,7 +1408,11 @@ public:
         cprint.printExpr(print, expr->getLHS(), names);
         cprint.realignedAccess = nullptr;
         print.output() << fmt::nbsp;
-        cprint.printExpr(print, expr->getRHS(), names);
+        if (expr->isCompoundAssignmentOp())
+            cprint.printExpr(print, expr->getRHS(), names);
+        else
+            cprint.printExprAt(print, expr->getRHS(), expr->getLHS()->getType(),
+                               names);
         print.output() << fmt::nbsp;
         printRealignedResult(expr, obj->type, obj->align);
         print.end_ctor();
@@ -1596,6 +1622,10 @@ public:
                     if (isUndefinedWeak(decl))
                         return unsupported_expr(
                             expr, "pointer to an undefined weak member");
+                    if (redeclaredFunction(dre))
+                        return unsupported_expr(
+                            expr, "member function with declarations of "
+                                  "different alignments");
                     guard::ctor _(print, "Eglobal_member");
                     cprint.printName(print, decl, loc::of(expr));
                     print.output() << fmt::nbsp;
@@ -1860,7 +1890,12 @@ public:
             done(expr, Done::DT);
         } else {
             print.ctor("Ecall");
-            cprint.printExpr(print, expr->getCallee(), names);
+            {
+                llvm::SaveAndRestore<const Expr *> direct(
+                    cprint.directCallee,
+                    fd ? expr->getCallee()->IgnoreParenImpCasts() : nullptr);
+                cprint.printExpr(print, expr->getCallee(), names);
+            }
             print.output() << fmt::line;
             printArgs(expr->arguments(),
                       protoOf(fd ? emittedFunctionType(*fd) : callee->getType()),
@@ -2719,13 +2754,14 @@ public:
         CurrentSourceLocExprScope::SourceLocExprScopeGuard scope(
             expr, cprint.sourceLocExprScope());
         print.ctor("Eimplicit");
-        cprint.printExpr(print, expr->getExpr(), names);
+        cprint.printExprAt(print, expr->getExpr(), destType(expr), names);
         print.end_ctor();
     }
 
-    // The type of a conditional: each arm is converted to it, as a glvalue (a
-    // reference) or a value (see [ClangPrinter::printExprAt]).
-    QualType armType(const AbstractConditionalOperator *expr) {
+    // The type of [expr], as a reference for a glvalue. For a node that uses the
+    // value of an operand at its own type, such as an arm of a conditional, the
+    // operand is converted to this type (see [ClangPrinter::printExprAt]).
+    QualType destType(const Expr *expr) {
         auto ty = expr->getType();
         if (ty.isNull() || ty->isDependentType() || expr->isPRValue())
             return ty;
@@ -2740,7 +2776,7 @@ public:
         // is an ordinary glvalue or a throw-expression ([expr.cond]/2), which
         // we mark with [Ebf_glvalue].
         const bool bitfield = expr->refersToBitField();
-        const auto dest = armType(expr);
+        const auto dest = destType(expr);
         auto arm = [&](const Expr *e) {
             print.output() << fmt::nbsp;
             if (bitfield && !e->refersToBitField()) {
@@ -2768,7 +2804,7 @@ public:
         print.output() << fmt::nbsp;
         cprint.printExpr(print, expr->getCond(), names);
         print.output() << fmt::nbsp;
-        const auto dest = armType(expr);
+        const auto dest = destType(expr);
         cprint.printExprAt(print, expr->getTrueExpr(), dest, names);
         print.output() << fmt::nbsp;
         cprint.printExprAt(print, expr->getFalseExpr(), dest, names);
@@ -2815,10 +2851,10 @@ public:
 
     void VisitInitListExpr(const InitListExpr *expr) {
         if (expr->isTransparent()) {
-            // "transparent" intializer lists are no-ops in the semantics
-            // and are retained in the clang AST only for printing purposes.
+            // "transparent" intializer lists are no-ops in the semantics.
+            // Their type can have another alignment than that of the operand.
             always_assert(expr->inits().size() == 1);
-            cprint.printExpr(print, expr->getInit(0), names);
+            cprint.printExprAt(print, expr->getInit(0), destType(expr), names);
         } else if (expr->getType()->isVoidType()) {
             print.ctor("Eunresolved_initlist");
             print.none();
@@ -2836,7 +2872,8 @@ public:
             cprint.printFieldName(print, *fld, loc::of(expr)) << fmt::nbsp;
             if (0 < expr->inits().size()) {
                 guard::some _{print};
-                cprint.printExpr(print, expr->getInit(0), names);
+                cprint.printExprAt(print, expr->getInit(0), fld->getType(),
+                                   names);
             } else {
                 print.none();
             }
@@ -3101,10 +3138,7 @@ public:
         const SubstNonTypeTemplateParmExpr *expr) {
         // The type of the parameter can have another alignment than that of the
         // argument.
-        auto dest = expr->getType();
-        if (expr->isLValue() && !dest->isDependentType())
-            dest = ctxt.getLValueReferenceType(dest);
-        cprint.printExprAt(print, expr->getReplacement(), dest, names);
+        cprint.printExprAt(print, expr->getReplacement(), destType(expr), names);
     }
 
     // An aligned allocation or deallocation function receives Clang's
@@ -3432,7 +3466,9 @@ public:
         CurrentSourceLocExprScope::SourceLocExprScopeGuard scope(
             expr, cprint.sourceLocExprScope());
         print.ctor("Edefault_init_expr");
-        cprint.printExpr(print, expr->getExpr(), names);
+        // The type of the member can have another alignment than that of the
+        // initializer.
+        cprint.printExprAt(print, expr->getExpr(), destType(expr), names);
         print.end_ctor();
     }
 

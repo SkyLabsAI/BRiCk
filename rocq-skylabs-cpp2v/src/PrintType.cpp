@@ -1025,7 +1025,7 @@ fmt::Formatter &ClangPrinter::printRealignedQualType(CoqPrinter &print,
         trace("printRealignedQualType", loc::of(qt));
     const auto canon = qt.getCanonicalType();
     // This moves qualifiers of the array type to its element type.
-    if (auto array = getContext().getAsConstantArrayType(canon)) {
+    if (auto array = getContext().getAsConstantArrayType(qt)) {
         print.ctor("Tarray", false);
         printRealignedQualType(print, array->getElementType(), align, loc);
         print.output() << fmt::nbsp << array->getSize().getLimitedValue();
@@ -1039,7 +1039,13 @@ fmt::Formatter &ClangPrinter::printRealignedQualType(CoqPrinter &print,
                    false);
     print.ctor("Trealigned", false);
     print.output() << align << fmt::nbsp;
-    printType(print, canon.getTypePtr(), loc);
+    // The type without the typedefs at its head. The types under it, such as the
+    // pointee of a pointer, keep their alignments.
+    auto head = alignedTypedefHead(getContext(), qt);
+    printType(print,
+              head ? alignedTypedefUnderlying(head->first)
+                   : qt->getUnqualifiedDesugaredType(),
+              loc);
     print.end_ctor();
     if (is_const || is_volatile)
         print.end_ctor();

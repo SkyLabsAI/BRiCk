@@ -10,6 +10,17 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.29: `cpp2v` checks the alignment in a default member initializer, a braced
+initializer, and the initializer of a member of a union or of an anonymous
+struct. For example, with `typedef int I64 __attribute__((aligned(64)));` and an
+`int` variable `k`, the initializers in `I64 *p{&k};` and
+`struct S { I64 &r = k; };` now have the no-op cast that asks for a proof of the
+alignment, as `I64 *p = &k;` had. Before, false specifications had proofs. The
+type of a packed member `I64 *p` now keeps the alignment of the pointee,
+`Trealigned 1 (Tptr (Trealigned 64 Tint))`. If the declarations of a function
+have different alignments in its type, a use of its name other than a direct
+call can now be `Eunsupported`.
+
 2026.12.28: The type checker (`cpp2v -check-types` and `#[check_types]`,
 `syntax/typed.v`) checks the condition and the body of `while` and `switch`.
 Before, it ignored each error there. The condition of a `switch` must have an
