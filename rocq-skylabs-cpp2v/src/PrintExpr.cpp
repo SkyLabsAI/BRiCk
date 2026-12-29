@@ -336,13 +336,17 @@ bool is_dependent(const Expr *expr) {
 }
 
 /**
- * Determine if the value is a member of a class
+ * Determine if [&C::decl] is a pointer to a member. For a static member and for
+ * an explicit object member function, it is an ordinary pointer
+ * ([expr.unary.op]).
+ * The result is wrong for a member of an anonymous union or struct
+ * ([IndirectFieldDecl], SkyLabsAI/BRiCk#836).
  */
 bool is_class_member(ValueDecl *decl) {
     if (auto field = dyn_cast<FieldDecl>(decl)) {
         return field->isCXXInstanceMember();
     } else if (auto meth = dyn_cast<CXXMethodDecl>(decl)) {
-        return not meth->isStatic();
+        return meth->isImplicitObjectMemberFunction();
     }
     return false;
 }
