@@ -1130,8 +1130,9 @@ Module decltype.
             in
             mret t
         | Eif2 x lete tst thn els t =>
+            (* [Eopaque_ref x] is the value of [lete]. *)
             let* lt := of_expr lete in
-            with_var (localname.anon x) lt $
+            with_var (localname.opaque x) lt $
               let* _ := of_expr tst >>= require_testable in
               let* tthn := of_expr thn in
               let* _ := of_expr els >>= require_same_type tthn in
@@ -1266,22 +1267,36 @@ Module decltype.
             let* et := of_expr e >>= arrow_deref arr in
             let* _ := require_eq t (drop_qualifiers et) in
             mret Tvoid
-        | Earrayloop_init n e level _ e2 t =>
-            let* _ := of_expr e in
+        | Earrayloop_init n e level len e2 t =>
+            (* [Eopaque_ref n] is the array [e]. The result has the same type,
+               but can have other cv-qualifiers and another alignment. *)
+            let* et := of_expr e in
+            let* aty := requireGL et in
             let* size_t := ask_size_t in
-            let* _ :=
+            let* et2 :=
               with_var (localname.arrayloop_index level) size_t $
-                       with_var (localname.opaque n) t $
+                       with_var (localname.opaque n) et $
                 of_expr e2 in
+            let* _ :=
+              trace ("copy of an array "%bs, aty, t, len) $
+              let* _ :=
+                guard (same_but_alignment (split_qualifiers t).2 (split_qualifiers aty).2)
+              in
+              match unrealign_head (split_qualifiers t).2 with
+              | Tarray ety n =>
+                  let* _ := guard (n = len) in
+                  can_initialize ety et2
+              | _ => mfail
+              end
+            in
             mret t
         | Earrayloop_index n t =>
             let* _ := var_type (localname.arrayloop_index n) >>= require_eq t in
             mret t (* always pr-values? *)
         | Eopaque_ref n t =>
-            let* vt := var_type (localname.opaque n) in
-            let* _ := requireGL t >>= can_initialize vt in
-            (* ^^ in practice, the type and the recorded variable type
-               differ by <<const>> qualifiers in instance-specific ways *)
+            (* The type and the value category are those of the expression
+               that [Eif2] or [Earrayloop_init] binds. *)
+            let* _ := var_type (localname.opaque n) >>= require_same_type t in
             mret t
         | Eunsupported _ t => mret t
         | Ethrow ty _ init =>
@@ -1507,8 +1522,8 @@ Module decltype.
                   let* _ :=
                     match oinit with
                     | Some init =>
-                        (* [Eopaque_ref 0] is the exception object. *)
-                        with_var (localname.opaque 0) (drop_qualifiers t) $
+                        (* [Eopaque_ref 0] is the exception object, an lvalue. *)
+                        with_var (localname.opaque 0) (Tref (drop_qualifiers t)) $
                           of_expr init >>= can_initialize t
                     | None =>
                         (* A variable of class type has an initializer. *)

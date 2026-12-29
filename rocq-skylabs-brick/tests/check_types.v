@@ -456,3 +456,160 @@ Section reject.
     (Some (Ecast (Cnoop (Tref (Tconst (Tarray Tchar 4)))) (Eint 0 Tint)))] = None.
   Proof. vm_compute. reflexivity. Qed.
 End reject.
+
+(** ** The GNU operator <<p ?: q>> *)
+
+#[check_types]
+cpp.prog gnu_conditional flags "-std=c++20 -Wno-everything" prog cpp:{{
+struct S { int a; S(int); S(const S &); ~S(); explicit operator bool() const; };
+enum E { e0, e1 };
+struct Bits { int b : 3; int c : 3; };
+typedef int X __attribute__((aligned(16)));
+int g(int);
+const int const_int();
+const S const_class();
+const E const_enum();
+int &&xvalue();
+S &&class_xvalue();
+extern int i, j;
+extern const int ci;
+extern volatile int vol;
+extern int arr[3];
+extern X al;
+
+int rvalues() { return (i ?: 3) + (g(1) ?: j) + (const_int() ?: 3) + (i ?: const_int()) + (xvalue() ?: i); }
+/* The result is an lvalue or an xvalue. */
+int &lvalues() { return i ?: j; }
+void assign() { (i ?: j) = 3; }
+int glvalues() { return (ci ?: ci) + (vol ?: vol) + (al ?: al) + (xvalue() ?: xvalue()); }
+int qualifiers() { return (i ?: ci) + (ci ?: i) + (vol ?: i) + (al ?: 3); }
+int *pointers(int *p, int *q) { return (p ?: q) ?: p ?: nullptr; }
+const void *pointer_conversion(int *p, const void *q) { return p ?: q; }
+int *arrays(int *q) { return arr ?: q; }
+int (*functions())(int) { return g ?: g; }
+double floating(double d) { return (d ?: 1) + (d ?: 1.5); }
+int enumerations(E e) { return (e ?: e1) + (const_enum() ?: e1); }
+bool boolean(bool b) { return b ?: false; }
+int bitfields(Bits &x) { (x.b ?: x.c) = 1; return (x.b ?: x.c) + (x.b ?: 3); }
+S &class_lvalues(S &s, S &t) { return s ?: t; }
+int class_values(S &s, const S &t) {
+  return (s ?: S(1)).a + (S(1) ?: s).a + (S(1) ?: S(2)).a + (t ?: s).a +
+         (const_class() ?: const_class()).a + (class_xvalue() ?: class_xvalue()).a;
+}
+int nested() { return i ?: g(i ?: j) ?: g((i ?: 1) ?: (j ?: 2)); }
+int conditions() { if (i ?: j) return 1; while (i ?: 0) i--; switch (i ?: 1) { case 1: return 2; } return 0; }
+int statement_expression() { return ({ int x = i; x; }) ?: ({ int x = j; x ?: 3; }); }
+int global = i ?: 3;
+template <typename T> T instance(T a, T b) { return a ?: b; }
+int instances() { return instance(1, 2) + *instance(&i, &j) + instance(S(1), S(2)).a; }
+}}.
+
+(** The copy of an array uses the same node, [Eopaque_ref]. *)
+#[check_types]
+cpp.prog array_copies flags "-std=c++20 -Wno-everything" prog cpp:{{
+struct S { int a; S(); S(const S &); S(S &&); ~S(); };
+struct Arrays { int a[3]; S s[2]; int m[2][3]; S ms[2][2]; const int c[2]; };
+struct Nested { Arrays a[2]; S s; };
+typedef int A16[3] __attribute__((aligned(16)));
+struct Aligned { A16 a; S s; };
+extern int a[3];
+extern const int ca[3];
+extern volatile int va[3];
+extern S s[2];
+extern const S cs[2];
+extern int m[2][3];
+extern const int cm[2][3];
+extern S ms[2][2];
+
+Arrays copy(const Arrays &x) { return x; }
+Arrays move(Arrays &&x) { return static_cast<Arrays &&>(x); }
+Nested copy_nested(const Nested &x) { return x; }
+Nested move_nested(Nested &&x) { return static_cast<Nested &&>(x); }
+Aligned copy_aligned(const Aligned &x) { return x; }
+Aligned move_aligned(Aligned &&x) { return static_cast<Aligned &&>(x); }
+void bindings() {
+  auto [x0, x1, x2] = a; auto [y0, y1, y2] = ca; const auto [z0, z1, z2] = va;
+  auto [t0, t1] = s; const auto [u0, u1] = cs; auto [v0, v1] = m; auto [w0, w1] = cm; auto [q0, q1] = ms;
+}
+void captures(const S (&r)[2], int (&&q)[3]) {
+  int x[3]; const int y[2][3] = {}; S z[2][2]; A16 w;
+  auto l = [r, q, x, y, z, w] { return r[0].a + q[0] + x[0] + y[0][0] + z[0][0].a + w[0]; };
+  auto l2 = l; auto l3 = static_cast<decltype(l) &&>(l);
+}
+}}.
+
+Section reject.
+  #[local] Notation accepts e t := (type_of e = Some t) (only parsing).
+  #[local] Notation rejects e := (type_of e = None) (only parsing).
+
+  #[local] Definition one : Expr := Eint 1 Tint.
+  #[local] Definition lvalue (t : type) : Expr := Ecast (Cnoop (Tref t)) one.
+  #[local] Definition to_bool (e : Expr) : Expr := Ecast Cint2bool e.
+  (** [gnu_cond e o q t]: <<e ?: q>>, where the condition and the second operand
+      use the opaque value [o]. *)
+  #[local] Definition gnu_cond (e o q : Expr) (t : type) : Expr :=
+    Eif2 0 e (to_bool o) o q t.
+
+  Goal accepts (gnu_cond one (Eopaque_ref 0 Tint) one Tint) Tint.
+  Proof. vm_compute. reflexivity. Qed.
+  Goal accepts (gnu_cond (lvalue Tint) (Eopaque_ref 0 (Tref Tint)) (lvalue Tint) (Tref Tint)) (Tref Tint).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The opaque value has the type and the value category of the common
+      operand. *)
+  Goal Forall (fun t => rejects (Eif2 0 one (to_bool (Eopaque_ref 0 t)) one one Tint))
+    [Tuint; Tconst Tint; Tref Tint; Trv_ref Tint; Tptr Tint].
+  Proof. solve_cases. Qed.
+  Goal Forall (fun t => rejects (Eif2 0 (lvalue Tint) (to_bool (Eopaque_ref 0 t)) one one Tint))
+    [Tint; Trv_ref Tint; Tref (Tconst Tint); Tref Tuint].
+  Proof. solve_cases. Qed.
+  (** The opaque value has the index of the node, and is not visible after
+      it. *)
+  Goal rejects (gnu_cond one (Eopaque_ref 1 Tint) one Tint).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Eif2 0 (Eopaque_ref 0 Tint) (to_bool one) one one Tint).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (Ecomma (gnu_cond one (Eopaque_ref 0 Tint) one Tint) (Eopaque_ref 0 Tint)).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The types of the operands and of the result agree. *)
+  Goal rejects (gnu_cond one (Eopaque_ref 0 Tint) (Eint 3 Tuint) Tint).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (gnu_cond one (Eopaque_ref 0 Tint) one Tuint).
+  Proof. vm_compute. reflexivity. Qed.
+  Goal rejects (gnu_cond (lvalue Tint) (Eopaque_ref 0 (Tref Tint)) one Tint).
+  Proof. vm_compute. reflexivity. Qed.
+  (** The condition is a scalar. *)
+  Goal rejects (Eif2 0 one (Ecast C2void (Eopaque_ref 0 Tint)) one one Tint).
+  Proof. vm_compute. reflexivity. Qed.
+
+  (** [copy e t]: the initialization of <<int[2]>> from the array [e], where
+      the opaque value has the type [t]. *)
+  #[local] Definition copy (e : Expr) (t : type) : Expr :=
+    Earrayloop_init 0 e 0 2
+      (Ecast Cl2r (Esubscript (Eopaque_ref 0 t) (Earrayloop_index 0 Tulong) Tint))
+      (Tarray Tint 2).
+  #[local] Definition array : type := Tarray Tint 2.
+  Goal accepts (copy (lvalue array) (Tref array)) array.
+  Proof. vm_compute. reflexivity. Qed.
+  Goal accepts (copy (lvalue (Tconst array)) (Tref (Tconst array))) array.
+  Proof. vm_compute. reflexivity. Qed.
+  Goal Forall (fun t => rejects (copy (lvalue (Tconst array)) t))
+    [Tref array; Trv_ref (Tconst array); Tref (Tarray (Tconst Tint) 3)].
+  Proof. solve_cases. Qed.
+  (** The array [e] has the type of the result, without the cv-qualifiers. *)
+  Goal Forall (fun t => rejects (copy (lvalue t) (Tref t)))
+    [Tarray Tint 1; Tarray Tint 3; Tarray Tuint 2; Tarray (Tarray Tint 1) 2; Tptr Tint].
+  Proof. solve_cases. Qed.
+  (** The initializer of an element has the type of an element. *)
+  #[local] Definition fill (e : Expr) : Expr :=
+    Earrayloop_init 0 (lvalue array) 0 2 e array.
+  Goal accepts (fill one) array. Proof. vm_compute. reflexivity. Qed.
+  Goal Forall (fun e => rejects (fill e)) [Enull; Eint 1 Tuint; lvalue Tint; lvalue array].
+  Proof. solve_cases. Qed.
+  (** The number of iterations is the length of the array. *)
+  Goal Forall (fun n =>
+      rejects (Earrayloop_init 0 (lvalue array) 0 n
+        (Ecast Cl2r (Esubscript (Eopaque_ref 0 (Tref array)) (Earrayloop_index 0 Tulong) Tint))
+        array))
+    [0%N; 1%N; 3%N].
+  Proof. solve_cases. Qed.
+End reject.
