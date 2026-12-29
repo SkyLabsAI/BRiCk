@@ -10,6 +10,22 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.28: `cpp2v` checks the alignment of a temporary that a reference to an
+over-aligned type refers to, for example `f(I64(5))` with
+`typedef int I64 __attribute__((aligned(64)));` and `void f(const I64 &)`. The
+reference gives a proof the alignment 64, but the compilers can give the
+temporary only the natural alignment, so false specifications had proofs. A
+no-op cast now asks for a proof of the alignment:
+`Ecast (Cnoop (Tref (Trealigned 64 Tint))) (Ematerialize_temp e vc)`. BRiCk
+gives a temporary only the natural alignment, so such a proof is stuck, also
+where a compiler uses the higher alignment.
+
+A scalar temporary is now `Eunsupported`, like the other under-aligned
+temporaries, if an explicit cast hides the lower alignment, as in `f((int)g())`
+where `g` returns an `int` typedef `I1` with `aligned(1)`, or if it is bound to a
+reference to such a typedef, as in `h(5)` with `void h(const I1 &)`. A temporary
+array of elements whose alignment a typedef raises is `Eunsupported` too.
+
 2026.12.28: `cpp2v` prints `if !consteval { a } else { b }` as
 `Sif_consteval b a`, which is the AST of `if consteval { b } else { a }`.
 Before, it ignored the `!` and printed `Sif_consteval a b`. The first statement

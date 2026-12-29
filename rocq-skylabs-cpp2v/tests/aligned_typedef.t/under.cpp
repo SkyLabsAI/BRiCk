@@ -18,6 +18,8 @@ U make();
 unsigned long temp_rec() { return low(U{7}); }
 char member_temp() { return make().x; }
 int temp_int() { return take(I1(5)); }
+I1 make_int();
+int temp_int_cast() { return take((int)make_int()); }
 U *new_rec() { return new U; }
 void del_rec(U *p) { delete p; }
 

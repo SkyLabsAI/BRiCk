@@ -180,6 +180,15 @@ public:
     const clang::Expr *realignedInit{nullptr};
     uint64_t realignedInitAlign{0};
 
+    // A temporary under a no-op cast to a reference type, which is explicit or
+    // converts to a reference with another alignment (see [printExprAt]). The
+    // cast checks the alignment of the temporary, which needs no other check.
+    const clang::Expr *convertedTemp{nullptr};
+
+    // A temporary that binds to a reference to an under-aligned scalar type.
+    // GCC allocates it at that type.
+    const clang::Expr *underAlignedTemp{nullptr};
+
     // Set while printing a name: C++ identifies types that differ only in
     // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
     // them without [Trealigned].

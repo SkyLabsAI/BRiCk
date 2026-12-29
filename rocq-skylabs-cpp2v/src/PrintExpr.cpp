@@ -23,6 +23,7 @@
 #include "llvm/ADT/APFloat.h"
 #include "llvm/Support/Base64.h"
 #include "llvm/Support/ConvertUTF.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include <clang/AST/OperationKinds.h>
 #include <optional>
 
@@ -462,6 +463,40 @@ static bool castStartsWithVirtualStep(const CastExpr &ce) {
            !ce.path_empty() && (*ce.path_begin())->isVirtual();
 }
 
+// The glvalue [e] without the nodes that print as their operand: the one that a
+// reference initialized by [e] binds to.
+static const Expr *boundGlvalue(const Expr *e) {
+    for (;;) {
+        e = e->IgnoreParens();
+        if (auto f = dyn_cast<FullExpr>(e))
+            e = f->getSubExpr();
+        else if (auto d = dyn_cast<CXXDefaultArgExpr>(e))
+            e = d->getExpr();
+        else if (auto d = dyn_cast<CXXDefaultInitExpr>(e))
+            e = d->getExpr();
+        else if (auto l = dyn_cast<InitListExpr>(e); l && l->isTransparent())
+            e = l->getInit(0);
+        else
+            return e;
+    }
+}
+
+// The type of the glvalue that the cast [ce] gives. Clang gives a braced cast to
+// a reference type, such as <<R{x}>>, the type of its operand instead, which can
+// have another alignment.
+static QualType castGlvalueType(const CastExpr *ce) {
+    if (auto cast = dyn_cast<ExplicitCastExpr>(ce))
+        return cast->getTypeAsWritten().getNonReferenceType();
+    return ce->getType();
+}
+
+// Whether [ty] is a scalar type with less than the natural alignment.
+static bool underAlignedScalar(const ASTContext &ctxt, QualType ty) {
+    return !ty->isDependentType() && ty->isScalarType() &&
+           ctxt.getTypeAlign(ty) <
+               modelTypeAlign(ctxt, ty.getCanonicalType());
+}
+
 fmt::Formatter &ClangPrinter::printDeclType(CoqPrinter &print,
                                           const Expr *expr) {
     auto ty = expr->getType();
@@ -501,9 +536,14 @@ fmt::Formatter &ClangPrinter::printExprAt(CoqPrinter &print, const Expr *e,
         return printExpr(print, e, names);
     guard::ctor _(print, "Ecast");
     print.ctor("Cnoop", false);
+    llvm::SaveAndRestore<const Expr *> converted(convertedTemp);
+    llvm::SaveAndRestore<const Expr *> low(underAlignedTemp);
     if (auto rt = dest->getAs<ReferenceType>()) {
         guard::ctor _r(print, e->isXValue() ? "Trv_ref" : "Tref", false);
         printQualType(print, rt->getPointeeType(), loc::of(e));
+        convertedTemp = boundGlvalue(e);
+        if (underAlignedScalar(ctxt, rt->getPointeeType()))
+            underAlignedTemp = convertedTemp;
     } else
         printValueQualType(print, dest, loc::of(e));
     print.end_ctor() << fmt::nbsp;
@@ -514,6 +554,64 @@ fmt::Formatter &ClangPrinter::printExprAt(CoqPrinter &print, const Expr *e,
                                           const QualType &dest) {
     OpaqueNames names;
     return printExprAt(print, e, dest, names);
+}
+
+// Collects the prvalues that can determine the storage of the temporary that
+// [e] initializes. For a class or array, these are the prvalues that
+// initialize the same object as [e]: [e], and the operands whose object is the
+// result of [e] (<https://eel.is/c++draft/basic.lval#5>), such as the arms of
+// a conditional. For a scalar, these are [e] and the operands with the same
+// value, under no-op casts and commas.
+static void sameObject(const Expr *e,
+                       llvm::SmallVectorImpl<const Expr *> &nodes) {
+    while (e && e->isPRValue() && !e->getType().isNull()) {
+        nodes.push_back(e);
+        const bool object =
+            e->getType()->isRecordType() || e->getType()->isArrayType();
+        if (auto p = dyn_cast<ParenExpr>(e))
+            e = p->getSubExpr();
+        else if (auto f = dyn_cast<FullExpr>(e))
+            e = f->getSubExpr();
+        else if (auto d = dyn_cast<CXXDefaultArgExpr>(e))
+            e = d->getExpr();
+        else if (auto d = dyn_cast<CXXDefaultInitExpr>(e))
+            e = d->getExpr();
+        else if (auto r = dyn_cast<CXXRewrittenBinaryOperator>(e))
+            e = r->getSemanticForm();
+        else if (auto g = dyn_cast<GenericSelectionExpr>(e);
+                 g && !g->isResultDependent())
+            e = g->getResultExpr();
+        else if (auto c = dyn_cast<ChooseExpr>(e);
+                 c && !c->isConditionDependent())
+            e = c->getChosenSubExpr();
+        else if (auto t = dyn_cast<SubstNonTypeTemplateParmExpr>(e))
+            e = t->getReplacement();
+        else if (auto u = dyn_cast<UnaryOperator>(e);
+                 u && u->getOpcode() == UnaryOperatorKind::UO_Extension)
+            e = u->getSubExpr();
+        else if (auto b = dyn_cast<BinaryOperator>(e); b && b->isCommaOp())
+            e = b->getRHS();
+        else if (auto c = dyn_cast<CastExpr>(e);
+                 c && (object || c->getCastKind() == CK_NoOp))
+            e = c->getSubExpr();
+        else if (!object)
+            return;
+        else if (auto b = dyn_cast<CXXBindTemporaryExpr>(e))
+            e = b->getSubExpr();
+        else if (auto l = dyn_cast<InitListExpr>(e); l && l->isTransparent())
+            e = l->getInit(0);
+        else if (auto c = dyn_cast<AbstractConditionalOperator>(e)) {
+            sameObject(c->getTrueExpr(), nodes);
+            e = c->getFalseExpr();
+        } else if (auto s = dyn_cast<StmtExpr>(e)) {
+            auto body = s->getSubStmt();
+            auto last = body->body_empty()
+                            ? nullptr
+                            : dyn_cast<ValueStmt>(body->body_back());
+            e = last ? last->getExprStmt() : nullptr;
+        } else
+            return;
+    }
 }
 
 /**
@@ -757,6 +855,26 @@ public:
             elem->isSizelessType() || elem->isFunctionType())
             return false;
         return ctxt.getTypeAlign(ty) < modelAlign(ty);
+    }
+
+    // Whether Clang or GCC can give the temporary [expr] less than the natural
+    // alignment of its type. The compilers do not only use the type of [expr].
+    // Clang allocates a scalar at the type of the operand under the no-op casts
+    // and the commas ([Expr::skipRValueSubobjectAdjustments]), e.g. at that of
+    // the call for <<f((int)g())>>. GCC allocates a scalar at the type of the
+    // reference that binds to it. For a class or array prvalue, both can use
+    // the type of an operand.
+    bool underAlignedTemporary(const MaterializeTemporaryExpr *expr) {
+        const auto natural = modelAlign(expr->getType().getCanonicalType());
+        auto low = [&](QualType ty) {
+            return !ty.isNull() && !ty->isDependentType() &&
+                   !ty->isIncompleteType() && ctxt.getTypeAlign(ty) < natural;
+        };
+        if (cprint.underAlignedTemp == expr)
+            return true;
+        llvm::SmallVector<const Expr *, 4> nodes{expr};
+        sameObject(expr->getSubExpr(), nodes);
+        return llvm::any_of(nodes, [&](auto e) { return low(e->getType()); });
     }
 
     // Clang takes the alignment of an access from the static type of the
@@ -1016,7 +1134,7 @@ public:
         guard::ctor _{print, "Estmt"};
 
         cprint.printStmt(print, expr->getSubStmt()) << fmt::nbsp;
-        cprint.printQualType(print, expr->getType(), loc::of(expr));
+        cprint.printValueQualType(print, expr->getType(), loc::of(expr));
     }
 
     void
@@ -1223,7 +1341,7 @@ public:
         else if (print.templates())
             cprint.printQualTypeOption(print, expr->getType(), loc::of(expr));
         else
-            cprint.printQualType(print, expr->getType(), loc::of(expr));
+            cprint.printValueQualType(print, expr->getType(), loc::of(expr));
         print.end_ctor();
         return true;
     }
@@ -1594,14 +1712,26 @@ public:
 
     // Prints the arguments of a call, each at the type of its parameter (see
     // [ClangPrinter::printExprAt]). The argument at index [-first] is that of
-    // the first parameter: a member operator's object argument has none.
+    // the first parameter: a member operator's object argument has none. [fd]
+    // is the function, if it is known.
     template <typename Args>
-    void printArgs(Args args, const FunctionProtoType *proto, int first = 0) {
+    void printArgs(Args args, const FunctionProtoType *proto,
+                   const FunctionDecl *fd = nullptr, int first = 0) {
         int i = first;
         print.list(args, [&](auto a) {
             QualType dest;
             if (proto && i >= 0 && unsigned(i) < proto->getNumParams())
                 dest = proto->getParamType(i);
+            // GCC allocates a temporary at the type in the declaration that
+            // the call sees, and [proto] can be from another one.
+            llvm::SaveAndRestore<const Expr *> low(cprint.underAlignedTemp);
+            if (fd && i >= 0)
+                for (auto decl : fd->redecls())
+                    if (auto p = protoOf(decl->getType());
+                        p && unsigned(i) < p->getNumParams())
+                        if (auto rt = p->getParamType(i)->getAs<ReferenceType>();
+                            rt && underAlignedScalar(ctxt, rt->getPointeeType()))
+                            cprint.underAlignedTemp = boundGlvalue(a);
             ++i;
             cprint.printExprAt(print, a, dest, names);
         });
@@ -1642,7 +1772,8 @@ public:
             cprint.printExpr(print, expr->getCallee(), names);
             print.output() << fmt::line;
             printArgs(expr->arguments(),
-                      protoOf(fd ? emittedFunctionType(*fd) : callee->getType()));
+                      protoOf(fd ? emittedFunctionType(*fd) : callee->getType()),
+                      fd);
             done(expr, Done::NONE);
         }
     }
@@ -1675,8 +1806,10 @@ public:
             auto type = emittedFunctionType(*method);
             cprint.printQualType(print, type, loc::of(method));
             print.output() << fmt::nbsp;
-            printArgs(expr->arguments(), protoOf(type),
-                      method->isStatic() ? 0 : -1);
+            // The arguments start with the object, also for a static operator.
+            // It is a parameter only for an explicit object member function.
+            printArgs(expr->arguments(), protoOf(type), method,
+                      method->isExplicitObjectMemberFunction() ? 0 : -1);
         } else if (auto function = dyn_cast<FunctionDecl>(callee)) {
             guard::ctor _{print, "Eoperator_call"};
             cprint.printOverloadableOperator(print, expr->getOperator(),
@@ -1688,12 +1821,19 @@ public:
             auto type = emittedFunctionType(*function);
             cprint.printQualType(print, type, loc::of(function));
             print.output() << fmt::nbsp;
-            printArgs(expr->arguments(), protoOf(type));
+            printArgs(expr->arguments(), protoOf(type), function);
         } else {
             print.ctor("Eunsupported");
             print.str("unsupported operator call");
             done(expr, Done::DT);
         }
+    }
+
+    // Whether the type of the reference cast [ce] in Clang has another alignment
+    // than the type of the cast (see [castGlvalueType]).
+    bool retypedCast(const CastExpr *ce) {
+        return ce->getCastKind() == CK_NoOp && ce->isGLValue() &&
+               realignedDiffer(ctxt, castGlvalueType(ce), ce->getType(), false);
     }
 
     void printCast(const CastExpr *ce) {
@@ -1731,7 +1871,16 @@ public:
                                                               : "Cl2r");
             break;
             CASE_WITH_TYPE(LValueToRValueBitCast, Cl2r_bitcast)
-            CASE_WITH_TYPE(NoOp, Cnoop)
+        case CastKind::CK_NoOp: {
+            guard::ctor _(print, "Cnoop", false);
+            if (retypedCast(ce))
+                cprint.printQualType(
+                    print, cast<ExplicitCastExpr>(ce)->getTypeAsWritten(),
+                    loc::of(ce));
+            else
+                cprint.printDeclType(print, ce);
+            break;
+        }
             CASE_NO_TYPE(ArrayToPointerDecay, Carray2ptr)
             CASE_NO_TYPE(FunctionToPointerDecay, Cfun2ptr)
             CASE_WITH_TYPE(IntegralToPointer, Cint2ptr)
@@ -1813,6 +1962,15 @@ public:
     }
 
     void VisitExplicitCastExpr(const ExplicitCastExpr *expr) {
+        // The context uses the cast at its type in Clang: a no-op cast around it
+        // asks the prover to show the alignment of that type.
+        const bool retyped = retypedCast(expr);
+        if (retyped) {
+            print.ctor("Ecast");
+            print.ctor("Cnoop", false);
+            cprint.printDeclType(print, expr);
+            print.end_ctor() << fmt::nbsp;
+        }
         if (isa<CStyleCastExpr>(expr)) {
             print.ctor("Ecstyle_cast");
         } else if (auto nc = dyn_cast<CXXNamedCastExpr>(expr)) {
@@ -1822,7 +1980,10 @@ public:
         } else if (isa<BuiltinBitCastExpr>(expr)) {
             print.ctor("Ebuiltin_bit_cast");
         } else {
-            return unsupported_expr(expr, std::nullopt, false);
+            unsupported_expr(expr, std::nullopt, false);
+            if (retyped)
+                print.end_ctor();
+            return;
         }
 
         printCast(expr);
@@ -1841,6 +2002,8 @@ public:
             printCastOperand(expr);
         }
         print.end_ctor();
+        if (retyped)
+            print.end_ctor();
     }
 
     void VisitImplicitCastExpr(const ImplicitCastExpr *expr) {
@@ -1909,6 +2072,13 @@ public:
     void printCastOperand(const CastExpr *ce) {
         if (!castStartsWithVirtualStep(*ce) || ce->path_size() == 1 ||
             castTakesUnsupportedVirtualStep(*ce)) {
+            llvm::SaveAndRestore<const Expr *> temp(cprint.convertedTemp);
+            llvm::SaveAndRestore<const Expr *> low(cprint.underAlignedTemp);
+            if (ce->getCastKind() == CK_NoOp && ce->isGLValue()) {
+                cprint.convertedTemp = boundGlvalue(ce->getSubExpr());
+                if (underAlignedScalar(ctxt, castGlvalueType(ce)))
+                    cprint.underAlignedTemp = cprint.convertedTemp;
+            }
             cprint.printExpr(print, ce->getSubExpr(), names);
             return;
         }
@@ -2368,7 +2538,7 @@ public:
         auto ctor = expr->getConstructor();
         cprint.printName(print, ctor, loc::of(expr));
         print.output() << fmt::nbsp;
-        printArgs(expr->arguments(), protoOf(emittedFunctionType(*ctor)));
+        printArgs(expr->arguments(), protoOf(emittedFunctionType(*ctor)), ctor);
         done(expr);
     }
 
@@ -2441,7 +2611,7 @@ public:
             always_assert(false && "no method and not a binary operator");
         }
         print.output() << fmt::nbsp;
-        printArgs(expr->arguments(), proto);
+        printArgs(expr->arguments(), proto, method);
 #if 0
         print.output() << fmt::nbsp << fmt::lparen;
         for (auto i : expr->arguments()) {
@@ -2462,21 +2632,23 @@ public:
         print.end_ctor();
     }
 
+    // The type of a conditional: each arm is converted to it, as a glvalue (a
+    // reference) or a value (see [ClangPrinter::printExprAt]).
+    QualType armType(const AbstractConditionalOperator *expr) {
+        auto ty = expr->getType();
+        if (ty.isNull() || ty->isDependentType() || expr->isPRValue())
+            return ty;
+        return expr->isLValue() ? ctxt.getLValueReferenceType(ty)
+                                : ctxt.getRValueReferenceType(ty);
+    }
+
     void VisitConditionalOperator(const ConditionalOperator *expr) {
         // A conditional whose result is a bit-field glvalue has its own node
         // (see [Ebf_if] in syntax/core.v). Such a conditional is a bit-field
         // as soon as one arm is ([expr.cond]/5), so each arm that is not one
         // is an ordinary glvalue, which we mark with [Ebf_glvalue].
         const bool bitfield = expr->refersToBitField();
-        // Each arm is converted to the conditional's type, as a glvalue
-        // (a reference) or a value (see [ClangPrinter::printExprAt]).
-        QualType dest = expr->getType();
-        if (!dest.isNull() && !dest->isDependentType()) {
-            if (expr->isLValue())
-                dest = ctxt.getLValueReferenceType(dest);
-            else if (expr->isXValue())
-                dest = ctxt.getRValueReferenceType(dest);
-        }
+        const auto dest = armType(expr);
         auto arm = [&](const Expr *e) {
             print.output() << fmt::nbsp;
             if (bitfield && !e->refersToBitField()) {
@@ -2504,9 +2676,10 @@ public:
         print.output() << fmt::nbsp;
         cprint.printExpr(print, expr->getCond(), names);
         print.output() << fmt::nbsp;
-        cprint.printExpr(print, expr->getTrueExpr(), names);
+        const auto dest = armType(expr);
+        cprint.printExprAt(print, expr->getTrueExpr(), dest, names);
         print.output() << fmt::nbsp;
-        cprint.printExpr(print, expr->getFalseExpr(), names);
+        cprint.printExprAt(print, expr->getFalseExpr(), dest, names);
         names.dec_index_count();
         done(expr, Done::DT);
     }
@@ -2834,7 +3007,12 @@ public:
 
     void VisitSubstNonTypeTemplateParmExpr(
         const SubstNonTypeTemplateParmExpr *expr) {
-        this->Visit(expr->getReplacement());
+        // The type of the parameter can have another alignment than that of the
+        // argument.
+        auto dest = expr->getType();
+        if (expr->isLValue() && !dest->isDependentType())
+            dest = ctxt.getLValueReferenceType(dest);
+        cprint.printExprAt(print, expr->getReplacement(), dest, names);
     }
 
     // An aligned allocation or deallocation function receives Clang's
@@ -2887,7 +3065,7 @@ public:
 
         // The placement arguments follow the size and, if passed, the
         // alignment.
-        printArgs(expr->placement_arguments(), protoOf(new_type),
+        printArgs(expr->placement_arguments(), protoOf(new_type), new_fn,
                   expr->passAlignment() ? 2 : 1);
         print.output() << fmt::nbsp;
 
@@ -3004,21 +3182,45 @@ public:
             // BRiCk does not currently support scope-extruded temporaries
             return unsupported_expr(expr, "scope-extruded temporary");
         }
-        // Clang allocates the temporary at the alignment of its type (e.g.
-        // only 1 for <<f(U{7})>>, or <<f(I1(5))>> with an under-aligned
-        // typedef I1 of int), while BRiCk materializes it at the type of
-        // the value, which has no alignment (see
-        // [ClangPrinter::printValueQualType]), naturally aligned.
-        if (underAligned(expr->getType()) ||
-            (!expr->getType()->isDependentType() &&
-             !expr->getType()->isIncompleteType() &&
-             ctxt.getTypeAlign(expr->getType()) <
-                 modelAlign(expr->getType().getCanonicalType())))
+        // BRiCk materializes the temporary at the type of its operand, which
+        // has no alignment (see [ClangPrinter::printValueQualType]), so
+        // naturally aligned.
+        if (underAlignedTemporary(expr))
             return unsupported_expr(expr, "under-aligned temporary");
-
-        guard::ctor _{print, "Ematerialize_temp"};
+        const auto ty = expr->getType();
+        const auto natural = modelAlign(ty.getCanonicalType());
+        // The type of an array keeps the alignment of the elements. No rule in
+        // <<logic/>> initializes elements with the alignment of a typedef.
+        if (!ty->isDependentType())
+            for (auto array = ctxt.getAsArrayType(ty); array;
+                 array = ctxt.getAsArrayType(array->getElementType()))
+                if (printedTypeAlign(ctxt, array->getElementType()) > natural)
+                    return unsupported_expr(expr, "temporary array of elements "
+                                                  "with a raised alignment");
+        // A reference trusts the alignment of the type of [expr]: binding one
+        // proves nothing (see [wp_initialize] in <<logic/initializers.v>>). If
+        // a typedef raises that alignment, a no-op cast to the type asks the
+        // prover to show it. The compilers do not always give it to the
+        // temporary: with <<typedef int I64 __attribute__((aligned(64)))>>,
+        // Clang does not for <<f(I64(5))>>. With <<typedef S O>> and the same
+        // attribute, GCC does not for a copy <<O(s)>> of a class, or if <<auto>>
+        // deduces <<O>>. So only the natural alignment is known, also where
+        // both compilers give the temporary more.
+        const bool checked = cprint.convertedTemp != expr &&
+                             !ty->isDependentType() &&
+                             printedTypeAlign(ctxt, ty) > natural;
+        if (checked) {
+            print.ctor("Ecast");
+            print.ctor("Cnoop", false);
+            cprint.printDeclType(print, expr);
+            print.end_ctor() << fmt::nbsp;
+        }
+        print.ctor("Ematerialize_temp");
         cprint.printExpr(print, expr->getSubExpr(), names) << fmt::nbsp;
         cprint.printValCat(print, expr);
+        print.end_ctor();
+        if (checked)
+            print.end_ctor();
     }
 
     void VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *expr) {
@@ -3215,7 +3417,7 @@ public:
 
     void VisitCXXScalarValueInitExpr(const CXXScalarValueInitExpr *expr) {
         print.ctor("Eimplicit_init");
-        cprint.printQualType(print, expr->getType(), loc::of(expr));
+        cprint.printValueQualType(print, expr->getType(), loc::of(expr));
         print.end_ctor();
     }
 
