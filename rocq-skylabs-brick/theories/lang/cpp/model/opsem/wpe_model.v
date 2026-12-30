@@ -243,6 +243,17 @@ Section wp_builtin.
       |-- wp_builtin "__builtin_launder" (Tfunction (Tptr Tvoid) (Tptr Tvoid :: nil))
           (Vptr res :: nil) Q.
   Proof. intros. exact: wp_builtin_m_intro. Qed.
+
+  Lemma wp_addressof : forall ty p Q,
+      Q (Vptr p)
+      |-- wp_builtin "__builtin_addressof" (Tfunction (Tptr ty) (Tref ty :: nil))
+          (Vref p :: nil) Q.
+  Proof. intros. exact: wp_builtin_m_intro. Qed.
+
+  Lemma wp_is_constant_evaluated : forall Q,
+      (Forall b : bool, Q (Vbool b))
+      |-- wp_builtin "__builtin_is_constant_evaluated" (Tfunction Tbool nil) nil Q.
+  Proof. intros. exact: wp_builtin_m_intro. Qed.
 End wp_builtin.
 
   Include BUILTINS_DERIVED.

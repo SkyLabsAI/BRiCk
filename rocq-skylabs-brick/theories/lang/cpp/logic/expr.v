@@ -2230,6 +2230,26 @@ Module Type EXPR_RULES
         |-- wp_operand (Ealignof ety ty) Q.
     Proof. destruct HA as [<-]. exact: wp_operand_alignof. Qed.
 
+    (** <<offsetof(cls, f)>>
+        https://eel.is/c++draft/support.types.layout#1
+
+        cpp2v prints [Eoffsetof] only if [f] is a field that [cls] itself
+        declares. The other designators are [Eunsupported]: a nested field
+        (<<offsetof(cls, f.g)>>), an array element, a field of a base class, and
+        a field of an anonymous member. Clang and GCC reject a bit-field.
+
+        For a class that is not a standard-layout class, <<offsetof>> is
+        conditionally-supported. Clang and GCC support it and give the offset in
+        the layout of the class. [offset_of] gives the same offset, because
+        cpp2v prints the layout that Clang uses.
+     *)
+    Axiom wp_operand_offsetof : forall cls f ty Q,
+        Exists off,
+          [| offset_of resolve cls (Nid f) = Some off |] **
+          [| has_type_prop (Vint off) (drop_qualifiers ty) |] **
+          Q (Vint off) FreeTemps.id
+        |-- wp_operand (Eoffsetof (Tnamed cls) f ty) Q.
+
     (** * Function calls
 
         The next few axioms rely on the evaluation order specified

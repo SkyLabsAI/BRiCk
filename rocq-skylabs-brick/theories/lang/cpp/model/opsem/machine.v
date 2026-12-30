@@ -66,7 +66,7 @@ The complete machine models these gaps of the incomplete machine (search
 - arrays whose elements are not scalar objects (local variables with an
   initializer, constructor calls for each element, destruction), and
   classes with fields of array type ([struct_ok_c]);
-- statement expressions ([Estmt]) and <<offsetof>> of a field;
+- statement expressions ([Estmt]);
 - new-expressions for one object of class type, delete-expressions for one
   object ([KFdelete]), and the allocation and deallocation functions of the
   C++ runtime ([BOalloc], [BOdealloc], [BOsecond]); the functions of the C
@@ -1364,6 +1364,7 @@ Section with_mem.
     match vc , e with
     | VCo , Eint _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Echar _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
+    | VCo , Eoffsetof _ _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Eunop _ _ ty => ty_eq (type_of e) ty && nonptr_prim_type ty
     | VCo , Ebinop _ _ _ ty =>
         ty_eq (type_of e) ty && (nonptr_prim_type ty || is_ptr_type ty)
@@ -3036,18 +3037,16 @@ Section with_mem.
                  end
              | _ => Agap
              end)
-      (* The complete machine: <<offsetof>> of a field of a class. *)
       | Eoffsetof gn f rty =>
-          Adiff
-            (match drop_qualifiers gn with
-             | Tnamed cls =>
-                 match offset_of σ cls (Nid f) with
-                 | Some z =>
-                     Atyped (has_type_prop (Vint z) (drop_qualifiers rty)) (Fret (Rval (Vint z) 1), K)
-                 | None => Agap
-                 end
-             | _ => Agap
-             end)
+          match drop_qualifiers gn with
+          | Tnamed cls =>
+              match offset_of σ cls (Nid f) with
+              | Some z =>
+                  Atyped (has_type_prop (Vint z) (drop_qualifiers rty)) (Fret (Rval (Vint z) 1), K)
+              | None => Agap
+              end
+          | _ => Agap
+          end
       (* The complete machine: a delete-expression for one object
          ([wp_operand_delete]) or for an array ([wp_operand_array_delete];
          [ty] is the type of the elements). The deallocation function must

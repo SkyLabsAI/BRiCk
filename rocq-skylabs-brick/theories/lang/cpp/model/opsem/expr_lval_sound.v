@@ -406,6 +406,23 @@ Section with_cpp.
   (** The derived rule [wp_operand_alignof_abi] of [EXPR_RULES]. *)
   Lemma wp_operand_alignof_abi : RULE (@E_rules.wp_operand_alignof_abi).
   Proof. intros tu ρ info HA. destruct HA as [<-]. exact: wp_operand_alignof. Qed.
+
+  (** ** [offsetof] *)
+
+  Lemma wp_operand_offsetof : RULE (@E_rules.wp_operand_offsetof).
+  Proof.
+    intros tu ρ cls f ty Q. rewrite wp_operand_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    destruct (static_ok VCo (Eoffsetof (Tnamed cls) f ty)) eqn:Hok;
+      last by iApply mwp_loop; rewrite /= Hok.
+    move: (Hok); rewrite /static_ok => /andb_true_iff [/Is_true_true Hty /Is_true_true Hnp].
+    iDestruct "H" as (off) "(%Hoff & %Hoff_ty & Q)".
+    iApply mwp_assume; [by rewrite /= Hok Hoff|done|]. iNext.
+    iApply ("HK" with "[] Q"); last done.
+    iApply (has_type_ty_eq _ ty); first done.
+    iApply has_type_prop_has_type_noptr; first done.
+    iPureIntro. by apply has_type_prop_drop_qualifiers.
+  Qed.
 End with_cpp.
 
 End expr_lval_sound_F.

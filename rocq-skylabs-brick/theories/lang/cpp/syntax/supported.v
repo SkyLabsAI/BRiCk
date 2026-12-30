@@ -261,7 +261,8 @@ Section with_monad.
   (** The builtins with a [wp_builtin] rule (see [logic/builtins.v]). *)
   Definition known_builtin (b : BuiltinFn) : bool :=
     bool_decide (b ∈ [ "__builtin_unreachable"; "__builtin_trap"; "__builtin_expect"
-      ; "move"; "forward"; "__builtin_launder"
+      ; "move"; "forward"; "__builtin_launder"; "__builtin_addressof"
+      ; "__builtin_is_constant_evaluated"
       ; "__builtin_ffs"; "__builtin_ffsl"; "__builtin_ffsll"
       ; "__builtin_ctz"; "__builtin_ctzl"; "__builtin_ctzll"
       ; "__builtin_clz"; "__builtin_clzl"; "__builtin_clzll"
@@ -272,7 +273,10 @@ Section with_monad.
       declared is harmless; atomics, for instance, are called through
       [Eatomic]. *)
   Definition builtin (b : BuiltinFn) : M :=
-    if known_builtin b then OK else FAIL (PrimString.cat "builtin without semantics: " b).
+    if bool_decide (b = "__builtin_is_constant_evaluated"%pstring)
+    then PARTIAL "__builtin_is_constant_evaluated: a proof must cover both results"
+    else if known_builtin b then OK
+    else FAIL (PrimString.cat "builtin without semantics: " b).
 
   (** Ordinary calls to a library function that clang treats as builtin [b]
       (e.g. <<memcpy>>, <<strlen>>): the caller assumes its spec, as for any
@@ -467,7 +471,7 @@ Section with_monad.
         | inr e => expr e
         | inl t => type t
         end <+> type t
-    | Eoffsetof t1 _ t2 => FAIL "offsetof" <+> type t1 <+> type t2
+    | Eoffsetof t1 _ t2 => type t1 <+> type t2
     | Eassign e1 e2 t | Ebf_assign e1 e2 t => assigns e1 <+> expr e1 <+> expr e2 <+> type t
     | Eassign_op op e1 e2 t | Ebf_assign_op op e1 e2 t => assigns e1 <+> expr e1 <+> expr e2 <+> type t <+> check_binop op (type_of e1) (type_of e2) t
     | Epreinc e t | Epostinc e t | Epredec e t | Epostdec e t

@@ -44,7 +44,12 @@
          ["call through a pointer to member function"%pstring], [], [], []);
         ("stmt_expr()"%pstring, "unsupported"%pstring,
          ["statement expression"%pstring], [], [], []);
-        ("off()"%pstring, "unsupported"%pstring, ["offsetof"%pstring], [],
+        ("off()"%pstring, "supported"%pstring, [], [], [], []);
+        ("off_element()"%pstring, "unsupported"%pstring,
+         ["OffsetOfExpr"%pstring], [], [], []);
+        ("addressof(O&)"%pstring, "supported"%pstring, [], [], [], []);
+        ("constant_evaluated()"%pstring, "partial"%pstring, [],
+         ["__builtin_is_constant_evaluated: a proof must cover both results"%pstring],
          [], []);
         ("label_only()"%pstring, "supported"%pstring, [], [], [], []);
         ("local_label()"%pstring, "unsupported"%pstring,
@@ -103,6 +108,8 @@
         ("__atomic_load_n"%pstring, "supported"%pstring);
         ("__atomic_store"%pstring, "supported"%pstring);
         ("__atomic_test_and_set"%pstring, "supported"%pstring);
+        ("__builtin_addressof"%pstring, "supported"%pstring);
+        ("__builtin_is_constant_evaluated"%pstring, "supported"%pstring);
         ("__builtin_memcpy"%pstring, "supported"%pstring);
         ("__builtin_strcmp"%pstring, "supported"%pstring);
         ("_setjmp"%pstring, "supported"%pstring);
@@ -111,11 +118,13 @@
         ("memcpy"%pstring, "supported"%pstring);
         ("strlen"%pstring, "supported"%pstring);
         ("tls"%pstring, "supported"%pstring);
+        ("addressof(O&)"%pstring, "supported"%pstring);
         ("arrow_member(S*, int S::*)"%pstring, "unsupported"%pstring);
         ("braceless(int)"%pstring, "supported"%pstring);
         ("call_local_label_tmpl()"%pstring, "supported"%pstring);
         ("call_member(S&, int( S::*)())"%pstring, "unsupported"%pstring);
         ("calls_setjmp()"%pstring, "unsupported"%pstring);
+        ("constant_evaluated()"%pstring, "partial"%pstring);
         ("direct_memcpy(char*, const char*)"%pstring, "unsupported"%pstring);
         ("direct_undeclared(const char*, const char*)"%pstring,
          "unsupported"%pstring);
@@ -137,7 +146,8 @@
         ("local_label_only()"%pstring, "unsupported"%pstring);
         ("mk()"%pstring, "partial"%pstring);
         ("ns_get(NS*)"%pstring, "supported"%pstring);
-        ("off()"%pstring, "unsupported"%pstring);
+        ("off()"%pstring, "supported"%pstring);
+        ("off_element()"%pstring, "unsupported"%pstring);
         ("prvalue()"%pstring, "partial"%pstring);
         ("sizeof_expr(S&)"%pstring, "supported"%pstring);
         ("stmt_expr()"%pstring, "unsupported"%pstring);
