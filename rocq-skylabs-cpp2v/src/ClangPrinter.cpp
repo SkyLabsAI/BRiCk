@@ -431,6 +431,30 @@ std::string ClangPrinter::sourceRange(const SourceRange sr) const {
     return sr.printToString(this->context_->getSourceManager());
 }
 
+bool ClangPrinter::initializesClass(const Expr *e) {
+    return e->isPRValue() && e->getType()->isRecordType();
+}
+
+const VarDecl *ClangPrinter::elidableVariable(const Expr *init) const {
+    if (!initializesClass(init))
+        return nullptr;
+    // [IgnoreUnlessSpelledInSource] removes the implicit nodes: casts,
+    // constructor calls and calls of conversion functions with the source range
+    // of their operand. [IgnoreParens] also removes <<__extension__>>.
+    auto name = dyn_cast<DeclRefExpr>(
+        init->IgnoreUnlessSpelledInSource()->IgnoreParens());
+    // A variable of an enclosing function (a lambda capture) is not an
+    // automatic variable of this function.
+    if (!name || name->refersToEnclosingVariableOrCapture())
+        return nullptr;
+    auto vd = dyn_cast<VarDecl>(name->getDecl());
+    if (!vd || !vd->hasLocalStorage() || isa<ParmVarDecl>(vd) ||
+        vd->isExceptionVariable() || vd->getType().isVolatileQualified() ||
+        !context_->hasSameUnqualifiedType(vd->getType(), init->getType()))
+        return nullptr;
+    return vd;
+}
+
 const Decl *ClangPrinter::getDecl() const { return decl_; }
 
 const FunctionDecl *ClangPrinter::getFunction() const {

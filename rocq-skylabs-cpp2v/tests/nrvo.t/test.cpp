@@ -131,3 +131,90 @@ W<int> templ() {
   W<int> x;
   return x;
 }
+
+// The initialization of the returned object does not call a copy or move
+// constructor, but it can be elided all the same; Clang and GCC elide it.
+
+// An instance of a constructor template.
+struct Any {
+  Any();
+  Any(const Any &);
+  template <typename U> Any(U &&, int = 0);
+};
+Any ctor_template() {
+  Any x;
+  return x;
+}
+Any parentheses() {
+  Any x;
+  return ((x));
+}
+Any extension() {
+  Any x;
+  return __extension__ x;
+}
+
+// A deduced return type: Clang has no candidate, but GCC elides.
+template <typename X> auto deduced(X) {
+  Any x;
+  return x;
+}
+template auto deduced(int);
+
+// Only the copy constructor [C(C &)], which cannot bind the implicitly moved
+// [x]. The initialization converts [x] to another class, with a constructor of
+// that class or, as in [std::auto_ptr], with a conversion function.
+struct ViaCtor;
+struct ViaCtorRef {
+  ViaCtorRef(const ViaCtor &);
+};
+struct ViaCtor {
+  ViaCtor();
+  ViaCtor(ViaCtor &);
+  ViaCtor(ViaCtorRef);
+};
+ViaCtor through_constructor() {
+  ViaCtor x;
+  return x;
+}
+struct AutoPtrRef {};
+struct AutoPtr {
+  AutoPtr();
+  AutoPtr(AutoPtr &);
+  AutoPtr(AutoPtrRef);
+  operator AutoPtrRef();
+};
+AutoPtr through_conversion() {
+  AutoPtr x;
+  return x;
+}
+
+// Not eligible: the operand is not a name.
+struct Two {
+  Two();
+  Two(const Two &, int = 0);
+};
+Two list() {
+  Two x;
+  return {x};
+}
+Two list_two() {
+  Two x;
+  return {x, 1};
+}
+Two explicit_object() {
+  Two x;
+  return Two(x);
+}
+Two explicit_two() {
+  Two x;
+  return Two(x, 1);
+}
+Two explicit_list() {
+  Two x;
+  return Two{x};
+}
+Two default_argument() { // eligible
+  Two x;
+  return x;
+}

@@ -1180,17 +1180,10 @@ public:
      * The automatic variable whose copy or move into the exception object
      * `throw x;` may elide ([class.copy.elision]/1.2), or `nullptr`.
      *
-     * This is the standard's eligibility, as for `nrvo_candidate` in
-     * PrintStmt.cpp: the operand names a non-volatile automatic object that
-     * is not a function parameter or the variable of a handler, the
-     * exception object has its type, and the variable is declared in the
+     * This is the standard's eligibility, as for `return x;` (see
+     * [ClangPrinter::elidableVariable]). Also, the variable is declared in the
      * innermost enclosing try-block ([ClangPrinter::innermostTryBlock]), if
-     * there is one. The constructor can be any one, for example an instance
-     * of a constructor template, which is not a copy or move constructor.
-     *
-     * The operand of `throw X{x}` does not name `x`: it is a new object, which
-     * Clang holds as a `CXXTemporaryObjectExpr`. The copy from `x` is not the
-     * initialization of the exception object by the throw-expression.
+     * there is one.
      *
      * Clang's `CXXThrowExpr::isThrownVariableInScope` is not used for the
      * result: `Sema::ActOnCXXThrow` also sets it for a function parameter
@@ -1198,18 +1191,8 @@ public:
      * A disagreement on the scope is reported.
      */
     const VarDecl *elidable_thrown(const CXXThrowExpr *expr) {
-        auto ce =
-            dyn_cast<CXXConstructExpr>(expr->getSubExpr()->IgnoreParens());
-        if (!ce || isa<CXXTemporaryObjectExpr>(ce) || ce->getNumArgs() < 1)
-            return nullptr;
-        auto dre = dyn_cast<DeclRefExpr>(ce->getArg(0)->IgnoreParenImpCasts());
-        if (!dre || dre->refersToEnclosingVariableOrCapture())
-            return nullptr;
-        auto vd = dyn_cast<VarDecl>(dre->getDecl());
-        if (!vd || !vd->hasLocalStorage() || isa<ParmVarDecl>(vd) ||
-            vd->isExceptionVariable() || vd->getType().isVolatileQualified())
-            return nullptr;
-        if (!ctxt.hasSameUnqualifiedType(vd->getType(), ce->getType()))
+        auto vd = cprint.elidableVariable(expr->getSubExpr());
+        if (!vd)
             return nullptr;
         const bool in_scope = !cprint.innermostTryBlock ||
                               declares(cprint.innermostTryBlock, vd);
