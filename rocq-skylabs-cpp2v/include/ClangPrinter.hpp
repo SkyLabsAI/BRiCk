@@ -193,6 +193,11 @@ public:
     // GCC allocates it at that type.
     const clang::Expr *underAlignedTemp{nullptr};
 
+    // The name of a function that is called directly. The call converts its
+    // arguments to the type that cpp2v prints for the function, and the result
+    // to the type in the declaration that the call sees.
+    const clang::Expr *directCallee{nullptr};
+
     // Set while printing a name: C++ identifies types that differ only in
     // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
     // them without [Trealigned].

@@ -623,7 +623,7 @@ static fmt::Formatter &printFieldInitializer(CoqPrinter &print,
                                              ClangPrinter &cprint) {
     if (auto expr = fieldInitializer(field, cprint)) {
         guard::some _(print);
-        return cprint.printExpr(print, expr);
+        return cprint.printExprAt(print, expr, field.getType());
     } else
         return print.none();
 }
@@ -1700,12 +1700,16 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
                 "initializer without member or type source information");
         };
         print_type() << fmt::nbsp;
+        if (auto fd = init.getAnyMember())
+            return cprint.printExprAt(print, e, fd->getType());
         return cprint.printExpr(print, e);
     } else if (auto fd = init.getMember()) {
         // An under-aligned array field (see [ClangPrinter::realignedInit]).
         return cprint.printFieldInit(
             print, e, fd->getType(),
             realignedFieldAlign(cprint.getContext(), *fd));
+    } else if (auto fd = init.getIndirectMember()) {
+        return cprint.printExprAt(print, e, fd->getType());
     } else {
         return cprint.printExpr(print, e);
     }
