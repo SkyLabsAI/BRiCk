@@ -7,7 +7,7 @@
 (** * The rule for assembly blocks at the model
 
     The machine has no semantics of assembly code: it loops on [Sasm]
-    ([Agap]). Thus [wp_asm_volatile] holds vacuously ([mwp_loop]), and the model
+    ([Agap]). Thus both rules hold vacuously ([mwp_loop]), and the model
     of [wp_asm] can be [True], as for [wp_builtin] ([wp_model.v]). This shows
     that the parameter and axioms of [logic/asm.v] are consistent with the other
     rules. It is no evidence that they describe the behavior of a compiler. *)
@@ -55,6 +55,41 @@ Section with_cpp.
     |-- wp tu ρ (Sasm code volatile ins outs clobbers) Q.
   Proof.
     intros _ _ _. rewrite wp_unseal.
+    iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_". by iApply mwp_loop.
+  Qed.
+
+  Definition asm_movable (code : PrimString.string)
+      (sig : list (ident * decltype)) (clobbers : list ident) : Prop := True.
+
+  Definition asm_fun_spec (code : PrimString.string)
+      (outs ins : list (ident * decltype)) (clobbers : list ident)
+      (R : list (option val) -> list val -> list val -> Prop) : mpred :=
+    [| asm_movable code (outs ++ ins) clobbers |] ** [| asm_results outs ins R |] **
+    □ Forall ovs olds ivs ics,
+        asm_operands asm_old outs ovs olds -* asm_operands asm_input ins ivs ics -*
+        wp_asm code (outs ++ ins) clobbers (ovs ++ ivs)
+          (Exists news, [| R olds (snd <$> ics) news |] **
+             asm_operands asm_new outs ovs news ** asm_operands asm_input ins ivs ics).
+
+  Definition wp_asm_fun (code : PrimString.string)
+      (outs ins : list (ident * decltype)) (clobbers : list ident)
+      (vs : list val) (Q : epred) : mpred :=
+    Exists R ovs olds ivs ics,
+      [| vs = ovs ++ ivs |] ** asm_fun_spec code outs ins clobbers R **
+      asm_operands asm_old outs ovs olds ** asm_operands asm_input ins ivs ics **
+      (Forall news, [| R olds (snd <$> ics) news |] -*
+         asm_operands asm_new outs ovs news -* asm_operands asm_input ins ivs ics -* Q).
+
+  Lemma wp_asm_nonvolatile tu ρ code volatile ins outs clobbers (Q : Kpred) :
+    asm_operands_pure outs ins = true ->
+    asm_outputs_stable outs clobbers = true ->
+    |> (letI* vs, free :=
+          seqs (List.map (fun op => wp_asm_operand tu ρ op.2) (outs ++ ins)) in
+        wp_asm_fun code (asm_signature outs) (asm_signature ins) clobbers vs
+          (interp tu free (Q Normal)))
+    |-- wp tu ρ (Sasm code volatile ins outs clobbers) Q.
+  Proof.
+    intros _ _. rewrite wp_unseal.
     iIntros "_" (tu' Hsub) "_". iIntros (K Φ) "_". by iApply mwp_loop.
   Qed.
 End with_cpp.

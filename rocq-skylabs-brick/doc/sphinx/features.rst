@@ -154,8 +154,10 @@ Unsupported Features
      - No semantics
      -
    * - GCC inline assembly (:cpp:`asm`)
-     - No semantics
-     - See :ref:`machine-interop` for the supported interface to assembly.
+     - Partial
+     - A proof needs an assumed specification of the block (``asm_spec``, or
+       ``asm_fun_spec`` if the block is not volatile). Operands with side effects
+       and ``asm goto`` have no semantics. See also :ref:`machine-interop`.
    * - Defining variadic functions (:cpp:`va_arg`)
      - No semantics
      - *Calling* variadic functions, e.g. :cpp:`printf`, is supported.

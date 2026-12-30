@@ -309,6 +309,9 @@ Section with_monad.
       if drop_qualifiers (type_of e) is Tnamed _ then true else false
     else false.
 
+  Definition is_nonscalar_glvalue (e : Expr) : bool :=
+    if valcat_of e is Prvalue then false else negb (is_value_type (type_of e)).
+
   Definition receiver (ct : dispatch_type) (obj : Expr) : M :=
     (* A virtual call on an object expression that is an implicit conversion
        to a virtual base is supported only if that conversion is the last
@@ -585,7 +588,11 @@ Section with_monad.
     | Sasm _ volatile ins outs clobbers =>
         (if asm_volatile volatile outs then
            PARTIAL "inline assembly: needs an assumed specification of the block"
-         else FAIL "inline assembly that is not volatile")
+         else if existsb (is_nonscalar_glvalue ∘ snd) (outs ++ ins) then
+           FAIL "inline assembly that is not volatile: operand in memory that is not a scalar"
+         else
+           (* The second part of the message: SkyLabsAI/BRiCk#800. *)
+           PARTIAL "inline assembly that is not volatile: needs an assumed specification that the block is a function of its operands, also where the program does not execute it")
         <+> (if existsb (is_bf_glvalue ∘ snd) outs
              then FAIL "inline assembly: bit-field output" else OK)
         <+> (if existsb (fun op => if valcat_of op.2 is Prvalue then true else false) outs

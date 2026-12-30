@@ -19,6 +19,14 @@ this block is not in the program, and it ended the scope of `x` too early. The
 rule `wp_switch` and the support report rejected such a `switch`, and now accept
 it.
 
+2026.12.30: Add a rule for assembly blocks that are not volatile,
+`wp_asm_nonvolatile` (`logic/asm.v`). The compiler can remove, merge and move
+such a block, also to places where the program does not execute it. Thus the rule
+needs an assumed specification which says that the block is a function of its
+operands, without a precondition on their values (`asm_fun_spec`). The outputs,
+and the inputs in memory, must have scalar types. `syntax/supported.v` reports
+these blocks as partial, and no longer as unsupported.
+
 2026.12.29: `normalize_type` keeps the cv-qualifiers of a pointer to member.
 Before, `M const **` and `M **` with `using M = int S::*;` became the same type.
 `cpp2v` normalizes function types and the parameter types in names. Thus:

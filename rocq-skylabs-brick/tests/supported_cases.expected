@@ -18,8 +18,7 @@
          ["atomic operation without semantics: __atomic_store"%pstring], [],
          [], []);
         ("dtor_local()"%pstring, "supported"%pstring, [], [], [],
-         [("D::~D()"%pstring,
-           ["inline assembly that is not volatile"%pstring])]);
+         [("D::~D()"%pstring, ["asm goto"%pstring])]);
         ("prvalue()"%pstring, "partial"%pstring, [],
          ["class with virtual bases: const objects, delegating constructors and some layouts are not modelled; explicit destructor calls and delete need a complete object"%pstring],
          [], []);

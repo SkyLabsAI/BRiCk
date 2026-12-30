@@ -6,8 +6,9 @@
 
 (** * Syntactic conditions on assembly blocks
 
-    The rule for assembly blocks ([logic/asm.v]) needs the three conditions of
-    this file: [asm_volatile], [asm_operands_pure] and [asm_outputs_stable]. *)
+    The rules for assembly blocks ([logic/asm.v]) need these conditions:
+    [asm_operands_pure] and [asm_outputs_stable], and the rule for volatile blocks
+    also needs [asm_volatile]. *)
 Require Import skylabs.prelude.base.
 Require Import skylabs.prelude.pstring.
 Require Import skylabs.lang.cpp.syntax.core.
@@ -22,6 +23,14 @@ Require Import skylabs.lang.cpp.syntax.types.
     marks such a block as <<sideeffect>> in LLVM IR. *)
 Definition asm_volatile (volatile : bool) (outs : list (ident * Expr)) : bool :=
   volatile || if outs is [] then true else false.
+
+(** [asm_reads constraint] holds if a block reads the output with this constraint
+    ([+]). It does not get the old value of any other output, and it must write
+    all outputs. For <<x = 7; asm("..." : "=m"(x) : ...)>>, GCC removes the store
+    of 7. [constraint] is the string in the AST: neither a symbolic name nor the
+    name of a register contains [+]. *)
+Definition asm_reads (constraint : ident) : bool :=
+  pstring.contains "+"%pstring constraint.
 
 (** [no_vla t] holds if [t] contains no variable-length array. The evaluation of
     the bound of such an array can have a side effect, for example in

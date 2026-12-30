@@ -92,6 +92,7 @@ cpp.prog source flags "-std=c++17 --target=x86_64-linux-gnu -w -fheinous-gnu-ext
 
   void no_outputs(int x) { asm("nop" :: "r"(x)); }
   void not_volatile(int x) { int y; asm("mov %1, %0" : "=r"(y) : "r"(x)); }
+  void not_volatile_mem(int &x, const int &y) { asm("nop" : "+m"(x) : "m"(y)); }
   void jumps() { asm goto("jmp %l0" :::: L); L: ; }
 
   struct BF { unsigned b : 3; };
@@ -105,6 +106,7 @@ cpp.prog source flags "-std=c++17 --target=x86_64-linux-gnu -w -fheinous-gnu-ext
   struct C { int x; C(int); };
   void class_glvalue(C &c) { asm volatile("nop" :: "m"(c)); }
   void class_prvalue() { asm volatile("nop" :: "r"(C(1))); }
+  void not_volatile_class(C &c) { asm("nop" : "=m"(c)); }
 
   int set(int &x);
   // With clang, the block gets the value of [x] before the call.
@@ -284,7 +286,8 @@ Goal outputs_stable "T::outputs_this(T*)" = [false]. Proof. by vm_compute. Qed.
 Eval vm_compute in
   List.map (fun e => (report.input e, report.status e, report.unsupported e, report.partial e))
     (report.run source
-      ["operands(int)"; "no_outputs(int)"; "not_volatile(int)"; "jumps()";
+      ["operands(int)"; "no_outputs(int)"; "not_volatile(int)"; "not_volatile_mem(int&, const int&)";
+       "not_volatile_class(C&)"; "jumps()";
        "bitfield_in(BF&)"; "bitfield_out(BF&)"; "cast_out(int)"; "cast_in(int)";
        "class_glvalue(C&)"; "class_prvalue()"; "read_write_call(int)"; "pure(int*, int)";
        "outputs_ok(long*, long, unsigned long)"; "outputs_bad(long*, long, long&, T)"]).

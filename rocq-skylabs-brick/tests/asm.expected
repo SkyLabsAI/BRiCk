@@ -2,8 +2,13 @@
          ["inline assembly: needs an assumed specification of the block"]);
         ("no_outputs(int)", "partial", [],
          ["inline assembly: needs an assumed specification of the block"]);
-        ("not_volatile(int)", "unsupported",
-         ["inline assembly that is not volatile"], []);
+        ("not_volatile(int)", "partial", [],
+         ["inline assembly that is not volatile: needs an assumed specification that the block is a function of its operands, also where the program does not execute it"]);
+        ("not_volatile_mem(int&, const int&)", "partial", [],
+         ["inline assembly that is not volatile: needs an assumed specification that the block is a function of its operands, also where the program does not execute it"]);
+        ("not_volatile_class(C&)", "unsupported",
+         ["inline assembly that is not volatile: operand in memory that is not a scalar"],
+         []);
         ("jumps()", "unsupported", ["asm goto"], []);
         ("bitfield_in(BF&)", "partial", [],
          ["inline assembly: needs an assumed specification of the block";

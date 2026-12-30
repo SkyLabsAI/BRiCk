@@ -39,8 +39,7 @@ statement attributes that are only hints stay [Sattr].
   Sattr ("unroll"
 
   $ dune build
-       = ("asm goto"%pstring
-          :: "inline assembly that is not volatile"%pstring :: nil)%list
+       = ("asm goto"%pstring :: nil)%list
        : check.M
        = ("statement attribute: assume"%pstring
           :: "builtin whose arguments are not evaluated: __builtin_assume"%pstring
