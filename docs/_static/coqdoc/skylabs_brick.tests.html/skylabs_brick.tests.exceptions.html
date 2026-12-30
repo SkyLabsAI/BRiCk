@@ -572,6 +572,20 @@ The type checker accepts only the type of the operand as the type of the
 <span class="id" title="var">int</span> *<span class="id" title="var">redeclared</span>();<br/>
 <span class="id" title="var">void</span> <span class="id" title="var">result</span>() { <span class="id" title="var">throw</span> <span class="id" title="var">redeclared</span>(); }<br/>
 <span class="id" title="var">IA</span> *<span class="id" title="var">redeclared</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">nullptr</span>; }<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">unary_plus</span>(<span class="id" title="var">int</span> *<span class="id" title="var">p</span>) { <span class="id" title="var">throw</span> +<span class="id" title="var">p</span>; }<br/>
+<span class="id" title="keyword">using</span> <span class="id" title="var">CA</span> = <span class="id" title="var">const</span> <span class="id" title="var">Aggregate</span>;<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">CA</span>::*<span class="id" title="var">member</span>();<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">member_of_const</span>() { <span class="id" title="var">throw</span> <span class="id" title="var">member</span>(); }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">Aggregate</span>::*<span class="id" title="var">member</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">nullptr</span>; }<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Copy</span> { <span class="id" title="var">Copy</span>(<span class="id" title="var">const</span> <span class="id" title="var">Copy</span> &amp;); };<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">Copy</span> <span class="id" title="var">CopyA</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">may_alias</span>));<br/>
+<span class="id" title="var">void</span> <span class="id" title="var">typedef_handler</span>() { <span class="id" title="tactic">try</span> { <span class="id" title="var">f</span>(); } <span class="id" title="var">catch</span> (<span class="id" title="var">CopyA</span> <span class="id" title="var">x</span>) { } }<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">void</span> <span class="id" title="var">VoidA</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">may_alias</span>));<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Delete</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">Delete</span>();<br/>
+&nbsp;&nbsp;<span class="id" title="var">VoidA</span> <span class="id" title="var">operator</span> <span class="id" title="var">delete</span>(<span class="id" title="var">void</span> *);<br/>
+};<br/>
+<span class="id" title="var">Delete</span> *<span class="id" title="var">void_typedef</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">new</span> <span class="id" title="var">Delete</span>; }<br/>
 <span class="id" title="var">void</span> <span class="id" title="var">handlers</span>() {<br/>
 &nbsp;&nbsp;<span class="id" title="tactic">try</span> { <span class="id" title="var">f</span>(); }<br/>
 &nbsp;&nbsp;<span class="id" title="var">catch</span> (<span class="id" title="var">Plain</span>) { } <span class="id" title="var">catch</span> (<span class="id" title="var">const</span> <span class="id" title="var">Scoped</span> &amp;) { } <span class="id" title="var">catch</span> (<span class="id" title="var">int</span> *<span class="id" title="var">const</span> &amp;) { }<br/>
