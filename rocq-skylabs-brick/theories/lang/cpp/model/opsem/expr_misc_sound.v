@@ -45,7 +45,8 @@ Section with_cpp.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCl (Eexplicit_cast s t e)) eqn:Hok;
       last by iApply mwp_loop; rewrite /= Hok.
-    have Hty : ty_eq (type_of (Eexplicit_cast s t e)) (type_of e) by apply Is_true_true.
+    have Hty : ty_eq (type_of (Eexplicit_cast s t e)) (type_of e)
+      by move: Hok; rewrite /static_ok => /Is_true_true.
     iApply mwp_tau; first by rewrite /= Hok. iNext.
     iApply ("H" $! tu' with "[//] M"). iIntros (p free) "R Q".
     iApply ("HK" with "[R] Q"). by iApply (reference_to_ty_eq with "R").
@@ -57,7 +58,8 @@ Section with_cpp.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (static_ok VCx (Eexplicit_cast s t e)) eqn:Hok;
       last by iApply mwp_loop; rewrite /= Hok.
-    have Hty : ty_eq (type_of (Eexplicit_cast s t e)) (type_of e) by apply Is_true_true.
+    have Hty : ty_eq (type_of (Eexplicit_cast s t e)) (type_of e)
+      by move: Hok; rewrite /static_ok => /Is_true_true.
     iApply mwp_tau; first by rewrite /= Hok. iNext.
     iApply ("H" $! tu' with "[//] M"). iIntros (p free) "R Q".
     iApply ("HK" with "[R] Q"). by iApply (reference_to_ty_eq with "R").
