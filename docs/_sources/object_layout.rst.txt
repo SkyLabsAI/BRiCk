@@ -150,7 +150,7 @@ Because the C++ standard only requires portability of the layout of certain type
 .. note::
 
    We believe that a good, platform independent way to reason about layout information is to use a combination of :cpp:`static_assert` and :cpp:`offsetof`.
-   |project| does not currently support this level of reasoning about :cpp:`offsetof`, but it is likely to be added in the future by connecting |link:skylabs.lang.cpp.semantics.ptrs#PTRS.eval_offset| to the semantics of :cpp:`offsetof`.
+   For POD and standard layout classes, the rule for :cpp:`offsetof` (``wp_operand_offsetof``) and |link:skylabs.lang.cpp.semantics.ptrs#PTRS.with_genv.eval_o_field| give the same offset (``offset_of``).
 
 .. _object_layout.unions:
 

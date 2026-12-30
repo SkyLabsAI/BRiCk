@@ -157,9 +157,10 @@ Unsupported Features
      - No semantics
      -
    * - :cpp:`offsetof`
-     - No semantics
-     - Single-field :cpp:`offsetof` is translated but has no rule; other forms
-       (nested members, array elements, bases) are unsupported syntax.
+     - Partial
+     - Supported for a field that the class itself declares. Other forms
+       (nested members, array elements, members of bases) are unsupported
+       syntax.
    * - :cpp:`reinterpret_cast`
      - No semantics
      - `BRiCk#156 <https://github.com/SkyLabsAI/BRiCk/issues/156>`_

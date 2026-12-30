@@ -1,0 +1,130 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.builtin_semantics</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.iris.extra.proofmode.proofmode</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.cpp</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.logic.builtins</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab6"></a><h1 class="section">Builtin functions</h1>
+
+
+<div class="paragraph"> </div>
+
+    The rules for builtin functions apply to the declarations that cpp2v
+    prints. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">source</span> <span class="id" title="var">flags</span> "-std=c++20" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> *<span class="id" title="var">addressof_int</span>(<span class="id" title="var">int</span> &amp;<span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">__builtin_addressof</span>(<span class="id" title="var">x</span>); }<br/>
+&nbsp;&nbsp;<span class="id" title="var">constexpr</span> <span class="id" title="var">int</span> <span class="id" title="var">constant_evaluated</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">__builtin_is_constant_evaluated</span>() ? 13 : 17; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Section</span> <a id="rules" class="idref" href="#rules"><span class="id" title="section">rules</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Context</span> `{<a id="46d4b81335c9d28804dace193ae9e17f" class="idref" href="#46d4b81335c9d28804dace193ae9e17f"><span class="id" title="variable">Σ</span></a> : <span class="id" title="class">cpp_logic</span>} {<a id="5c7a2b430c8d0921ba86aaec5b5221d5" class="idref" href="#5c7a2b430c8d0921ba86aaec5b5221d5"><span class="id" title="variable">σ</span></a> : <span class="id" title="class">genv</span>}.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<code>__builtin_addressof</code> returns the address that its reference argument
+      holds. 
+</div>
+<div class="code">
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="wp_func_addressof" class="idref" href="#wp_func_addressof"><span class="id" title="lemma">wp_func_addressof</span></a> <a id="f:5" class="idref" href="#f:5"><span class="id" title="binder">f</span></a> (<a id="arg:6" class="idref" href="#arg:6"><span class="id" title="binder">arg</span></a> <a id="p:7" class="idref" href="#p:7"><span class="id" title="binder">p</span></a> : <span class="id" title="axiom">ptr</span>) <a id="q:8" class="idref" href="#q:8"><span class="id" title="binder">q</span></a> <a id="Q:9" class="idref" href="#Q:9"><span class="id" title="binder">Q</span></a> :<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.builtin_semantics.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "__builtin_addressof"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Ofunction</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#f:5"><span class="id" title="variable">f</span></a>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Notations.html#::type_scope:x_'-&gt;'_x"><span class="id" title="notation">-&gt;</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.builtin_semantics.html#arg:6"><span class="id" title="variable">arg</span></a> <span class="id" title="notation">|-&gt;</span> <span class="id" title="abbreviation">primR</span> (<span class="id" title="constructor">Tref</span> <span class="id" title="constructor">Tvoid</span>) <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#q:8"><span class="id" title="variable">q</span></a> (<span class="id" title="abbreviation">Vref</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#p:7"><span class="id" title="variable">p</span></a>) <span class="id" title="notation">**</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">(</span><span class="id" title="notation">Forall</span> <a id="res:10" class="idref" href="#res:10"><span class="id" title="binder">res</span></a> : <span class="id" title="axiom">ptr</span><span class="id" title="notation">,</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#arg:6"><span class="id" title="variable">arg</span></a> <span class="id" title="notation">|-&gt;</span> <span class="id" title="abbreviation">primR</span> (<span class="id" title="constructor">Tref</span> <span class="id" title="constructor">Tvoid</span>) <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#q:8"><span class="id" title="variable">q</span></a> (<span class="id" title="abbreviation">Vref</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#p:7"><span class="id" title="variable">p</span></a>) <span class="id" title="notation">-*</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.builtin_semantics.html#res:10"><span class="id" title="variable">res</span></a> <span class="id" title="notation">|-&gt;</span> <span class="id" title="abbreviation">primR</span> (<span class="id" title="constructor">Tptr</span> <span class="id" title="constructor">Tvoid</span>) 1<span class="id" title="notation">$</span><span class="id" title="notation">m</span> (<span class="id" title="constructor">Vptr</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#p:7"><span class="id" title="variable">p</span></a>) <span class="id" title="notation">-*</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#Q:9"><span class="id" title="variable">Q</span></a> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#res:10"><span class="id" title="variable">res</span></a><span class="id" title="notation">)</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">|--</span> <span class="id" title="abbreviation">wp_func</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#source"><span class="id" title="definition">source</span></a> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#f:5"><span class="id" title="variable">f</span></a> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.builtin_semantics.html#arg:6"><span class="id" title="variable">arg</span></a><span class="id" title="notation">]</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#Q:9"><span class="id" title="variable">Q</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">vm_compute</span> (<span class="id" title="var">_</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <span class="id" title="var">_</span>). <span class="id" title="tactic">intros</span> [= &lt;-]. <span class="id" title="tactic">rewrite</span> <span class="id" title="axiom">wp_func.unlock</span> /= /<span class="id" title="definition">wp_builtin_func</span> /=.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">iIntros</span> "[A Q] !&gt;". <span class="id" title="var">iExists</span> (<span class="id" title="abbreviation">Vref</span> <span class="id" title="var">p</span>). <span class="id" title="var">iSplit</span>; <span class="id" title="tactic">first</span> <span class="id" title="tactic">by</span> <span class="id" title="var">iFrame</span> "A".<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">iApply</span> <span class="id" title="axiom">wp_addressof</span>. <span class="id" title="var">iIntros</span> (<span class="id" title="var">res</span>) "R". <span class="id" title="var">iApply</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.proofmode.ltac_tactics.html#c65a9d4b357f2165cc71fe44c81db669"><span class="id" title="notation">(</span></a>"Q" <a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.proofmode.ltac_tactics.html#c65a9d4b357f2165cc71fe44c81db669"><span class="id" title="notation">with</span></a> "A R"<a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.proofmode.ltac_tactics.html#c65a9d4b357f2165cc71fe44c81db669"><span class="id" title="notation">)</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<code>__builtin_is_constant_evaluated</code> returns <code>true</code> or <code>false</code>, and the
+      caller must accept both. 
+</div>
+<div class="code">
+&nbsp;&nbsp;<span class="id" title="keyword">Lemma</span> <a id="wp_func_is_constant_evaluated" class="idref" href="#wp_func_is_constant_evaluated"><span class="id" title="lemma">wp_func_is_constant_evaluated</span></a> <a id="f:11" class="idref" href="#f:11"><span class="id" title="binder">f</span></a> <a id="Q:12" class="idref" href="#Q:12"><span class="id" title="binder">Q</span></a> :<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.builtin_semantics.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "__builtin_is_constant_evaluated"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Ofunction</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#f:11"><span class="id" title="variable">f</span></a>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Notations.html#::type_scope:x_'-&gt;'_x"><span class="id" title="notation">-&gt;</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">(</span><span class="id" title="notation">Forall</span> <span class="id" title="notation">(</span><a id="b:13" class="idref" href="#b:13"><span class="id" title="binder">b</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#bool"><span class="id" title="inductive">bool</span></a>) (<a id="res:14" class="idref" href="#res:14"><span class="id" title="binder">res</span></a> : <span class="id" title="axiom">ptr</span><span class="id" title="notation">),</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#res:14"><span class="id" title="variable">res</span></a> <span class="id" title="notation">|-&gt;</span> <span class="id" title="abbreviation">primR</span> <span class="id" title="constructor">Tbool</span> 1<span class="id" title="notation">$</span><span class="id" title="notation">m</span> (<span class="id" title="definition">Vbool</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#b:13"><span class="id" title="variable">b</span></a>) <span class="id" title="notation">-*</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#Q:12"><span class="id" title="variable">Q</span></a> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#res:14"><span class="id" title="variable">res</span></a><span class="id" title="notation">)</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="notation">|--</span> <span class="id" title="abbreviation">wp_func</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#source"><span class="id" title="definition">source</span></a> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#f:11"><span class="id" title="variable">f</span></a> <span class="id" title="notation">[]</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#Q:12"><span class="id" title="variable">Q</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">vm_compute</span> (<span class="id" title="var">_</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <span class="id" title="var">_</span>). <span class="id" title="tactic">intros</span> [= &lt;-]. <span class="id" title="tactic">rewrite</span> <span class="id" title="axiom">wp_func.unlock</span> /= /<span class="id" title="definition">wp_builtin_func</span> /=.<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">iIntros</span> "Q !&gt;". <span class="id" title="var">iApply</span> <span class="id" title="axiom">wp_is_constant_evaluated</span>. <span class="id" title="var">iIntros</span> (<span class="id" title="var">b</span> <span class="id" title="var">res</span>) "R".<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">iApply</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.proofmode.ltac_tactics.html#c65a9d4b357f2165cc71fe44c81db669"><span class="id" title="notation">(</span></a>"Q" <a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.proofmode.ltac_tactics.html#c65a9d4b357f2165cc71fe44c81db669"><span class="id" title="notation">with</span></a> "R"<a class="idref" href="https://plv.mpi-sws.org/coqdoc/iris//iris.proofmode.ltac_tactics.html#c65a9d4b357f2165cc71fe44c81db669"><span class="id" title="notation">)</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="skylabs_brick.tests.builtin_semantics.html#rules"><span class="id" title="section">rules</span></a>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

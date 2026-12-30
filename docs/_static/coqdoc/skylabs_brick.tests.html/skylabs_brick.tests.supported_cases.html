@@ -52,7 +52,7 @@
 </div>
 
 <div class="doc">
-<a id="lab75"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">supported.report</span></span>: false positives and false negatives</h1>
+<a id="lab77"></a><h1 class="section"><span class="inlinecode"><span class="id" title="var">supported.report</span></span>: false positives and false negatives</h1>
 
 
 <div class="paragraph"> </div>
@@ -134,9 +134,13 @@
 // <span class="id" title="var">statement</span> <span class="id" title="var">expressions</span>.<br/>
 <span class="id" title="var">int</span> <span class="id" title="var">stmt_expr</span>() { <span class="id" title="keyword">return</span> ({ <span class="id" title="var">int</span> <span class="id" title="var">x</span> = 1; <span class="id" title="var">x</span>; }); }<br/>
 <br/>
-// [<span class="id" title="var">offsetof</span>].<br/>
+// [<span class="id" title="var">offsetof</span>] <span class="id" title="keyword">of</span> <span class="id" title="var">a</span> <span class="id" title="tactic">field</span>.<br/>
 <span class="id" title="keyword">struct</span> <span class="id" title="var">O</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; <span class="id" title="var">int</span> <span class="id" title="var">b</span>; };<br/>
 <span class="id" title="var">unsigned</span> <span class="id" title="var">long</span> <span class="id" title="var">off</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">__builtin_offsetof</span>(<span class="id" title="var">O</span>, <span class="id" title="var">b</span>); }<br/>
+<br/>
+// <span class="id" title="var">builtins</span> <span class="id" title="keyword">with</span> <span class="id" title="var">a</span> <span class="id" title="var">rule</span>.<br/>
+<span class="id" title="var">O</span> *<span class="id" title="var">addressof</span>(<span class="id" title="var">O</span> &amp;<span class="id" title="var">o</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">__builtin_addressof</span>(<span class="id" title="var">o</span>); }<br/>
+<span class="id" title="var">bool</span> <span class="id" title="var">constant_evaluated</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">__builtin_is_constant_evaluated</span>(); }<br/>
 <br/>
 // <span class="id" title="var">a</span> <span class="id" title="var">label</span> <span class="id" title="var">without</span> <span class="id" title="var">a</span> [<span class="id" title="var">goto</span>].<br/>
 <span class="id" title="var">void</span> <span class="id" title="var">label_only</span>() { <span class="id" title="var">L</span>: ; }<br/>
@@ -151,6 +155,9 @@
 // <span class="id" title="var">flexible</span> <span class="id" title="var">array</span> <span class="id" title="var">members</span>.<br/>
 <span class="id" title="keyword">struct</span> <span class="id" title="var">M</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; <span class="id" title="var">int</span> <span class="id" title="var">d</span>[]; };<br/>
 <span class="id" title="var">int</span> <span class="id" title="var">fam</span>(<span class="id" title="var">M</span> *<span class="id" title="var">m</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">m</span>-&gt;<span class="id" title="var">d</span>[0]; }<br/>
+<br/>
+// [<span class="id" title="var">offsetof</span>] <span class="id" title="keyword">of</span> <span class="id" title="var">an</span> <span class="id" title="var">array</span> <span class="id" title="var">element</span>.<br/>
+<span class="id" title="var">unsigned</span> <span class="id" title="var">long</span> <span class="id" title="var">off_element</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">__builtin_offsetof</span>(<span class="id" title="var">M</span>, <span class="id" title="var">d</span>[1]); }<br/>
 <br/>
 // <span class="id" title="var">a</span> <span class="id" title="var">GNU</span> <span class="id" title="var">local</span> <span class="id" title="var">label</span> <span class="id" title="var">without</span> <span class="id" title="var">an</span> <span class="id" title="var">outer</span> <span class="id" title="var">label</span> <span class="id" title="keyword">of</span> <span class="id" title="var">the</span> <span class="id" title="var">same</span> <span class="id" title="var">name</span>: <span class="id" title="var">unsupported</span><br/>
 // <span class="id" title="keyword">for</span> <span class="id" title="var">the</span> <span class="id" title="var">declaration</span>, <span class="id" title="var">but</span> <span class="id" title="var">its</span> <span class="id" title="var">names</span> <span class="id" title="var">are</span> <span class="id" title="var">unique</span>.<br/>
@@ -250,7 +257,7 @@ The receiver shapes above are supported. Another chain of implicit
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "dtor_local()"<span class="id" title="notation">;</span> "prvalue()"<span class="id" title="notation">;</span> "to_nonvirtual_base(LN&amp;)"<span class="id" title="notation">;</span> "to_virtual_base(LO&amp;)"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "vcall_vbase(VA*)"<span class="id" title="notation">;</span> "vcall_vbase_const(VA*)"<span class="id" title="notation">;</span> "vcall_vbase_const_obj(const VA*)"<span class="id" title="notation">;</span> "vcall_nv_vbase(VC*)"<span class="id" title="notation">;</span> "ext(int)"<span class="id" title="notation">;</span> "calls_setjmp()"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "dot_member(S&amp;, int S::*)"<span class="id" title="notation">;</span> "arrow_member(S*, int S::*)"<span class="id" title="notation">;</span> "call_member(S&amp;, int (S::*)())"<br/>
-&nbsp;&nbsp;<span class="id" title="notation">;</span> "stmt_expr()"<span class="id" title="notation">;</span> "off()"<span class="id" title="notation">;</span> "label_only()"<span class="id" title="notation">;</span> "local_label()"<span class="id" title="notation">;</span> "local_label_only()"<span class="id" title="notation">;</span> "local_label_tmpl&lt;int&gt;(int)"<span class="id" title="notation">;</span> "labeled_decl_switch()"<span class="id" title="notation">;</span> "fam(M*)"<span class="id" title="notation">;</span> "braceless(int)"<br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> "stmt_expr()"<span class="id" title="notation">;</span> "off()"<span class="id" title="notation">;</span> "off_element()"<span class="id" title="notation">;</span> "addressof(O&amp;)"<span class="id" title="notation">;</span> "constant_evaluated()"<span class="id" title="notation">;</span> "label_only()"<span class="id" title="notation">;</span> "local_label()"<span class="id" title="notation">;</span> "local_label_only()"<span class="id" title="notation">;</span> "local_label_tmpl&lt;int&gt;(int)"<span class="id" title="notation">;</span> "labeled_decl_switch()"<span class="id" title="notation">;</span> "fam(M*)"<span class="id" title="notation">;</span> "braceless(int)"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "lib_memcpy(char*, const char*)"<span class="id" title="notation">;</span> "lib_strlen(const char*)"<span class="id" title="notation">;</span> "direct_memcpy(char*, const char*)"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "direct_undeclared(const char*, const char*)"<br/>
 &nbsp;&nbsp;<span class="id" title="notation">;</span> "P::P(const P&amp;)"<span class="id" title="notation">;</span> "long_double_ptr(long double*)"<span class="id" title="notation">;</span> "anon_ptr(?record*)"<br/>

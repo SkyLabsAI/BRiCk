@@ -48,7 +48,7 @@
 </div>
 
 <div class="doc">
-<a id="lab292"></a><h1 class="section">An abstract machine for the BRiCk AST</h1>
+<a id="lab293"></a><h1 class="section">An abstract machine for the BRiCk AST</h1>
 
 
 <div class="paragraph"> </div>
@@ -176,7 +176,7 @@ The complete machine models these gaps of the incomplete machine (search
   classes with fields of array type (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#struct_ok_c"><span class="id" title="definition">struct_ok_c</span></a></span>);
 
 </li>
-<li> statement expressions (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Estmt"><span class="id" title="constructor">Estmt</span></a></span>) and <code>offsetof</code> of a field;
+<li> statement expressions (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.core.html#Estmt"><span class="id" title="constructor">Estmt</span></a></span>);
 
 </li>
 <li> new-expressions for one object of class type, delete-expressions for one
@@ -254,7 +254,7 @@ laws that connect it to the points-to predicates of the logic.
 </div>
 
 <div class="doc">
-<a id="lab293"></a><h2 class="section">The memory interface</h2>
+<a id="lab294"></a><h2 class="section">The memory interface</h2>
 
 <div class="paragraph"> </div>
 
@@ -552,7 +552,7 @@ The family of an allocation function and of its deallocation function:
 </div>
 
 <div class="doc">
-<a id="lab294"></a><h2 class="section">The two variants of the machine</h2>
+<a id="lab295"></a><h2 class="section">The two variants of the machine</h2>
 
 <div class="paragraph"> </div>
 
@@ -569,7 +569,7 @@ The family of an allocation function and of its deallocation function:
 </div>
 
 <div class="doc">
-<a id="lab295"></a><h2 class="section">Builtin functions</h2>
+<a id="lab296"></a><h2 class="section">Builtin functions</h2>
 
 
 <div class="paragraph"> </div>
@@ -672,7 +672,7 @@ one value, and puts the value in a new result object (<span class="inlinecode"><
 </div>
 
 <div class="doc">
-<a id="lab296"></a><h2 class="section">Configurations</h2>
+<a id="lab297"></a><h2 class="section">Configurations</h2>
 
 <div class="paragraph"> </div>
 
@@ -1337,7 +1337,7 @@ An item of the end of the lifetime of a class object, after the body of
 </div>
 
 <div class="doc">
-<a id="lab297"></a><h2 class="section">Actions</h2>
+<a id="lab298"></a><h2 class="section">Actions</h2>
 
 </div>
 <div class="code">
@@ -1570,7 +1570,7 @@ The atomic operations that the machine supports.
 </div>
 
 <div class="doc">
-<a id="lab298"></a><h3 class="section">The differences between the two variants</h3>
+<a id="lab299"></a><h3 class="section">The differences between the two variants</h3>
 
 
 <div class="paragraph"> </div>
@@ -1920,6 +1920,7 @@ The types of the pseudo destructors that the machine supports: the
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#vc:955"><span class="id" title="variable">vc</span></a> , <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#e:956"><span class="id" title="variable">e</span></a> <span class="id" title="keyword">with</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#VCo"><span class="id" title="constructor">VCo</span></a> , <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Eint"><span class="id" title="constructor">Eint</span></a> <span class="id" title="var">_</span> <span class="id" title="var">ty</span> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#ty_eq"><span class="id" title="definition">ty_eq</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.typing.html#type_of"><span class="id" title="definition">type_of</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#e:956"><span class="id" title="variable">e</span></a>) <span class="id" title="var">ty</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">&amp;&amp;</span></a> <a class="idref" href="skylabs.lang.cpp.logic.pred.html#nonptr_prim_type"><span class="id" title="definition">nonptr_prim_type</span></a> <span class="id" title="var">ty</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#VCo"><span class="id" title="constructor">VCo</span></a> , <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Echar"><span class="id" title="constructor">Echar</span></a> <span class="id" title="var">_</span> <span class="id" title="var">ty</span> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#ty_eq"><span class="id" title="definition">ty_eq</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.typing.html#type_of"><span class="id" title="definition">type_of</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#e:956"><span class="id" title="variable">e</span></a>) <span class="id" title="var">ty</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">&amp;&amp;</span></a> <a class="idref" href="skylabs.lang.cpp.logic.pred.html#nonptr_prim_type"><span class="id" title="definition">nonptr_prim_type</span></a> <span class="id" title="var">ty</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#VCo"><span class="id" title="constructor">VCo</span></a> , <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Eoffsetof"><span class="id" title="constructor">Eoffsetof</span></a> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">ty</span> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#ty_eq"><span class="id" title="definition">ty_eq</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.typing.html#type_of"><span class="id" title="definition">type_of</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#e:956"><span class="id" title="variable">e</span></a>) <span class="id" title="var">ty</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">&amp;&amp;</span></a> <a class="idref" href="skylabs.lang.cpp.logic.pred.html#nonptr_prim_type"><span class="id" title="definition">nonptr_prim_type</span></a> <span class="id" title="var">ty</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#VCo"><span class="id" title="constructor">VCo</span></a> , <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Eunop"><span class="id" title="constructor">Eunop</span></a> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">ty</span> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#ty_eq"><span class="id" title="definition">ty_eq</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.typing.html#type_of"><span class="id" title="definition">type_of</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#e:956"><span class="id" title="variable">e</span></a>) <span class="id" title="var">ty</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">&amp;&amp;</span></a> <a class="idref" href="skylabs.lang.cpp.logic.pred.html#nonptr_prim_type"><span class="id" title="definition">nonptr_prim_type</span></a> <span class="id" title="var">ty</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#VCo"><span class="id" title="constructor">VCo</span></a> , <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Ebinop"><span class="id" title="constructor">Ebinop</span></a> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">ty</span> =&gt;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#ty_eq"><span class="id" title="definition">ty_eq</span></a> (<a class="idref" href="skylabs.lang.cpp.syntax.typing.html#type_of"><span class="id" title="definition">type_of</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#e:956"><span class="id" title="variable">e</span></a>) <span class="id" title="var">ty</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">&amp;&amp;</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs.lang.cpp.logic.pred.html#nonptr_prim_type"><span class="id" title="definition">nonptr_prim_type</span></a> <span class="id" title="var">ty</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#081ff67d3116402bb680e8692aa39185"><span class="id" title="notation">||</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#is_ptr_type"><span class="id" title="definition">is_ptr_type</span></a> <span class="id" title="var">ty</span><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#::bool_scope:x_'&amp;&amp;'_x"><span class="id" title="notation">)</span></a><br/>
@@ -2048,7 +2049,7 @@ The type at which a scalar object of declared type <span class="inlinecode"><a c
 </div>
 
 <div class="doc">
-<a id="lab299"></a><h3 class="section">Atomic operations (<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">atomics.v</span></span>)</h3>
+<a id="lab300"></a><h3 class="section">Atomic operations (<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">atomics.v</span></span>)</h3>
 
 <div class="paragraph"> </div>
 
@@ -2612,7 +2613,7 @@ The evaluation of two computations in the order <span class="inlinecode"><span c
 </div>
 
 <div class="doc">
-<a id="lab300"></a><h3 class="section">Primitive operations on machine values</h3>
+<a id="lab301"></a><h3 class="section">Primitive operations on machine values</h3>
 
 
 <div class="paragraph"> </div>
@@ -2740,7 +2741,7 @@ The body of a <code>for</code> loop with its test (<span class="inlinecode"><a c
 </div>
 
 <div class="doc">
-<a id="lab301"></a><h3 class="section">Function calls: the caller side</h3>
+<a id="lab302"></a><h3 class="section">Function calls: the caller side</h3>
 
 
 <div class="paragraph"> </div>
@@ -3253,7 +3254,7 @@ This follows <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.lo
 </div>
 
 <div class="doc">
-<a id="lab302"></a><h3 class="section">Bit-fields (<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">expr_bitfield.v</span></span>)</h3>
+<a id="lab303"></a><h3 class="section">Bit-fields (<span class="inlinecode"><span class="id" title="library">logic</span>/<span class="id" title="var">expr_bitfield.v</span></span>)</h3>
 
 <div class="paragraph"> </div>
 
@@ -4079,18 +4080,16 @@ A new-expression for an array of <span class="inlinecode"><span class="id" title
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Agap"><span class="id" title="definition">Agap</span></a><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span>)<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(*&nbsp;The&nbsp;complete&nbsp;machine:&nbsp;&lt;&lt;offsetof&gt;&gt;&nbsp;of&nbsp;a&nbsp;field&nbsp;of&nbsp;a&nbsp;class.&nbsp;*)</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Eoffsetof"><span class="id" title="constructor">Eoffsetof</span></a> <span class="id" title="var">gn</span> <span class="id" title="var">f</span> <span class="id" title="var">rty</span> =&gt;<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Adiff"><span class="id" title="definition">Adiff</span></a><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(<span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.syntax.types.html#drop_qualifiers"><span class="id" title="definition">drop_qualifiers</span></a> <span class="id" title="var">gn</span> <span class="id" title="keyword">with</span><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tnamed"><span class="id" title="constructor">Tnamed</span></a> <span class="id" title="var">cls</span> =&gt;<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.semantics.types.html#offset_of"><span class="id" title="definition">offset_of</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#be7565405be38b2ad9b23743a862342b"><span class="id" title="variable">σ</span></a> <span class="id" title="var">cls</span> (<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Nid"><span class="id" title="constructor">Nid</span></a> <span class="id" title="var">f</span>) <span class="id" title="keyword">with</span><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">z</span> =&gt;<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Atyped"><span class="id" title="definition">Atyped</span></a> (<a class="idref" href="skylabs.lang.cpp.semantics.values.html#VALUES_INTF_AXIOM.has_type_prop"><span class="id" title="axiom">has_type_prop</span></a> (<a class="idref" href="skylabs.lang.cpp.semantics.values.html#VALUES_INTF_AXIOM.Vint"><span class="id" title="constructor">Vint</span></a> <span class="id" title="var">z</span>) (<a class="idref" href="skylabs.lang.cpp.syntax.types.html#drop_qualifiers"><span class="id" title="definition">drop_qualifiers</span></a> <span class="id" title="var">rty</span>)) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Fret"><span class="id" title="constructor">Fret</span></a> (<a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Rval"><span class="id" title="constructor">Rval</span></a> (<a class="idref" href="skylabs.lang.cpp.semantics.values.html#VALUES_INTF_AXIOM.Vint"><span class="id" title="constructor">Vint</span></a> <span class="id" title="var">z</span>) 1)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#K:1498"><span class="id" title="variable">K</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Agap"><span class="id" title="definition">Agap</span></a><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Agap"><span class="id" title="definition">Agap</span></a><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span>)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.syntax.types.html#drop_qualifiers"><span class="id" title="definition">drop_qualifiers</span></a> <span class="id" title="var">gn</span> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="skylabs.lang.cpp.syntax.core.html#Tnamed"><span class="id" title="constructor">Tnamed</span></a> <span class="id" title="var">cls</span> =&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs.lang.cpp.semantics.types.html#offset_of"><span class="id" title="definition">offset_of</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#be7565405be38b2ad9b23743a862342b"><span class="id" title="variable">σ</span></a> <span class="id" title="var">cls</span> (<a class="idref" href="skylabs.lang.cpp.syntax.core.html#Nid"><span class="id" title="constructor">Nid</span></a> <span class="id" title="var">f</span>) <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">z</span> =&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Atyped"><span class="id" title="definition">Atyped</span></a> (<a class="idref" href="skylabs.lang.cpp.semantics.values.html#VALUES_INTF_AXIOM.has_type_prop"><span class="id" title="axiom">has_type_prop</span></a> (<a class="idref" href="skylabs.lang.cpp.semantics.values.html#VALUES_INTF_AXIOM.Vint"><span class="id" title="constructor">Vint</span></a> <span class="id" title="var">z</span>) (<a class="idref" href="skylabs.lang.cpp.syntax.types.html#drop_qualifiers"><span class="id" title="definition">drop_qualifiers</span></a> <span class="id" title="var">rty</span>)) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Fret"><span class="id" title="constructor">Fret</span></a> (<a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Rval"><span class="id" title="constructor">Rval</span></a> (<a class="idref" href="skylabs.lang.cpp.semantics.values.html#VALUES_INTF_AXIOM.Vint"><span class="id" title="constructor">Vint</span></a> <span class="id" title="var">z</span>) 1)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#K:1498"><span class="id" title="variable">K</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Agap"><span class="id" title="definition">Agap</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="skylabs.lang.cpp.model.opsem.machine.html#Agap"><span class="id" title="definition">Agap</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment">(*&nbsp;The&nbsp;complete&nbsp;machine:&nbsp;a&nbsp;delete-expression&nbsp;for&nbsp;one&nbsp;object<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(<span class="inlinecode"><span class="id" title="var">wp_operand_delete</span></span>)&nbsp;or&nbsp;for&nbsp;an&nbsp;array&nbsp;(<span class="inlinecode"><span class="id" title="var">wp_operand_array_delete</span></span>;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">ty</span></span>&nbsp;is&nbsp;the&nbsp;type&nbsp;of&nbsp;the&nbsp;elements).&nbsp;The&nbsp;deallocation&nbsp;function&nbsp;must<br/>
@@ -6162,7 +6161,7 @@ The delivery of the result <span class="inlinecode"><span class="id" title="var"
 </div>
 
 <div class="doc">
-<a id="lab303"></a><h3 class="section">Function calls</h3>
+<a id="lab304"></a><h3 class="section">Function calls</h3>
 
 
 <div class="paragraph"> </div>
@@ -6845,7 +6844,7 @@ The parts of an object of the class <span class="inlinecode"><a class="idref" hr
 </div>
 
 <div class="doc">
-<a id="lab304"></a><h2 class="section">The step relation</h2>
+<a id="lab305"></a><h2 class="section">The step relation</h2>
 
 </div>
 <div class="code">
@@ -6917,7 +6916,7 @@ The parts of an object of the class <span class="inlinecode"><a class="idref" hr
 </div>
 
 <div class="doc">
-<a id="lab305"></a><h2 class="section">The language</h2>
+<a id="lab306"></a><h2 class="section">The language</h2>
 
 </div>
 <div class="code">
@@ -6957,7 +6956,7 @@ The parts of an object of the class <span class="inlinecode"><a class="idref" hr
 </div>
 
 <div class="doc">
-<a id="lab306"></a><h2 class="section">The default variant</h2>
+<a id="lab307"></a><h2 class="section">The default variant</h2>
 
 
 <div class="paragraph"> </div>
@@ -6975,7 +6974,7 @@ complete machine gives the variant: <span class="inlinecode"><a class="idref" hr
 </div>
 
 <div class="doc">
-<a id="lab307"></a><h2 class="section">Determinism of the primitive operations</h2>
+<a id="lab308"></a><h2 class="section">Determinism of the primitive operations</h2>
 
 
 <div class="paragraph"> </div>
@@ -7006,7 +7005,7 @@ determinism is an assumption about the instance of that interface.
 </div>
 
 <div class="doc">
-<a id="lab308"></a><h2 class="section">Monotonicity of the primitive operations</h2>
+<a id="lab309"></a><h2 class="section">Monotonicity of the primitive operations</h2>
 
 
 <div class="paragraph"> </div>
@@ -7030,7 +7029,7 @@ operators that are parameters.
 </div>
 
 <div class="doc">
-<a id="lab309"></a><h2 class="section">Pure operators have no pointer result</h2>
+<a id="lab310"></a><h2 class="section">Pure operators have no pointer result</h2>
 
 
 <div class="paragraph"> </div>

@@ -243,7 +243,7 @@ Furthermore, <a class="reference external" href="_static/coqdoc/skylabs.lang.cpp
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>We believe that a good, platform independent way to reason about layout information is to use a combination of <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">static_assert</span></code> and <code class="code highlight cpp docutils literal highlight-cpp"><span class="n">offsetof</span></code>.
-BRiCk does not currently support this level of reasoning about <code class="code highlight cpp docutils literal highlight-cpp"><span class="n">offsetof</span></code>, but it is likely to be added in the future by connecting <a class="reference external" href="_static/coqdoc/skylabs.lang.cpp.html/skylabs.lang.cpp.semantics.ptrs.html#PTRS.eval_offset">eval_offset</a> to the semantics of <code class="code highlight cpp docutils literal highlight-cpp"><span class="n">offsetof</span></code>.</p>
+For POD and standard layout classes, the rule for <code class="code highlight cpp docutils literal highlight-cpp"><span class="n">offsetof</span></code> (<code class="docutils literal notranslate"><span class="pre">wp_operand_offsetof</span></code>) and <a class="reference external" href="_static/coqdoc/skylabs.lang.cpp.html/skylabs.lang.cpp.semantics.ptrs.html#PTRS.with_genv.eval_o_field">eval_o_field</a> give the same offset (<code class="docutils literal notranslate"><span class="pre">offset_of</span></code>).</p>
 </div>
 </section>
 </section>

@@ -264,9 +264,10 @@ label before the <code class="code highlight cpp docutils literal highlight-cpp"
 <td></td>
 </tr>
 <tr class="row-odd"><td><p><code class="code highlight cpp docutils literal highlight-cpp"><span class="n">offsetof</span></code></p></td>
-<td><p>No semantics</p></td>
-<td><p>Single-field <code class="code highlight cpp docutils literal highlight-cpp"><span class="n">offsetof</span></code> is translated but has no rule; other forms
-(nested members, array elements, bases) are unsupported syntax.</p></td>
+<td><p>Partial</p></td>
+<td><p>Supported for a field that the class itself declares. Other forms
+(nested members, array elements, members of bases) are unsupported
+syntax.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="code highlight cpp docutils literal highlight-cpp"><span class="k">reinterpret_cast</span></code></p></td>
 <td><p>No semantics</p></td>
