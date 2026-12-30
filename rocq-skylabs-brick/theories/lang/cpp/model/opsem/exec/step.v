@@ -233,8 +233,8 @@ Section step.
         go (x_integral σ tu from to w) (fun v' => (Fret (Rval v' free), K))
     | KFfloat tu from to , Rval w free =>
         go (x_float σ tu from to w) (fun v' => (Fret (Rval v' free), K))
-    (* The computed value is one of the permitted results ([m_any_nan]): the
-       runner takes this NaN. *)
+    (* The value that was computed or read is one of the permitted results
+       ([m_any_nan]): the runner takes this NaN. *)
     | KFany_nan _ , Rval w free => go (XOk w) (fun v' => (Fret (Rval v' free), K))
     | KFoffset_loc ty off , Rloc p free =>
         go (x_ref σ m ty (p ,, off)) (fun _ => (Fret (Rloc (p ,, off) free), K))

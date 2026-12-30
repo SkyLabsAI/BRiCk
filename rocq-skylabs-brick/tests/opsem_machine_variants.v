@@ -852,6 +852,17 @@ Section variants.
     plan_c (Feval VCo tu ρ (Eva_arg e ty), K) = Atau (Feval VCo tu ρ e, KFva_arg false ty :: K).
   Proof. reflexivity. Qed.
 
+  (** The value is as the value of a load: for a floating-point type, each NaN
+      can follow a NaN. *)
+  Example va_arg_float ap param free :
+    plan_c (Fret (Rval (Vptr ap) free), KFva_arg param Tdouble :: K) =
+    Ava (VAarg (call_depth K) param ap Tdouble) (fun v => (Fret (Rval v free), KFany_nan Tdouble :: K)).
+  Proof. reflexivity. Qed.
+  Example va_arg_int ap param free :
+    plan_c (Fret (Rval (Vptr ap) free), KFva_arg param Tint :: K) =
+    Ava (VAarg (call_depth K) param ap Tint) (fun v => (Fret (Rval v free), K)).
+  Proof. reflexivity. Qed.
+
   (** A statement expression is not a function. *)
   Example call_depth_stmt_expr t vc c f1 f2 :
     call_depth (KFcall t c :: KFcall_ret tu vc t f1 f2 :: KFstmt_expr :: K) = call_depth K.

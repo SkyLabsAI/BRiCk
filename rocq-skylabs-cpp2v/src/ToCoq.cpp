@@ -218,9 +218,10 @@ static const char *toCoqLangVersion(const clang::LangOptions &lang) {
 // alignment 4 (SkyLabsAI/BRiCk#598), and 64-bit Windows, where [wchar_t] has
 // 16 bits (SkyLabsAI/BRiCk#599).
 //
-// BRiCk assumes that a copy keeps the bits of a NaN ([float_result]). On i386,
-// x87 loads change a signalling NaN to a quiet one, also with -malign-double,
-// which gives [long long] alignment 8.
+// BRiCk assumes that the value of a floating-point expression has only the
+// precision of its type. On i386 without SSE2, x87 registers keep more
+// precision, also with -malign-double, which gives [long long] alignment 8.
+// cpp2v does not look for SSE2: it refuses each i386 target.
 static void checkTargetLayout(const clang::ASTContext &ctxt) {
     const struct {
         clang::QualType ty;
@@ -281,8 +282,8 @@ static void checkTargetLayout(const clang::ASTContext &ctxt) {
     }
     if (ctxt.getTargetInfo().getTriple().getArch() == llvm::Triple::x86) {
         logging::fatal() << "cpp2v does not support this target: BRiCk "
-                            "assumes that a copy keeps the bits of a "
-                            "signalling NaN\n";
+                            "assumes that floating-point registers do not "
+                            "keep more precision than the type\n";
         logging::die();
     }
 }

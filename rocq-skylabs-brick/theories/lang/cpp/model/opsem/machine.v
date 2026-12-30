@@ -1194,7 +1194,8 @@ Section with_mem.
   - [Aload ty p k]: a step to [k v], where [v] is the value of the scalar of
     type [ty] at [p].
     The lvalue-to-rvalue conversion ([KFl2r]) has no step after the load
-    of an indeterminate value ([init_checked]).
+    of an indeterminate value ([init_checked]). If the type is a floating-point
+    type, a step to each NaN follows the load of a NaN ([KFany_nan]).
   - [Astore ty c p v c']: the store of [v], then [c'].
   - [Aalloc ty k]: the allocation of an object of type [ty] at some [p], then
     [k p]. The allocation can also fail; then the machine loops.
@@ -2249,8 +2250,9 @@ Section with_mem.
     exists v, val_related (σ:=σ) from v w /\
       conv_float (σ:=σ) tu from to v v' /\ enum_conv_ok tu to to v'.
 
-  (** Where [float_value] computes [v_computed], the program can give
-      [v_returned], of type [ty]: see [float_result] in [semantics/values.v]. *)
+  (** Where [float_value] computes [v_computed], or an object holds
+      [v_computed], the program can give [v_returned], of type [ty]: see
+      [float_result] in [semantics/values.v]. *)
   Definition m_any_nan (σ : genv) (ty : type) (v_computed v_returned : val) : Prop :=
     float_result v_computed v_returned /\ has_type_prop (σ:=σ) v_returned ty.
 
@@ -3536,7 +3538,10 @@ Section with_mem.
       | Enull => Atau (Fret (Rval (Vptr nullptr) 1), K)
       | Ecast Cl2r e =>
           match glval_cat e with
-          | Some vc => Atau (Feval vc tu ρ e, KFl2r (erase_qualifiers (type_of e)) :: K)
+          | Some vc =>
+              let ty := erase_qualifiers (type_of e) in
+              Atau (Feval vc tu ρ e, KFl2r ty ::
+                (if is_float_object_type ty then KFany_nan ty :: K else K))
           | None => Agap
           end
       | Ecast Cl2r_bitfield e => Atau (Fbf tu ρ e, KFbf_l2r (erase_qualifiers (type_of e)) :: K)
@@ -5384,7 +5389,12 @@ Section with_mem.
       | KFva_start va , Rval (Vptr ap) free =>
           Ava (VAstart (call_depth K) ap va) (fun _ => (Fret (Rval Vvoid free), K))
       | KFva_arg param ty , Rval (Vptr ap) free =>
-          Ava (VAarg (call_depth K) param ap ty) (fun v => (Fret (Rval v free), K))
+          (* As for a load, each NaN can follow a NaN: with <<va_copy>>, a program
+             can read one argument two times. *)
+          Ava (VAarg (call_depth K) param ap ty) (fun v =>
+            (Fret (Rval v free),
+             if is_float_object_type (erase_qualifiers ty)
+             then KFany_nan (erase_qualifiers ty) :: K else K))
       | KFinit_ref ty p , Rloc p' free =>
           Amem (fun m c' => mem_ref σ m ty p' /\
                             c' = (Fret (Rval (Vptr p') free), KFinit_store (Tref ty) false p :: K))

@@ -174,8 +174,9 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
     end.
 
   (** [float_result v_computed v_returned]: the result of an arithmetic
-      operation (also unary) or of a floating-point conversion.
-      - [v_computed] is the value that the functions of [float_value] compute.
+      operation (also unary), of a floating-point conversion, or of a load.
+      - [v_computed] is the value that the functions of [float_value] compute, or
+        the value of the object for a load.
       - [v_returned] is a value that the compiled program can give.
 
       If [v_computed] is not a NaN, [v_returned] is equal to it. If it is a NaN,
@@ -207,19 +208,24 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
       invalid-operation exception, but this only sets a status flag. The rules
       do not model this flag, and assume that the program does not read it.
 
-      A copy of a value does not use this relation: the rules assume that it keeps
-      the bits of a NaN. We know two cases where this is wrong:
-      - The program keeps [float] and [double] in x87 registers. There, also a
-        copy can change a signalling NaN to a quiet one. cpp2v refuses i386
+      The rule for a load ([wp_operand_cast_l2r]) uses it too: two loads of one
+      object can give two NaNs, also with no store between them. We know two
+      reasons:
+      - The compiler can replace the load by another computation of the value. In
+        <<*a = x - x; if (x == INFINITY) return *a;>>, Clang 22.1 at -O1 returns
+        a NaN whose sign is not the one of the NaN in <<*a>>
+        (SkyLabsAI/BRiCk#802).
+      - The program can keep [float] and [double] in x87 registers. There, a load
+        changes a signalling NaN to a quiet one. cpp2v refuses i386
         (SkyLabsAI/BRiCk#598), but it does not check the flags that select x87 on
         x86-64: -mno-sse, and -mfpmath=387 of GCC. These flags also break the
         rules for values that are not NaNs, because x87 registers keep more
         precision than the type.
-      - The compiler replaces the copy by another computation of the value. In
-        <<*a = x - x; if (x == INFINITY) return *a;>>, Clang 22.1 at -O1 returns
-        a NaN whose sign is not the one of the NaN in <<*a>>.
 
-      The rules for NaNs are also wrong for programs that are compiled with
+      For the same reasons, a stored NaN has no view as bytes: see
+      [primR_to_rawsR]. See also agent-docs/nan-bits.md.
+
+      The rules for NaNs are wrong for programs that are compiled with
       -ffast-math: with this flag, Clang 22.1 at -O2 gives 0 for <<x != x>> if
       <<x>> is a NaN. cpp2v does not check this flag. *)
   Definition float_result (v_computed v_returned : val) : Prop :=
@@ -263,6 +269,72 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
     - intros [->|(ft' & g & f' & Heq & -> & _ & Hf')]; first by exists f.
       move: (Heq) => [= ? _]. subst ft'. by exists f'.
     - intros (f' & Hf' & ->). right. by exists ft, f, f'.
+  Qed.
+
+  (** *** The operations respect [float_result]
+
+      If the operands are related, the results are related. Thus a proof can use
+      the value of an object in place of the value that a load gives. *)
+  Lemma float_result_Vfloat_inj ft (f f' : float_type.car ft) :
+    float_result (Vfloat ft f) (Vfloat ft f') <->
+    f' = f \/ (float_value.is_nan f = true /\ float_value.is_nan f' = true).
+  Proof.
+    rewrite float_result_Vfloat. destruct (float_value.is_nan f) eqn:Hf.
+    - split.
+      + intros (g & Hg & ->%(inj _)). by right.
+      + intros [->|[_ ?]]; by eexists.
+    - split; first by intros ->%(inj _); left. by intros [->|[]].
+  Qed.
+
+  Section respect.
+    Context {ft : float_type.t} (op : float_type.car ft -> float_type.car ft -> float_type.car ft).
+    Context (Hop : forall f g, float_value.is_nan f || float_value.is_nan g = true ->
+      float_value.is_nan (op f g) = true).
+
+    Lemma float_result_op f f' g g' :
+      float_result (Vfloat ft f) (Vfloat ft f') ->
+      float_result (Vfloat ft g) (Vfloat ft g') ->
+      float_result (Vfloat ft (op f g)) (Vfloat ft (op f' g')).
+    Proof using Hop.
+      rewrite !float_result_Vfloat_inj.
+      intros [->|[Hf Hf']] [->|[Hg Hg']]; first by left.
+      all: right; split; apply Hop; by rewrite ?Hf ?Hf' ?Hg ?Hg' ?orb_true_r.
+    Qed.
+  End respect.
+
+  Definition float_result_add {ft} := float_result_op (@float_value.add ft) float_value.is_nan_add.
+  Definition float_result_sub {ft} := float_result_op (@float_value.sub ft) float_value.is_nan_sub.
+  Definition float_result_mul {ft} := float_result_op (@float_value.mul ft) float_value.is_nan_mul.
+  Definition float_result_div {ft} := float_result_op (@float_value.div ft) float_value.is_nan_div.
+
+  Lemma float_result_opp {ft} (f f' : float_type.car ft) :
+    float_result (Vfloat ft f) (Vfloat ft f') ->
+    float_result (Vfloat ft (float_value.opp f)) (Vfloat ft (float_value.opp f')).
+  Proof.
+    rewrite !float_result_Vfloat_inj !float_value.is_nan_opp.
+    intros [->|?]; by [left|right].
+  Qed.
+
+  Lemma float_result_cast {from to} (f f' : float_type.car from) (r r' : float_type.car to) :
+    float_result (Vfloat from f) (Vfloat from f') ->
+    float_value.cast from to f = Some r ->
+    float_value.cast from to f' = Some r' ->
+    float_result (Vfloat to r) (Vfloat to r').
+  Proof.
+    rewrite !float_result_Vfloat_inj. intros [->|[Hf Hf']] Hr Hr'.
+    - left. by simplify_eq.
+    - right. by rewrite (float_value.is_nan_cast _ _ _ _ Hr) (float_value.is_nan_cast _ _ _ _ Hr').
+  Qed.
+
+  (** The comparisons ([eqb], [ltb], ...) are defined with [value_compare]. *)
+  Lemma float_result_compare {ft} (f f' g g' : float_type.car ft) :
+    float_result (Vfloat ft f) (Vfloat ft f') ->
+    float_result (Vfloat ft g) (Vfloat ft g') ->
+    float_value.value_compare f' g' = float_value.value_compare f g.
+  Proof.
+    rewrite !float_result_Vfloat_inj.
+    intros [->|[Hf Hf']] [->|[Hg Hg']]; first done.
+    all: rewrite !float_value.value_compare_nan //; by rewrite ?Hf ?Hf' ?Hg ?Hg' ?orb_true_r.
   Qed.
 
   Definition is_true (v : val) : option bool :=

@@ -93,7 +93,8 @@ Section access.
   Context `{Σ : cpp_logic} {σ : genv} (tu : translation_unit).
 
   (** [bf_read ty r Q] reads the value of [r], of erased type [ty]. For an
-      ordinary object this is the body of [wp_operand_cast_l2r]. *)
+      ordinary object this is the body of [wp_operand_cast_l2r]; its type is
+      integral, so [load_result] is not necessary. *)
   Definition bf_read (ty : type) (r : ptr * option bf_designator) (Q : val -> mpred) : mpred :=
     match r with
     | (p, None) =>
