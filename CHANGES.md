@@ -37,6 +37,19 @@ do not use the Itanium C++ ABI, and with only `--templates` it now does all chec
 of the target. For a C++23 explicit object member function, `cpp2v` prints `&C::f`
 as the address of a function, not as an `Eglobal_member`.
 
+2026.12.30: `cpp2v` prints `return x;` as `Sreturn_nrvo`, for an automatic
+variable `x` of the returned class, also if the initialization of the returned
+object calls no copy or move constructor. Examples are an instance of a
+constructor template, as `template <class U> S(U &&)`, and the conversion through
+another class, as with `std::auto_ptr`. Clang and GCC elide this call. Before,
+these returns were `Sreturn_val`, and a proof had to run the constructor: a
+false specification could have a proof. A proof must now also cover the execution
+without the constructor. `return {x};` and `return {x, 1};` are now `Sreturn_val`:
+this initialization is never elided. Before, they were `Sreturn_nrvo` if they
+call a copy or move constructor. `Ethrow` names the variable of `throw x;` in the
+same cases as `Sreturn_nrvo`, but not if an enclosing try-block does not contain
+the declaration of `x`.
+
 2026.12.29: `normalize_type` keeps the cv-qualifiers of a pointer to member.
 Before, `M const **` and `M **` with `using M = int S::*;` became the same type.
 `cpp2v` normalizes function types and the parameter types in names. Thus:
