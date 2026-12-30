@@ -9,6 +9,7 @@ Require Import stdpp.gmap.
 Require Import skylabs.prelude.base.
 Require Import skylabs.lang.cpp.syntax.core.
 Require Import skylabs.lang.cpp.syntax.stmt.
+Require Import skylabs.lang.cpp.syntax.goto.
 Require Import skylabs.lang.cpp.syntax.types.
 Require Import skylabs.lang.cpp.syntax.typing.
 Require Import skylabs.lang.cpp.syntax.translation_unit.
@@ -652,7 +653,7 @@ Section with_monad.
     end.
 
   (** The logic finds the target of a [goto] by the label's name
-      ([find_label] in [logic/stmt.v]), so a function body must not define a
+      ([jump_to] in [logic/stmt.v]), so a function body must not define a
       label name twice. Standard C++ guarantees it ([stmt.label]/1); GNU
       local labels ([__label__]) do not, and cpp2v cannot always tell them
       apart (it does not see the instantiations of a local label as local). *)
@@ -661,8 +662,14 @@ Section with_monad.
     then FAIL (PrimString.cat "duplicate label: " l)
     else OK.
 
+  (** The logic has no rule for a [goto] that leaves the function body
+      ([goto_exits] in [goto.v]): a jump into a statement with a declaration
+      in its header, or past a declaration with an initializer. *)
+  Definition gotos_supported (s : Stmt) : M :=
+    lst (fun l => FAIL (PrimString.cat "unsupported jump to label: " l)) (goto_exits s).
+
   (** A function body. *)
-  Definition body_stmt (s : Stmt) : M := stmt s <+> labels_unique s.
+  Definition body_stmt (s : Stmt) : M := stmt s <+> labels_unique s <+> gotos_supported s.
 
   Definition function_body (b : FunctionBody) : M :=
     match b with

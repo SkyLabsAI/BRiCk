@@ -67,8 +67,9 @@ statement attributes that are only hints stay [Sattr].
        : check.M
        = ("builtin whose arguments are not evaluated: __builtin_constant_p"%pstring
           :: "builtin whose arguments are not evaluated: __assume"%pstring
-             :: "builtin whose arguments are not evaluated: __noop"%pstring
-                :: "PseudoObjectExpr"%pstring
+             :: "unsupported jump to label: L"%pstring
+                :: "builtin whose arguments are not evaluated: __noop"%pstring
                    :: "PseudoObjectExpr"%pstring
-                      :: "CXXUuidofExpr"%pstring :: nil)%list
+                      :: "PseudoObjectExpr"%pstring
+                         :: "CXXUuidofExpr"%pstring :: nil)%list
        : check.M
