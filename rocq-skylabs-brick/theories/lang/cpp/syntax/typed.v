@@ -650,21 +650,6 @@ Module decltype.
         | _ , _ => mfail
         end.
 
-      (** The type [ft] of the deallocation function of a new-expression. The
-          function takes the pointer, [implicits] implicit arguments, and the
-          placement arguments. The allocation function has [placement]
-          parameters for them, and an ellipsis if [variadic]. The deallocation
-          function has the same ones (<https://eel.is/c++draft/expr.new#30>).
-          This compares only the number of the parameters: equal types can have
-          different representations here, for example with a typedef that has an
-          alignment or an attribute. *)
-      Definition check_cleanup (implicits placement : nat) (variadic : bool)
-          (ft : function_type_ type) : M unit :=
-        let* _ := guard (ft.(ft_return) = Tvoid) in
-        let* _ := guard (length ft.(ft_params) = S (implicits + placement)) in
-        let* _ := guard (variadic = false \/ ft.(ft_arity) = Ar_Variadic) in
-        mret ().
-
       (** [t] without its qualifiers, and without the alignments and attributes
           of typedefs. Equal types of C++ can have different representations of
           these. *)
@@ -677,12 +662,27 @@ Module decltype.
         | Tarray t n => Tarray (erase_sugar t) n
         | Tincomplete_array t => Tincomplete_array (erase_sugar t)
         | Tvariable_array t e => Tvariable_array (erase_sugar t) e
-        | Tmember_pointer cls t => Tmember_pointer cls (erase_sugar t)
+        | Tmember_pointer cls t => Tmember_pointer (erase_sugar cls) (erase_sugar t)
         | Tfunction ft =>
             Tfunction $ FunctionType (ft_cc:=ft.(ft_cc)) (ft_arity:=ft.(ft_arity))
               (erase_sugar ft.(ft_return)) (List.map erase_sugar ft.(ft_params))
         | _ => t
         end.
+
+      (** The type [ft] of the deallocation function of a new-expression. The
+          function takes the pointer, [implicits] implicit arguments, and the
+          placement arguments. The allocation function has [placement]
+          parameters for them, and an ellipsis if [variadic]. The deallocation
+          function has the same ones (<https://eel.is/c++draft/expr.new#30>).
+          This compares only the number of the parameters: equal types can have
+          different representations here, for example with a typedef that has an
+          alignment or an attribute. *)
+      Definition check_cleanup (implicits placement : nat) (variadic : bool)
+          (ft : function_type_ type) : M unit :=
+        let* _ := guard (erase_sugar ft.(ft_return) = Tvoid) in
+        let* _ := guard (length ft.(ft_params) = S (implicits + placement)) in
+        let* _ := guard (variadic = false \/ ft.(ft_arity) = Ar_Variadic) in
+        mret ().
 
       (** The type [ty] of an exception object is the type [t] of its
           initializer. In a template, [t] can be dependent although [ty] is
@@ -955,7 +955,7 @@ Module decltype.
         match t with
         | Tnamed nm => trace "constructor result"%pstring $ require_eq c nm
         | Tarray ety _ => check_constructor_result c ety
-        | Tqualified _ ty => check_constructor_result c ty
+        | Tqualified _ ty | Tattributed _ ty => check_constructor_result c ty
         | _ => throw ("not a constructor type "%pstring, t, " expected type is "%pstring, c)
         end.
 

@@ -386,11 +386,12 @@ NES.Begin abi.
        (<https://eel.is/c++draft/basic.align#3>), and its allocation and
        deallocation use the aligned functions. *)
   ; exceptions : bool
-    (* ^ whether the compiler accepts <<throw>> and <<try>>
+    (* ^ the language option <<CXXExceptions>> of Clang
        (<<-fcxx-exceptions>>, the default; [false] for <<-fno-exceptions>>
-       and <<-fno-cxx-exceptions>>). If not, an exception that leaves a
-       <<noexcept>> function of the unit does not call <<std::terminate>>. No
-       rule of the program logic uses this field. *)
+       and <<-fno-cxx-exceptions>>). If it is [false], the compiler rejects
+       <<throw>> and <<try>>, but not in a system header, and an exception
+       that leaves a <<noexcept>> function of the unit does not call
+       <<std::terminate>>. No rule of the program logic uses this field. *)
   ; unwind : bool
     (* ^ whether the functions of the translation unit have code for an
        exception that leaves a function call: the cleanup (the destructors,
@@ -408,8 +409,10 @@ NES.Begin abi.
     (* ^ the alignment in bytes of the storage of an exception object,
        which the runtime of the ABI allocates
        (<https://eel.is/c++draft/except.throw#4>). The type of an exception
-       object can have a greater alignment. No rule of the program logic
-       uses this field. *)
+       object can have a greater alignment. This value has no meaning for the
+       Microsoft ABI: there, the function that throws has the exception
+       object in its frame, with the alignment of its type. No rule of the
+       program logic uses this field. *)
   }.
   #[only(lens,eq_dec)] derive t.
 NES.End abi.
