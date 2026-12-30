@@ -37,10 +37,25 @@ pred.v, and proved in simple_pred.v with the properties of [primR] and
 [anyR] derived.
 
 *)
+(** The view of a primitive object as its bytes.
+
+    A NaN has no such view. With Clang, two loads of one byte of a NaN can give
+    two different integers, with no store between them (SkyLabsAI/BRiCk#802). But
+    one [rawsR q rs] gives the same bytes to each load. Thus a proof could
+    conclude, for example, that two copies of the byte are equal. This is sound
+    but incomplete: a program that reads, compares or copies the bytes of a NaN
+    has no proof (SkyLabsAI/BRiCk#803). [primR_to_blockR] still gives the storage. *)
 Axiom primR_to_rawsR : ∀ `{Σ : cpp_logic, σ : genv} ty q v,
+  is_nan v = false ->
   primR ty q v -|-
   Exists rs, [| raw_bytes_of_val σ ty v rs |] ** type_ptrR ty ** rawsR q rs.
 (* ^^ TODO: rewrite this in terms of [tptstoR] *)
+
+(** The storage of a primitive object, with its value forgotten. This holds for a
+    NaN too: [blockR] does not say that its bytes have a value. *)
+Axiom primR_to_blockR : ∀ `{Σ : cpp_logic, σ : genv} ty q v,
+  primR ty q v |--
+  Exists sz, [| size_of σ ty = Some sz |] ** type_ptrR ty ** blockR sz q.
 
 Definition decodes {σ : genv} (endianness : endian) (sgn : signed) (l : list N) (z : Z) : Prop :=
   List.Forall (fun v => has_type_prop (Vn v) Tbyte) l /\
@@ -329,7 +344,7 @@ Section with_Σ.
     raw_int_byte n = r ->
     rawR q r -|- primR Tbyte q (Vn n).
   Proof.
-    intros Hn <-. rewrite primR_to_rawsR. split'.
+    intros Hn <-. rewrite primR_to_rawsR //. split'.
     - iIntros "R". iExists [raw_int_byte n].
       rewrite /rawsR arrayR_singleton.
       iDestruct (observe (type_ptrR Tbyte) with "R") as "#T". iFrame "R T".
@@ -368,7 +383,7 @@ Section with_Σ.
       type_ptrR (Tnum sz sgn) **
       arrayR Tbyte (fun c => primR Tbyte q (Vint c)) (Z.of_N <$> l).
   Proof.
-    rewrite primR_to_rawsR. f_equiv=>rs. rewrite raw_byte_of_int_eq. split'.
+    rewrite primR_to_rawsR //. f_equiv=>rs. rewrite raw_byte_of_int_eq. split'.
     - iIntros "(%Hraw & T & Rs)". destruct Hraw as (l & Hdec & <- & Hlen).
       iExists l. iFrame (Hdec Hlen) "T". iSplit; first done.
       by rewrite arrayR_fmap -(rawsR_int_bytes q l (proj1 Hdec)).

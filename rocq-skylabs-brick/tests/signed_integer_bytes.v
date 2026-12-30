@@ -33,7 +33,7 @@ Section tests.
     type_ptrR "short"%cpp_type ** rawsR q (replicate 2 (raw_int_byte 0)) |--
     primR "short"%cpp_type q (Vint 0).
   Proof.
-    rewrite primR_to_rawsR. iIntros "(T & R)".
+    rewrite primR_to_rawsR; last done. iIntros "(T & R)".
     iExists _. iFrame. iPureIntro. apply: (raw_bytes_of_val_int_zeros int_rank.Ishort).
   Qed.
 
