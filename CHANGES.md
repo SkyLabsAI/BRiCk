@@ -10,6 +10,15 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
+or an attribute as an item of the body of the `switch`. For example, the body of
+`switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and
+`Slabeled "L" (Sdecl [Dvar "x" Tint None])`, as for `case 0: L: int x;`. Before, it
+started with `Slabeled "L" (Sseq [Scase (Exact 0); Sdecl [Dvar "x" Tint None]])`:
+this block is not in the program, and it ended the scope of `x` too early. The
+rule `wp_switch` and the support report rejected such a `switch`, and now accept
+it.
+
 2026.12.29: `normalize_type` keeps the cv-qualifiers of a pointer to member.
 Before, `M const **` and `M **` with `using M = int S::*;` became the same type.
 `cpp2v` normalizes function types and the parameter types in names. Thus:
