@@ -131,7 +131,7 @@ before; `syntax/supported.v` reports such a statement as partial. Four more
 facts about exceptions are printed, and no rule uses them: `Enew` has a new
 last argument `cleanup`, the deallocation function that Clang selected for an
 exception in the initialization (`new_cleanup.t`); and `abi.t` has the new
-fields `exceptions` (the compiler accepts `throw` and `try`), `unwind` (the
+fields `exceptions` (Clang's language option `CXXExceptions`), `unwind` (the
 functions run the cleanup and the handlers of an exception) and
 `exn_alignment` (the alignment of the storage of an exception object).
 `-fno-exceptions` makes `exceptions` and `unwind` `false`. A new-expression

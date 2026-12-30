@@ -374,6 +374,20 @@ void row(const int (&a)[2][3]) { throw a; }
 int *redeclared();
 void result() { throw redeclared(); }
 IA *redeclared() { return nullptr; }
+void unary_plus(int *p) { throw +p; }
+using CA = const Aggregate;
+int CA::*member();
+void member_of_const() { throw member(); }
+int Aggregate::*member() { return nullptr; }
+struct Copy { Copy(const Copy &); };
+typedef Copy CopyA __attribute__((may_alias));
+void typedef_handler() { try { f(); } catch (CopyA x) { } }
+typedef void VoidA __attribute__((may_alias));
+struct Delete {
+  Delete();
+  VoidA operator delete(void *);
+};
+Delete *void_typedef() { return new Delete; }
 void handlers() {
   try { f(); }
   catch (Plain) { } catch (const Scoped &) { } catch (int *const &) { }
