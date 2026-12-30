@@ -10,6 +10,15 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.29: `cpp2v` prints a class or array prvalue of a typedef that lowers the
+alignment, if it initializes an object which the program has and which has the
+natural alignment. For example, with
+`typedef S U __attribute__((aligned(1)));`, these are `S s = U{7};` and
+`return U{7};` in a function that returns an `S`. Before, each such prvalue was
+`Eunsupported`. Temporaries, discarded values, arguments, and the initializers of
+structured bindings, `[[no_unique_address]]` members and base classes stay
+`Eunsupported`. The operand of `sizeof` needs no object, and is printed.
+
 2026.12.29: `cpp2v` checks the alignment in a default member initializer, a braced
 initializer, and the initializer of a member of a union or of an anonymous
 struct. For example, with `typedef int I64 __attribute__((aligned(64)));` and an

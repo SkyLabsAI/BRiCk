@@ -12,6 +12,7 @@
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Basic/Version.inc>
 #include <llvm/ADT/ArrayRef.h>
+#include <llvm/ADT/SmallPtrSet.h>
 #include <optional>
 #include <string>
 #include <vector>
@@ -198,15 +199,32 @@ public:
     // to the type in the declaration that the call sees.
     const clang::Expr *directCallee{nullptr};
 
+    // The class and array prvalues that initialize an object which the program
+    // has, with the natural alignment. For example, with
+    // <<typedef S U __attribute__((aligned(1)))>>:
+    //
+    //   S s = U{7};  // The object is [s], so <<U{7}>> is here.
+    //   U{7};        // The compiler makes an object: alignment of [U].
+    //   byS(U{7});   // Argument: it can have the alignment of [U].
+    //
+    // [PrintExpr::Visit] refuses a prvalue of an under-aligned type that is not
+    // here.
+    llvm::SmallPtrSet<const clang::Expr *, 8> placedPrvalues;
+
+    // Adds [e], which initializes an object of type [object], to
+    // [placedPrvalues], if [object] has the natural alignment. The caller
+    // restores the set.
+    void placePrvalue(const clang::Expr *e, const clang::QualType &object);
+
     // Set while printing a name: C++ identifies types that differ only in
     // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
     // them without [Trealigned].
     bool eraseAlignment{false};
 
-    // Prints [e], the initializer of an object of type [ty] that is only
-    // [align]-aligned when [align] is set and [ty] is an array type.
+    // Prints [e], the initializer of the member [field], which is only
+    // [align]-aligned when [align] is set and the member is an array.
     fmt::Formatter &printFieldInit(CoqPrinter &print, const clang::Expr *e,
-                                   const clang::QualType &ty,
+                                   const clang::FieldDecl &field,
                                    std::optional<uint64_t> align);
 
 public:
@@ -403,6 +421,24 @@ public:
                                 OpaqueNames &names);
     fmt::Formatter &printExprAt(CoqPrinter &print, const clang::Expr *e,
                                 const clang::QualType &dest);
+
+    /// As [printExprAt], where [e] initializes an object that the program has
+    /// (see [placedPrvalues]): a variable, a returned object, an element or the
+    /// object of a new-expression, but not a parameter. For a member, see
+    /// [printMemberInitAt].
+    fmt::Formatter &printInitAt(CoqPrinter &print, const clang::Expr *e,
+                                const clang::QualType &dest,
+                                OpaqueNames &names);
+    fmt::Formatter &printInitAt(CoqPrinter &print, const clang::Expr *e,
+                                const clang::QualType &dest);
+
+    /// Print [e], which initializes the member [field]: as [printInitAt], or as
+    /// [printExprAt] for a packed or [[no_unique_address]] member. GCC can
+    /// initialize the latter, and a base class, with a copy of an object that it
+    /// makes.
+    fmt::Formatter &printMemberInitAt(CoqPrinter &print, const clang::Expr *e,
+                                      const clang::FieldDecl &field,
+                                      OpaqueNames &names);
 
     fmt::Formatter &printQualType(CoqPrinter &print, const clang::QualType &qt,
                                   loc::loc loc);

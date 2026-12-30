@@ -10,6 +10,7 @@
 #include "Formatter.hpp"
 #include "FromClang.hpp"
 #include "Logging.hpp"
+#include "OpaqueNames.hpp"
 #include "Template.hpp"
 #include "config.hpp"
 #include "clang/AST/ASTContext.h"
@@ -623,7 +624,8 @@ static fmt::Formatter &printFieldInitializer(CoqPrinter &print,
                                              ClangPrinter &cprint) {
     if (auto expr = fieldInitializer(field, cprint)) {
         guard::some _(print);
-        return cprint.printExprAt(print, expr, field.getType());
+        OpaqueNames names;
+        return cprint.printMemberInitAt(print, expr, field, names);
     } else
         return print.none();
 }
@@ -1700,16 +1702,19 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
                 "initializer without member or type source information");
         };
         print_type() << fmt::nbsp;
-        if (auto fd = init.getAnyMember())
-            return cprint.printExprAt(print, e, fd->getType());
+        if (auto fd = init.getAnyMember()) {
+            OpaqueNames names;
+            return cprint.printMemberInitAt(print, e, *fd, names);
+        }
         return cprint.printExpr(print, e);
     } else if (auto fd = init.getMember()) {
         // An under-aligned array field (see [ClangPrinter::realignedInit]).
         return cprint.printFieldInit(
-            print, e, fd->getType(),
-            realignedFieldAlign(cprint.getContext(), *fd));
-    } else if (auto fd = init.getIndirectMember()) {
-        return cprint.printExprAt(print, e, fd->getType());
+            print, e, *fd, realignedFieldAlign(cprint.getContext(), *fd));
+    } else if (auto fd = init.getAnyMember()) {
+        // A member of an anonymous struct or union.
+        OpaqueNames names;
+        return cprint.printMemberInitAt(print, e, *fd, names);
     } else {
         return cprint.printExpr(print, e);
     }
@@ -1854,7 +1859,7 @@ static fmt::Formatter &printVar(CoqPrinter &print, const VarDecl &decl,
         // data member that is defined out of its class (<<const int S::N;>>).
         // Program startup (planned in BRiCk#640) must not zero-initialize it.
         guard::ctor _(print, "global_init.Init");
-        return cprint.printExprAt(print, e, decl.getType());
+        return cprint.printInitAt(print, e, decl.getType());
     } else if (decl.getTemplateSpecializationKind() ==
                TemplateSpecializationKind::TSK_ImplicitInstantiation) {
         return print.output() << "global_init.ImplicitInit";

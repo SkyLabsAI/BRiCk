@@ -92,7 +92,7 @@ public:
 
         if (auto init = decl->getInit()) {
             print.some();
-            cprint.printExprAt(print, init, decl->getType(), names);
+            cprint.printInitAt(print, init, decl->getType(), names);
             print.end_ctor();
         } else {
             print.none();
