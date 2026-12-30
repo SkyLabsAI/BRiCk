@@ -1,0 +1,388 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.type_of</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax.typed</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.semantics.link_check</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab86"></a><h1 class="section">The cv-qualifiers in <span class="inlinecode"><span class="id" title="abbreviation">normalize_type</span></span> and <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_of.html#type_of"><span class="id" title="section">type_of</span></a></span></h1>
+
+</div>
+<div class="code">
+
+<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="S" class="idref" href="#S"><span class="id" title="definition">S</span></a> : <span class="id" title="inductive">type</span> := <span class="id" title="constructor">Tnamed</span> "S".<br/>
+</div>
+
+<div class="doc">
+<code>using M = int S::*;</code> 
+</div>
+<div class="code">
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="M" class="idref" href="#M"><span class="id" title="definition">M</span></a> : <span class="id" title="inductive">type</span> := <span class="id" title="constructor">Tmember_pointer</span> <a class="idref" href="skylabs_brick.tests.type_of.html#S"><span class="id" title="definition">S</span></a> <span class="id" title="abbreviation">Tint</span>.<br/>
+</div>
+
+<div class="doc">
+<code>using F = int(int);</code> 
+</div>
+<div class="code">
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="F" class="idref" href="#F"><span class="id" title="definition">F</span></a> : <span class="id" title="inductive">type</span> := <span class="id" title="constructor">core.Tfunction</span> (<span class="id" title="constructor">FunctionType</span> <span class="id" title="abbreviation">Tint</span> <span class="id" title="notation">[</span><span class="id" title="abbreviation">Tint</span><span class="id" title="notation">]</span>).<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab87"></a><h2 class="section"><span class="inlinecode"><span class="id" title="abbreviation">normalize_type</span></span> on pointers to members</h2>
+
+
+<div class="paragraph"> </div>
+
+    A pointer to member is an object type, thus it can have cv-qualifiers, as a
+    pointer. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">forall</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="binder, definition"><span id="cv:1" class="id">cv</span></span></a><a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">,</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">normalize_type</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">(</span></a><a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">Tqualified</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">cv</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">M</span></a><a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">tqualified</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">cv</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">M</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">by</span> <span class="id" title="tactic">destruct</span> <span class="id" title="var">cv</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">normalize_type</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">(</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">(</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">(</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">M</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">)))</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">(</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">(</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">M</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">))</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">normalize_type</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">(</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">(</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">Tvolatile</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">M</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">))</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">Tqualified</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">QCV</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">M</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+</div>
+
+<div class="doc">
+The elements of an array get its cv-qualifiers. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">normalize_type</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">(</span></a><a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">(</span></a><a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">Tarray</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">M</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">2))</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">Tarray</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">(</span></a><a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">M</span></a><a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">2</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+</div>
+
+<div class="doc">
+The type of a function does not have the top-level cv-qualifiers of a
+    parameter, but it has all others. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">normalize_type</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">core.Tfunction</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">FunctionType</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">M</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">[</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">M</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">;</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">M</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">)]))</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">=</span></a><br/>
+&nbsp;&nbsp;<a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">core.Tfunction</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">FunctionType</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">M</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">[</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">M</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">;</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">M</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">)])</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab88"></a><h3 class="section">Overloads</h3>
+
+
+<div class="paragraph"> </div>
+
+    cpp2v normalizes the function types and the parameter types in names. These
+    overloads thus had one name, and the parser dropped both functions. 
+</div>
+<div class="code">
+#[<span class="id" title="var">check_types</span>]<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">overloads</span> <span class="id" title="var">flags</span> "-std=c++20 -Wno-everything" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; <span class="id" title="var">int</span> <span class="id" title="var">f</span>(<span class="id" title="var">int</span>); };<br/>
+<span class="id" title="keyword">using</span> <span class="id" title="var">M</span> = <span class="id" title="var">int</span> <span class="id" title="var">S</span>::*;<br/>
+<span class="id" title="keyword">using</span> <span class="id" title="var">MF</span> = <span class="id" title="var">int</span> (<span class="id" title="var">S</span>::*)(<span class="id" title="var">int</span>);<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">M</span> <span class="id" title="var">const</span> **) { <span class="id" title="keyword">return</span> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">M</span> **) { <span class="id" title="keyword">return</span> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">1;</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">}</span></a><br/>
+<a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">int</span></a> <span class="id" title="var">k</span>(<span class="id" title="var">void</span> ( *)(<span class="id" title="var">M</span> <span class="id" title="var">const</span> *<a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">))</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">return</span></a> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">k</span>(<span class="id" title="var">void</span> ( *)(<span class="id" title="var">M</span> *)) { <span class="id" title="keyword">return</span> 1; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l</span>(<span class="id" title="var">const</span> <span class="id" title="var">MF</span> &amp;) { <span class="id" title="keyword">return</span> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l</span>(<span class="id" title="var">volatile</span> <span class="id" title="var">MF</span> &amp;) { <span class="id" title="keyword">return</span> 1; }<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; };<br/>
+<span class="id" title="var">template</span> &lt;&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span>&lt;<span class="id" title="var">void</span>(<span class="id" title="var">M</span> <span class="id" title="var">const</span> *)&gt; { <span class="id" title="var">char</span> <span class="id" title="var">c</span>[2]; };<br/>
+<span class="id" title="var">X</span>&lt;<span class="id" title="var">void</span>(<span class="id" title="var">M</span> <span class="id" title="var">const</span> *)&gt; <span class="id" title="var">x</span>;<br/>
+<span class="id" title="var">X</span>&lt;<span class="id" title="var">void</span>(<span class="id" title="var">M</span> *)&gt; <span class="id" title="var">y</span>;<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">calls</span>(<span class="id" title="var">M</span> <span class="id" title="var">const</span> **<span class="id" title="var">p</span>, <span class="id" title="var">M</span> **<span class="id" title="var">q</span>, <span class="id" title="var">void</span> ( *<span class="id" title="var">f</span>)(<span class="id" title="var">M</span> <span class="id" title="var">const</span> *), <span class="id" title="var">void</span> ( *<span class="id" title="var">g</span>)(<span class="id" title="var">M</span> *)) {<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> <span class="id" title="var">h</span>(<span class="id" title="var">p</span>) + <span class="id" title="var">h</span>(<span class="id" title="var">q</span>) + <span class="id" title="var">k</span>(<span class="id" title="var">f</span>) + <span class="id" title="var">k</span>(<span class="id" title="var">g</span>);<br/>
+}<br/>
+}}.<br/>
+
+<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="returns" class="idref" href="#returns"><span class="id" title="definition">returns</span></a> (<a id="tu:2" class="idref" href="#tu:2"><span class="id" title="binder">tu</span></a> : <span class="id" title="record">translation_unit</span>) (<a id="n:3" class="idref" href="#n:3"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) (<a id="r:4" class="idref" href="#r:4"><span class="id" title="binder">r</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#Z"><span class="id" title="inductive">Z</span></a>) : <span class="id" title="keyword">Prop</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.type_of.html#tu:2"><span class="id" title="variable">tu</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#n:3"><span class="id" title="variable">n</span></a> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Ofunction</span> <span class="id" title="var">f</span>) =&gt; <span class="id" title="var">f</span>.(<span class="id" title="projection">f_body</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Impl</span> (<span class="id" title="constructor">Sseq</span> <span class="id" title="notation">[</span><span class="id" title="constructor">Sreturn</span> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Eint</span> <a class="idref" href="skylabs_brick.tests.type_of.html#r:4"><span class="id" title="variable">r</span></a> <span class="id" title="abbreviation">Tint</span>))<span class="id" title="notation">]</span>))<br/>
+&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#::type_scope:'False'"><span class="id" title="notation">False</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="fn" class="idref" href="#fn"><span class="id" title="definition">fn</span></a> (<a id="n:5" class="idref" href="#n:5"><span class="id" title="binder">n</span></a> : <span class="id" title="definition">ident</span>) (<a id="t:6" class="idref" href="#t:6"><span class="id" title="binder">t</span></a> : <span class="id" title="inductive">type</span>) : <span class="id" title="inductive">name</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="constructor">Nglobal</span> (<span class="id" title="constructor">core.Nfunction</span> <span class="id" title="constructor">function_qualifiers.N</span> <a class="idref" href="skylabs_brick.tests.type_of.html#n:5"><span class="id" title="variable">n</span></a> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.type_of.html#t:6"><span class="id" title="variable">t</span></a><span class="id" title="notation">]</span>).<br/>
+#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="callback" class="idref" href="#callback"><span class="id" title="definition">callback</span></a> (<a id="t:7" class="idref" href="#t:7"><span class="id" title="binder">t</span></a> : <span class="id" title="inductive">type</span>) : <span class="id" title="inductive">type</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="constructor">core.Tfunction</span> (<span class="id" title="constructor">FunctionType</span> <span class="id" title="constructor">Tvoid</span> <span class="id" title="notation">[</span><span class="id" title="constructor">Tptr</span> <a class="idref" href="skylabs_brick.tests.type_of.html#t:7"><span class="id" title="variable">t</span></a><span class="id" title="notation">]</span>).<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="overloads_kept" class="idref" href="#overloads_kept"><span class="id" title="definition">overloads_kept</span></a> : <a class="idref" href="skylabs_brick.tests.type_of.html#overloads"><span class="id" title="definition">overloads</span></a>.(<span class="id" title="projection">dropped_symbols</span>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="overloads_bodies" class="idref" href="#overloads_bodies"><span class="id" title="definition">overloads_bodies</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_of.html#returns"><span class="id" title="definition">returns</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#overloads"><span class="id" title="definition">overloads</span></a> (<a class="idref" href="skylabs_brick.tests.type_of.html#fn"><span class="id" title="definition">fn</span></a> "h" (<span class="id" title="constructor">Tptr</span> (<span class="id" title="constructor">Tptr</span> (<span class="id" title="abbreviation">Tconst</span> <a class="idref" href="skylabs_brick.tests.type_of.html#M"><span class="id" title="definition">M</span></a>)))) 0 <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_of.html#returns"><span class="id" title="definition">returns</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#overloads"><span class="id" title="definition">overloads</span></a> (<a class="idref" href="skylabs_brick.tests.type_of.html#fn"><span class="id" title="definition">fn</span></a> "h" (<span class="id" title="constructor">Tptr</span> (<span class="id" title="constructor">Tptr</span> <a class="idref" href="skylabs_brick.tests.type_of.html#M"><span class="id" title="definition">M</span></a>))) 1 <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_of.html#returns"><span class="id" title="definition">returns</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#overloads"><span class="id" title="definition">overloads</span></a> (<a class="idref" href="skylabs_brick.tests.type_of.html#fn"><span class="id" title="definition">fn</span></a> "k" (<span class="id" title="constructor">Tptr</span> (<a class="idref" href="skylabs_brick.tests.type_of.html#callback"><span class="id" title="definition">callback</span></a> (<span class="id" title="abbreviation">Tconst</span> <a class="idref" href="skylabs_brick.tests.type_of.html#M"><span class="id" title="definition">M</span></a>)))) 0 <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_of.html#returns"><span class="id" title="definition">returns</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#overloads"><span class="id" title="definition">overloads</span></a> (<a class="idref" href="skylabs_brick.tests.type_of.html#fn"><span class="id" title="definition">fn</span></a> "k" (<span class="id" title="constructor">Tptr</span> (<a class="idref" href="skylabs_brick.tests.type_of.html#callback"><span class="id" title="definition">callback</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#M"><span class="id" title="definition">M</span></a>))) 1.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">repeat</span> <span class="id" title="tactic">split</span>; <span class="id" title="keyword">vm_compute</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The instances of a template are different types. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="instances_kept" class="idref" href="#instances_kept"><span class="id" title="definition">instances_kept</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">let</span> <a id="size:9" class="idref" href="#size:9"><span class="id" title="binder">size</span></a> <a id="n:8" class="idref" href="#n:8"><span class="id" title="binder">n</span></a> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.type_of.html#overloads"><span class="id" title="definition">overloads</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#n:8"><span class="id" title="variable">n</span></a> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Gstruct</span> <span class="id" title="var">s</span>) =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">s</span>.(<span class="id" title="projection">s_size</span>)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
+&nbsp;&nbsp;<span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">let</span> <a id="X:11" class="idref" href="#X:11"><span class="id" title="binder">X</span></a> <a id="t:10" class="idref" href="#t:10"><span class="id" title="binder">t</span></a> := <span class="id" title="constructor">Ninst</span> (<span class="id" title="constructor">Nglobal</span> (<span class="id" title="constructor">Nid</span> "X")) <span class="id" title="notation">[</span><span class="id" title="constructor">Atype</span> (<a class="idref" href="skylabs_brick.tests.type_of.html#callback"><span class="id" title="definition">callback</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#t:10"><span class="id" title="variable">t</span></a>)<span class="id" title="notation">]</span> <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.type_of.html#size:9"><span class="id" title="variable">size</span></a> (<a class="idref" href="skylabs_brick.tests.type_of.html#X:11"><span class="id" title="variable">X</span></a> (<span class="id" title="abbreviation">Tconst</span> <a class="idref" href="skylabs_brick.tests.type_of.html#M"><span class="id" title="definition">M</span></a>)) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> 2%<span class="id" title="var">N</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#ba2b0e492d2b4675a0acf3ea92aabadd"><span class="id" title="notation">/\</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#size:9"><span class="id" title="variable">size</span></a> (<a class="idref" href="skylabs_brick.tests.type_of.html#X:11"><span class="id" title="variable">X</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#M"><span class="id" title="definition">M</span></a>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> 4%<span class="id" title="var">N</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">split</span>; <span class="id" title="keyword">vm_compute</span>; <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The same overloads in two translation units. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unit_const</span> <span class="id" title="var">flags</span> "-std=c++20" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; };<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">int</span> <span class="id" title="var">S</span>::*<span class="id" title="var">const</span> **) { <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">unit_mut</span> <span class="id" title="var">flags</span> "-std=c++20" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; };<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">int</span> <span class="id" title="var">S</span>::***) { <span class="id" title="keyword">return</span> 1; }<br/>
+}}.<br/>
+<span class="id" title="keyword">Example</span> <a id="overloads_linked" class="idref" href="#overloads_linked"><span class="id" title="definition">overloads_linked</span></a> : <span class="id" title="definition">link_check</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.type_of.html#unit_const"><span class="id" title="definition">unit_const</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.type_of.html#unit_mut"><span class="id" title="definition">unit_mut</span></a><span class="id" title="notation">]</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <span class="id" title="notation">[]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab89"></a><h3 class="section">The type checker</h3>
+
+
+<div class="paragraph"> </div>
+
+    <span class="inlinecode"><span class="id" title="var">same_type</span></span> compares normalized types, thus <code>M **q = p;</code> with
+    <code>M const **p</code> is an error. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="keyword">Section</span> <a id="initialize" class="idref" href="#initialize"><span class="id" title="section">initialize</span></a>.<br/>
+</div>
+
+<div class="doc">
+<span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_of.html#initialize"><span class="id" title="definition">initialize</span></a></span> <span class="inlinecode"><span class="id" title="var">dt</span></span> <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.check_types.html#t"><span class="id" title="definition">t</span></a></span>: <code>dt x = e;</code>, where <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.e"><span class="id" title="abbreviation">e</span></a></span> has the type <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.check_types.html#t"><span class="id" title="definition">t</span></a></span>. 
+</div>
+<div class="code">
+&nbsp;&nbsp;#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="initialize" class="idref" href="#initialize"><span class="id" title="definition">initialize</span></a> (<a id="dt:12" class="idref" href="#dt:12"><span class="id" title="binder">dt</span></a> <a id="t:13" class="idref" href="#t:13"><span class="id" title="binder">t</span></a> : <span class="id" title="inductive">type</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="definition">decltype</span> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">let</span> <a id="x:14" class="idref" href="#x:14"><span class="id" title="binder">x</span></a> := <span class="id" title="constructor">Dvar</span> "x" <a class="idref" href="skylabs_brick.tests.type_of.html#dt:12"><span class="id" title="variable">dt</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Ecast</span> (<span class="id" title="constructor">Cnoop</span> <a class="idref" href="skylabs_brick.tests.type_of.html#t:13"><span class="id" title="variable">t</span></a>) (<span class="id" title="constructor">Eint</span> 0 <span class="id" title="abbreviation">Tint</span>))) <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="definition">trace.runO</span> (<span class="id" title="definition">typed.decltype.of_expr</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#empty"><span class="id" title="definition">empty</span></a> (<span class="id" title="constructor">Estmt</span> (<span class="id" title="constructor">Sseq</span> <span class="id" title="notation">[</span><span class="id" title="constructor">Sdecl</span> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.type_of.html#x:14"><span class="id" title="variable">x</span></a><span class="id" title="notation">]]</span>) <span class="id" title="constructor">Tvoid</span>)).<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">initialize</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">(</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">(</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">M</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">))</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">(</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">(</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">M</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">))</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Tvoid</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">initialize</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">(</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">(</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">M</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">))</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">(</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">(</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">(</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">M</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">)))</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">None</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">initialize</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">(</span></a><a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">(</span></a><a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">M</span></a><a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">))</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">(</span></a><a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">M</span></a><a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm6" class="idref" href="#Unnamed_thm6"><span class="id" title="definition">Tvoid</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">initialize</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">(</span></a><a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">M</span></a><a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">)</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">(</span></a><a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">(</span></a><a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">M</span></a><a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">))</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm7" class="idref" href="#Unnamed_thm7"><span class="id" title="definition">None</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="skylabs_brick.tests.type_of.html#initialize"><span class="id" title="section">initialize</span></a>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab90"></a><h2 class="section"><span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_of.html#type_of"><span class="id" title="section">type_of</span></a></span> on prvalues with cv-qualifiers</h2>
+
+
+<div class="paragraph"> </div>
+
+    The pointer that <code>S *const p();</code> returns has the type <code>S *</code>
+    (https://www.eel.is/c++draft/expr.type2). 
+</div>
+<div class="code">
+
+<br/>
+#[<span class="id" title="var">check_types</span>]<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">const_pointers</span> <span class="id" title="var">flags</span> "-std=c++20 -Wno-everything" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; <span class="id" title="var">int</span> &amp;<span class="id" title="var">r</span>; <span class="id" title="var">int</span> <span class="id" title="var">b</span> : 3; <span class="id" title="var">int</span> <span class="id" title="var">f</span>(<span class="id" title="var">int</span>); <span class="id" title="var">int</span> <span class="id" title="var">c</span>() <span class="id" title="var">const</span>; <span class="id" title="var">virtual</span> <span class="id" title="var">int</span> <span class="id" title="var">v</span>(); };<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">F</span>(<span class="id" title="var">int</span>);<br/>
+<span class="id" title="keyword">using</span> <span class="id" title="var">M</span> = <span class="id" title="var">int</span> <span class="id" title="var">S</span>::*;<br/>
+<span class="id" title="keyword">using</span> <span class="id" title="var">MF</span> = <span class="id" title="var">int</span> (<span class="id" title="var">S</span>::*)(<span class="id" title="var">int</span>);<br/>
+<span class="id" title="var">S</span> *<span class="id" title="var">const</span> <span class="id" title="var">p</span>();<br/>
+<span class="id" title="var">S</span> *<span class="id" title="var">volatile</span> <span class="id" title="var">vp</span>();<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">S</span> *<span class="id" title="var">const</span> <span class="id" title="var">cp</span>();<br/>
+<span class="id" title="var">F</span> *<span class="id" title="var">const</span> <span class="id" title="var">fp</span>();<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">M</span> <span class="id" title="var">m</span>();<br/>
+<span class="id" title="var">const</span> <span class="id" title="var">MF</span> <span class="id" title="var">mf</span>();<br/>
+<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">member</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">p</span>()-&gt;<span class="id" title="var">n</span> + <span class="id" title="var">vp</span>()-&gt;<span class="id" title="var">n</span> + <span class="id" title="var">cp</span>()-&gt;<span class="id" title="var">n</span> + <span class="comment">(*p()).n&nbsp;+&nbsp;p()<span class="inlinecode">0</span>.n;&nbsp;}<br/>
+int&nbsp;member_ref()&nbsp;{&nbsp;return&nbsp;p()-&gt;r;&nbsp;}<br/>
+int&nbsp;bitfield()&nbsp;{&nbsp;return&nbsp;p()-&gt;b;&nbsp;}<br/>
+int&nbsp;*address()&nbsp;{&nbsp;return&nbsp;&amp;p()-&gt;n;&nbsp;}<br/>
+void&nbsp;assign()&nbsp;{&nbsp;p()-&gt;n&nbsp;=&nbsp;1;&nbsp;++p()-&gt;n;&nbsp;p()-&gt;b&nbsp;=&nbsp;1;&nbsp;}<br/>
+int&nbsp;member_call()&nbsp;{&nbsp;return&nbsp;p()-&gt;f(1)&nbsp;+&nbsp;p()-&gt;v()&nbsp;+&nbsp;cp()-&gt;c();&nbsp;}<br/>
+int&nbsp;call()&nbsp;{&nbsp;return&nbsp;fp()(1)&nbsp;+&nbsp;<span class="comment">(*fp())(1);&nbsp;}<br/>
+int&nbsp;member_pointer(S&nbsp;&amp;s)&nbsp;{&nbsp;return&nbsp;s.*m()&nbsp;+&nbsp;p()-&gt;*m();&nbsp;}<br/>
+int&nbsp;member_pointer_call(S&nbsp;&amp;s)&nbsp;{&nbsp;return&nbsp;(s.*mf())(1)&nbsp;+&nbsp;(p()-&gt;*mf())(1);&nbsp;}<br/>
+/*&nbsp;The&nbsp;condition&nbsp;of&nbsp;a&nbsp;loop.&nbsp;*/<br/>
+void&nbsp;loops()&nbsp;{&nbsp;while&nbsp;(p()-&gt;n)&nbsp;{}&nbsp;while&nbsp;(fp()(1))&nbsp;{}&nbsp;}<br/>
+}}.<br/>
+<br/>
+Section&nbsp;type_of.<br/>
+&nbsp;&nbsp;[local] Definition call (t : type) : Expr :=
+    Ecall (Ecast Cfun2ptr (Eglobal "g" (core.Tfunction (FunctionType t [])))) [].
+
+  (** The rules for calls use the cv-qualifiers of the return type. *)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;exprtype_of_expr&nbsp;(call&nbsp;(Tconst&nbsp;(Tptr&nbsp;S)))&nbsp;=&nbsp;(Prvalue,&nbsp;Tconst&nbsp;(Tptr&nbsp;S)).<br/>
+&nbsp;&nbsp;Proof.&nbsp;reflexivity.&nbsp;Qed.<br/>
+&nbsp;&nbsp;Goal&nbsp;exprtype_of_expr&nbsp;(call&nbsp;(Tconst&nbsp;M))&nbsp;=&nbsp;(Prvalue,&nbsp;Tconst&nbsp;M).<br/>
+&nbsp;&nbsp;Proof.&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+&nbsp;&nbsp;Goal&nbsp;Forall&nbsp;(fun&nbsp;cv&nbsp;=&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;let&nbsp;p&nbsp;:=&nbsp;call&nbsp;(Tqualified&nbsp;cv&nbsp;(Tptr&nbsp;S))&nbsp;in<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;exprtype_of_expr&nbsp;(core.Emember&nbsp;true&nbsp;p&nbsp;(Nid&nbsp;"n")&nbsp;false&nbsp;Tint)&nbsp;=&nbsp;(Lvalue,&nbsp;Tint)&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;exprtype_of_expr&nbsp;(Ebitfield&nbsp;true&nbsp;p&nbsp;"b"&nbsp;Tint)&nbsp;=&nbsp;(Lvalue,&nbsp;Tint)&nbsp;/\<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;exprtype_of_expr&nbsp;(Ecall&nbsp;(call&nbsp;(Tqualified&nbsp;cv&nbsp;(Tptr&nbsp;F)))&nbsp;<span class="inlinecode"><span class="id" title="var">Eint</span></span> <span class="inlinecode">1</span> <span class="inlinecode"><span class="id" title="var">Tint</span></span>)&nbsp;=&nbsp;(Prvalue,&nbsp;Tint))<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">QM</span>;</span> <span class="inlinecode"><span class="id" title="var">QC</span>;</span> <span class="inlinecode"><span class="id" title="var">QV</span>;</span> <span class="inlinecode"><span class="id" title="var">QCV</span></span>.<br/>
+&nbsp;&nbsp;Proof.&nbsp;repeat&nbsp;constructor.&nbsp;Qed.<br/>
+<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;The&nbsp;member&nbsp;has&nbsp;the&nbsp;cv-qualifiers&nbsp;of&nbsp;the&nbsp;pointee.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;exprtype_of_expr<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(core.Emember&nbsp;true&nbsp;(call&nbsp;(Tconst&nbsp;(Tptr&nbsp;(Tconst&nbsp;S))))&nbsp;(Nid&nbsp;"n")&nbsp;false&nbsp;Tint)&nbsp;=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(Lvalue,&nbsp;Tconst&nbsp;Tint).<br/>
+&nbsp;&nbsp;Proof.&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;A&nbsp;call&nbsp;through&nbsp;a&nbsp;pointer&nbsp;to&nbsp;a&nbsp;member&nbsp;function.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;exprtype_of_expr<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(Emember_call&nbsp;false&nbsp;(inr&nbsp;(call&nbsp;(Tconst&nbsp;(Tmember_pointer&nbsp;S&nbsp;F))))&nbsp;(Evar&nbsp;"s"&nbsp;(Tref&nbsp;S))<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">Eint</span></span> <span class="inlinecode">1</span> <span class="inlinecode"><span class="id" title="var">Tint</span></span>)&nbsp;=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(Prvalue,&nbsp;Tint).<br/>
+&nbsp;&nbsp;Proof.&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+&nbsp;&nbsp;<span class="comment">(**&nbsp;An&nbsp;lvalue&nbsp;of&nbsp;pointer&nbsp;type,&nbsp;without&nbsp;<span class="inlinecode"><span class="id" title="var">Cl2r</span></span>,&nbsp;is&nbsp;not&nbsp;a&nbsp;valid&nbsp;operand.&nbsp;*)</span><br/>
+&nbsp;&nbsp;Goal&nbsp;decltype.of_expr&nbsp;(core.Emember&nbsp;true&nbsp;(Evar&nbsp;"p"&nbsp;(Tptr&nbsp;S))&nbsp;(Nid&nbsp;"n")&nbsp;false&nbsp;Tint)&nbsp;=&nbsp;None.<br/>
+&nbsp;&nbsp;Proof.&nbsp;reflexivity.&nbsp;Qed.<br/>
+End&nbsp;type_of.<br/>
+<br/>
+<span class="comment">(**&nbsp;**&nbsp;Casts&nbsp;to&nbsp;an&nbsp;rvalue&nbsp;reference&nbsp;to&nbsp;a&nbsp;function&nbsp;type<br/>
+<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;Such&nbsp;a&nbsp;cast&nbsp;is&nbsp;an&nbsp;lvalue<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(https://www.eel.is/c++draft/expr.static.cast1). *)</span><br/>
+<br/>
+[check_types]
+cpp.prog function_casts flags "-std=c++20 -Wno-everything" prog cpp:{{
+typedef int F(int);
+int f(int);
+template <class T> T &&move(T &);
+
+int calls() {
+  return static_cast<F &&>(f)(1) + ((F &&)f)(1) + reinterpret_cast<F &&>(f)(1) +
+    (*static_cast<F &&>(f))(1) + move(f)(1);
+}
+F *pointer() { return static_cast<F &&>(f); }
+F *address() { return &static_cast<F &&>(f); }
+F &reference() { return static_cast<F &&>(f); }
+void loop() { while (static_cast<F &&>(f)(1)) {} }
+}}.
+
+Section casts.
+  (** The AST of <<static_cast<t>(f)>>, for a reference [t] to the function type
+      [F]. For the other types [t] below, it is not the AST of a C++ program:
+      [decltype.of_expr] uses only [t]. *)</span><br/>
+&nbsp;&nbsp;#[<span class="id" title="var">local</span>] <span class="id" title="keyword">Definition</span> <a id="cast" class="idref" href="#cast"><span class="id" title="definition">cast</span></a> (<a id="t:18" class="idref" href="#t:18"><span class="id" title="binder">t</span></a> : <span class="id" title="inductive">type</span>) : <span class="id" title="inductive">Expr</span> :=<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="constructor">Eexplicit_cast</span> <span class="id" title="constructor">cast_style.static</span> <a class="idref" href="skylabs_brick.tests.type_of.html#t:18"><span class="id" title="variable">t</span></a> (<span class="id" title="constructor">Ecast</span> (<span class="id" title="constructor">Cnoop</span> (<span class="id" title="constructor">Tref</span> <a class="idref" href="skylabs_brick.tests.type_of.html#F"><span class="id" title="definition">F</span></a>)) (<span class="id" title="constructor">Eglobal</span> "f" <a class="idref" href="skylabs_brick.tests.type_of.html#F"><span class="id" title="definition">F</span></a>)).<br/>
+
+<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">decltype.of_expr</span></a> <a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">(</span></a><a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">cast</span></a> <a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">(</span></a><a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">Trv_ref</span></a> <a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">F</span></a><a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">))</span></a> <a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">(</span></a><a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">Tref</span></a> <a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">F</span></a><a id="Unnamed_thm14" class="idref" href="#Unnamed_thm14"><span class="id" title="definition">)</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">decltype.of_expr</span></a> <a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">(</span></a><a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">cast</span></a> <a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">(</span></a><a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">Tref</span></a> <a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">F</span></a><a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">))</span></a> <a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">(</span></a><a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">Tref</span></a> <a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">F</span></a><a id="Unnamed_thm15" class="idref" href="#Unnamed_thm15"><span class="id" title="definition">)</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">exprtype_of_expr</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">(</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">Ecall</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">(</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">Ecast</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">Cfun2ptr</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">(</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">cast</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">(</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">Trv_ref</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">F</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">)))</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">[</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">Eint</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">1</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">Tint</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">])</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">=</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">(</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">Prvalue</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">,</span></a> <a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">Tint</span></a><a id="Unnamed_thm16" class="idref" href="#Unnamed_thm16"><span class="id" title="definition">)</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+</div>
+
+<div class="doc">
+Other casts to an rvalue reference are xvalues. 
+</div>
+<div class="code">
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">decltype.of_expr</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">(</span></a><a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">cast</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">(</span></a><a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">Trv_ref</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">(</span></a><a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">F</span></a><a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">)))</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">(</span></a><a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">Trv_ref</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">(</span></a><a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">Tptr</span></a> <a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">F</span></a><a id="Unnamed_thm17" class="idref" href="#Unnamed_thm17"><span class="id" title="definition">))</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">decltype.of_expr</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">(</span></a><a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">cast</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">(</span></a><a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">Trv_ref</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">(</span></a><a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">S</span></a><a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">)))</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">(</span></a><a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">Trv_ref</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">(</span></a><a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">Tconst</span></a> <a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">S</span></a><a id="Unnamed_thm18" class="idref" href="#Unnamed_thm18"><span class="id" title="definition">))</span></a>.<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">Proof</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+<span class="id" title="keyword">End</span> <a class="idref" href="skylabs_brick.tests.type_of.html#casts"><span class="id" title="section">casts</span></a>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>
