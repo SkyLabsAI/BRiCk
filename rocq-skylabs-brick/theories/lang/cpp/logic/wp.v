@@ -207,13 +207,13 @@ Variant ReturnType : Set :=
      destruction; see [wp_return_nrvo] in [stmt.v]. *)
 | ReturnVoid
 | Goto (l : ident)
-  (* ^^ <<goto l;>> on its way to the label [l]. Each block looks for [l] among
-     the statements that follow the one exiting with [Goto l], up to the next
-     declaration, and resumes there (see [wp_block] in [stmt.v]); otherwise
-     [Goto l] leaves the block like [return], destroying its locals in
-     [Kfree]. A block that has gone past the statement labeled [l] continues
-     [Goto l] as the block from that statement, run again (see [Klabels] in
-     [stmt.v]). Reaching the function boundary is [False]. *)
+  (* ^^ <<goto l;>> on its way to the label [l]. Each block looks for [l] in
+     the statements that follow the one exiting with [Goto l], and resumes
+     there (see [jump_to] in [stmt.v]); otherwise [Goto l] leaves the block
+     like [return], destroying its locals in [Kfree]. A block that has gone
+     past the statement labeled [l] continues [Goto l] as the block from that
+     statement, run again (see [Kpast] in [stmt.v]). Reaching the function
+     boundary is [False]. *)
 .
 #[global] Instance ReturnType_ihn : Inhabited ReturnType.
 Proof. repeat constructor. Qed.

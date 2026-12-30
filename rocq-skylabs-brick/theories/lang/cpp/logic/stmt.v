@@ -9,6 +9,7 @@ Require Import skylabs.iris.extra.bi.atomic_commit.
 Require Import skylabs.iris.extra.bi.spec.exclusive.
 
 Require Import skylabs.lang.cpp.syntax.
+Require Export skylabs.lang.cpp.syntax.goto.
 Require Import skylabs.lang.cpp.semantics.
 Require Import skylabs.lang.cpp.logic.pred.
 Require Import skylabs.lang.cpp.logic.path_pred.
@@ -422,6 +423,82 @@ Module Type STMT_DEFS
       wp_decls ρ ds Q.
     Proof. iIntros "H". iApply wp_decls_shift. by iModIntro. Qed.
 
+    (** * Continuations of loops and <<switch>> *)
+
+    (* loop with invariant `I` *)
+    Definition Kloop_inner (I : mpred) (Q : Kpred) (rt : ReturnType) : mpred :=
+      match rt with
+      | Break => Q Normal
+      | Normal | Continue => I
+      | rt => Q rt
+      end.
+    #[global] Arguments Kloop_inner _ _ !rt /.
+
+    Definition Kloop (I : mpred) (Q : Kpred) : Kpred :=
+      KP $ Kloop_inner I Q.
+
+    Definition Kpost_inner I Q (rt : ReturnType) :=
+      match rt with
+      | Normal | Continue => I
+      | _ => Q rt
+      end.
+    #[global] Arguments Kpost_inner _ _ !rt /.
+
+    Definition Kpost I Q :=
+      KP $ Kpost_inner I Q.
+
+    (** After the body of <<do>>: the test. *)
+    Definition Kdo_test (ρ : region) (test : Expr) (Q : Kpred) : Kpred :=
+      Kpost (Unfold WPE.wp_test (wp_test tu ρ test (fun c free =>
+               interp free $ if c then Q Continue else Q Break))) Q.
+
+    (** After the body of <<for>>: the increment. *)
+    Definition Kfor_incr (ρ : region) (incr : option Expr) (Q : Kpred) : Kpred :=
+      Kpost (match incr with
+             | None => Q Normal
+             | Some incr => wp_discard tu ρ incr (fun free => interp free $ Q Normal)
+             end) Q.
+
+    Lemma Kloop_frame I I' Q Q' rt :
+      (I -* I') //\\ (Forall rt : ReturnType, Q rt -* Q' rt) |--
+      Kloop I Q rt -* Kloop I' Q' rt.
+    Proof.
+      destruct rt; cbn.
+      1,3: by rewrite bi.and_elim_l.
+      all: rewrite bi.and_elim_r; iIntros "H"; iApply "H".
+    Qed.
+
+    Lemma Kdo_test_frame ρ test Q Q' rt :
+      (Forall rt : ReturnType, Q rt -* Q' rt) |-- Kdo_test ρ test Q rt -* Kdo_test ρ test Q' rt.
+    Proof.
+      iIntros "H". destruct rt; cbn; try iApply "H".
+      all: iApply wp_test_frame; iIntros (c free); iApply interp_frame.
+      all: destruct c; iApply "H".
+    Qed.
+
+    Lemma Kfor_incr_frame ρ incr Q Q' rt :
+      (Forall rt : ReturnType, Q rt -* Q' rt) |-- Kfor_incr ρ incr Q rt -* Kfor_incr ρ incr Q' rt.
+    Proof.
+      iIntros "H". destruct rt; cbn; try iApply "H".
+      all: destruct incr; last iApply "H".
+      all: iApply wp_discard_frame; first reflexivity.
+      all: iIntros (free); iApply interp_frame; iApply "H".
+    Qed.
+
+    Definition Kswitch_inner (k : Kpred) (rt : ReturnType) : mpred :=
+      match rt with
+      | Break => k Normal
+      | rt => k rt
+      end.
+    #[global] Arguments Kswitch_inner _ !rt /.
+
+    Definition Kswitch (k : Kpred) : Kpred :=
+      KP $ Kswitch_inner k.
+
+    Lemma Kswitch_frame Q Q' rt :
+      (Forall rt : ReturnType, Q rt -* Q' rt) |-- Kswitch Q rt -* Kswitch Q' rt.
+    Proof. iIntros "H". destruct rt; cbn; iApply "H". Qed.
+
     (** * Blocks *)
 
     (** ** Labels and <<goto>>
@@ -429,36 +506,45 @@ Module Type STMT_DEFS
         A <<goto l;>> exits its statement with [Goto l] (see [wp_goto]).
 
         Forward. Each block that receives [Goto l] from one of its statements
-        looks for a statement labeled [l] among the statements that follow
-        it, stopping at the next declaration ([jump_to]): if it finds one,
-        execution resumes there, in the same scope; otherwise [Goto l]
-        leaves the block, whose [Kfree] continuations destroy its automatic
-        variables, as for <<return>>.
+        looks for the label [l] in the statements that follow it ([jump_to]).
+        If one of them is labeled [l], execution resumes there, in the same
+        scope. If [l] labels a statement nested in one of them, execution
+        enters that statement ([wp_enter]) and then goes on after it. On the
+        way, the search goes past declarations of variables without an
+        initializer: these variables are declared at the jump. Otherwise
+        [Goto l] leaves the block, whose [Kfree] continuations destroy its
+        automatic variables, as for <<return>>.
 
         Backward. A block also remembers the labeled statements it has gone
         past, whether it ran them or a forward jump skipped them: its
         continuation sends a [Goto l] for a label [l] of such a statement to
         the block from that statement on, run again with the continuation it
-        had there ([Klabels]). This is an unrolling rule, like
-        [wp_while_unroll]; the rule with an invariant for the label,
-        [wp_block_label_inv], is derived from it by Löb induction. The
-        [Goto l] reaches that continuation from the statements after the
-        label, from statements nested in them, and from the scope of the
-        declarations after the label, through the [Kfree] of each one: the
-        variables destroyed are exactly those active at the <<goto>> and not
-        at the label (<https://eel.is/c++draft/stmt.dcl#2>), and a
-        declaration between the label and the <<goto>> is run again when
-        control reaches it.
+        had there ([Klabels]). For a label [l] nested in such a statement, it
+        runs the same block with <<goto l;>> before it, which is a jump
+        forward ([Kinner]). This is an unrolling rule, like
+        [wp_while_unroll]; the rules with an invariant for the label,
+        [wp_block_label_inv] and [wp_block_goto_inner_inv], are derived from
+        it by Löb induction. The [Goto l] reaches that continuation from the
+        statements after the label, from statements nested in them, and from
+        the scope of the declarations after the label, through the [Kfree] of
+        each one: the variables destroyed are exactly those active at the
+        <<goto>> and not at the label
+        (<https://eel.is/c++draft/stmt.dcl#2>), and a declaration between the
+        label and the <<goto>> is run again when control reaches it.
 
-        This covers jumps forward to a later statement of the same block or
-        of an enclosing block that do not skip a declaration, and jumps
-        backward to a statement of the same block or of an enclosing one.
-        Jumps into a nested statement and jumps forward past a declaration
-        reach the function boundary, where [Goto] is [False]; so does a jump
-        backward in a <<switch>> body to a label before the <<case>> that
-        was entered, since the body is run from that <<case>> on
-        ([wp_switch]). A labeled declaration is a declaration ([stmt_decl])
-        and can be a target in both directions.
+        The body of a <<switch>> is run from the <<case>> that was entered on
+        ([wp_switch]). Its continuation sends a [Goto l] for a label before
+        that <<case>> to the body from the label on ([Kcase]).
+
+        A labeled declaration is a declaration ([stmt_decl]) and can be a
+        target in both directions. Other jumps reach the function boundary,
+        where [Goto] is [False]: a jump past another declaration, and a jump
+        into a statement with a declaration in its header. C++ forbids most of
+        these.
+
+        The proofs of [model/opsem] show that these rules are sound for an
+        abstract machine ([stmt_sound.v] and [stmt_switch_sound.v]). That
+        machine also runs a jump into a block [ss] as <<goto l; ss>>.
 
         As for loops, these rules are for partial correctness:
         <<l: goto l;>> satisfies any postcondition.
@@ -467,9 +553,15 @@ Module Type STMT_DEFS
         function body defines each label name once, so that the label found
         is the target. Standard C++ guarantees it
         (<https://eel.is/c++draft/stmt.label#1>); GNU local labels
-        (<<__label__ L;>>) are the exception. cpp2v rejects their
-        declarations, and the support report checks that no function body
-        defines a label name twice ([walk.labels_unique] in
+        (<<__label__ L;>>) are the exception. cpp2v prints their declaration
+        as [Sunsupported], at the start of the block of the label. No proof
+        runs this statement, no <<switch>> body contains it
+        ([wp_switch_block]), and no jump into a block goes past it
+        ([goto_can_skip]). So a proof never runs a statement of such a block, and
+        each <<goto>> that a proof runs refers to a label of the function.
+        The search does not find the local labels, since it does not enter
+        their block ([goto_targets]). The support report also checks that no
+        function body defines a label name twice ([walk.labels_unique] in
         [syntax/supported.v]). *)
 
     (** [has_label l s]: [s] carries the label [l], possibly among others. *)
@@ -481,16 +573,17 @@ Module Type STMT_DEFS
 
     (** [find_label k l ss] is [Some (k ss')] where [ss'] is the suffix of
         [ss] that starts with the statement labeled [l], provided no
-        declaration ([is_decl], labeled or not) comes before it. A labeled
-        declaration is a target for its own labels: jumping to it skips no
-        declaration, since its variables are not active yet. *)
+        declaration ([is_decl], labeled or not) and no statement with a
+        nested label [l] comes before it. A labeled declaration is a target
+        for its own labels: jumping to it skips no declaration, since its
+        variables are not active yet. *)
     Definition find_label {A} (k : list Stmt -> A) (l : ident) : list Stmt -> option A :=
       fix go ss :=
       match ss with
       | nil => None
       | s :: ss' =>
           if has_label l s then Some (k ss)
-          else if is_decl s then None else go ss'
+          else if is_decl s || is_label l (inner_goto_targets s) then None else go ss'
       end.
 
     Lemma find_label_nil {A} (k : list Stmt -> A) l : find_label k l [] = None.
@@ -499,14 +592,14 @@ Module Type STMT_DEFS
     Lemma find_label_cons {A} (k : list Stmt -> A) l s ss :
       find_label k l (s :: ss) =
       if has_label l s then Some (k (s :: ss))
-      else if is_decl s then None else find_label k l ss.
+      else if is_decl s || is_label l (inner_goto_targets s) then None else find_label k l ss.
     Proof. done. Qed.
 
     Lemma find_label_fmap {A} (k : list Stmt -> A) l ss :
       find_label k l ss = k <$> find_label id l ss.
     Proof.
       elim: ss => [|s ss IH] //. rewrite !find_label_cons IH.
-      by destruct (has_label l s), (is_decl s).
+      by destruct (has_label l s), (is_decl s || is_label l (inner_goto_targets s)).
     Qed.
 
     Lemma find_label_length l ss ss' :
@@ -514,18 +607,8 @@ Module Type STMT_DEFS
     Proof.
       elim: ss => [|s ss IH] //. rewrite find_label_cons.
       destruct (has_label l s); first by move=> [<-].
-      destruct (is_decl s) => //. move=> /IH /=. lia.
+      destruct (is_decl s || is_label l (inner_goto_targets s)) => //. move=> /IH /=. lia.
     Qed.
-
-    (** [head_labels s]: the labels of the statement [s], outermost first. *)
-    Fixpoint head_labels (s : Stmt) : list ident :=
-      match s with
-      | Slabeled l s => l :: head_labels s
-      | _ => nil
-      end.
-
-    Definition is_label (l : ident) (ls : list ident) : bool :=
-      existsb (fun l' => bool_decide (l = l')) ls.
 
     Lemma has_label_head_labels l s : has_label l s = is_label l (head_labels s).
     Proof. induction s => //=. by rewrite IHs. Qed.
@@ -581,54 +664,139 @@ Module Type STMT_DEFS
       - rewrite !Kagain_eq. apply Klabel_frame.
     Qed.
 
-    (** [jump_to B l ss k] is where a <<goto l>> continues when the
-        statements [ss] follow it in its block, and [B ss' k'] runs the
-        statements [ss'] of that block: at the first statement of [ss]
-        labeled [l], provided no declaration ([is_decl], labeled or not)
-        comes before it. The labels of the statements that the jump skips
-        become targets for later jumps, as if the statements had been run
-        ([Klabels]). *)
-    Definition jump_to (B : list Stmt -> Kpred -> mpred) (l : ident)
-        : list Stmt -> Kpred -> option mpred :=
-      fix go ss k :=
-      match ss with
-      | nil => None
-      | s :: ss' =>
-          if has_label l s then Some (B ss k)
-          else if is_decl s then None else go ss' (Klabels (B ss) s k)
+    (** [Kinto ls P Q]: a <<goto>> to a label [l] of [ls] continues as
+        [P l]; every other exit continues as [Q]. *)
+    Definition Kinto_inner (ls : list ident) (P : ident -> mpred) (Q : Kpred)
+        (rt : ReturnType) : mpred :=
+      match rt with
+      | Goto l => if is_label l ls then P l else Q rt
+      | rt => Q rt
       end.
+    #[global] Arguments Kinto_inner _ _ _ !rt /.
 
-    Lemma jump_to_cons (B : list Stmt -> Kpred -> mpred) l s ss k :
-      jump_to B l (s :: ss) k =
-      if has_label l s then Some (B (s :: ss) k)
-      else if is_decl s then None else jump_to B l ss (Klabels (B (s :: ss)) s k).
-    Proof. done. Qed.
+    Definition Kinto (ls : list ident) (P : ident -> mpred) (Q : Kpred) : Kpred :=
+      KP $ Kinto_inner ls P Q.
+    #[global] Hint Opaque Kinto : typeclass_instances.
 
-    (** [skipped B l ss k]: the continuation at the statement labeled [l],
-        after a jump from before [ss]. *)
-    Fixpoint skipped (B : list Stmt -> Kpred -> mpred) (l : ident) (ss : list Stmt)
-        (k : Kpred) : Kpred :=
-      match ss with
-      | nil => k
-      | s :: ss' =>
-          if has_label l s then k else skipped B l ss' (Klabels (B ss) s k)
-      end.
-
-    Lemma jump_to_find (B : list Stmt -> Kpred -> mpred) l ss k :
-      jump_to B l ss k = (fun ss' => B ss' (skipped B l ss k)) <$> find_label id l ss.
+    Lemma Kinto_frame ls (P P' : ident -> mpred) (Q Q' : Kpred) rt :
+      (Forall l, P l -* P' l) //\\ (Forall rt : ReturnType, Q rt -* Q' rt) |--
+      Kinto ls P Q rt -* Kinto ls P' Q' rt.
     Proof.
-      elim: ss k => [|s ss IH] k //. rewrite jump_to_cons find_label_cons. cbn [skipped].
-      destruct (has_label l s) => //. destruct (is_decl s) => //.
+      destruct rt; cbn; try by rewrite bi.and_elim_r; iIntros "H"; iApply "H".
+      case: (is_label _ _).
+      - rewrite bi.and_elim_l. iIntros "H"; iApply "H".
+      - rewrite bi.and_elim_r. iIntros "H"; iApply "H".
     Qed.
 
-    Lemma skipped_here (B : list Stmt -> Kpred -> mpred) l s ss k :
-      skipped B l (Slabeled l s :: ss) k = k.
-    Proof. by rewrite /= bool_decide_true. Qed.
+    (** [Kinner ρ s ss Q Q']: [Q'] is the continuation of a block that has
+        gone past its statement [s], followed by [ss]; [Q] is the
+        continuation the block had at [s]. The labels nested in [s] have
+        become targets too: a <<goto l>> to one of them runs
+        <<goto l; s; ss>>, a jump forward into [s]. [back_goto_targets] keeps
+        only the labels that a <<goto>> jumps back to, so that the
+        continuation is small. It drops no <<goto>> that a run can have here:
+        [goto_exits] has the label of each <<goto>> that can leave [s] or a
+        statement of [ss]. *)
+    Definition Kinner (ρ : region) (s : Stmt) (ss : list Stmt) (Q Q' : Kpred) : Kpred :=
+      match back_goto_targets s ss with
+      | nil => Q'
+      | ls => Kinto ls (fun l => wp ρ (Sseq (Sgoto l :: s :: ss)) Q) Q'
+      end.
 
-    (** [Kblock B ss k] continues a statement followed by [ss] in a block;
-        [B ss' k'] runs the statements [ss'] of that block (it is
-        [wp_block ρ]). Normal completion runs [ss]; [Goto l] runs the suffix
-        of [ss] labeled [l], if any ([jump_to]). *)
+    Lemma Kinner_frame ρ s ss (Q1 Q2 Q1' Q2' : Kpred) rt :
+      (Forall rt : ReturnType, Q1 rt -* Q2 rt) //\\ (Forall rt : ReturnType, Q1' rt -* Q2' rt) |--
+      Kinner ρ s ss Q1 Q1' rt -* Kinner ρ s ss Q2 Q2' rt.
+    Proof.
+      rewrite /Kinner. destruct (back_goto_targets s ss) as [|l0 ls].
+      { rewrite bi.and_elim_r. iIntros "H"; iApply "H". }
+      iIntros "H". iApply Kinto_frame. iSplit.
+      - rewrite bi.and_elim_l. iIntros (l). iApply (wp_frame with "H"); reflexivity.
+      - rewrite bi.and_elim_r. iExact "H".
+    Qed.
+
+    (** [Kpast ρ B s ss Q]: the continuation of a block that has gone past
+        its statement [s], followed by [ss]: the labels of [s] ([Klabels])
+        and the labels nested in it ([Kinner]) have become targets. *)
+    Definition Kpast (ρ : region) (B : Kpred -> mpred) (s : Stmt) (ss : list Stmt)
+        (Q : Kpred) : Kpred :=
+      Kinner ρ s ss Q (Klabels B s Q).
+
+    (** Going past a statement without labels adds no target. *)
+    Lemma Kpast_no_targets ρ B s ss Q : goto_targets s = nil -> Kpast ρ B s ss Q = Q.
+    Proof.
+      move=> /goto_targets_nil [H1 H2].
+      by rewrite /Kpast /Kinner /back_goto_targets H2 /Klabels H1.
+    Qed.
+
+    Lemma Kpast_frame ρ (B B' : Kpred -> mpred) s ss (Q Q' : Kpred) rt :
+      (B Q -* B' Q') //\\ (Forall rt : ReturnType, Q rt -* Q' rt) |--
+      Kpast ρ B s ss Q rt -* Kpast ρ B' s ss Q' rt.
+    Proof.
+      iIntros "H". iApply Kinner_frame. iSplit.
+      - rewrite bi.and_elim_r. iExact "H".
+      - iIntros (rt'). iApply (Klabels_frame with "H").
+    Qed.
+
+    (** [wp_enter ρ l s Q]: a <<goto l>> into the statement [s], where [l] is
+        in [goto_targets s]. It runs the statement labeled [l] with the
+        continuation that this statement has when control reaches it in
+        sequence: the rest of a block, the test and the increment of a loop
+        and the end of a <<switch>> run after it. It evaluates no condition,
+        and no init statement, on the way in ([stmt.stmt], [stmt.dcl]).
+
+        A jump into a block is a jump forward in that block:
+        <<goto l; ss>>. *)
+    Fixpoint wp_enter (ρ : region) (l : ident) (s : Stmt) (Q : Kpred) : mpred :=
+      match s with
+      | Slabeled l' s' => if bool_decide (l = l') then wp ρ s Q else wp_enter ρ l s' Q
+      | Sattr _ s' => wp_enter ρ l s' Q
+      | Sseq ss => wp ρ (Sseq (Sgoto l :: ss)) Q
+      | Sif _ None _ thn els =>
+          if is_label l (goto_targets thn) then wp_enter ρ l thn Q else wp_enter ρ l els Q
+      | Swhile None test body =>
+          wp_enter ρ l body (Kloop (|> wp ρ (Swhile None test body) Q) Q)
+      | Sdo body test =>
+          wp_enter ρ l body (Kdo_test ρ test (Kloop (|> wp ρ (Sdo body test) Q) Q))
+      | Sfor _ None test incr body =>
+          wp_enter ρ l body
+            (Kfor_incr ρ incr (Kloop (|> wp ρ (Sfor None None test incr body) Q) Q))
+      | Sswitch _ None _ body => wp_enter ρ l body (Kswitch Q)
+      | _ => False
+      end%I.
+
+    Lemma wp_enter_frame ρ l : forall s (Q Q' : Kpred),
+      (Forall rt : ReturnType, Q rt -* Q' rt) |-- wp_enter ρ l s Q -* wp_enter ρ l s Q'.
+    Proof.
+      have W : forall s (Q Q' : Kpred),
+        (Forall rt : ReturnType, Q rt -* Q' rt) |-- wp ρ s Q -* wp ρ s Q'
+        by intros; iApply wp_frame; reflexivity.
+      have L : forall s (Q Q' : Kpred) rt,
+        (Forall rt : ReturnType, Q rt -* Q' rt) |--
+        Kloop (|> wp ρ s Q) Q rt -* Kloop (|> wp ρ s Q') Q' rt.
+      { intros. iIntros "H". iApply Kloop_frame. iSplit; last iExact "H".
+        iIntros "W !>". by iApply (W with "H W"). }
+      fix IH 1 => s Q Q'. destruct s as
+        [ss|ds|os od e thn els|thn els|od e b|os od oe oe' b|b e|os od e b
+        |sb| | | |oe|x e|e|attrs s|str vol ins outs cl|l' s|l'|ft b hs|msg];
+        try by iIntros "_ []".
+      all: try match goal with x : option VarDecl |- _ => destruct x end.
+      all: try by iIntros "_ []".
+      all: cbn -[is_label goto_targets]; iIntros "H".
+      - iApply (W with "H").
+      - destruct (is_label _ _); iApply (IH with "H").
+      - iApply IH. iIntros (rt). iApply (L with "H").
+      - iApply IH. iIntros (rt). iApply Kfor_incr_frame.
+        iIntros (rt'). iApply (L with "H").
+      - iApply IH. iIntros (rt). iApply Kdo_test_frame.
+        iIntros (rt'). iApply (L with "H").
+      - iApply IH. iIntros (rt). iApply (Kswitch_frame with "H").
+      - iApply (IH with "H").
+      - case_bool_decide; [iApply (W with "H")|iApply (IH with "H")].
+    Qed.
+
+    (** The continuation of a statement in a block: normal completion runs the
+        rest [next] of the block; [Goto l] continues as [jump l], if the
+        label [l] is found ([Kblock]). *)
     Definition Kblock_inner (next : mpred) (jump : ident -> option mpred)
         (k : Kpred) (rt : ReturnType) : mpred :=
       match rt with
@@ -642,58 +810,6 @@ Module Type STMT_DEFS
       end.
     #[global] Arguments Kblock_inner _ _ _ !rt /.
 
-    Definition Kblock (B : list Stmt -> Kpred -> mpred) (ss : list Stmt) (k : Kpred) : Kpred :=
-      KP $ Kblock_inner (B ss k) (fun l => jump_to B l ss k) k.
-    #[global] Hint Opaque Kblock : typeclass_instances.
-
-    Lemma skipped_frame (B1 B2 : list Stmt -> Kpred -> mpred) l (ss0 ss : list Stmt)
-        (k1 k2 : Kpred) :
-      length ss <= length ss0 ->
-      □ (Forall ss' (k1 k2 : Kpred), [| length ss' <= length ss0 |] -*
-         (Forall rt : ReturnType, k1 rt -* k2 rt) -* B1 ss' k1 -* B2 ss' k2) |--
-      (Forall rt : ReturnType, k1 rt -* k2 rt) -*
-      Forall rt : ReturnType, skipped B1 l ss k1 rt -* skipped B2 l ss k2 rt.
-    Proof.
-      elim: ss k1 k2 => [|s ss IH] k1 k2 Hlen; first by iIntros "_ H".
-      cbn [skipped]. iIntros "#HB Hk". destruct (has_label l s); first iExact "Hk".
-      iApply (IH with "HB"); first by cbn in Hlen; lia.
-      iIntros (rt). iApply Klabels_frame.
-      iSplit; [iApply ("HB" with "[//]")|]; iExact "Hk".
-    Qed.
-
-    Lemma Kblock_frame (B1 B2 : list Stmt -> Kpred -> mpred) ss (k1 k2 : Kpred) rt :
-      □ (Forall ss' (k1 k2 : Kpred), [| length ss' <= length ss |] -*
-         (Forall rt : ReturnType, k1 rt -* k2 rt) -* B1 ss' k1 -* B2 ss' k2) |--
-      (Forall rt : ReturnType, k1 rt -* k2 rt) -*
-      Kblock B1 ss k1 rt -* Kblock B2 ss k2 rt.
-    Proof.
-      iIntros "#HB Hk". destruct rt; cbn; try iExact "Hk".
-      - by iApply ("HB" with "[//] Hk").
-      - rewrite !jump_to_find.
-        destruct (find_label id l ss) as [ss'|] eqn:Hf; cbn; last iExact "Hk".
-        iApply ("HB" $! ss' with "[%]"); first exact: find_label_length.
-        by iApply (skipped_frame with "HB Hk").
-    Qed.
-
-    Lemma Kblock_normal B ss k : Kblock B ss k Normal = B ss k.
-    Proof. done. Qed.
-
-    Lemma Kblock_goto_jump B ss k l :
-      Kblock B ss k (Goto l) =
-      match jump_to B l ss k with
-      | Some P => P
-      | None => k (Goto l)
-      end.
-    Proof. done. Qed.
-
-    Lemma Kblock_goto B ss k l :
-      Kblock B ss k (Goto l) =
-      match find_label id l ss with
-      | Some ss' => B ss' (skipped B l ss k)
-      | None => k (Goto l)
-      end.
-    Proof. rewrite /Kblock /KP /= jump_to_find. by case: (find_label id l ss). Qed.
-
     Lemma find_label_here l s ss :
       find_label id l (Slabeled l s :: ss) = Some (Slabeled l s :: ss).
     Proof. by rewrite find_label_cons /= bool_decide_true. Qed.
@@ -705,7 +821,7 @@ Module Type STMT_DEFS
         (* From [s] on, a <<goto>> to a label of [s] runs this block, [ss],
            again. The block cannot refer to itself at [ss], so it does so
            through [wp_seq], as [wp_while_unroll] names its loop. *)
-        let Q := Klabels (wp ρ (Sseq ss)) s Q in
+        let Q := Kpast ρ (wp ρ (Sseq ss)) s ss' Q in
         (* A declaration, labeled or not ([stmt_decl]), scopes the rest of the
            block. *)
         match stmt_decl s with
@@ -714,24 +830,183 @@ Module Type STMT_DEFS
                            |={top}=> |> |={top}=> wp_block_def ρ ss' (Kfree free Q))
         | None =>
           |={top}=> |> |={top}=> wp ρ s
-            (* [Kblock (wp_block_def ρ) ss' (|={top}=> Q)], with [jump_to]
-               inlined so that the recursive calls are on subterms of [ss]. *)
+            (* [Kblock ρ ss' (|={top}=> Q)], with [jump_to] inlined so that
+               the recursive calls are on subterms of [ss]. *)
             (KP $ Kblock_inner (wp_block_def ρ ss' (|={top}=> Q))
                (fun l =>
-                  (fix go ss k :=
+                  (fix go ρ l ss k {struct ss} :=
                    match ss with
                    | nil => None
                    | s :: ss' =>
                        if has_label l s then Some (wp_block_def ρ ss k)
-                       else if is_decl s then None
-                       else go ss' (Klabels (wp_block_def ρ ss) s k)
-                   end) ss' (|={top}=> Q))
+                       else
+                         let k := Kpast ρ (wp_block_def ρ ss) s ss' k in
+                         match stmt_decl s with
+                         | Some ds =>
+                             if forallb vardecl_no_init ds && is_label l (block_goto_targets ss')
+                             then Some (wp ρ (Sseq (Sdecl ds :: Sgoto l :: ss')) k)
+                             else None
+                         | None =>
+                             if is_label l (inner_goto_targets s)
+                             then Some (wp_enter ρ l s
+                                          (KP $ Kblock_inner (wp_block_def ρ ss' k)
+                                             (fun l => go ρ l ss' k) k))
+                             else go ρ l ss' k
+                         end
+                   end) ρ l ss' (|={top}=> Q))
                (|={top}=> Q))
         end
       end%I.
     Definition wp_block_aux : seal (@wp_block_def). Proof. by eexists. Qed.
     Definition wp_block := wp_block_aux.(unseal).
     Definition wp_block_eq : @wp_block = _ := wp_block_aux.(seal_eq).
+
+    (** [jump_to ρ l ss k] is where a <<goto l>> continues when the statements
+        [ss] follow it in its block, and [k] is the continuation of the block:
+
+        - at the first statement of [ss] labeled [l];
+        - in the first statement of [ss] with a nested label [l]
+          ([wp_enter]), and then after it, as after each statement of the
+          block ([Kblock]);
+        - past a declaration without initializers ([vardecl_no_init]): the
+          variables are declared at the jump, and the jump goes on in their
+          scope ([stmt.dcl]/2). So <<goto l; T x; ss>> is
+          <<T x; goto l; ss>>.
+
+        No other declaration ([is_decl], labeled or not) is skipped. The
+        labels of the statements that the jump skips become targets for later
+        jumps, as if the statements had been run ([Kpast]). *)
+    Fixpoint jump_to (ρ : region) (l : ident) (ss : list Stmt) (k : Kpred) {struct ss}
+        : option mpred :=
+      match ss with
+      | nil => None
+      | s :: ss' =>
+          if has_label l s then Some (wp_block ρ ss k)
+          else
+            let k := Kpast ρ (wp_block ρ ss) s ss' k in
+            match stmt_decl s with
+            | Some ds =>
+                if forallb vardecl_no_init ds && is_label l (block_goto_targets ss')
+                then Some (wp ρ (Sseq (Sdecl ds :: Sgoto l :: ss')) k)
+                else None
+            | None =>
+                if is_label l (inner_goto_targets s)
+                then Some (wp_enter ρ l s
+                             (* [Kblock ρ ss' k] *)
+                             (KP $ Kblock_inner (wp_block ρ ss' k)
+                                (fun l => jump_to ρ l ss' k) k))
+                else jump_to ρ l ss' k
+            end
+      end.
+
+    (** [Kblock ρ ss k] continues a statement followed by [ss] in a block with
+        the continuation [k]. Normal completion runs [ss]; [Goto l] jumps
+        forward to the label [l] in [ss], if there is one ([jump_to]). *)
+    Definition Kblock (ρ : region) (ss : list Stmt) (k : Kpred) : Kpred :=
+      KP $ Kblock_inner (wp_block ρ ss k) (fun l => jump_to ρ l ss k) k.
+    #[global] Hint Opaque Kblock : typeclass_instances.
+
+    Lemma jump_to_cons ρ l s ss k :
+      jump_to ρ l (s :: ss) k =
+      if has_label l s then Some (wp_block ρ (s :: ss) k)
+      else
+        let k := Kpast ρ (wp_block ρ (s :: ss)) s ss k in
+        match stmt_decl s with
+        | Some ds =>
+            if forallb vardecl_no_init ds && is_label l (block_goto_targets ss)
+            then Some (wp ρ (Sseq (Sdecl ds :: Sgoto l :: ss)) k)
+            else None
+        | None =>
+            if is_label l (inner_goto_targets s)
+            then Some (wp_enter ρ l s (Kblock ρ ss k))
+            else jump_to ρ l ss k
+        end.
+    Proof. done. Qed.
+
+    (** [skipped ρ l ss k]: the continuation at the statement labeled [l],
+        after a jump from before [ss] to a statement of [ss]. *)
+    Fixpoint skipped (ρ : region) (l : ident) (ss : list Stmt) (k : Kpred) : Kpred :=
+      match ss with
+      | nil => k
+      | s :: ss' =>
+          if has_label l s then k else skipped ρ l ss' (Kpast ρ (wp_block ρ ss) s ss' k)
+      end.
+
+    (** A jump to a statement of the block itself. *)
+    Lemma jump_to_find ρ l ss ss' k :
+      find_label id l ss = Some ss' ->
+      jump_to ρ l ss k = Some (wp_block ρ ss' (skipped ρ l ss k)).
+    Proof.
+      elim: ss k => [|s ss IH] k //. rewrite jump_to_cons find_label_cons. cbn [skipped].
+      destruct (has_label l s); first by move=> [<-].
+      rewrite /is_decl. destruct (stmt_decl s) => //=.
+      destruct (is_label _ _) => //=. apply IH.
+    Qed.
+
+    Lemma skipped_here ρ l s ss k :
+      skipped ρ l (Slabeled l s :: ss) k = k.
+    Proof. by rewrite /= bool_decide_true. Qed.
+
+    (** The search does not depend on [k]. *)
+    Lemma jump_to_None ρ l ss k1 k2 :
+      jump_to ρ l ss k1 = None -> jump_to ρ l ss k2 = None.
+    Proof.
+      elim: ss k1 k2 => [|s ss IH] k1 k2 //. rewrite !jump_to_cons /=.
+      destruct (has_label l s) => //.
+      destruct (stmt_decl s); first by destruct (_ && _).
+      destruct (is_label _ _) => //. apply IH.
+    Qed.
+
+    Lemma Kblock_normal ρ ss k : Kblock ρ ss k Normal = wp_block ρ ss k.
+    Proof. done. Qed.
+
+    Lemma Kblock_goto_jump ρ ss k l :
+      Kblock ρ ss k (Goto l) =
+      match jump_to ρ l ss k with
+      | Some P => P
+      | None => k (Goto l)
+      end.
+    Proof. done. Qed.
+
+    #[local] Lemma Kblock_frame_aux ρ ss (k1 k2 : Kpred) rt :
+      □ (Forall ss' (k1 k2 : Kpred), [| length ss' <= length ss |] -*
+         (Forall rt : ReturnType, k1 rt -* k2 rt) -* wp_block ρ ss' k1 -* wp_block ρ ss' k2) |--
+      (Forall rt : ReturnType, k1 rt -* k2 rt) -* Kblock ρ ss k1 rt -* Kblock ρ ss k2 rt.
+    Proof.
+      elim: ss k1 k2 rt => [|s ss IH] k1 k2 rt; iIntros "#HB Hk".
+      { destruct rt; cbn; try iExact "Hk". by iApply ("HB" $! nil with "[//] Hk"). }
+      destruct rt as [| | | | | |l]; try iExact "Hk".
+      { by iApply ("HB" $! (s :: ss) with "[//] Hk"). }
+      rewrite !Kblock_goto_jump.
+      destruct (jump_to ρ l (s :: ss) k1) as [P1|] eqn:H1; last first.
+      { rewrite (jump_to_None _ _ _ _ k2 H1). iExact "Hk". }
+      destruct (jump_to ρ l (s :: ss) k2) as [P2|] eqn:H2; last first.
+      { by rewrite (jump_to_None _ _ _ _ k1 H2) in H1. }
+      rewrite !jump_to_cons in H1, H2. cbv zeta in H1, H2.
+      destruct (has_label l s) in H1, H2.
+      { injection H1 as <-. injection H2 as <-. by iApply ("HB" $! (s :: ss) with "[//] Hk"). }
+      iAssert (Forall rt, Kpast ρ (wp_block ρ (s :: ss)) s ss k1 rt -*
+                          Kpast ρ (wp_block ρ (s :: ss)) s ss k2 rt)%I with "[Hk]" as "Hk".
+      { iIntros (rt). iApply Kpast_frame. iSplit; last iExact "Hk".
+        by iApply ("HB" $! (s :: ss) with "[//]"). }
+      iAssert (□ (Forall ss' (k1 k2 : Kpred), [| length ss' <= length ss |] -*
+         (Forall rt : ReturnType, k1 rt -* k2 rt) -* wp_block ρ ss' k1 -* wp_block ρ ss' k2))%I
+        as "#HB'".
+      { iIntros "!>" (ss' k k' Hlen). iApply "HB". iPureIntro. cbn. lia. }
+      destruct (stmt_decl s) in H1, H2.
+      { destruct (_ && _) in H1, H2 => //. injection H1 as <-. injection H2 as <-.
+        by iApply (wp_frame with "Hk"). }
+      destruct (is_label l (inner_goto_targets s)) in H1, H2.
+      { injection H1 as <-. injection H2 as <-.
+        iApply wp_enter_frame. iIntros (rt). iApply (IH with "HB' Hk"). }
+      iPoseProof (IH _ _ (Goto l) with "HB' Hk") as "H".
+      by rewrite !Kblock_goto_jump H1 H2.
+    Qed.
+
+    Lemma Kblock_goto ρ ss ss' k l :
+      find_label id l ss = Some ss' ->
+      Kblock ρ ss k (Goto l) = wp_block ρ ss' (skipped ρ l ss k).
+    Proof. intros Hf. by rewrite Kblock_goto_jump (jump_to_find _ _ _ _ _ Hf). Qed.
 
     (** [wp_block_head ρ s ss Q]: the statement [s], then the rest [ss] of
         its block. *)
@@ -741,7 +1016,7 @@ Module Type STMT_DEFS
         wp_decls ρ ds (funI ρ free =>
                          |={top}=> |> |={top}=> wp_block ρ ss (Kfree free Q))
       | None =>
-        |={top}=> |> |={top}=> wp ρ s (Kblock (wp_block ρ) ss (|={top}=> Q))
+        |={top}=> |> |={top}=> wp ρ s (Kblock ρ ss (|={top}=> Q))
       end%I.
 
     (* Show [wp_block] satisfies the fixpoint equation. *)
@@ -749,9 +1024,9 @@ Module Type STMT_DEFS
       wp_block ρ ss Q =
       (match ss with
       | nil => |={top}=> |> |={top}=> Q Normal
-      | s :: ss' => wp_block_head ρ s ss' (Klabels (wp ρ (Sseq ss)) s Q)
+      | s :: ss' => wp_block_head ρ s ss' (Kpast ρ (wp ρ (Sseq ss)) s ss' Q)
       end)%I.
-    Proof. rewrite /wp_block_head !wp_block_eq; by destruct ss. Qed.
+    Proof. rewrite /wp_block_head /Kblock /jump_to !wp_block_eq; by destruct ss. Qed.
 
     #[local] Lemma wp_block_head_frame_aux ρ s ss Q Q' :
       (forall ss' ρ Q Q', length ss' <= length ss ->
@@ -769,7 +1044,7 @@ Module Type STMT_DEFS
           setoid_rewrite monPred_at_fupd.
           iIntros (?) ">H !>". by iApply "X".
         }
-        iIntros (rt). iApply (Kblock_frame with "[] X").
+        iIntros (rt). iApply (Kblock_frame_aux with "[] X").
         iIntros "!>" (ss' k1 k2 Hss') "X H". by iApply (IH with "X H").
     Qed.
 
@@ -787,8 +1062,14 @@ Module Type STMT_DEFS
       cbn in Hn. rewrite !wp_block_unfold. iIntros "X".
       iApply wp_block_head_frame_aux.
       { intros ss' ??? Hle. apply (IH (length ss')); [lia|done]. }
-      iIntros (rt). iApply Klabels_frame.
+      iIntros (rt). iApply Kpast_frame.
       iSplit; [iApply wp_frame; first reflexivity|]; iExact "X".
+    Qed.
+
+    Lemma Kblock_frame ρ ss (k1 k2 : Kpred) rt :
+      (Forall rt : ReturnType, k1 rt -* k2 rt) |-- Kblock ρ ss k1 rt -* Kblock ρ ss k2 rt.
+    Proof.
+      iApply Kblock_frame_aux. iIntros "!>" (????). iApply wp_block_frame.
     Qed.
 
     Lemma wp_block_head_frame ρ s ss (Q Q' : Kpred) :
@@ -806,9 +1087,8 @@ Module Type STMT_DEFS
         iApply Kfree_frame. iApply "X".
       - iIntros ">H !> !>". iMod "H"; iModIntro.
         iApply (wp_frame with "[X] H"); first by reflexivity.
-        iIntros (rt). iApply (Kblock_frame with "[] [X]").
-        + iIntros "!>" (????). iApply wp_block_frame.
-        + iIntros (?). rewrite !monPred_at_fupd. iIntros ">H !>". by iApply "X".
+        iIntros (rt). iApply Kblock_frame.
+        iIntros (?). rewrite !monPred_at_fupd. iIntros ">H !>". by iApply "X".
     Qed.
 
     #[local] Lemma wp_block_head_shift_aux ρ s ss (Q : Kpred) :
@@ -824,19 +1104,30 @@ Module Type STMT_DEFS
         all: rewrite monPred_at_fupd; iApply (interp_shift with "H").
       - iIntros ">>H !> !> !>". iMod "H". iApply (wp_frame with "[] H"). done.
         iIntros (?) "H".
-        iApply (Kblock_frame with "[] [] H").
-        { iIntros "!>" (????). iApply wp_block_frame. }
+        iApply (Kblock_frame with "[] H").
         iIntros (?) "H". by rewrite fupd_idemp.
     Qed.
 
-    #[local] Lemma Klabels_fupd ρ ss s (Q : Kpred) rt :
-      Klabels (wp ρ (Sseq ss)) s (|={top}=> Q) rt |--
-      (|={top}=> Klabels (wp ρ (Sseq ss)) s Q) rt.
+    #[local] Lemma Klabels_fupd s0 ρ s (Q : Kpred) rt :
+      Klabels (wp ρ s0) s (|={top}=> Q) rt |--
+      (|={top}=> Klabels (wp ρ s0) s Q) rt.
     Proof.
       rewrite /Klabels. destruct (head_labels s) as [|l ls]; first done.
       rewrite monPred_at_fupd.
       destruct rt; cbn -[is_label]; rewrite ?monPred_at_fupd //.
       case: (is_label _ _); rewrite ?monPred_at_fupd //.
+      iIntros "H !>". by iApply wp_fupd.
+    Qed.
+
+    #[local] Lemma Kpast_fupd s0 ρ s ss (Q : Kpred) rt :
+      Kpast ρ (wp ρ s0) s ss (|={top}=> Q) rt |--
+      (|={top}=> Kpast ρ (wp ρ s0) s ss Q) rt.
+    Proof.
+      rewrite /Kpast /Kinner.
+      destruct (back_goto_targets s ss) as [|l ls]; first apply Klabels_fupd.
+      rewrite monPred_at_fupd. destruct rt; cbn -[is_label]; rewrite -?monPred_at_fupd.
+      all: try case: (is_label _ _).
+      all: rewrite ?Klabels_fupd ?monPred_at_fupd //.
       iIntros "H !>". by iApply wp_fupd.
     Qed.
 
@@ -848,7 +1139,7 @@ Module Type STMT_DEFS
       { iIntros ">>H !> !> /=". by iMod "H" as ">$". }
       iIntros "H". iApply wp_block_head_shift_aux; first done.
       iMod "H"; iModIntro. iApply (wp_block_head_frame with "[] H").
-      iIntros (rt). iApply Klabels_fupd.
+      iIntros (rt). iApply Kpast_fupd.
     Qed.
 
     Lemma fupd_wp_block ρ ds Q :
@@ -908,34 +1199,12 @@ Module Type STMT_DEFS
        optimization.
      *)
 
-    (* loop with invariant `I` *)
-    Definition Kloop_inner (I : mpred) (Q : Kpred) (rt : ReturnType) : mpred :=
-      match rt with
-      | Break => Q Normal
-      | Normal | Continue => I
-      | rt => Q rt
-      end.
-    #[global] Arguments Kloop_inner _ _ !rt /.
-
-    Definition Kloop (I : mpred) (Q : Kpred) : Kpred :=
-      KP $ Kloop_inner I Q.
-
     (** * <<while>> *)
 
     Definition while_unroll ρ decl test body :=
       wp ρ (Sif None decl test body Sbreak).
 
     (** * <<for>> *)
-    Definition Kpost_inner I Q (rt : ReturnType) :=
-      match rt with
-      | Normal | Continue => I
-      | _ => Q rt
-      end.
-    #[global] Arguments Kpost_inner _ _ !rt /.
-
-    Definition Kpost I Q :=
-      KP $ Kpost_inner I Q.
-
     (** One iteration with the condition binding, if any, already in scope. *)
     Definition for_body_unroll (ρ : region) (test incr : option Expr)
         (body : Stmt) (Q : Kpred) : mpred :=
@@ -992,16 +1261,6 @@ Module Type STMT_DEFS
 
     (** * <<switch>> *)
 
-    Definition Kswitch_inner (k : Kpred) (rt : ReturnType) : mpred :=
-      match rt with
-      | Break => k Normal
-      | rt => k rt
-      end.
-    #[global] Arguments Kswitch_inner _ !rt /.
-
-    Definition Kswitch (k : Kpred) : Kpred :=
-      KP $ Kswitch_inner k.
-
     Lemma Kswitch_idemp Q :
       Kswitch (Kswitch Q) -|- Kswitch Q.
     Proof. by constructor => -[]. Qed.
@@ -1013,6 +1272,16 @@ Module Type STMT_DEFS
       by constructor; case => /= *;
          rewrite !monPred_at_fupd /=.
     Qed.
+
+    (** [Kcase ρ b Q]: the continuation [Q] of a <<switch>> with the body [b],
+        for a run that enters [b] at a [case] or [default]. This run does not
+        go past the labels before that [case]. A <<goto>> back to one of them
+        ([case_goto_targets]) runs the body from the label. *)
+    Definition Kcase (ρ : region) (b : list Stmt) (Q : Kpred) : Kpred :=
+      match case_goto_targets b with
+      | nil => Q
+      | ls => Kinto ls (fun l => wp ρ (Sseq (Sgoto l :: b)) (Kswitch Q)) Q
+      end.
 
     (* An error to say that a `switch` block with [body] is not supported *)
     Record switch_block (body : list Stmt) : Prop := {}.
@@ -1049,6 +1318,8 @@ Module Type STMT_RULES
     #[local] Notation while_unroll := (while_unroll tu).
     #[local] Notation for_unroll := (for_unroll tu).
     #[local] Notation do_unroll := (do_unroll tu).
+    #[local] Notation Kinner := (Kinner tu).
+    #[local] Notation Kcase := (Kcase tu).
 
     Implicit Types Q : Kpred.
 
@@ -1093,32 +1364,35 @@ Module Type STMT_RULES
 
         [s] is labeled and heads a block; [ss] follows it. In each rule, a
         <<goto>> to a label of [s] from [s] or from what follows it
-        continues as the first argument of [Klabel]. *)
+        continues as the first argument of [Klabel]. A <<goto>> back to a
+        label nested in [s] continues as [Kinner] says; without one,
+        [Kinner ρ s ss Q Q'] computes to [Q']. *)
 
     (** Unrolling: the jump runs the block from [s] again. *)
     Lemma wp_block_label_unroll ρ s ss Q :
       head_labels s <> nil ->
-      wp_block_head ρ s ss (Klabel (head_labels s) (wp_block ρ (s :: ss) Q) Q)
+      wp_block_head ρ s ss
+        (Kinner ρ s ss Q (Klabel (head_labels s) (wp_block ρ (s :: ss) Q) Q))
       |-- wp_block ρ (s :: ss) Q.
     Proof.
-      intros Hls.
-      trans (wp_block_head ρ s ss (Klabels (wp ρ (Sseq (s :: ss))) s Q));
-        last by rewrite wp_block_unfold.
-      rewrite /Klabels. destruct (head_labels s) as [|l ls]; first done.
+      intros Hls. rewrite [X in _ |-- X]wp_block_unfold /Kpast /Klabels.
+      destruct (head_labels s) as [|l ls]; first done.
       rewrite Kagain_eq. iIntros "H". iApply (wp_block_head_frame with "[] H").
-      iIntros (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+      iIntros (rt). iApply Kinner_frame. iSplit; first by iIntros (?) "$".
+      iIntros (?). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
       iApply wp_seq.
     Qed.
 
-    (** No jump comes back. *)
+    (** No jump comes back to the labels of [s]. *)
     Lemma wp_block_label_once ρ s ss Q :
       head_labels s <> nil ->
-      wp_block_head ρ s ss (Klabel (head_labels s) False Q)
+      wp_block_head ρ s ss (Kinner ρ s ss Q (Klabel (head_labels s) False Q))
       |-- wp_block ρ (s :: ss) Q.
     Proof.
       intros Hls. rewrite -wp_block_label_unroll //.
       iIntros "H". iApply (wp_block_head_frame with "[] H").
-      iIntros (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+      iIntros (rt). iApply Kinner_frame. iSplit; first by iIntros (?) "$".
+      iIntros (?). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
       by iIntros "[]".
     Qed.
 
@@ -1129,14 +1403,15 @@ Module Type STMT_RULES
         ([wp_block_head_later_frame]) and, for the user, from [wp_goto]. *)
     Lemma wp_block_label_inv (P : mpred) ρ s ss Q :
       head_labels s <> nil ->
-      P ** □ (P -* wp_block_head ρ s ss (Klabel (head_labels s) P Q))
+      P ** □ (P -* wp_block_head ρ s ss (Kinner ρ s ss Q (Klabel (head_labels s) P Q)))
       |-- wp_block ρ (s :: ss) Q.
     Proof.
       intros Hls. iIntros "[P #H]".
       iAssert (□ (P -* wp_block ρ (s :: ss) Q))%I with "[]" as "#PW"; last by iApply "PW".
       iLöb as "IH". iIntros "!> P". iApply wp_block_label_unroll; first done.
       iApply (wp_block_head_later_frame with "[] (H P)").
-      iIntros "!>" (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+      iIntros "!>" (rt). iApply Kinner_frame. iSplit; first by iIntros (?) "$".
+      iIntros (?). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
       iApply "IH".
     Qed.
 
@@ -1335,7 +1610,7 @@ Module Type STMT_RULES
             letI* v, free := wp_operand tu ρ e in
             interp free $
               Exists vv : Z, [| v = Vint vv |] **
-              [∧list] x ∈ cases, [| x.1 vv |] -* wp_block ρ x.2 (Kswitch Q)
+              [∧list] x ∈ cases, [| x.1 vv |] -* wp_block ρ x.2 (Kswitch (Kcase ρ b Q))
           end
         | Some ss =>
             wp ρ (Sseq (ss ++ [Sswitch None None e (Sseq b)])) Q
@@ -1369,3 +1644,57 @@ Module Type Stmt
 Declare Module S : Stmt WPE const destroy initializers.
 
 Export S.
+
+(** * Derived rules for a jump back to a nested label
+
+These rules are not in [STMT_RULES], so that a model does not need copies of
+them. *)
+Section nested_labels.
+  Context `{Σ : cpp_logic} {σ : genv}.
+  Variable (tu : translation_unit).
+
+  Implicit Types Q : Kpred.
+
+  (** <<goto l; s; ss>>, with [l] nested in [s]: the jump enters [s]. This is
+      the form that a jump back has ([Kinner]). *)
+  Lemma wp_block_goto_inner ρ l s ss Q :
+    has_label l s = false -> stmt_decl s = None ->
+    is_label l (inner_goto_targets s) = true ->
+    |> wp_enter tu ρ l s (Kblock tu ρ ss (Kpast tu ρ (wp_block tu ρ (s :: ss)) s ss Q))
+    |-- wp_block tu ρ (Sgoto l :: s :: ss) Q.
+  Proof.
+    intros Hl Hd Hi. iIntros "H". rewrite (wp_block_unfold _ _ (Sgoto l :: _)).
+    rewrite /wp_block_head /=. iIntros "!> !> !>". iApply wp_goto. iNext.
+    rewrite Kblock_goto_jump jump_to_cons Hl Hd Hi.
+    iApply (wp_enter_frame with "[] H"). iIntros (rt).
+    iApply Kblock_frame. iIntros (rt').
+    iApply Kpast_frame. iSplit.
+    - iApply wp_block_frame. iIntros (?) "H". rewrite monPred_at_fupd. by iModIntro.
+    - iIntros (?) "H". rewrite monPred_at_fupd. by iModIntro.
+  Qed.
+
+  (** The invariant rule: [P] holds at the jump to [l], and each jump back to
+      [l] has to re-establish it. *)
+  Lemma wp_block_goto_inner_inv (P : mpred) ρ l s ss Q :
+    has_label l s = false -> stmt_decl s = None ->
+    is_label l (back_goto_targets s ss) = true ->
+    P ** □ (P -* |> wp_enter tu ρ l s (Kblock tu ρ ss
+                      (Klabel [l] P (Kpast tu ρ (wp_block tu ρ (s :: ss)) s ss Q))))
+    |-- wp_block tu ρ (Sgoto l :: s :: ss) Q.
+  Proof.
+    intros Hl Hd Hb. iIntros "[P #H]".
+    iAssert (□ (P -* wp_block tu ρ (Sgoto l :: s :: ss) Q))%I with "[]" as "#PW";
+      last by iApply "PW".
+    iLöb as "IH". iIntros "!> P". iApply wp_block_goto_inner => //.
+    { move: Hb. rewrite /back_goto_targets. case E: (inner_goto_targets s) => [|l0 ls] //.
+      rewrite /is_label !existsb_exists => -[l' [/filter_In [??] ?]]. by exists l'. }
+    iSpecialize ("H" with "P"). iNext.
+    iApply (wp_enter_frame with "[] H"). iIntros (rt).
+    iApply Kblock_frame. iIntros (rt') "K".
+    destruct rt' as [| | | | | |l']; try iExact "K".
+    rewrite /Klabel /KP /=. case_bool_decide as Heq; last iExact "K". subst l'.
+    rewrite /Kpast /Kinner.
+    destruct (back_goto_targets s ss) as [|l0 ls]; first done.
+    rewrite /= in Hb. rewrite /= Hb. iApply wp_seq. by iApply "IH".
+  Qed.
+End nested_labels.

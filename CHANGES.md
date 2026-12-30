@@ -121,6 +121,28 @@ array of elements whose alignment a typedef raises is `Eunsupported` too.
 Before, it ignored the `!` and printed `Sif_consteval a b`. The first statement
 of `Sif_consteval` is always the one for an evaluation at compile time.
 
+2026.12.28: The rules of `goto` (`logic/stmt.v`) also cover jumps into a nested
+statement (`wp_enter`), past declarations without an initializer, and back in
+a `switch` body to a label before the `case` that was entered (`Kcase`). The
+goals of other jumps do not change. Changes for proofs that use the
+definitions directly:
+- `Kblock tu ρ ss Q` replaces `Kblock (wp_block tu ρ) ss Q`. This also changes
+  how goals print.
+- `jump_to` and `skipped` take the translation unit and the region in place
+  of `wp_block`.
+- `wp_block_unfold` has `Kpast tu ρ B s ss Q` where it had `Klabels B s Q`.
+  It computes to `Klabels B s Q` if no `goto` jumps back to a label nested in
+  `s` (`Kpast_no_targets`).
+- `wp_block_label_unroll`, `wp_block_label_once` and `wp_block_label_inv`
+  have `Kinner` in their premises.
+- `Kblock_goto` has the premise that the label is on a statement of the block.
+- `is_label` and `head_labels` are in `syntax/goto.v`.
+- The support report rejects a function body with a jump that the rules do
+  not cover.
+
+The proofs of `model/opsem` cover these rules. The incomplete machine
+(`machine.v`) now runs `goto` as the complete machine does; before, it looped.
+
 2026.12.26: `cpp2v` names the closure field that holds a capture of `this` or
 of `*this` `field_name.CaptureThis` (`Nid ".this"`), the name that
 `Ecapture_this` reads. Before, the field had the name `Nid "this"`, and no

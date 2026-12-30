@@ -332,9 +332,16 @@ Section with_cpp.
          WPm (Fret (Rtemps free), K) Φ) -∗
       WPm (Finit tu' ρ ty' p e, K) Φ.
 
-  (** The outcomes of the statements that have a frame rule only for some
-      outcomes ([wp_break_frame], [wp_continue_frame], [wp_return_frame] and
-      [wp_return_nrvo_frame]). *)
+  (** The outcome [rt] is not a <<goto>> to a label that is not in [ls]. *)
+  Definition goto_in (ls : list ident) (rt : ReturnType) : Prop :=
+    if rt is Goto l then is_label l ls = true else True.
+
+  (** The outcomes that a statement can have. This is precise for the
+      statements that have a frame rule only for some outcomes
+      ([wp_break_frame], [wp_continue_frame], [wp_return_frame] and
+      [wp_return_nrvo_frame]) and for <<goto>> ([goto_exits]). The rules of
+      <<goto>> use it: the logic lets a <<goto>> jump back only to the labels
+      that [goto_exits] permits ([back_goto_targets], [case_goto_targets]). *)
   Definition may_exit (s : Stmt) (rt : ReturnType) : Prop :=
     match s with
     | Sbreak => rt = Break
@@ -342,8 +349,14 @@ Section with_cpp.
     | Sreturn None => rt = ReturnVoid
     | Sreturn (Some _) => exists p, rt = ReturnVal p
     | Sreturn_nrvo x _ => (exists p, rt = ReturnVal p) \/ (exists p, rt = ReturnNRVO x p)
-    | _ => True
+    | _ => goto_in (goto_exits s) rt
     end.
+
+  Lemma may_exit_goto s rt : may_exit s rt -> goto_in (goto_exits s) rt.
+  Proof.
+    destruct s as [| | | | | | | | | | | |[]|x| | | | | | |] => //=.
+    all: by [move=> -> | move=> [? ->] | move=> [[? ->]|[? ->]]].
+  Qed.
 
   Definition wp_m (tu : translation_unit) (ρ : region) (s : Stmt) (Q : Kpred) : mpred :=
     ∀ tu', [| sub_module tu tu' |] -∗ denoteModule tu' -∗ ∀ K Φ,
