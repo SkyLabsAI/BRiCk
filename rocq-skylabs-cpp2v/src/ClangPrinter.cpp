@@ -9,6 +9,7 @@
 #include "Formatter.hpp"
 #include "Logging.hpp"
 #include <clang/AST/ASTContext.h>
+#include <clang/AST/ASTLambda.h>
 #include <clang/AST/Attr.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclCXX.h>
@@ -41,7 +42,9 @@ std::optional<std::pair<const CXXRecordDecl *, clang::Qualifiers>>
 ClangPrinter::getLambdaClass() const {
     if (auto md = dyn_cast_or_null<CXXMethodDecl>(getDecl())) {
         auto lambda = md->getParent();
-        if (lambda->isLambda()) {
+        // In the other members of a closure type, such as its assignment
+        // operators, <<this>> is the pointer to the closure.
+        if (isLambdaCallOperator(md)) {
             Qualifiers cv;
             if (md->isConst())
                 cv.addConst();
@@ -523,6 +526,15 @@ bool ClangPrinter::isNoOpAttr(attr::Kind kind) {
     case attr::NoBuiltin:
     case attr::Owner:
     case attr::Pointer:
+    // Nullability (`_Nonnull`, `_Nullable`): a violation is not undefined
+    // behavior (https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html).
+    // It is for the attributes `nonnull` and `returns_nonnull`. Clang adds
+    // `_Nonnull` to some C library builtins, such as `printf`: their
+    // specifications must exclude null.
+    case attr::TypeNonNull:
+    case attr::TypeNullable:
+    case attr::TypeNullableResult:
+    case attr::TypeNullUnspecified:
         return true;
     default:
         return false;

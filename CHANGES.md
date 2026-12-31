@@ -10,6 +10,10 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.31: `cpp2v` no longer prints the nullability of a pointer type (`_Nonnull`,
+`_Nullable`, `_Null_unspecified`). Function types that contained it, such as that of
+`printf`, change.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and

@@ -490,6 +490,15 @@ static QualType castGlvalueType(const CastExpr *ce) {
     return ce->getType();
 }
 
+// The type written in the cast [ce]. Clang does not deduce a placeholder there,
+// as in <<Box(x)>> or <<auto(x)>>. The type of the expression is the deduced
+// type (<https://eel.is/c++draft/expr.type.conv#1>).
+static QualType castWrittenType(const ExplicitCastExpr *ce) {
+    auto ty = ce->getTypeAsWritten();
+    auto deduced = ty->getContainedDeducedType();
+    return deduced && !deduced->isDeduced() ? ce->getType() : ty;
+}
+
 // Whether [ty] is a scalar type with less than the natural alignment.
 static bool underAlignedScalar(const ASTContext &ctxt, QualType ty) {
     return !ty->isDependentType() && ty->isScalarType() &&
@@ -2187,7 +2196,7 @@ public:
         printCast(expr);
         print.output() << fmt::nbsp;
         if (expr->isPRValue())
-            cprint.printValueQualType(print, expr->getTypeAsWritten(),
+            cprint.printValueQualType(print, castWrittenType(expr),
                                       loc::of(expr));
         else
             cprint.printQualType(print, expr->getTypeAsWritten(),
@@ -2377,6 +2386,9 @@ public:
             // clang makes up.
             if (!base.is<const Expr *>())
                 return unsupported_expr(expr, "source location object");
+            // The value points to the first character of a string literal.
+            guard::ctor _cast{print, "Ecast"};
+            print.output() << "Carray2ptr" << fmt::nbsp;
             cprint.printExpr(print, base.get<const Expr *>(), names);
         }
     }
@@ -3877,6 +3889,20 @@ public:
             print.none();
 
         print.end_ctor();
+    }
+
+    // The operands are not evaluated
+    // (https://eel.is/c++draft/expr.prim.req#general-2).
+    void VisitRequiresExpr(const RequiresExpr *expr) {
+        if (expr->isInstantiationDependent()) {
+            print.ctor("Eunsupported");
+            print.str("dependent requires-expression");
+            done(expr);
+        } else {
+            print.ctor("Ebool");
+            print.boolean(expr->isSatisfied());
+            print.end_ctor();
+        }
     }
 
     void VisitCXXScalarValueInitExpr(const CXXScalarValueInitExpr *expr) {
