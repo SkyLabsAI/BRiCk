@@ -490,6 +490,15 @@ static QualType castGlvalueType(const CastExpr *ce) {
     return ce->getType();
 }
 
+// The type written in the cast [ce]. Clang does not deduce a placeholder there,
+// as in <<Box(x)>> or <<auto(x)>>. The type of the expression is the deduced
+// type (<https://eel.is/c++draft/expr.type.conv#1>).
+static QualType castWrittenType(const ExplicitCastExpr *ce) {
+    auto ty = ce->getTypeAsWritten();
+    auto deduced = ty->getContainedDeducedType();
+    return deduced && !deduced->isDeduced() ? ce->getType() : ty;
+}
+
 // Whether [ty] is a scalar type with less than the natural alignment.
 static bool underAlignedScalar(const ASTContext &ctxt, QualType ty) {
     return !ty->isDependentType() && ty->isScalarType() &&
@@ -2187,7 +2196,7 @@ public:
         printCast(expr);
         print.output() << fmt::nbsp;
         if (expr->isPRValue())
-            cprint.printValueQualType(print, expr->getTypeAsWritten(),
+            cprint.printValueQualType(print, castWrittenType(expr),
                                       loc::of(expr));
         else
             cprint.printQualType(print, expr->getTypeAsWritten(),
