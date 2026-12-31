@@ -125,6 +125,8 @@ Section with_cpp.
           Q p (if is_trivially_destructible tu ty then free
                else (FreeTemps.delete None ty p >*> free)%free))
     | CIobj arrow e => read_arrow tu ρ arrow e Q
+    (* Only the complete machine makes this item. *)
+    | CImptr _ _ _ => False
     end.
 
   (** The check of the object pointer of a member call ([KFthis]). *)
@@ -147,7 +149,7 @@ Section with_cpp.
     (∀ p free, Q p free -∗ WPm (Fret (Rloc p free), K) Φ) -∗
     WPm (Farg tu' ρ it, K) Φ.
   Proof.
-    iIntros (Hsub) "#M H HK". destruct it as [e|ty e|arrow e]; simpl.
+    iIntros (Hsub) "#M H HK". destruct it as [e|ty e|arrow e|arrow e pf]; simpl; last by iDestruct "H" as "[]".
     - wp_tau. rewrite wp_operand_unseal.
       iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ Q". iIntros (w Hw).
       iDestruct "Q" as (fp) "[-> Q]". rewrite (call_val_related_ptr _ _ _ Hw).
