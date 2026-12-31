@@ -4,9 +4,9 @@
 
 (* Claude (an AI model of Anthropic) wrote this file.
 
-   The functions of the extracted code that Rocq declares without a
-   definition ([align_of], [global_ptr_encode_vaddr]). The extracted code
-   calls them through these references, because their OCaml code uses
+   The function [align_of], which Rocq declares without a definition, and
+   [global_ptr_encode_vaddr], whose definition the runner replaces with its
+   own addresses. The extracted code calls them through these references, because their OCaml code uses
    functions that come later in the extracted file. [opsem_runner.ml] sets
    the references. *)
 

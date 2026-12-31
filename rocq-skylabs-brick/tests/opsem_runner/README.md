@@ -109,7 +109,7 @@ A pull request that removes a limit checks its box.
 - [ ] The use of an indeterminate value is undefined behavior, as in C++20 and C++23. The runner does not model the erroneous behavior of C++26.
 - [ ] **Unsupported:** the conversion of an indeterminate `unsigned char` to `std::byte`; the result of an entry function that is indeterminate.
 - [ ] The functions of `prim.v` assume a well-typed AST. For an operator whose declared types do not agree with its operands, they can give a result that the machine does not have.
-- [ ] The pointers of the runner are those of the model `PTRS_IMPL`. The OCaml code gives the definitions that Rocq does not have: `global_ptr_encode_vaddr` (the address of a global object), `align_of`, and `raw_byte` (the type of the bytes of the runner, `xbyte`). In Rocq, the runner is a function of the conversions between `xbyte` and `raw_byte` (the class `RawBytes`), so there is no new axiom.
+- [ ] The pointers of the runner are those of the model `PTRS_IMPL`. The OCaml code gives the definitions that Rocq does not have: `align_of`, and `raw_byte` (the type of the bytes of the runner, `xbyte`). It also replaces the definition of `global_ptr_encode_vaddr` (the address of a global object) with the addresses of the runner. In Rocq, the runner is a function of the conversions between `xbyte` and `raw_byte` (the class `RawBytes`), so there is no new axiom.
 
 ## Comparison with Clang
 

@@ -293,9 +293,9 @@ Section mem.
 
   (** The pointer to the base of a new block at the address [a]: a pointer
       to a global object without a name. The model of the pointers gives the
-      address of a global object by its name ([global_ptr_encode_vaddr],
-      which has no definition). The runner needs that this address is [a]
-      for the name [Nanon a]: its OCaml code defines it so. *)
+      address of a global object by its name ([global_ptr_encode_vaddr]). The
+      runner needs that this address is [a] for the name [Nanon a]: its OCaml
+      code replaces the definition of the model with one that does so. *)
   Definition xptr (a : N) : ptr :=
     global_ptr (empty_tu (genv_abi σ)) (Nglobal (Nanon a)).
 
