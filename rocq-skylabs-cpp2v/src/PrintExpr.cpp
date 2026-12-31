@@ -15,6 +15,7 @@
 #include "clang/AST/DependenceFlags.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/Mangle.h"
+#include "clang/AST/RecordLayout.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/Builtins.h"
@@ -734,15 +735,252 @@ fmt::Formatter &ClangPrinter::printInitAt(CoqPrinter &print, const Expr *e,
     return printInitAt(print, e, dest, names);
 }
 
+// Whether a base class subobject or a <<[[no_unique_address]]>> member of the
+// class [rd] is smaller than an object of the class, so that it can share the
+// storage of the difference. This is the test of GCC.
+static bool sharesStorage(const ASTContext &ctxt, const CXXRecordDecl &rd) {
+    auto &layout = ctxt.getASTRecordLayout(&rd);
+    return rd.isEmpty() || layout.getNonVirtualSize() < layout.getSize();
+}
+
+// Whether overload resolution for a prvalue of the class [rd] with the
+// qualifiers [quals] selects a copy or move constructor, in
+// direct-initialization and, if [copyInit] is set, in copy-initialization. The
+// result [false] can be wrong.
+static bool hasOrdinaryCopies(const CXXRecordDecl &rd, Qualifiers quals,
+                              bool copyInit) {
+    if (quals.hasVolatile())
+        return false;
+    bool copy = rd.needsImplicitCopyConstructor() &&
+                rd.implicitCopyConstructorHasConstParam();
+    bool move = rd.needsImplicitMoveConstructor() &&
+                !rd.defaultedMoveConstructorIsDeleted();
+    for (auto ctor : rd.ctors()) {
+        // Overload resolution ignores a defaulted move constructor that is
+        // deleted (<https://eel.is/c++draft/over.match.funcs#general-8>).
+        if (!ctor->isCopyOrMoveConstructor() ||
+            ctor->isIneligibleOrNotSelected() ||
+            (ctor->isMoveConstructor() && ctor->isDefaulted() &&
+             ctor->isDeleted()))
+            continue;
+        if (copyInit && ctor->isExplicit())
+            return false;
+        auto param = ctor->getParamDecl(0)->getType();
+        auto obj = param->getPointeeType();
+        if (param->isRValueReferenceType() && !obj.hasQualifiers())
+            move = true;
+        else if (obj.isConstQualified() && !obj.isVolatileQualified())
+            copy = true;
+    }
+    // A constructor that is not a template is better than an equal template.
+    if (move && !quals.hasConst())
+        return true;
+    // A constructor template can be better than <<S(const S &)>> for a prvalue, as
+    // <<S(T &&)>>. This is not possible if its first parameter is an lvalue
+    // reference, or <<T>> itself (<https://eel.is/c++draft/class.copy.ctor#5>).
+    return copy && llvm::none_of(rd.decls(), [](const Decl *d) {
+        auto ft = dyn_cast<FunctionTemplateDecl>(d);
+        auto ctor =
+            ft ? dyn_cast<CXXConstructorDecl>(ft->getTemplatedDecl()) : nullptr;
+        if (!ctor || ctor->getNumParams() == 0 ||
+            ctor->getMinRequiredArguments() > 1)
+            return false;
+        auto param = ctor->getParamDecl(0)->getType();
+        if (auto pack = param->getAs<PackExpansionType>())
+            param = pack->getPattern();
+        return !param->isLValueReferenceType() &&
+               !param->isTemplateTypeParmType();
+    });
+}
+
+// Removes the nodes that print as their operand, but not casts.
+static const Expr *ignoreTransparent(const Expr *e) {
+    for (;;) {
+        if (auto p = dyn_cast<ParenExpr>(e))
+            e = p->getSubExpr();
+        else if (auto b = dyn_cast<CXXBindTemporaryExpr>(e))
+            e = b->getSubExpr();
+        else if (auto l = dyn_cast<InitListExpr>(e); l && l->isTransparent())
+            e = l->getInit(0);
+        else
+            return e;
+    }
+}
+
+// The operand of the constructor call [c], if [c] has one argument that is not a
+// default argument.
+static const Expr *singleArgument(const CXXConstructExpr *c) {
+    if (c->getNumArgs() == 0 ||
+        !llvm::all_of(llvm::drop_begin(c->arguments()), [](auto a) {
+            return isa<CXXDefaultArgExpr>(a);
+        }))
+        return nullptr;
+    return c->getArg(0);
+}
+
+// The prvalue of the class of [c] from which [arg], the argument of the
+// constructor call [c], comes, or null. This looks through implicit
+// conversions, also user-defined ones: for example, the constructor of a class
+// such as [std::auto_ptr] takes an object of another class.
+static const Expr *copiedPrvalue(const ASTContext &ctxt, const Expr *arg,
+                                 const CXXConstructExpr *c) {
+    for (;;) {
+        arg = ignoreTransparent(arg);
+        auto cast = dyn_cast<ImplicitCastExpr>(arg);
+        // The cast of a prvalue to the const type of the parameter.
+        const bool noop = cast && cast->getCastKind() == CK_NoOp;
+        if (!noop && arg->isPRValue() &&
+            ctxt.hasSameUnqualifiedType(arg->getType(), c->getType()))
+            return arg;
+        if (auto t = dyn_cast<MaterializeTemporaryExpr>(arg))
+            arg = t->getSubExpr();
+        else if (cast)
+            arg = noop ? cast->getSubExpr() : cast->getSubExprAsWritten();
+        else
+            return nullptr;
+    }
+}
+
+// Whether the trivial copy of [prvalue] has no effect that a program can see. Only
+// the address of the temporary can show a trivial copy, and a constructor or a
+// function that initializes the temporary can get this address.
+static bool invisibleCopy(const Expr *prvalue) {
+    prvalue = ignoreTransparent(prvalue)->IgnoreParenImpCasts();
+    if (auto lambda = dyn_cast<LambdaExpr>(prvalue))
+        return llvm::none_of(lambda->getLambdaClass()->fields(), [](auto f) {
+            return f->getType()->getBaseElementTypeUnsafe()->isRecordType();
+        });
+    return isa<BuiltinBitCastExpr>(prvalue);
+}
+
+// Whether each of GCC 12 to 15 copies the result of the calls in [nodes], the
+// prvalues that can give the value of the initializer of a base class in the
+// list of a constructor. In our tests, GCC 12 and 13 make no copy for a
+// <<consteval>> function, no GCC makes one for a call in a statement expression,
+// and GCC 12 has another behavior for <<x ?: y>>. A function that is not known
+// can be <<consteval>>.
+static bool alwaysCopied(llvm::ArrayRef<const Expr *> nodes) {
+    bool found = false;
+    for (auto n : nodes) {
+        if (isa<StmtExpr, BinaryConditionalOperator>(n))
+            return false;
+        if (auto call = dyn_cast<CallExpr>(n)) {
+            auto fd = call->getDirectCallee();
+            if (!fd || fd->isImmediateFunction())
+                return false;
+            found = true;
+        }
+    }
+    return found;
+}
+
+// How GCC initializes an object of the class [S] that can share its storage
+// ([unsafe_copy_elision_p] in <<gcc/cp/call.cc>>):
+// - In an aggregate and in a default member initializer
+//   (copy-initialization), it first makes a prvalue of [S] from an initializer
+//   of another form.
+// - It selects a constructor for a prvalue of [S]. If this is a copy or move
+//   constructor, it can omit the call, and the prvalue initializes the object.
+//   It usually does not omit it if the prvalue is the result of a call, and an
+//   object of the class can share its storage: the function that is called can
+//   write to all the bytes of its result.
+//
+// Clang calls a constructor for a prvalue only if its AST has the call.
+const Expr *ClangPrinter::overlappingInit(const Expr *e, OverlappingInit kind) {
+    if (!e)
+        return nullptr;
+    auto &ctxt = getContext();
+    // The mark is inside the nodes for the full-expression.
+    for (;;) {
+        if (auto d = dyn_cast<CXXDefaultInitExpr>(e)) {
+            e = d->getExpr();
+            kind = OverlappingInit::Copy;
+        } else if (auto f = dyn_cast<FullExpr>(e))
+            e = f->getSubExpr();
+        else
+            break;
+    }
+    // In a template, [e] can be a list of arguments, which has no type.
+    if (e->getType().isNull() || !e->isPRValue() || e->isTypeDependent())
+        return nullptr;
+    auto rd = e->getType()->getAsCXXRecordDecl();
+    if (!rd || !rd->hasDefinition() || rd->isInvalidDecl())
+        return nullptr;
+
+    const bool copyInit = kind == OverlappingInit::Copy;
+    llvm::SmallVector<const Expr *, 4> nodes;
+    auto init = ignoreTransparent(e);
+    if (auto c = dyn_cast<CXXConstructExpr>(init);
+        c && !isa<CXXTemporaryObjectExpr>(c)) {
+        auto arg = singleArgument(c);
+        // Before C++17, Clang omits a copy that is elidable.
+        if (!arg || c->isElidable())
+            return nullptr;
+        auto prvalue = copiedPrvalue(ctxt, arg, c);
+        if (!prvalue)
+            // From an object, for example of the same class, GCC first makes a
+            // prvalue, and then it can call a constructor for this prvalue.
+            return copyInit && arg->getType()->isRecordType() &&
+                           !hasOrdinaryCopies(*rd, Qualifiers(), copyInit)
+                       ? e
+                       : nullptr;
+        if (rd->isTriviallyCopyable() && c->getConstructor()->isTrivial() &&
+            invisibleCopy(prvalue))
+            return nullptr;
+        switch (kind) {
+        case OverlappingInit::Copy:
+            // GCC ignores the qualifiers of the prvalue, so it can also select
+            // another constructor. It makes no copy if it can compute the value
+            // of a call.
+        case OverlappingInit::Delegating:
+            // GCC 12 never makes a copy.
+            return e;
+        case OverlappingInit::Direct:
+            sameObject(prvalue, nodes);
+            return c->getConstructor()->isCopyOrMoveConstructor() &&
+                           !(sharesStorage(ctxt, *rd) && alwaysCopied(nodes))
+                       ? e
+                       : nullptr;
+        }
+    }
+    if (isa<CXXInheritedCtorInitExpr, InitListExpr, CXXParenListInitExpr,
+            ImplicitValueInitExpr, LambdaExpr>(init))
+        return nullptr;
+    // Clang initializes the object directly.
+    sameObject(init, nodes);
+    Qualifiers quals;
+    for (auto n : nodes)
+        quals.addCVRQualifiers(n->getType().getCVRQualifiers());
+    return !hasOrdinaryCopies(*rd, quals, copyInit) ||
+                   (sharesStorage(ctxt, *rd) &&
+                    llvm::any_of(nodes,
+                                 [](auto n) { return isa<CallExpr>(n); }))
+               ? e
+               : nullptr;
+}
+
+fmt::Formatter &ClangPrinter::printBaseInitAt(CoqPrinter &print, const Expr *e,
+                                              const QualType &dest,
+                                              OverlappingInit kind,
+                                              OpaqueNames &names) {
+    llvm::SaveAndRestore<const Expr *> mark(markedInit,
+                                            overlappingInit(e, kind));
+    return printExprAt(print, e, dest, names);
+}
+
 fmt::Formatter &ClangPrinter::printMemberInitAt(CoqPrinter &print,
                                                 const Expr *e,
                                                 const FieldDecl &field,
+                                                OverlappingInit kind,
                                                 OpaqueNames &names) {
     auto &ctxt = getContext();
     const auto ty = field.getType();
     // A template has no layout.
     const bool layout = !field.getParent()->isDependentContext() &&
                         !ty->isDependentType() && !ty->isIncompleteType();
+    llvm::SaveAndRestore<const Expr *> mark(
+        markedInit, field.isPotentiallyOverlapping() ? overlappingInit(e, kind)
+                                                     : nullptr);
     if (field.isPotentiallyOverlapping() ||
         (layout && ctxt.toBits(ctxt.getDeclAlign(&field)) <
                        ctxt.getTypeAlign(ty)))
@@ -755,6 +993,8 @@ fmt::Formatter &ClangPrinter::printMemberInitAt(CoqPrinter &print,
  */
 class PrintExpr : public ConstStmtVisitor<PrintExpr, void> {
 private:
+    using OverlappingInit = ClangPrinter::OverlappingInit;
+
     CoqPrinter &print;
     ClangPrinter &cprint;
     const ASTContext &ctxt;
@@ -957,7 +1197,12 @@ public:
     }
 
     void Visit(const Expr *expr) {
-        if (expr == nullptr) [[unlikely]] {
+        if (expr && expr == cprint.markedInit) {
+            llvm::SaveAndRestore<const Expr *> done(cprint.markedInit, nullptr);
+            print.ctor("Eoverlapping_init");
+            Visit(expr);
+            print.end_ctor();
+        } else if (expr == nullptr) [[unlikely]] {
             guard::ctor _{print, "Eunsupported"};
             print.str("empty expression (nullptr)") << " Tauto";
         } else if (expr->containsErrors()) {
@@ -3440,7 +3685,8 @@ public:
             cprint.printFieldName(print, *fld, loc::of(expr)) << fmt::nbsp;
             if (0 < expr->inits().size()) {
                 guard::some _{print};
-                cprint.printMemberInitAt(print, expr->getInit(0), *fld, names);
+                cprint.printMemberInitAt(print, expr->getInit(0), *fld,
+                                         OverlappingInit::Copy, names);
             } else {
                 print.none();
             }
@@ -3499,9 +3745,11 @@ public:
                 if (align)
                     cprint.printExpr(print, i, names);
                 else if (field)
-                    cprint.printMemberInitAt(print, i, *field, names);
+                    cprint.printMemberInitAt(print, i, *field,
+                                             OverlappingInit::Copy, names);
                 else if (subobject)
-                    cprint.printExprAt(print, i, dest, names);
+                    cprint.printBaseInitAt(print, i, dest,
+                                           OverlappingInit::Copy, names);
                 else
                     cprint.printInitAt(print, i, dest, names);
             };
@@ -4289,7 +4537,7 @@ fmt::Formatter &ClangPrinter::printFieldInit(CoqPrinter &print,
         realignedInit = core;
         realignedInitAlign = *align;
     }
-    printMemberInitAt(print, e, field, names);
+    printMemberInitAt(print, e, field, OverlappingInit::Direct, names);
     realignedInit = saved;
     realignedInitAlign = savedAlign;
     return print.output();
