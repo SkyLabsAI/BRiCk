@@ -12,6 +12,7 @@ Require Import skylabs.lang.cpp.syntax.stmt.
 Require Import skylabs.lang.cpp.syntax.goto.
 Require Import skylabs.lang.cpp.syntax.types.
 Require Import skylabs.lang.cpp.syntax.typing.
+Require Import skylabs.lang.cpp.syntax.vla.
 Require Import skylabs.lang.cpp.syntax.translation_unit.
 Require Import skylabs.lang.cpp.syntax.templates.
 Require Import skylabs.lang.cpp.semantics.cast_operator.
@@ -312,6 +313,10 @@ Section with_monad.
     then FAIL "virtual call: unsupported chain of implicit conversions through a virtual base"
     else OK.
 
+  (** The type of the elements of a variable-length array. *)
+  Fixpoint vla_element (t : type) : type :=
+    if t is Tvariable_array t _ then vla_element t else t.
+
   (** The definition a type needs, without walking it. *)
   Fixpoint type_ref (t : type) : M :=
     match t with
@@ -458,10 +463,18 @@ Section with_monad.
     | Esubscript e1 e2 t => expr e1 <+> expr e2 <+> type t
     | Esizeof et t
     | Ealignof et t =>
-        (* The operand is not evaluated: only its type matters. *)
+        (* The operand is not evaluated: only its type matters. For a
+           pointer, the type of the pointee does not matter. The alignment of
+           a variable-length array does not depend on its bound. But GCC
+           evaluates the bounds of variable-length arrays in the operand that
+           have a side effect ([vla.v]). *)
+        (if unevaluated_operand et then OK
+         else FAIL "variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect")
+        <+>
         match et with
         | inr e => type_ref (type_of e)
-        | inl t => type t
+        | inl (Tptr _) => OK
+        | inl t => type (if e is Ealignof _ _ then vla_element t else t)
         end <+> type t
     | Etypeid et t =>
         (* Only a polymorphic glvalue operand ([inr]) is evaluated.

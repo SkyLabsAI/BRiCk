@@ -2193,8 +2193,15 @@ Module Type EXPR_RULES
         dynamic expressions such as <<sizeof(int[n])>> for a variable <<n>> would allow
         constructing a value that violates this. Therefore, we require
         [has_type_prop sz (abi.size_t_type (genv_abi resolve))].
+
+        The operand is not evaluated. But GCC evaluates the bounds of
+        variable-length arrays in it that have a side effect. The premise
+        [unevaluated_operand ety] refuses these operands. It holds for each
+        operand without a variable-length array. See [syntax/vla.v], also for
+        the bounds that the operand in the AST does not show.
      *)
     Axiom wp_operand_sizeof : forall ety ty Q,
+        unevaluated_operand ety = true ->
         Exists sz,
           [| size_of (drop_reference $ get_type ety) = Some sz |] **
           [| has_type_prop sz (abi.size_t_type (genv_abi resolve)) |] **
@@ -2202,6 +2209,7 @@ Module Type EXPR_RULES
         |-- wp_operand (Esizeof ety ty) Q.
     (** [wp_operand_sizeof_abi] is the axiom [wp_operand_sizeof] with the ABI from [GenvAbi]. *)
     Lemma wp_operand_sizeof_abi {info} {HA : GenvAbi resolve info} : forall ety ty Q,
+        unevaluated_operand ety = true ->
         Exists sz,
           [| size_of (drop_reference $ get_type ety) = Some sz |] **
           [| has_type_prop sz (abi.size_t_type info) |] **
@@ -2214,8 +2222,11 @@ Module Type EXPR_RULES
 
         NOTE: We do not require [has_type] in [wp_operand_alignof], this is guaranteed
         by the compiler.
+
+        For the premise [unevaluated_operand ety], see [wp_operand_sizeof].
      *)
     Axiom wp_operand_alignof : forall ety ty Q,
+        unevaluated_operand ety = true ->
         Exists align,
           [| align_of (drop_reference $ get_type ety) = Some align |] **
           [| has_type_prop align (abi.size_t_type (genv_abi resolve)) |] **
@@ -2223,6 +2234,7 @@ Module Type EXPR_RULES
         |-- wp_operand (Ealignof ety ty) Q.
     (** [wp_operand_alignof_abi] is the axiom [wp_operand_alignof] with the ABI from [GenvAbi]. *)
     Lemma wp_operand_alignof_abi {info} {HA : GenvAbi resolve info} : forall ety ty Q,
+        unevaluated_operand ety = true ->
         Exists align,
           [| align_of (drop_reference $ get_type ety) = Some align |] **
           [| has_type_prop align (abi.size_t_type info) |] **

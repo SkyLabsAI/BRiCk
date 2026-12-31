@@ -363,11 +363,14 @@ Section with_cpp.
     - iPureIntro. exact: val_related_ty_eq Hw.
   Qed.
 
-  (** ** [sizeof] and [alignof] *)
+  (** ** [sizeof] and [alignof]
+
+      The machine does not evaluate the operand, as Clang. Thus these proofs do
+      not use the premise [unevaluated_operand ety], which is for GCC. *)
 
   Lemma wp_operand_sizeof : RULE (@E_rules.wp_operand_sizeof).
   Proof.
-    intros tu ρ ety ty Q. rewrite wp_operand_unseal.
+    intros tu ρ ety ty Q _. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (ty_eq (type_of (Esizeof ety ty)) (abi.size_t_type (genv_abi σ))) eqn:Hok;
       last by iApply mwp_loop; rewrite /= /static_ok /= Hok.
@@ -388,7 +391,7 @@ Section with_cpp.
 
   Lemma wp_operand_alignof : RULE (@E_rules.wp_operand_alignof).
   Proof.
-    intros tu ρ ety ty Q. rewrite wp_operand_unseal.
+    intros tu ρ ety ty Q _. rewrite wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     destruct (ty_eq (type_of (Ealignof ety ty)) (abi.size_t_type (genv_abi σ))) eqn:Hok;
       last by iApply mwp_loop; rewrite /= /static_ok /= Hok.
