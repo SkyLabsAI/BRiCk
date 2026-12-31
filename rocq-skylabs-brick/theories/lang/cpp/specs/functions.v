@@ -168,6 +168,11 @@ Section with_cpp.
     Proof. solve_proper. Qed.
   End SFunction.
 
+  #[local] Lemma ctor_pre_arg (w : WpSpec mpredI ptr ptr) this P vs K :
+      spec_internal w [this] [P] [] vs K ⊣⊢
+      P ∗ (∃ args, [| vs = this :: args |] ∗ w args K).
+  Proof. rewrite pre_ok -/([]++[this]) arg_ok. done. Qed.
+
   Section SConstructor.
     Import disable_proofmode_telescopes.
     Context {cc : calling_conv} {ar : function_arity}.
@@ -183,7 +188,7 @@ Section with_cpp.
       rewrite /wpspec_entails/wp_specD/=.
       intros Hwpp; apply SFunction_mono => /=.
       iIntros (vs K) "[%this wpp] /="; iExists this.
-      rewrite /exact_spec 2!pre_ok -/([]++[this]) 2!arg_ok.
+      rewrite /exact_spec 2!ctor_pre_arg.
       iDestruct "wpp" as "[$ (% & % & wpp)]".
       iExists _; iFrame; iSplit; [done|].
       by iApply Hwpp.
@@ -200,7 +205,7 @@ Section with_cpp.
       rewrite /wpspec_entails_fupd/wp_specD/=.
       intros Hwpp; apply SFunction_mono_fupd => /=.
       iIntros (vs K) "[%this wpp] /="; iExists this.
-      rewrite /exact_spec 2!pre_ok -/([]++[this]) 2!arg_ok.
+      rewrite /exact_spec 2!ctor_pre_arg.
       iDestruct "wpp" as "[$ (% & % & wpp)]".
       iExists _; iFrame; iSplitR; [done|].
       by iApply Hwpp.
@@ -236,6 +241,11 @@ Section with_cpp.
     Proof. intros ???. apply SFunction_proper. repeat f_equiv. Qed.
   End SConstructor.
 
+  #[local] Lemma dtor_post_arg (w : WpSpec mpredI ptr ptr) this (P : mpred) vs K :
+      spec_internal w [this] [] [fun _ => P] vs K ⊣⊢
+      ∃ args, [| vs = this :: args |] ∗ w args (fun r => P -∗ K r).
+  Proof. rewrite -/([]++[λ _: ptr, _]) post_ok -/([]++[this]) arg_ok. done. Qed.
+
   Section SDestructor.
     Import disable_proofmode_telescopes.
     Context {cc : calling_conv} (class : globname).
@@ -250,8 +260,7 @@ Section with_cpp.
       rewrite /wpspec_entails/wp_specD/=/SDestructor.
       intros Hwpp; apply SFunction_mono.
       iIntros (vs K) "[%this wpp] /="; iExists this.
-      rewrite -/([]++[λ _: ptr, _]) 2!post_ok.
-      rewrite -/([]++[this])%list 2!arg_ok.
+      rewrite 2!dtor_post_arg.
       iDestruct "wpp" as "(% & % & wpp)".
       iExists _; iFrame; iSplit; [done|].
       by iApply Hwpp.
@@ -268,8 +277,7 @@ Section with_cpp.
       rewrite /wpspec_entails_fupd/wp_specD/=/SDestructor.
       intros Hwpp; apply SFunction_mono_fupd.
       iIntros (vs K) "[%this wpp] /="; iExists this.
-      rewrite -/([]++[λ _: ptr, _]) 2!post_ok.
-      rewrite -/([]++[this])%list 2!arg_ok.
+      rewrite 2!dtor_post_arg.
       iDestruct "wpp" as "(% & % & wpp)".
       iExists _; iFrame; iSplitR; [done|].
       iMod (Hwpp with "wpp") as "H". iIntros "!>".
@@ -323,7 +331,7 @@ Section with_cpp.
       rewrite /wpspec_entails/wp_specD/=.
       intros Hwpp; apply SFunction_mono => /=.
       iIntros (vs K) "[%this wpp] /="; iExists this.
-      rewrite /exact_spec 2!pre_ok -/([]++[this]) 2!arg_ok.
+      rewrite /exact_spec 2!ctor_pre_arg.
       iDestruct "wpp" as "[$ (% & % & wpp)]".
       iExists _; iFrame; iSplit; [done|].
       by iApply Hwpp.
@@ -340,7 +348,7 @@ Section with_cpp.
       rewrite /wpspec_entails_fupd/wp_specD/=.
       intros Hwpp; apply SFunction_mono_fupd => /=.
       iIntros (vs K) "[%this wpp] /="; iExists this.
-      rewrite /exact_spec 2!pre_ok -/([]++[this]) 2!arg_ok.
+      rewrite /exact_spec 2!ctor_pre_arg.
       iDestruct "wpp" as "[$ (% & % & wpp)]".
       iExists _; iFrame; iSplitR; [done|].
       by iApply Hwpp.
@@ -390,8 +398,7 @@ Section with_cpp.
       rewrite /wpspec_entails/wp_specD/=/SVDestructor.
       intros Hwpp; apply SFunction_mono.
       iIntros (vs K) "[%this wpp] /="; iExists this.
-      rewrite -/([]++[λ _: ptr, _]) 2!post_ok.
-      rewrite -/([]++[this])%list 2!arg_ok.
+      rewrite 2!dtor_post_arg.
       iDestruct "wpp" as "(% & % & wpp)".
       iExists _; iFrame; iSplit; [done|].
       by iApply Hwpp.
@@ -408,8 +415,7 @@ Section with_cpp.
       rewrite /wpspec_entails_fupd/wp_specD/=/SVDestructor.
       intros Hwpp; apply SFunction_mono_fupd.
       iIntros (vs K) "[%this wpp] /="; iExists this.
-      rewrite -/([]++[λ _: ptr, _]) 2!post_ok.
-      rewrite -/([]++[this])%list 2!arg_ok.
+      rewrite 2!dtor_post_arg.
       iDestruct "wpp" as "(% & % & wpp)".
       iExists _; iFrame; iSplitR; [done|].
       iMod (Hwpp with "wpp") as "H". iIntros "!>".
