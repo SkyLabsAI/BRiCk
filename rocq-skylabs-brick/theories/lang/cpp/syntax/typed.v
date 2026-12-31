@@ -70,6 +70,24 @@ Succeed Example TEST_std_initializer_list_element_other :
 Succeed Example TEST_std_initializer_list_element_uninst :
   std_initializer_list_element std_initializer_list = None := eq_refl.
 
+(** The types at which a call can name <<__builtin_operator_new>> or
+<<__builtin_operator_delete>>. cpp2v prints the type of the function that
+overload resolution selects, but the unit declares each builtin only once. The
+list follows Clang ([FunctionDecl::isUsableAsGlobalAllocationFunctionInConstantEvaluation]),
+without the type-aware forms of C++26. *)
+Definition builtin_allocation_types (size_t : type) (n : name) : list type :=
+  let align : type := "enum std::align_val_t"%cpp_type in
+  let nothrow : type := "const std::nothrow_t&"%cpp_type in
+  let unsized :=
+    e ← [[]; [align]; [nothrow]; [align; nothrow]];
+    [e; e ++ [Tenum "__hot_cold_t"]] in
+  if bool_decide (n = "__builtin_operator_new"%cpp_name) then
+    (fun e => Tfunction (FunctionType (Tptr Tvoid) (size_t :: e))) <$> unsized
+  else if bool_decide (n = "__builtin_operator_delete"%cpp_name) then
+    (fun e => Tfunction (FunctionType Tvoid (Tptr Tvoid :: e))) <$>
+      (unsized ++ [[size_t]; [size_t; align]])
+  else [].
+
 Module decltype.
 
   (**
@@ -1055,9 +1073,11 @@ Module decltype.
         | Eglobal nm ty =>
             let* from_env := type_of_global_or_field nm (normalize_type ty) in
             trace ("from_env = "%bs, from_env) $
+            let* size_t := ask_size_t in
             (* A redeclaration may name the variable at a type that differs
                only by its alignment ([same_but_alignment]). *)
-            let* _ := if bool_decide (same_but_alignment from_env (normalize_type ty))
+            let* _ := if bool_decide (same_but_alignment from_env (normalize_type ty)) ||
+                         bool_decide (normalize_type ty ∈ builtin_allocation_types size_t nm)
                       then mret ()
                       else require_eq from_env (normalize_type ty) in
             mret $ tref QM (normalize_type ty)
