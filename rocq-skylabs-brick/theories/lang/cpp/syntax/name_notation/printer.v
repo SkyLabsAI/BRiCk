@@ -47,13 +47,25 @@ Section with_lang.
     Variable top : option PrimString.string.
 
     #[local] Open Scope monad_scope.
+
+    (* The parameters of a function with the qualifiers [q]. A function with
+       [Nthis] has at least one parameter, the object. *)
+    Definition print_params (q : function_qualifiers.t) (args : list type)
+      : option PrimString.string :=
+      match q, args with
+      | function_qualifiers.Nthis, nil => mfail
+      | _, _ =>
+          let* args := traverse (F:=eta option) printType args in
+          mret $ parens (sepBy ", " (pretty.with_this q args))
+      end.
+
     Definition printAN inst (an : atomic_name) : option PrimString.string :=
       match an return option PrimString.string with
       | Nid id =>
           if bool_decide (id = "") then mfail else mret $ id ++ inst
       | Nfunction quals nm args =>
-          let* args := traverse (F:=eta option) printType args in
-          mret $ nm ++ inst ++ parens (sepBy ", " args) ++
+          let* args := print_params quals args in
+          mret $ nm ++ inst ++ args ++
                  pretty.with_space (pretty.printFQ quals)
       | Nctor args =>
           let* args := traverse (F:=eta option) printType args in
@@ -67,9 +79,21 @@ Section with_lang.
           | Some cls => mret $ "~" ++ cls ++ "()"
           end
       | Nop q oo args =>
-          let* args := traverse (F:=eta option) printType args in
-          mret $ "operator" ++ printOO oo ++ inst ++ parens (sepBy ", " args) ++
+          let* args := print_params q args in
+          mret $ "operator" ++ printOO oo ++ inst ++ args ++
             pretty.with_space (pretty.printFQ q)
+      | Nop_conv function_qualifiers.Nthis ty =>
+          match ty with
+          | Tfunction (@FunctionType _ CC_C Ar_Definite ret [obj]) =>
+              (* The parser cannot tell the template arguments of the function
+                 from those of the type. *)
+              if bool_decide (inst = "") then
+                let* ret := printType ret in
+                let* args := print_params function_qualifiers.Nthis [obj] in
+                mret $ "operator " ++ ret ++ args
+              else mfail
+          | _ => mfail
+          end
       | Nop_conv q ty =>
           let* ty := printType ty in
           mret $ "operator " ++ ty ++ "()" ++ pretty.with_space (pretty.printFQ q)

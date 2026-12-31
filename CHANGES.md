@@ -34,6 +34,30 @@ declares `pm` at `Tmember_pointer "B" Tint`. Before, with Clang 21 and later, it
 `Tmember_pointer "S" Tint`. Before, the class had the qualifier `const`.
 In a template, a class that depends on a template parameter stays as written.
 
+2026.12.31: `cpp2v` prints a C++23 member function with an explicit object
+parameter as an ordinary function whose first parameter is the object. For
+`struct C { int f(this C &self, int x); };`, the type of `C::f` is `int(C&, int)`,
+as at the calls `c.f(42)`. Before, the declaration was a method with an additional
+`this`, of the type `int(C*, C&, int)`, so a specification of the declaration did
+not apply to the calls.
+- An operator, or the call of a lambda, with an explicit object parameter is an
+  `Eoperator_call` of an `operator_impl.Func`, with all the operands as arguments.
+  Before, it was an `operator_impl.MFunc`.
+- In the body of such a lambda, a capture is a member of the object parameter.
+  Before, it was a member of `this`.
+  If the body declares the name of this parameter again, for example `self`, the
+  parameter has the name `".self"`.
+  If the parameter has no name, it has the name `".object"`.
+- `cpp2v` accepts a conversion function with an explicit object parameter, for
+  example `operator int(this S s)`. Before, an assertion failed.
+- The name of such a function has the new qualifier `function_qualifiers.Nthis`,
+  and its first parameter type is the type of the object: use
+  `"C::f(this C&, int)"` in place of `"C::f(C&, int)"`. For a conversion function,
+  the type in `Nop_conv` is the function type, for example `int(const S&)`:
+  `"S::operator int(this const S&)"`. Before, `get(this C)` and `get(C)` had the
+  same name, and the parser dropped both. A `match` on the qualifiers needs a
+  case for `Nthis`; see `function_qualifiers.to_type_qualifiers`.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and

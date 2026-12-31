@@ -328,6 +328,20 @@ Module internal.
         else
           parens (pair <$> (get_args <$> args) <*> arity).
 
+      (* The parameters and the qualifiers of a function. A function with an
+         explicit object parameter, <<f(this C&, int)>>, has no qualifiers. *)
+      Definition parse_name_args : M (list type * function_arity * function_qualifiers.t) :=
+        (let* _ := spaced "(" in
+         let* _ := keyword "this" in
+         let* '(args, arity) := parse_args true in
+         match args with
+         | nil => mfail
+         | _ => mret (args, arity, function_qualifiers.Nthis)
+         end) <|>
+        (let* '(args, arity) := parse_args false in
+         let* quals := parse_qualifiers in
+         mret (args, arity, quals)).
+
       Definition parse_fun_ty (no_start_paren : bool) : M (type -> type) :=
         let* '(args, ar) := parse_args no_start_paren in
         mret (fun ret_ty => Tfunction (FunctionType (ft_arity:=ar) ret_ty args)).
@@ -434,8 +448,24 @@ Module internal.
       match nm with
       | Nglobal (Nfunction q nm []) => Some (Nglobal (Nid nm), [], q)
       | Nscoped s (Nfunction q nm []) => Some (Nscoped s (Nid nm), [], q)
+      | Nglobal (Nfunction function_qualifiers.Nthis nm [obj]) =>
+          Some (Nglobal (Nid nm), [obj], function_qualifiers.Nthis)
+      | Nscoped s (Nfunction function_qualifiers.Nthis nm [obj]) =>
+          Some (Nscoped s (Nid nm), [obj], function_qualifiers.Nthis)
       | Ninst n inst => (fun '(nm, args, q) => (Ninst nm inst, args, q)) <$> final_function n
       | _ => None
+      end.
+
+    (* The conversion to the type [ty] of the name [nm] without its parameters *)
+    Definition as_conv_name (ty : name -> type) (q : function_qualifiers.t) (nm : name)
+      : option (type * list type * function_qualifiers.t) :=
+      match final_function nm with
+      | Some (nm, args, function_qualifiers.Nthis) =>
+          (* a function with an explicit object parameter has no qualifiers *)
+          if bool_decide (q = function_qualifiers.N)
+          then Some (ty nm, args, function_qualifiers.Nthis) else None
+      | Some (nm, args, q') => Some (ty nm, args, function_qualifiers.join q' q)
+      | None => None
       end.
 
     Fixpoint as_conv (q : function_qualifiers.t) (t : type)
@@ -446,8 +476,19 @@ Module internal.
       | Tref t => as_conv (function_qualifiers.join q $ function_qualifiers.mk false false Lvalue) t
       | Trv_ref t => as_conv (function_qualifiers.join q $ function_qualifiers.mk false false Xvalue) t
       | Tfunction ft => Some (ft.(ft_return), ft.(ft_params), q)
-      | Tnamed nm => (fun '(nm, args, q') => (Tnamed nm, args, function_qualifiers.join q' q)) <$> final_function nm
+      | Tnamed nm => as_conv_name Tnamed q nm
+      | Tenum nm => as_conv_name Tenum q nm
       | _ => None
+      end.
+
+    (* The name of a conversion function; see [Nop_conv]. *)
+    Definition mk_conv (q : function_qualifiers.t) (ret : type) (args : list type)
+      : option atomic_name :=
+      match q, args with
+      | function_qualifiers.Nthis, [obj] => Some $ Nop_conv q (Tfunction (FunctionType ret [obj]))
+      | function_qualifiers.Nthis, _ => None
+      | _, nil => Some $ Nop_conv q ret
+      | _, _ => None
       end.
 
     Definition mk_atomic_name (last : option PrimString.string) (nm : name_type)
@@ -463,9 +504,9 @@ Module internal.
                   (* NOTE: this is a hack because <<int()>> is parsed as a function type. *)
                   match as_conv function_qualifiers.N t with
                   | Some (ret, args, q) =>
-                      match args with
-                      | nil => mret $ Nop_conv q ret
-                      | _ => mfail
+                      match mk_conv q ret args with
+                      | Some nm => mret nm
+                      | None => mfail
                       end
                   | None => mfail
                   end
@@ -482,9 +523,9 @@ Module internal.
          | Simple nm => mret $ Nfunction quals nm args
          | Op oo => mret $ Nop quals oo args
          | OpConv t =>
-             match args with
-             | nil => mret $ Nop_conv quals t
-             | _ => mfail
+             match mk_conv quals t args with
+             | Some nm => mret nm
+             | None => mfail
              end
          | OpLit n =>
              match quals with
@@ -580,17 +621,14 @@ Module internal.
       let* template_args :=
         let template_arg := template_arg 10 in
         optional (quoted (spaced "<") (spaced ">") $ sepBy (op_token ",") template_arg) in
-      let parse_args : M _ :=
-        optional (let* '(args, arity) := parse_args false in
-                  let* quals := parse_qualifiers in
-                  mret (args, arity, quals))
-      in
-      let* a := parse_args in
+      let* a := optional parse_name_args in
       match nm, a with
       | OpConv t, None =>
           (* The type parser can consume the conversion operator's [()].
              Its trailing qualifiers belong to the operator, not the type. *)
           match as_conv function_qualifiers.N t with
+          | Some (ret, args, function_qualifiers.Nthis) =>
+              mret (OpConv ret, Some (args, Ar_Definite, function_qualifiers.Nthis), template_args)
           | Some (ret, [], q) =>
               let* quals := parse_qualifiers in
               mret (OpConv ret, Some ([], Ar_Definite, function_qualifiers.join q quals), template_args)

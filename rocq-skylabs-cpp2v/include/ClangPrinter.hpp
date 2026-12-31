@@ -27,6 +27,7 @@ class Expr;
 class NamedDecl;
 class QualType;
 class FunctionDecl;
+class CXXMethodDecl;
 enum OverloadedOperatorKind : int;
 class TranslationUnitDecl;
 class ParmVarDecl;
@@ -368,6 +369,10 @@ public:
 
     std::optional<std::pair<const clang::CXXRecordDecl *, clang::Qualifiers>>
     getLambdaClass() const;
+
+    // The function that is being printed, if it is the call operator of a lambda
+    // with an explicit object parameter (C++23).
+    const clang::CXXMethodDecl *getExplicitObjectCallOperator() const;
 
     // Helpers for diagnostics
     llvm::raw_ostream &debug_dump(loc::loc);

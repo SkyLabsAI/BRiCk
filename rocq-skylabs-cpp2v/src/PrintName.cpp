@@ -116,9 +116,11 @@ static raw_ostream &printFunctionParameterTypes(raw_ostream &os,
     os << '(';
     auto ps = decl.parameters();
     for (size_t i = 0; i < ps.size(); i++) {
-        if (auto vd = ps[i])
+        if (auto vd = ps[i]) {
+            if (vd->isExplicitObjectParameter())
+                os << "this ";
             vd->getType().print(os, policy);
-        else
+        } else
             os << "?null";
         if (i + 1 < ps.size())
             os << ", ";
@@ -882,6 +884,10 @@ static fmt::Formatter &printFunctionQualifiers(CoqPrinter &print,
         static_assert(RefQualifierKind::RQ_None == 0);
         static_assert(RefQualifierKind::RQ_LValue == 1);
         static_assert(RefQualifierKind::RQ_RValue == 2);
+        // An explicit object parameter (C++23) is the first parameter type in
+        // the name.
+        if (md->isExplicitObjectMemberFunction())
+            return print.output() << "function_qualifiers.Nthis";
         return print.output()
                << "function_qualifiers."
                << const_volatile_cat[md->isConst()][md->isVolatile()]
@@ -954,11 +960,17 @@ static fmt::Formatter &printFunctionName(CoqPrinter &print,
     }
 
     case DeclarationName::NameKind::CXXConversionFunctionName: {
-        always_assert(decl.getNumParams() == 0);
+        always_assert(decl.getNumNonObjectParams() == 0);
         guard::ctor _(print, "Nop_conv", false);
         printFunctionQualifiers(print, decl, cprint) << fmt::nbsp;
-        return cprint.printQualType(print, name.getCXXNameType(),
-                                    loc::of(decl));
+        auto type = name.getCXXNameType();
+        // With an explicit object parameter, the function type (see [Nop_conv]
+        // in syntax/core.v).
+        if (decl.getNumParams() == 1)
+            type = cprint.getContext().getFunctionType(
+                type, {decl.getParamDecl(0)->getType()},
+                FunctionProtoType::ExtProtoInfo());
+        return cprint.printQualType(print, type, loc::of(decl));
     }
 
     case DeclarationName::NameKind::CXXLiteralOperatorName:

@@ -16,6 +16,7 @@
 #include <clang/AST/DeclTemplate.h>
 #include <clang/AST/ExprCXX.h>
 #include <clang/AST/Mangle.h>
+#include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/AST/TemplateBase.h>
 #include <clang/Frontend/CompilerInstance.h>
 #include <llvm/ADT/STLExtras.h>
@@ -58,6 +59,38 @@ ClangPrinter::getLambdaClass() const {
     return std::nullopt;
 }
 
+const CXXMethodDecl *ClangPrinter::getExplicitObjectCallOperator() const {
+    auto md = dyn_cast_or_null<CXXMethodDecl>(getDecl());
+    return md && md->getParent()->isLambda() &&
+                   md->isExplicitObjectMemberFunction()
+               ? md
+               : nullptr;
+}
+
+// Whether [param] is the object parameter of a lambda with captures, and it has
+// no name, or the body declares its name again. cpp2v prints a capture as a
+// member of the parameter (see [printExplicitObjectCapture] in PrintExpr.cpp),
+// also where the other declaration hides the parameter. BRiCk finds a variable
+// by its name, so the parameter then needs a name that the program cannot use.
+// [localname.anon] is not sufficient if it has no name: the hidden variable of a
+// structured binding in the body can have the same one.
+static bool isHiddenLambdaObject(const FunctionDecl &fd,
+                                 const ParmVarDecl &param) {
+    auto md = dyn_cast<CXXMethodDecl>(&fd);
+    if (!md || !param.isExplicitObjectParameter() ||
+        !md->getParent()->isLambda() || md->getParent()->captures().empty())
+        return false;
+    if (!param.getIdentifier())
+        return true;
+    struct Finder : RecursiveASTVisitor<Finder> {
+        const IdentifierInfo *const name;
+        Finder(const IdentifierInfo *n) : name(n) {}
+        // Stop at the first declaration with this name.
+        bool VisitNamedDecl(NamedDecl *d) { return d->getIdentifier() != name; }
+    } finder{param.getIdentifier()};
+    return !finder.TraverseStmt(md->getBody());
+}
+
 fmt::Formatter &ClangPrinter::printParamName(CoqPrinter &print,
                                              const ParmVarDecl *decl) {
     if (trace(Trace::Name))
@@ -77,10 +110,14 @@ fmt::Formatter &ClangPrinter::printParamName(CoqPrinter &print,
             if (p == decl) {
                 if (decl->getIdentifier()) {
                     print.output() << "\"";
+                    if (isHiddenLambdaObject(*fd, *decl))
+                        print.output() << ".";
                     decl->printName(print.output().raw());
                     if (offset)
                         print.output() << "..." << offset;
                     return print.output() << "\"";
+                } else if (isHiddenLambdaObject(*fd, *decl)) {
+                    return print.output() << "\".object\"";
                 } else {
                     return print.output() << "(localname.anon " << i << ")";
                 }

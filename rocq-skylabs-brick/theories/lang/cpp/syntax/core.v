@@ -86,12 +86,18 @@ Module function_qualifiers.
      - <<r>> means <<&&>>
      - <<c>> means <<const>>
      - <<v>> means <<volatile>>
+
+     [Nthis] marks a function with an explicit object parameter (C++23), for
+     example <<int f(this C&, int)>>. Such a function has no qualifiers of its
+     own. The first parameter type in its name is the type of the object, so
+     [Nthis] keeps <<f(this C)>> and <<f(C)>> apart.
    *)
   Variant t : Set :=
   | N   | Nl   | Nr
   | Nc  | Ncl  | Ncr
   | Nv  | Nvl  | Nvr
-  | Ncv | Ncvl | Ncvr.
+  | Ncv | Ncvl | Ncvr
+  | Nthis.
 
   Definition is_const (a : t) :=
     match a with
@@ -104,10 +110,17 @@ Module function_qualifiers.
     | _ => false
     end.
 
+  (* [mk (is_const a) (is_volatile a) (vc_of a) = a], if [is_this a] is [false] *)
+  Definition is_this (a : t) : bool :=
+    match a with
+    | Nthis => true
+    | _ => false
+    end.
+
   (* we use [Prvalue] to represent no annotation *)
   Definition vc_of (a : t) : ValCat :=
     match a with
-    | N | Nc | Nv | Ncv => Prvalue
+    | N | Nc | Nv | Ncv | Nthis => Prvalue
     | Nl | Ncl | Nvl | Ncvl => Lvalue
     | Nr | Ncr | Nvr | Ncvr => Xvalue
     end.
@@ -128,6 +141,7 @@ Module function_qualifiers.
     | true  , true  , Xvalue => Ncvr
     end.
 
+  (* This is for the qualifiers: [Nthis] does not combine with others. *)
   Definition join (a b : t) : t :=
     mk (is_const a || is_const b) (is_volatile a || is_volatile b)
       match vc_of a , vc_of b with
@@ -155,6 +169,7 @@ Module function_qualifiers.
     | Ncv => 10
     | Ncvl => 11
     | Ncvr => 12
+    | Nthis => 13
     end%uint63.
 
   Definition compare (a b : t) : comparison :=
@@ -162,7 +177,7 @@ Module function_qualifiers.
 
   Definition to_type_qualifiers (f : t) : type_qualifiers :=
     match f with
-    | N | Nl | Nr => QM
+    | N | Nl | Nr | Nthis => QM
     | Nc | Ncl | Ncr => QC
     | Nv | Nvl | Nvr => QV
     | Ncv | Ncvl | Ncvr => QCV
@@ -227,6 +242,9 @@ return types?
 | Ndtor
 | Nop (_ : function_qualifiers.t) (_ : OverloadableOperator) (_ : list type)
 | Nop_conv (_ : function_qualifiers.t) (_ : type)
+  (* the type of the conversion, or for [function_qualifiers.Nthis] the function
+     type, with the type of the object: <<int(const C&)>> for
+     <<operator int(this const C&)>> *)
 | Nop_lit (_ : ident) (_ : list type)
 
 (** Unnamed things *)
