@@ -59,7 +59,7 @@
 <div class="paragraph"> </div>
 
 cpp2v prints <code>throw e</code> as <span class="inlinecode"><span class="id" title="constructor">Ethrow</span></span>, <code>throw;</code> as <span class="inlinecode"><span class="id" title="constructor">Erethrow</span></span>, and
-<code>try B catch ... H</code> as <span class="inlinecode"><span class="id" title="constructor">Stry</span></span> with a <span class="inlinecode"><span class="id" title="constructor">Hcatch</span></span> or <span class="inlinecode"><span class="id" title="var">Hcatch_all</span></span> for each
+<code>try B catch ... H</code> as <span class="inlinecode"><span class="id" title="constructor">Stry</span></span> with a <span class="inlinecode"><span class="id" title="constructor">Hcatch</span></span> or <span class="inlinecode"><span class="id" title="constructor">Hcatch_all</span></span> for each
 handler. It also prints the deallocation function that Clang selected for an
 exception in the initialization of a new-expression (<span class="inlinecode"><span class="id" title="constructor">Enew</span></span>), and three facts in the ABI
 record.
@@ -284,7 +284,7 @@ As above for a trivial copy constructor, which Clang's AST does not
 </div>
 
 <div class="doc">
-<code>catch (...)</code> is <span class="inlinecode"><span class="id" title="var">Hcatch_all</span></span>. 
+<code>catch (...)</code> is <span class="inlinecode"><span class="id" title="constructor">Hcatch_all</span></span>. 
 </div>
 <div class="code">
 <span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.exceptions.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.exceptions.html#source"><span class="id" title="definition">source</span></a> "catch_all(int)".<br/>

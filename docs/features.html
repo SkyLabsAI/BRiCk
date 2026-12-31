@@ -229,22 +229,27 @@ handlers: the logic assumes that the try-block does not throw.
 <td><p>Unsupported syntax</p></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p><code class="code highlight cpp docutils literal highlight-cpp"><span class="k">goto</span></code> into a nested statement, or forward past a
-declaration (even a vacuously initialized one)</p></td>
+<tr class="row-even"><td><p><code class="code highlight cpp docutils literal highlight-cpp"><span class="k">goto</span></code> into a statement with a declaration in its header, or past a
+declaration with an initializer</p></td>
 <td><p>No semantics</p></td>
-<td><p>These jumps are supported (<code class="docutils literal notranslate"><span class="pre">Kblock</span></code> in <code class="docutils literal notranslate"><span class="pre">logic/stmt.v</span></code>):</p>
+<td><p>These jumps are supported (<code class="docutils literal notranslate"><span class="pre">jump_to</span></code> in <code class="docutils literal notranslate"><span class="pre">logic/stmt.v</span></code>), from any
+statement of the function:</p>
 <ul class="simple">
-<li><p>a forward <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">goto</span></code> to a later statement of the same or an
-enclosing block, when it skips no declaration;</p></li>
-<li><p>a backward <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">goto</span></code> to a statement of the same or an enclosing
-block. The rule unrolls the block from the label
-(<code class="docutils literal notranslate"><span class="pre">wp_block_label_unroll</span></code>); <code class="docutils literal notranslate"><span class="pre">wp_block_label_inv</span></code> is the derived
-rule with an invariant.</p></li>
+<li><p>to a statement of an enclosing block, forward or backward;</p></li>
+<li><p>into a nested block, a branch of an <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">if</span></code>, the body of a loop or
+the body of a <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">switch</span></code> (<code class="docutils literal notranslate"><span class="pre">wp_enter</span></code>);</p></li>
+<li><p>past declarations of variables without an initializer, which are
+declared at the jump.</p></li>
 </ul>
+<p>The rule for a backward jump unrolls the block from the label.
+<code class="docutils literal notranslate"><span class="pre">wp_block_label_inv</span></code> and, for a label in a nested statement,
+<code class="docutils literal notranslate"><span class="pre">wp_block_goto_inner_inv</span></code> are the derived rules with an invariant.</p>
 <p>Other jumps reach the function boundary as <code class="docutils literal notranslate"><span class="pre">Goto</span> <span class="pre">l</span></code>, which is
-<code class="docutils literal notranslate"><span class="pre">False</span></code>. This includes a backward jump in a <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">switch</span></code> body to a
-label before the <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">case</span></code> that was entered.
-<a class="reference external" href="https://github.com/SkyLabsAI/BRiCk/issues/515">BRiCk#515</a></p>
+<code class="docutils literal notranslate"><span class="pre">False</span></code>. C++ permits some of them: a jump past a variable of a class
+type with a trivial default constructor (<code class="docutils literal notranslate"><span class="pre">cpp2v</span></code> prints an
+initializer), past a variable with static storage duration, and into
+a statement whose header declares a variable without an initializer.
+<a class="reference external" href="https://github.com/SkyLabsAI/BRiCk/issues/710">BRiCk#710</a></p>
 </td>
 </tr>
 <tr class="row-odd"><td><p><code class="code highlight cpp docutils literal highlight-cpp"><span class="k">if</span><span class="w"> </span><span class="k">consteval</span></code></p></td>

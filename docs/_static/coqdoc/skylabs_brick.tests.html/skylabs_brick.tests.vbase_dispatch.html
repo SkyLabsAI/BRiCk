@@ -53,7 +53,7 @@
 </div>
 
 <div class="doc">
-<a id="lab101"></a><h1 class="section">Virtual dispatch through a virtual base</h1>
+<a id="lab108"></a><h1 class="section">Virtual dispatch through a virtual base</h1>
 
 
 <div class="paragraph"> </div>
@@ -88,11 +88,11 @@
 </div>
 
 <div class="doc">
-In a complete <span class="inlinecode"><span class="id" title="var">G</span></span>, the overrider is <span class="inlinecode"><span class="id" title="var">L</span>::<span class="id" title="var">f</span></span>, in the <span class="inlinecode"><span class="id" title="var">L</span></span> subobject of <span class="inlinecode"><span class="id" title="var">G</span></span>,
+In a complete <span class="inlinecode"><span class="id" title="var">G</span></span>, the overrider is <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a>::<span class="id" title="var">f</span></span>, in the <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a></span> subobject of <span class="inlinecode"><span class="id" title="var">G</span></span>,
     which is not on the path. This refutes a dispatch that walks only the
     path (it would give <span class="inlinecode"><span class="id" title="var">VB</span>::<span class="id" title="var">f</span></span>): witness 1 of agent-docs/vbases-with-vtables.md.
-    <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.vbase_dispatch.html#resolve_G_f"><span class="id" title="lemma">resolve_G_f</span></a></span> below gives <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.with_args.this"><span class="id" title="variable">this</span></a></span> as <span class="inlinecode"><span class="id" title="var">pg</span></span> <span class="inlinecode">,,</span> <span class="inlinecode"><span class="id" title="definition">o_base</span></span> <span class="inlinecode"><span class="id" title="var">G</span></span> <span class="inlinecode"><span class="id" title="var">L</span></span>, the offset in <span class="inlinecode"><span class="id" title="var">G</span></span>,
-    not in a complete <span class="inlinecode"><span class="id" title="var">L</span></span> (witness 4). 
+    <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.vbase_dispatch.html#resolve_G_f"><span class="id" title="lemma">resolve_G_f</span></a></span> below gives <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.with_args.this"><span class="id" title="variable">this</span></a></span> as <span class="inlinecode"><span class="id" title="var">pg</span></span> <span class="inlinecode">,,</span> <span class="inlinecode"><span class="id" title="definition">o_base</span></span> <span class="inlinecode"><span class="id" title="var">G</span></span> <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a></span>, the offset in <span class="inlinecode"><span class="id" title="var">G</span></span>,
+    not in a complete <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a></span> (witness 4). 
 </div>
 <div class="code">
 <span class="id" title="keyword">Example</span> <a id="G_f" class="idref" href="#G_f"><span class="id" title="definition">G_f</span></a> : <a class="idref" href="skylabs_brick.tests.vbase_dispatch.html#vd"><span class="id" title="abbreviation">vd</span></a> <span class="id" title="notation">[</span>"G"<span class="id" title="notation">;</span> "VB"<span class="id" title="notation">]</span> "VB::f()" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
@@ -118,9 +118,9 @@ The naive results the witnesses refute do not hold.
 </div>
 
 <div class="doc">
-During the constructor or destructor of <span class="inlinecode"><span class="id" title="var">L</span></span> (as a base of <span class="inlinecode"><span class="id" title="var">G</span></span> or
-    complete), the <span class="inlinecode"><span class="id" title="var">L</span></span> object is the most-derived object: witnesses 2 and 3
-    (the identity transitions settle <span class="inlinecode"><span class="id" title="var">VB</span></span> to <span class="inlinecode">[&quot;<span class="id" title="var">L</span>&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">VB</span>&quot;]</span> at these points). 
+During the constructor or destructor of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a></span> (as a base of <span class="inlinecode"><span class="id" title="var">G</span></span> or
+    complete), the <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a></span> object is the most-derived object: witnesses 2 and 3
+    (the identity transitions settle <span class="inlinecode"><span class="id" title="var">VB</span></span> to <span class="inlinecode">[&quot;<a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a>&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">VB</span>&quot;]</span> at these points). 
 </div>
 <div class="code">
 <span class="id" title="keyword">Example</span> <a id="L_f" class="idref" href="#L_f"><span class="id" title="definition">L_f</span></a> : <a class="idref" href="skylabs_brick.tests.vbase_dispatch.html#vd"><span class="id" title="abbreviation">vd</span></a> <span class="id" title="notation">[</span>"L"<span class="id" title="notation">;</span> "VB"<span class="id" title="notation">]</span> "VB::f()" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
@@ -141,7 +141,7 @@ During the constructor of <span class="inlinecode"><a class="idref" href="skylab
 </div>
 
 <div class="doc">
-<span class="inlinecode"><span class="id" title="var">L</span>::<span class="id" title="var">f</span></span> and <span class="inlinecode"><span class="id" title="var">H</span>::<span class="id" title="var">f</span></span> both override <span class="inlinecode"><span class="id" title="var">VB</span>::<span class="id" title="var">f</span></span>; <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.with_args.K"><span class="id" title="variable">K</span></a>::<span class="id" title="var">f</span></span> is the unique final
+<span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a>::<span class="id" title="var">f</span></span> and <span class="inlinecode"><span class="id" title="var">H</span>::<span class="id" title="var">f</span></span> both override <span class="inlinecode"><span class="id" title="var">VB</span>::<span class="id" title="var">f</span></span>; <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.wp_notation.html#WpTestDefns.with_args.K"><span class="id" title="variable">K</span></a>::<span class="id" title="var">f</span></span> is the unique final
     overrider. 
 </div>
 <div class="code">
@@ -153,7 +153,7 @@ During the constructor of <span class="inlinecode"><a class="idref" href="skylab
 </div>
 
 <div class="doc">
-The overrider is in <span class="inlinecode"><span class="id" title="var">L</span></span>, a virtual base of <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#N"><span class="id" title="inductive">N</span></a></span>. 
+The overrider is in <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a></span>, a virtual base of <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#N"><span class="id" title="inductive">N</span></a></span>. 
 </div>
 <div class="code">
 <span class="id" title="keyword">Example</span> <a id="N_f" class="idref" href="#N_f"><span class="id" title="definition">N_f</span></a> : <a class="idref" href="skylabs_brick.tests.vbase_dispatch.html#vd"><span class="id" title="abbreviation">vd</span></a> <span class="id" title="notation">[</span>"N"<span class="id" title="notation">;</span> "VB"<span class="id" title="notation">]</span> "VB::f()" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
@@ -258,7 +258,7 @@ Only the first step of a path can go to a virtual base.
 
 <div class="doc">
 A virtual call of <span class="inlinecode"><span class="id" title="var">VB</span>::<span class="id" title="var">f</span></span> on the <span class="inlinecode"><span class="id" title="var">VB</span></span> subobject of a complete <span class="inlinecode"><span class="id" title="var">G</span></span> calls
-      <span class="inlinecode"><span class="id" title="var">L</span>::<span class="id" title="var">f</span></span> on the <span class="inlinecode"><span class="id" title="var">L</span></span> subobject. The client gives the location of the <span class="inlinecode"><span class="id" title="var">G</span></span>
+      <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a>::<span class="id" title="var">f</span></span> on the <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a></span> subobject. The client gives the location of the <span class="inlinecode"><span class="id" title="var">G</span></span>
       object with <span class="inlinecode"><span class="id" title="axiom">vbase_ptr</span></span>, and shows that it is the object with the path
       <span class="inlinecode">[&quot;<span class="id" title="var">G</span>&quot;]</span>. 
 </div>
@@ -310,7 +310,7 @@ A virtual call of <span class="inlinecode"><span class="id" title="var">VB</span
 </div>
 
 <div class="doc">
-<a id="lab102"></a><h1 class="section">Virtual calls through an implicit conversion to a virtual base</h1>
+<a id="lab109"></a><h1 class="section">Virtual calls through an implicit conversion to a virtual base</h1>
 
 
 <div class="paragraph"> </div>
@@ -415,7 +415,7 @@ A receiver whose token is unsettled (a built sibling of the object
 </div>
 
 <div class="doc">
-<a id="lab103"></a><h1 class="section">Pure final overriders (classes without virtual bases)</h1>
+<a id="lab110"></a><h1 class="section">Pure final overriders (classes without virtual bases)</h1>
 
 
 <div class="paragraph"> </div>
@@ -449,7 +449,7 @@ A receiver whose token is unsettled (a built sibling of the object
 </div>
 
 <div class="doc">
-<a id="lab104"></a><h1 class="section">Destructor calls on classes with virtual bases</h1>
+<a id="lab111"></a><h1 class="section">Destructor calls on classes with virtual bases</h1>
 
 
 <div class="paragraph"> </div>

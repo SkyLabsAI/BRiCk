@@ -1,0 +1,179 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.switch_labels</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.prelude.base</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.logic</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax.supported</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab87"></a><h1 class="section"><span class="inlinecode"><span class="id" title="tactic">case</span></span> and <span class="inlinecode"><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.option.html#default"><span class="id" title="abbreviation">default</span></a></span> after other labels and attributes</h1>
+
+
+<div class="paragraph"> </div>
+
+cpp2v prints the <span class="inlinecode"><span class="id" title="tactic">case</span></span> and <span class="inlinecode"><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.option.html#default"><span class="id" title="abbreviation">default</span></a></span> labels of a statement as items of the body
+of the <code>switch</code>, before the other labels and the attributes. Before, it printed
+a block around <code>case 0: int x;</code> in <code>L: case 0: int x;</code>. That block is not in
+the program, and it ends the scope of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.free_temps_remove_var.html#x"><span class="id" title="abbreviation">x</span></a></span>. The rule <span class="inlinecode"><span class="id" title="var">wp_switch</span></span> refused such a
+body. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">source</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">assignments</span> <span class="id" title="var">are</span> <span class="id" title="var">to</span> <span class="id" title="var">the</span> <span class="id" title="var">inner</span> [<span class="id" title="var">x</span>]. <span class="id" title="var">The</span> <span class="id" title="var">result</span> <span class="id" title="keyword">is</span> 1.<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">labeled</span>(<span class="id" title="var">int</span> <span class="id" title="var">e</span>) { <span class="id" title="var">int</span> <span class="id" title="var">x</span> = 1; <span class="id" title="var">switch</span> (<span class="id" title="var">e</span>) { <span class="id" title="var">L</span>: <span class="id" title="tactic">case</span> 0: <span class="id" title="var">int</span> <span class="id" title="var">x</span>; <span class="id" title="var">x</span> = 2; } <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">labeled_default</span>(<span class="id" title="var">int</span> <span class="id" title="var">e</span>) { <span class="id" title="var">int</span> <span class="id" title="var">x</span> = 1; <span class="id" title="var">switch</span> (<span class="id" title="var">e</span>) { <span class="id" title="var">L</span>: <span class="id" title="var">default</span>: <span class="id" title="var">int</span> <span class="id" title="var">x</span>; <span class="id" title="var">x</span> = 2; } <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">attributed</span>(<span class="id" title="var">int</span> <span class="id" title="var">e</span>) { <span class="id" title="var">int</span> <span class="id" title="var">x</span> = 1; <span class="id" title="var">switch</span> (<span class="id" title="var">e</span>) { [[<span class="id" title="var">likely</span>]] <span class="id" title="tactic">case</span> 0: <span class="id" title="var">int</span> <span class="id" title="var">x</span>; <span class="id" title="var">x</span> = 2; } <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">result</span> <span class="id" title="keyword">is</span> 1 <span class="id" title="var">also</span> <span class="id" title="var">here</span>, <span class="id" title="keyword">where</span> <span class="id" title="var">a</span> <span class="id" title="var">jump</span> <span class="id" title="var">goes</span> <span class="id" title="var">past</span> <span class="id" title="var">the</span> <span class="id" title="var">declaration</span>.<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">jump_past</span>() {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">x</span> = 1;<br/>
+&nbsp;&nbsp;<span class="id" title="var">goto</span> <span class="id" title="var">M</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">switch</span> (0) { <span class="id" title="var">L</span>: <span class="id" title="tactic">case</span> 0: <span class="id" title="var">int</span> <span class="id" title="var">x</span>; <span class="id" title="var">M</span>: <span class="id" title="var">x</span> = 2; }<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> <span class="id" title="var">x</span>;<br/>
+}<br/>
+<br/>
+// <span class="id" title="var">Chains</span> <span class="id" title="keyword">of</span> <span class="id" title="var">labels</span>. <span class="id" title="var">The</span> <span class="id" title="var">result</span> <span class="id" title="keyword">is</span> 13 <span class="id" title="keyword">for</span> 0, 12 <span class="id" title="keyword">for</span> 1 <span class="id" title="var">to</span> 3, 10 <span class="id" title="keyword">for</span> 4 <span class="id" title="var">and</span> 5, <span class="id" title="var">and</span> 7<br/>
+// <span class="id" title="keyword">for</span> <span class="id" title="var">another</span> [<span class="id" title="var">e</span>].<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">chain</span>(<span class="id" title="var">int</span> <span class="id" title="var">e</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">r</span> = 0;<br/>
+&nbsp;&nbsp;<span class="id" title="var">switch</span> (<span class="id" title="var">e</span>) {<br/>
+&nbsp;&nbsp;<span class="id" title="var">L</span>: <span class="id" title="var">M</span>: <span class="id" title="tactic">case</span> 0: <span class="id" title="var">r</span> += 1;<br/>
+&nbsp;&nbsp;<span class="id" title="tactic">case</span> 1: <span class="id" title="var">N</span>: <span class="id" title="tactic">case</span> 2 ... 3: <span class="id" title="var">r</span> += 2;<br/>
+&nbsp;&nbsp;[[<span class="id" title="var">likely</span>]] <span class="id" title="tactic">case</span> 4: <span class="id" title="var">O</span>: [[<span class="id" title="var">clang</span>::<span class="id" title="var">suppress</span>]] <span class="id" title="tactic">case</span> 5: <span class="id" title="var">r</span> += 10; <span class="id" title="var">break</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">P</span>: <span class="id" title="var">default</span>: <span class="id" title="var">r</span> = 7;<br/>
+&nbsp;&nbsp;}<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> <span class="id" title="var">r</span>;<br/>
+}<br/>
+<br/>
+// <span class="id" title="var">A</span> <span class="id" title="var">jump</span> <span class="id" title="var">back</span> <span class="id" title="var">to</span> <span class="id" title="var">a</span> <span class="id" title="var">label</span> <span class="id" title="keyword">before</span> [<span class="id" title="tactic">case</span>]. <span class="id" title="var">The</span> <span class="id" title="var">result</span> <span class="id" title="keyword">is</span> 3.<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">jump_back</span>() {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span> = 0;<br/>
+&nbsp;&nbsp;<span class="id" title="var">switch</span> (0) { <span class="id" title="var">L</span>: <span class="id" title="tactic">case</span> 0: ++<span class="id" title="var">n</span>; <span class="id" title="keyword">if</span> (<span class="id" title="var">n</span> &lt; 3) <span class="id" title="var">goto</span> <span class="id" title="var">L</span>; }<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> <span class="id" title="var">n</span>;<br/>
+}<br/>
+<br/>
+// <span class="id" title="var">A</span> <span class="id" title="var">body</span> <span class="id" title="var">that</span> <span class="id" title="keyword">is</span> <span class="id" title="var">not</span> <span class="id" title="var">a</span> <span class="id" title="var">compound</span> <span class="id" title="var">statement</span>.<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">no_block</span>(<span class="id" title="var">int</span> <span class="id" title="var">e</span>) { <span class="id" title="var">switch</span> (<span class="id" title="var">e</span>) <span class="id" title="var">L</span>: <span class="id" title="tactic">case</span> 0: <span class="id" title="keyword">return</span> 1; <span class="id" title="keyword">return</span> 0; }<br/>
+<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">block</span> <span class="id" title="tactic">in</span> <span class="id" title="var">the</span> [<span class="id" title="var">switch</span>] <span class="id" title="var">body</span> <span class="id" title="keyword">is</span> <span class="id" title="tactic">in</span> <span class="id" title="var">the</span> <span class="id" title="var">program</span>: <span class="id" title="var">the</span> [<span class="id" title="tactic">case</span>] <span class="id" title="var">label</span> <span class="id" title="keyword">is</span> <span class="id" title="var">not</span> <span class="id" title="var">an</span><br/>
+// <span class="id" title="var">item</span> <span class="id" title="keyword">of</span> <span class="id" title="var">the</span> <span class="id" title="var">body</span>, <span class="id" title="var">and</span> [<span class="id" title="var">wp_switch</span>] <span class="id" title="var">refuses</span> <span class="id" title="var">the</span> <span class="id" title="var">body</span>.<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">in_block</span>(<span class="id" title="var">int</span> <span class="id" title="var">e</span>) { <span class="id" title="var">switch</span> (<span class="id" title="var">e</span>) { <span class="id" title="var">L</span>: { <span class="id" title="tactic">case</span> 0: <span class="id" title="keyword">return</span> 1; } } <span class="id" title="keyword">return</span> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">in_if</span>(<span class="id" title="var">int</span> <span class="id" title="var">e</span>) { <span class="id" title="var">switch</span> (<span class="id" title="var">e</span>) { <span class="id" title="tactic">case</span> 0: <span class="id" title="keyword">if</span> (<span class="id" title="var">e</span>) <span class="id" title="var">L</span>: <span class="id" title="tactic">case</span> 1: <span class="id" title="keyword">return</span> 1; } <span class="id" title="keyword">return</span> 0; }<br/>
+}}.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The body of the first <code>switch</code> of the function <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_notation.html#TestTypeNotations.n"><span class="id" title="variable">n</span></a></span>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Definition</span> <a id="switch_body" class="idref" href="#switch_body"><span class="id" title="definition">switch_body</span></a> (<a id="n:1" class="idref" href="#n:1"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <span class="id" title="inductive">Stmt</span>) :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.switch_labels.html#n:1"><span class="id" title="variable">n</span></a> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Ofunction</span> <span class="id" title="var">f</span>) =&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">if</span> <span class="id" title="var">f</span>.(<span class="id" title="projection">f_body</span>) <span class="id" title="keyword">is</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Impl</span> (<span class="id" title="constructor">Sseq</span> <span class="id" title="var">ss</span>)) <span class="id" title="keyword">then</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.list_basics.html#list.head"><span class="id" title="abbreviation">head</span></a> (<a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#omap"><span class="id" title="definition">omap</span></a> (<span class="id" title="keyword">fun</span> <a id="s:2" class="idref" href="#s:2"><span class="id" title="binder">s</span></a> =&gt; <span class="id" title="keyword">if</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#s:2"><span class="id" title="variable">s</span></a> <span class="id" title="keyword">is</span> <span class="id" title="constructor">Sswitch</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> (<span class="id" title="constructor">Sseq</span> <span class="id" title="var">b</span>) <span class="id" title="keyword">then</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">b</span> <span class="id" title="keyword">else</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a>) <span class="id" title="var">ss</span>)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">else</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+What <span class="inlinecode"><span class="id" title="var">wp_switch</span></span> runs from each <span class="inlinecode"><span class="id" title="tactic">case</span></span> and <span class="inlinecode"><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.option.html#default"><span class="id" title="abbreviation">default</span></a></span>, if it accepts the
+    body. The last entry of a body without <span class="inlinecode"><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.option.html#default"><span class="id" title="abbreviation">default</span></a></span> is the empty block. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Definition</span> <a id="entries" class="idref" href="#entries"><span class="id" title="definition">entries</span></a> (<a id="n:4" class="idref" href="#n:4"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <span class="id" title="inductive">Stmt</span>)) :=<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> <a class="idref" href="skylabs_brick.tests.switch_labels.html#n:4"><span class="id" title="variable">n</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#1ec27ecb4da8da3d3cbd85a2394dc835"><span class="id" title="notation">≫=</span></a> <span class="id" title="keyword">fun</span> <a id="b:5" class="idref" href="#b:5"><span class="id" title="binder">b</span></a> =&gt;<br/>
+&nbsp;&nbsp;<span class="id" title="abbreviation">List.map</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#snd"><span class="id" title="definition">snd</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <span class="id" title="definition">wp_switch_block</span> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="definition">default_from_cases</span> (<span class="id" title="definition">get_cases</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#b:5"><span class="id" title="variable">b</span></a>))) <a class="idref" href="skylabs_brick.tests.switch_labels.html#b:5"><span class="id" title="variable">b</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "labeled(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "labeled_default(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "attributed(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "jump_past()".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "chain(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "jump_back()".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "no_block(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "in_block(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#switch_body"><span class="id" title="definition">switch_body</span></a> "in_if(int)".<br/>
+
+<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#entries"><span class="id" title="definition">entries</span></a> "labeled(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#entries"><span class="id" title="definition">entries</span></a> "attributed(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#entries"><span class="id" title="definition">entries</span></a> "in_block(int)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#entries"><span class="id" title="definition">entries</span></a> "in_if(int)".<br/>
+
+<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<span class="id" title="abbreviation">List.map</span> (<span class="id" title="keyword">fun</span> <a id="e:6" class="idref" href="#e:6"><span class="id" title="binder">e</span></a> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><span class="id" title="projection">supported.report.resolved</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#e:6"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="projection">supported.report.status</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#e:6"><span class="id" title="variable">e</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;(<span class="id" title="definition">supported.report.all</span> <a class="idref" href="skylabs_brick.tests.switch_labels.html#source"><span class="id" title="definition">source</span></a>).<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

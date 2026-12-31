@@ -51,7 +51,7 @@
 </div>
 
 <div class="doc">
-<a id="lab41"></a><h1 class="section">Link-time checks</h1>
+<a id="lab46"></a><h1 class="section">Link-time checks</h1>
 
 
 <div class="paragraph"> </div>
@@ -701,8 +701,8 @@ With the version attribute, the link names of <span class="inlinecode"><span cla
 
 <div class="doc">
 clang gives the label of a destructor to its deleting variant too, so
-    <code>delete p</code> does not call <span class="inlinecode"><span class="id" title="var">L</span>::<span class="id" title="library">operator</span></span> <span class="inlinecode"><span class="id" title="constructor">delete</span></span>. The copy constructor of
-    <span class="inlinecode"><span class="id" title="var">L</span></span> is not trivial and the unit does not use it. Without elaboration it
+    <code>delete p</code> does not call <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a>::<span class="id" title="library">operator</span></span> <span class="inlinecode"><span class="id" title="constructor">delete</span></span>. The copy constructor of
+    <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.goto_semantics.html#L"><span class="id" title="abbreviation">L</span></a></span> is not trivial and the unit does not use it. Without elaboration it
     has no body, so the check also reports it. 
 </div>
 <div class="code">
