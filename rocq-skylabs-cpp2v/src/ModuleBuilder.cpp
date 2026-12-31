@@ -456,6 +456,16 @@ public:
         return true;
     }
 
+    bool VisitCXXMethodDecl(CXXMethodDecl *decl) {
+        // The printed body of the static invoker of a lambda calls the call
+        // operator (see [printLambdaInvokerBody]). Clang's AST has an empty
+        // body, so nothing else reaches the specialization of the call
+        // operator of a generic lambda. An unsupported body calls nothing.
+        if (decl->isLambdaStaticInvoker() && !UnforwardableLambdaInvoker(*decl))
+            enqueue(LambdaInvokerCallOperator(*decl));
+        return true;
+    }
+
     bool VisitCXXDestructorDecl(CXXDestructorDecl *decl) {
         // The printed class names this function, also if the destructor is only
         // declared. Clang's AST has it only for a destructor with a definition.

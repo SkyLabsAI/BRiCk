@@ -1,0 +1,72 @@
+     = [("ref_callback()::@0::__invoke(int&)"%cpp_name,
+         Some
+           (Impl
+              (Sseq
+                 [Sexpr
+                    (Eandclean
+                       (Eoperator_call OOCall
+                          (operator_impl.MFunc
+                             "ref_callback()::@0::operator()(int&) const"%cpp_name
+                             Direct "void(int&)"%cpp_type)
+                          [Ecast (Cnoop "const ref_callback()::@0&")
+                             (Ematerialize_temp
+                                (Elambda "ref_callback()::@0" []) Lvalue);
+                           Evar "n" "int&"]))])));
+        ("class_callback()::@0::__invoke(S)"%cpp_name,
+         Some
+           (Impl
+              (Sunsupported
+                 "static invoker of a lambda: parameter type is not supported")));
+        ("value_callback()::@0::__invoke(int)"%cpp_name,
+         Some
+           (Impl
+              (Sseq
+                 [Sreturn
+                    (Some
+                       (Eandclean
+                          (Eoperator_call OOCall
+                             (operator_impl.MFunc
+                                "value_callback()::@0::operator()(int) const"%cpp_name
+                                Direct "int(int)"%cpp_type)
+                             [Ecast (Cnoop "const value_callback()::@0&")
+                                (Ematerialize_temp
+                                   (Elambda "value_callback()::@0" []) Lvalue);
+                              Ecast Cl2r (Evar "n" "int")])))])));
+        ("direct_and_class()::@0::__invoke<void(*)()>(void(*)(), S)"%cpp_name,
+         Some
+           (Impl
+              (Sunsupported
+                 "static invoker of a lambda: parameter type is not supported")));
+        ("generic_callback()::@0::__invoke<long>(long)"%cpp_name,
+         Some
+           (Impl
+              (Sseq
+                 [Sreturn
+                    (Some
+                       (Eandclean
+                          (Eoperator_call OOCall
+                             (operator_impl.MFunc
+                                "generic_callback()::@0::operator()<long>(long) const"%cpp_name
+                                Direct "int(long)"%cpp_type)
+                             [Ecast (Cnoop "const generic_callback()::@0&")
+                                (Ematerialize_temp
+                                   (Elambda "generic_callback()::@0" [])
+                                   Lvalue);
+                              Ecast Cl2r (Evar "n" "long")])))])));
+        ("generic_callback()::@0::__invoke<int>(int)"%cpp_name,
+         Some
+           (Impl
+              (Sseq
+                 [Sreturn
+                    (Some
+                       (Eandclean
+                          (Eoperator_call OOCall
+                             (operator_impl.MFunc
+                                "generic_callback()::@0::operator()<int>(int) const"%cpp_name
+                                Direct "int(int)"%cpp_type)
+                             [Ecast (Cnoop "const generic_callback()::@0&")
+                                (Ematerialize_temp
+                                   (Elambda "generic_callback()::@0" [])
+                                   Lvalue);
+                              Ecast Cl2r (Evar "n" "int")])))])))]
+     : list (obj_name * option FunctionBody)

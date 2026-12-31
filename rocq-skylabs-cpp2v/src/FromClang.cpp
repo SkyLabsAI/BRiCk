@@ -8,6 +8,7 @@
  * license information. SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  */
 #include "FromClang.hpp"
+#include "ClangPrinter.hpp"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/Version.inc"
@@ -240,4 +241,60 @@ VirtualDestructorDeallocation(const CXXDestructorDecl &dtor) {
     if (it == virtual_dtor_delete.end())
         return std::nullopt;
     return it->second;
+}
+
+const CXXMethodDecl *LambdaInvokerCallOperator(const CXXMethodDecl &invoker) {
+    const CXXRecordDecl *lambda = invoker.getParent();
+    const CXXMethodDecl *callop = lambda->getLambdaCallOperator();
+    if (!callop || !lambda->isGenericLambda())
+        return callop;
+    auto args = invoker.getTemplateSpecializationArgs();
+    auto templ = callop->getDescribedFunctionTemplate();
+    if (!args || !templ)
+        return nullptr;
+    void *pos = nullptr;
+    return dyn_cast_or_null<CXXMethodDecl>(
+        templ->findSpecialization(args->asArray(), pos));
+}
+
+/// Whether the forwarding body of a static invoker can pass on (or return) a
+/// value of type [ty] with the existing AST: a reference, which the call
+/// binds again, or a scalar, which the call reads. A parameter of class type
+/// is not copied by the invoker, and BRiCk has no expression for that.
+/// A type that mentions a realigned typedef needs the conversions of
+/// [ClangPrinter::printExprAt]; it is not supported here. An rvalue reference
+/// to a function is not supported: <<static_cast<F&&>(f)>> is an lvalue
+/// (<https://eel.is/c++draft/expr.static.cast#1>), and the type checker of
+/// BRiCk does not have this case.
+static bool forwardableType(const ASTContext &ctxt, QualType ty) {
+    if (ty.isNull() or ty->isDependentType() or ty->isUndeducedType() or
+        ty->isVariablyModifiedType() or
+        realignedDiffer(ctxt, ty, ty.getCanonicalType(), false))
+        return false;
+    if (ty->isReferenceType())
+        return ty->isLValueReferenceType() or
+               not ty->getPointeeType()->isFunctionType();
+    return not ty.isVolatileQualified() and
+           (ty->isIntegralOrEnumerationType() or ty->isRealFloatingType() or
+            ty->isPointerType() or ty->isMemberPointerType() or
+            ty->isNullPtrType());
+}
+
+const char *UnforwardableLambdaInvoker(const CXXMethodDecl &decl) {
+    auto &ctxt = decl.getASTContext();
+    auto callop = LambdaInvokerCallOperator(decl);
+    if (decl.isDependentContext())
+        return "in a template";
+    if (not callop or callop->isStatic() or callop->isDependentContext() or
+        callop->param_size() != decl.param_size())
+        return "no matching function call operator";
+    if (decl.isVariadic())
+        return "variadic";
+    auto ret = decl.getReturnType();
+    if (not ret->isVoidType() and not forwardableType(ctxt, ret))
+        return "return type is not supported";
+    for (auto param : decl.parameters())
+        if (not forwardableType(ctxt, param->getType()))
+            return "parameter type is not supported";
+    return nullptr;
 }

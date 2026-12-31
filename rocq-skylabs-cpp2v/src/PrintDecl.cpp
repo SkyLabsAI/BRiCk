@@ -1581,6 +1581,108 @@ static bool hasTwin(const CXXMethodDecl &decl) {
     return false;
 }
 
+/// The body of the static invoker [decl] of a lambda without captures.
+///
+/// The conversion of the closure to a function pointer returns a pointer
+/// to the invoker, which "has the same effect as invoking the closure
+/// type's function call operator on a default-constructed instance of the
+/// closure type" (<https://eel.is/c++draft/expr.prim.lambda.closure#11>).
+/// Clang's AST has an empty block as the body of the invoker (a dummy from
+/// [Sema::DefineImplicitLambdaToFunctionPointerConversion]); code
+/// generation emits the call. An empty body in the BRiCk AST would say that
+/// a call through the function pointer does nothing, or, if the invoker has
+/// a result, that the function ends without a <<return>>.
+///
+/// cpp2v prints the call, as it prints <<[](int n) { ... }(x)>> (see
+/// [PrintExpr::VisitCXXOperatorCallExpr]): the object is an [Elambda]
+/// without captures, and each parameter of the invoker is an argument. If
+/// it cannot forward a parameter or the result (see
+/// [UnforwardableLambdaInvoker]), the body is [Sunsupported].
+static fmt::Formatter &printLambdaInvokerBody(CoqPrinter &print,
+                                              const CXXMethodDecl &decl,
+                                              ClangPrinter &cprint) {
+    auto loc = loc::of(decl);
+    auto callop = LambdaInvokerCallOperator(decl);
+    if (auto why = UnforwardableLambdaInvoker(decl)) {
+        auto msg = std::string("static invoker of a lambda: ") + why;
+        unsupported(cprint, loc, msg);
+        guard::ctor _(print, "Sunsupported", false);
+        return print.str(msg);
+    }
+    guard::ctor seq(print, "Sseq");
+    guard::list stmts(print);
+    {
+        guard::ctor stmt(print, decl.getReturnType()->isVoidType()
+                                    ? "Sexpr"
+                                    : "Sreturn_val");
+        guard::ctor clean(print, "Eandclean");
+        guard::ctor call(print, "Eoperator_member_call");
+        cprint.printOverloadableOperator(print, OO_Call, loc) << fmt::nbsp;
+        cprint.printName(print, *callop) << fmt::nbsp;
+        print.output() << "Direct" << fmt::nbsp;
+        cprint.printQualType(print, callop->getType(), loc::of(callop))
+            << fmt::nbsp;
+        guard::list args(print);
+        {
+            // The object: a closure without captures. The call operator is
+            // const unless the lambda is mutable.
+            auto obj = callop->getThisType()->getPointeeType();
+            const bool cast = obj.hasLocalQualifiers();
+            if (cast) {
+                print.ctor("Ecast");
+                {
+                    guard::ctor noop(print, "Cnoop", false);
+                    guard::ctor ref(print, "Tref", false);
+                    cprint.printQualType(print, obj, loc);
+                }
+                print.output() << fmt::nbsp;
+            }
+            {
+                guard::ctor temp(print, "Ematerialize_temp");
+                {
+                    guard::ctor lambda(print, "Elambda", false);
+                    cprint.printName(print, *decl.getParent()) << fmt::nbsp;
+                    print.output() << "nil";
+                }
+                print.output() << fmt::nbsp << "Lvalue";
+            }
+            if (cast)
+                print.end_ctor();
+        }
+        print.cons();
+        for (auto param : decl.parameters()) {
+            auto ty = param->getType();
+            auto var = [&]() {
+                guard::ctor _(print, "Evar", false);
+                cprint.printParamName(print, param) << fmt::nbsp;
+                cprint.printQualType(print, ty, loc::of(param));
+            };
+            if (ty->isLValueReferenceType()) {
+                var();
+            } else if (ty->isRValueReferenceType()) {
+                // As <<static_cast<T&&>(param)>>.
+                guard::ctor _(print, "Estatic_cast", false);
+                {
+                    guard::ctor noop(print, "Cnoop", false);
+                    guard::ctor ref(print, "Trv_ref", false);
+                    cprint.printQualType(print, ty->getPointeeType(),
+                                         loc::of(param));
+                }
+                print.output() << fmt::nbsp;
+                cprint.printQualType(print, ty, loc::of(param)) << fmt::nbsp;
+                var();
+            } else {
+                guard::ctor _(print, "Ecast", false);
+                print.output() << "Cl2r" << fmt::nbsp;
+                var();
+            }
+            print.cons();
+        }
+    }
+    print.cons();
+    return print.output();
+}
+
 static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
                                    ClangPrinter &cprint, const ASTContext &) {
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
@@ -1606,6 +1708,11 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
     } else if (auto body = decl.getBody()) {
         guard::some some(print);
         guard::ctor _(print, orDefaultBodyCtorName(decl));
+        // An invoker with a parameter of a variably modified type is
+        // unsupported in [printFunctionBody], as each implicit function.
+        if (decl.isLambdaStaticInvoker() and
+            ClangPrinter::paramVlaBounds(decl).empty())
+            return printLambdaInvokerBody(print, decl, cprint);
         return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
         return printUndefinedDefault(print, decl);
