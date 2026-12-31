@@ -3888,6 +3888,20 @@ public:
         print.end_ctor();
     }
 
+    // The operands are not evaluated
+    // (https://eel.is/c++draft/expr.prim.req#general-2).
+    void VisitRequiresExpr(const RequiresExpr *expr) {
+        if (expr->isInstantiationDependent()) {
+            print.ctor("Eunsupported");
+            print.str("dependent requires-expression");
+            done(expr);
+        } else {
+            print.ctor("Ebool");
+            print.boolean(expr->isSatisfied());
+            print.end_ctor();
+        }
+    }
+
     void VisitCXXScalarValueInitExpr(const CXXScalarValueInitExpr *expr) {
         print.ctor("Eimplicit_init");
         cprint.printValueQualType(print, expr->getType(), loc::of(expr));
