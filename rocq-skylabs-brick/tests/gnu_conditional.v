@@ -35,6 +35,9 @@ int in_logical(int a) { return a ?: (g() && g()) || g(); }
 
 // The same for a default member initializer.
 void shared_default_member_init() { S s[2] = {{}, {}}; }
+
+// The last operand is a <<throw;>>.
+int rethrow() { try { return f(); } catch (int) { return f() ?: throw; } }
 }}.
 
 Definition body (n : name) : option Stmt :=
@@ -50,3 +53,4 @@ Eval vm_compute in body "shared_default_argument()".
 Eval vm_compute in body "in_comma(int)".
 Eval vm_compute in body "in_logical(int)".
 Eval vm_compute in body "shared_default_member_init()".
+Eval vm_compute in body "rethrow()".

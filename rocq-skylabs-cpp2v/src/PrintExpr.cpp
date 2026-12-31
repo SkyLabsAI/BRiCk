@@ -1283,7 +1283,8 @@ public:
     void VisitCXXThrowExpr(const CXXThrowExpr *expr) {
         auto sub = expr->getSubExpr();
         if (!sub) {
-            print.output() << "Erethrow";
+            // The space separates it from the next argument of a constructor.
+            print.output() << "Erethrow" << fmt::nbsp;
             return;
         }
         guard::ctor _(print, "Ethrow", false);

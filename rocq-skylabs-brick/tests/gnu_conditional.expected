@@ -171,3 +171,20 @@
                            None "S"]
                         None "S[2]"))]])
      : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Sreturn
+                     (Some
+                        (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()")) []))])
+               [Hcatch None "int"%cpp_type None
+                  (Sseq
+                     [Sreturn
+                        (Some
+                           (Eif2 0
+                              (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                 [])
+                              (Ecast Cint2bool (Eopaque_ref 0 "int"))
+                              (Eopaque_ref 0 "int") Erethrow "int"))])]])
+     : option Stmt
