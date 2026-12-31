@@ -13,6 +13,7 @@ Require Import skylabs.prelude.addr.
 Require Import skylabs.prelude.option.
 Require Import skylabs.prelude.avl.
 Require Import skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.syntax.countable.
 Require Import skylabs.lang.cpp.semantics.types.
 Require Import skylabs.lang.cpp.semantics.genv.
 Require Import skylabs.lang.cpp.semantics.alloc_id.
@@ -41,6 +42,8 @@ Module canonical_tu.
   }.
   #[global] Instance translation_unit_canon_eq_dec : EqDecision translation_unit_canon.
   Proof. solve_decision. Qed.
+  #[global] Instance translation_unit_canon_countable : Countable translation_unit_canon.
+  Proof. codec.solve_countable. Defined.
 
   #[global] Instance symbol_canon_lookup : Lookup obj_name ObjValue translation_unit_canon :=
     fun k m => snd <$> find (fun kv => bool_decide (k = kv.1)) m.(symbols).
@@ -109,16 +112,26 @@ This is a really bad model and it'd fail a bunch of sanity checks.
 See comments around [global_ptr] in [simple_pointers.v].
 *)
 
-Definition global_ptr_encode_vaddr (o : obj_name) : vaddr.
-Proof. (*  exact (Npos (encode o)). *) Admitted. (* Countable *)
+(** The code of the name, times 4096: the address is aligned for each type
+    with an alignment of at most 4096. Sealed: the proofs about the models
+    use only that the address is injective and not null. *)
+#[local] Definition global_ptr_encode_vaddr_aux :
+  seal (fun o : obj_name => (4096 * Npos (encode o))%N).
+Proof. by eexists. Qed.
+Definition global_ptr_encode_vaddr : obj_name -> vaddr := global_ptr_encode_vaddr_aux.(unseal).
+#[local] Lemma global_ptr_encode_vaddr_unseal o : global_ptr_encode_vaddr o = (4096 * Npos (encode o))%N.
+Proof. by rewrite /global_ptr_encode_vaddr seal_eq. Qed.
 Definition global_ptr_encode_aid (o : obj_name) : alloc_id := MkAllocId (global_ptr_encode_vaddr o).
 
 #[global] Instance global_ptr_encode_vaddr_inj : Inj (=) (=) global_ptr_encode_vaddr.
-Proof. (* exact _. *) Admitted. (* countable obj_name *)
+Proof.
+  intros ??. rewrite !global_ptr_encode_vaddr_unseal.
+  by intros [= ?%(inj encode)]%N.mul_cancel_l.
+Qed.
 #[global] Instance global_ptr_encode_aid_inj : Inj (=) (=) global_ptr_encode_aid := _.
 
 Lemma global_ptr_encode_vaddr_nonnull o va : va = global_ptr_encode_vaddr o -> va <> 0%N.
-Proof. (* by move->. Qed. *) Admitted. (* ?? *)
+Proof. move->. rewrite global_ptr_encode_vaddr_unseal. lia. Qed.
 
 Lemma global_ptr_encode_aid_nonnull o aid : aid = global_ptr_encode_aid o -> aid <> null_alloc_id.
 Proof.
@@ -128,12 +141,10 @@ Proof.
 Qed.
 
 (*
-A slightly better model might be something like the following, but we don't
-bother defining this [Countable] instance. And this is not a great model
-anyway. *)
+A slightly better model might be something like the following. But this is not
+a great model anyway. *)
 
 (*
-Declare Instance ObjValue_countable: Countable ObjValue.
 Definition global_ptr (tu : translation_unit) (o : obj_name) : ptr :=
   let obj : option ObjValue := tu !! o in
   let p := Npos (encode obj) in (mkptr p p).

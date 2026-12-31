@@ -22,6 +22,7 @@ Require Import skylabs.prelude.option.
 Require Import skylabs.prelude.numbers.
 
 Require Import skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.syntax.countable.
 Require Import skylabs.lang.cpp.semantics.sub_module.
 Require Import skylabs.lang.cpp.semantics.ptrs.
 Require Import skylabs.lang.cpp.model.simple_pointers_utils.
@@ -42,7 +43,8 @@ Module PTRS_IMPL <: PTRS_INTF.
   | o_invalid_.
   #[local] Instance raw_offset_seg_eq_dec : EqDecision raw_offset_seg.
   Proof. solve_decision. Defined.
-  #[global] Declare Instance raw_offset_seg_countable : Countable raw_offset_seg.
+  #[global] Instance raw_offset_seg_countable : Countable raw_offset_seg.
+  Proof. codec.solve_countable. Defined.
 
   Definition offset_seg : Set := raw_offset_seg * Z.
   #[local] Instance offset_seg_eq_dec : EqDecision offset_seg := _.
@@ -678,7 +680,8 @@ Module PTRS_IMPL <: PTRS_INTF.
 
   #[local] Instance root_ptr_eq_dec : EqDecision root_ptr.
   Proof. solve_decision. Defined.
-  #[global] Declare Instance root_ptr_countable : Countable root_ptr.
+  #[global] Instance root_ptr_countable : Countable root_ptr.
+  Proof. codec.solve_countable. Defined.
   #[global] Instance global_ptr__inj : Inj2 (=) (=) (=) global_ptr_.
   Proof. by intros ???? [=]. Qed.
 
