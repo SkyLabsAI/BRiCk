@@ -187,8 +187,18 @@ Proof. destruct HA as [<-]. exact: eval_minus_int. Qed.
 (** If the operand is a NaN, the bits of the result are not specified. This axiom
     gives one NaN; [wp_operand_unop] adds the other ones with [float_result]. *)
 Axiom eval_minus_float : forall f a,
+    abi.fp_compares (genv_abi σ) = true ->
     eval_unop Uminus (Tfloat_ f) (Tfloat_ f)
       (Vfloat f a) (Vfloat f (float_value.opp a)).
+Lemma eval_minus_float_abi {info} {HA : GenvAbi σ info} : forall f a,
+    abi.fp_compares info = true ->
+    eval_unop Uminus (Tfloat_ f) (Tfloat_ f)
+      (Vfloat f a) (Vfloat f (float_value.opp a)).
+Proof. destruct HA as [<-]. exact: eval_minus_float. Qed.
+Axiom eval_plus_float_open : forall f,
+    eval_unop Uplus (Tfloat_ f) (Tfloat_ f) (Vfloat_open f) (Vfloat_open f).
+Axiom eval_minus_float_open : forall f,
+    eval_unop Uminus (Tfloat_ f) (Tfloat_ f) (Vfloat_open f) (Vfloat_open f).
 
 (** * Binary Operators *)
 
@@ -232,21 +242,49 @@ Proof. destruct HA as [<-]. exact: eval_mul. Qed.
     <https://eel.is/c++draft/expr.mul#1>). The arithmetic operations are
     implemented by [float_value] using Flocq's binary IEEE operators.
 
+    The ABI says if the compiler rounds the result of each operation
+    ([abi.fp_arith]).
+
     If the result is a NaN, its bits are not specified. These axioms give one
     NaN; the rules that use them ([wp_operand_binop], [wp_lval_bop_assign]) add
     the other ones with [float_result].
  *)
-Let eval_float_op (bo : BinOp)
+Let eval_float_op (info : abi.t) (bo : BinOp)
     (o : forall f, float_type.car f -> float_type.car f -> float_type.car f) : Prop :=
   forall f (a b : float_type.car f),
     let c := o f a b in
+    abi.fp_arith info bo f = abi.Fp_rounded ->
     eval_binop_pure bo (Tfloat_ f) (Tfloat_ f) (Tfloat_ f)
       (Vfloat f a) (Vfloat f b) (Vfloat f c).
 
-Axiom eval_float_add : Hnf (eval_float_op Badd (@float_value.add)).
-Axiom eval_float_sub : Hnf (eval_float_op Bsub (@float_value.sub)).
-Axiom eval_float_mul : Hnf (eval_float_op Bmul (@float_value.mul)).
-Axiom eval_float_div : Hnf (eval_float_op Bdiv (@float_value.div)).
+Axiom eval_float_add : Hnf (eval_float_op (genv_abi σ) Badd (@float_value.add)).
+Axiom eval_float_sub : Hnf (eval_float_op (genv_abi σ) Bsub (@float_value.sub)).
+Axiom eval_float_mul : Hnf (eval_float_op (genv_abi σ) Bmul (@float_value.mul)).
+Axiom eval_float_div : Hnf (eval_float_op (genv_abi σ) Bdiv (@float_value.div)).
+
+(** [eval_float_add_abi] and the others are the axioms [eval_float_add], ... with
+    the ABI from [GenvAbi]. *)
+Lemma eval_float_add_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_op info Badd (@float_value.add)).
+Proof. destruct HA as [<-]. exact: eval_float_add. Qed.
+Lemma eval_float_sub_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_op info Bsub (@float_value.sub)).
+Proof. destruct HA as [<-]. exact: eval_float_sub. Qed.
+Lemma eval_float_mul_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_op info Bmul (@float_value.mul)).
+Proof. destruct HA as [<-]. exact: eval_float_mul. Qed.
+Lemma eval_float_div_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_op info Bdiv (@float_value.div)).
+Proof. destruct HA as [<-]. exact: eval_float_div. Qed.
+
+(** An operation gives [Vfloat_open] if the compiler can round it in more than
+    one way ([abi.fp_arith]), or if an operand is [Vfloat_open]. *)
+Axiom eval_float_open : forall bo f v1 v2,
+    match bo with Badd | Bsub | Bmul | Bdiv => True | _ => False end ->
+    has_type_prop v1 (Tfloat_ f) ->
+    has_type_prop v2 (Tfloat_ f) ->
+    match abi.fp_arith (genv_abi σ) bo f with
+    | abi.Fp_open => True
+    | abi.Fp_rounded => v1 = Vfloat_open f \/ v2 = Vfloat_open f
+    | abi.Fp_no_rule => False
+    end ->
+    eval_binop_pure bo (Tfloat_ f) (Tfloat_ f) (Tfloat_ f) v1 v2 (Vfloat_open f).
 
 (* The binary operator / divides the first operand by the second, after usual
    arithmetic conversions.
@@ -485,19 +523,33 @@ Arguments eval_ge _ {_}.
     [float_value.value_compare]
     reports unordered operands as [None], which gives exactly that behavior.
  *)
-#[local] Definition eval_float_rel_op
+#[local] Definition eval_float_rel_op (info : abi.t)
     (o : forall f, float_type.car f -> float_type.car f -> bool) (bo : BinOp) : Prop :=
   forall f ty' (av bv : float_type.car f),
+    abi.fp_compares info = true ->
     relop_result_type ty' ->
     eval_binop_pure bo (Tfloat_ f) (Tfloat_ f) ty'
       (Vfloat f av) (Vfloat f bv) (Vbool (o f av bv)).
 
-Axiom eval_float_eq  : Hnf (eval_float_rel_op (@float_value.eqb) Beq).
-Axiom eval_float_neq : Hnf (eval_float_rel_op (@float_value.neqb) Bneq).
-Axiom eval_float_lt  : Hnf (eval_float_rel_op (@float_value.ltb) Blt).
-Axiom eval_float_gt  : Hnf (eval_float_rel_op (@float_value.gtb) Bgt).
-Axiom eval_float_le  : Hnf (eval_float_rel_op (@float_value.leb) Ble).
-Axiom eval_float_ge  : Hnf (eval_float_rel_op (@float_value.geb) Bge).
+Axiom eval_float_eq  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.eqb) Beq).
+Axiom eval_float_neq : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.neqb) Bneq).
+Axiom eval_float_lt  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.ltb) Blt).
+Axiom eval_float_gt  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.gtb) Bgt).
+Axiom eval_float_le  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.leb) Ble).
+Axiom eval_float_ge  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.geb) Bge).
+
+Lemma eval_float_eq_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.eqb) Beq).
+Proof. destruct HA as [<-]. exact: eval_float_eq. Qed.
+Lemma eval_float_neq_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.neqb) Bneq).
+Proof. destruct HA as [<-]. exact: eval_float_neq. Qed.
+Lemma eval_float_lt_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.ltb) Blt).
+Proof. destruct HA as [<-]. exact: eval_float_lt. Qed.
+Lemma eval_float_gt_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.gtb) Bgt).
+Proof. destruct HA as [<-]. exact: eval_float_gt. Qed.
+Lemma eval_float_le_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.leb) Ble).
+Proof. destruct HA as [<-]. exact: eval_float_le. Qed.
+Lemma eval_float_ge_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.geb) Bge).
+Proof. destruct HA as [<-]. exact: eval_float_ge. Qed.
 
 (* Special cases for <decltype(nullptr)> because they are not generally comparable *)
 Axiom eval_eq_nullptr :

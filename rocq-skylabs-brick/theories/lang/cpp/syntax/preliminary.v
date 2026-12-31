@@ -356,6 +356,22 @@ NES.Begin abi.
     | Long64 => Evaluate (8 * long_bytesN Long64)
     end.
 
+  (** How the compiler can compute floating-point expressions. *)
+  Variant fp_mode_t : Set :=
+  | Fp_strict
+    (* ^ Each operation rounds its result to its type
+       (<<-ffp-contract=off>>). *)
+  | Fp_contract
+    (* ^ The compiler can compute a multiplication and an addition or a
+       subtraction with one rounding (contraction). This is the default of
+       Clang (<<-ffp-contract=on>>) and of GCC (<<-ffp-contract=fast>>). GCC
+       also does it if the two operations are in different statements. *)
+  | Fp_relaxed.
+    (* ^ <<-ffast-math>>, or one of the options that it contains and that
+       change values, or another evaluation format
+       (<<-ffp-eval-method=double>>). *)
+  #[only(inhabited,eq_dec)] derive fp_mode_t.
+
   Record t : Set := mkT
   { long_size : long_bits
     (* ^ the size of [long] *)
@@ -413,6 +429,11 @@ NES.Begin abi.
        Microsoft ABI: there, the function that throws has the exception
        object in its frame, with the alignment of its type. No rule of the
        program logic uses this field. *)
+  ; fp_mode : fp_mode_t
+  ; float16_excess : bool
+    (* ^ whether a compiler can compute <<_Float16>> expressions with the
+       precision of <<float>>: [true] if the target has no arithmetic
+       instructions for this type. *)
   }.
   #[only(lens,eq_dec)] derive t.
 NES.End abi.

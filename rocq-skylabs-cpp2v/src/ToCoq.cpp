@@ -16,8 +16,10 @@
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclTemplate.h"
+#include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/AddressSpaces.h"
+#include "clang/Basic/CodeGenOptions.h"
 #include "clang/Basic/FileManager.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Basic/Version.inc"
@@ -276,9 +278,163 @@ static void checkTargetLayout(const clang::ASTContext &ctxt) {
     }
 }
 
+// Finds how the compiler can round the floating-point operations of the
+// translation unit ([abi.fp_mode_t]). Pragmas can change the options for a part
+// of the unit, for example [#pragma clang fp contract(fast)] in a header. The
+// result is the least strict mode of all operations: an inline function can be
+// in several units, and the linker keeps one of its versions.
+class FPModeFinder : public clang::RecursiveASTVisitor<FPModeFinder> {
+  public:
+    enum Mode { Strict, Contract, Relaxed };
+
+    static FPModeFinder find(const clang::ASTContext &ctxt) {
+        FPModeFinder finder(ctxt.getLangOpts());
+        finder.add(clang::FPOptions(ctxt.getLangOpts()));
+        // [FPOptions] does not get this option from [LangOptions].
+        const auto eval = ctxt.getLangOpts().getFPEvalMethod();
+        if (eval == clang::LangOptions::FEM_Double ||
+            eval == clang::LangOptions::FEM_Extended)
+            finder.add(Relaxed);
+        finder.TraverseDecl(ctxt.getTranslationUnitDecl());
+        return finder;
+    }
+
+    Mode mode() const {
+        return mode_;
+    }
+    // Whether an attribute can remove instructions from the target for one
+    // function, for example [target("no-avx512fp16")].
+    bool removesTargetFeatures() const {
+        return removes_features_;
+    }
+
+    bool shouldVisitTemplateInstantiations() const {
+        return true;
+    }
+    bool shouldVisitImplicitCode() const {
+        return true;
+    }
+
+    // Clang uses contraction in functions with the attribute [optnone], also
+    // with -ffp-contract=off (llvm/llvm-project#241270).
+    bool VisitFunctionDecl(clang::FunctionDecl *fn) {
+        if (fn->hasAttr<clang::OptimizeNoneAttr>())
+            add(Contract);
+        for (const auto *attr : fn->specific_attrs<clang::TargetAttr>()) {
+            const auto features = attr->getFeaturesStr();
+            if (features.contains("no") || features.contains("arch=") ||
+                features.contains("cpu="))
+                removes_features_ = true;
+        }
+        if (fn->hasAttr<clang::TargetClonesAttr>() ||
+            fn->hasAttr<clang::TargetVersionAttr>())
+            removes_features_ = true;
+        return true;
+    }
+    bool VisitBinaryOperator(clang::BinaryOperator *e) {
+        if (e->getLHS()->getType()->isFloatingType() ||
+            e->getRHS()->getType()->isFloatingType())
+            add(e->getFPFeaturesInEffect(lang_));
+        return true;
+    }
+    bool VisitUnaryOperator(clang::UnaryOperator *e) {
+        if (e->getSubExpr()->getType()->isFloatingType())
+            add(e->getFPFeaturesInEffect(lang_));
+        return true;
+    }
+    bool VisitCastExpr(clang::CastExpr *e) {
+        if (e->getType()->isFloatingType() ||
+            e->getSubExpr()->getType()->isFloatingType())
+            add(e->getFPFeaturesInEffect(lang_));
+        return true;
+    }
+    bool VisitCallExpr(clang::CallExpr *e) {
+        if (e->getType()->isFloatingType())
+            add(e->getFPFeaturesInEffect(lang_));
+        return true;
+    }
+
+  private:
+    explicit FPModeFinder(const clang::LangOptions &lang) : lang_(lang) {}
+
+    void add(Mode mode) {
+        mode_ = std::max(mode_, mode);
+    }
+    void add(clang::FPOptions options) {
+        // For example [#pragma STDC FENV_ROUND FE_UPWARD].
+        const auto rounding = options.getRoundingMode();
+        if (rounding != llvm::RoundingMode::NearestTiesToEven &&
+            rounding != llvm::RoundingMode::Dynamic) {
+            logging::fatal() << "cpp2v does not support floating-point rounding "
+                                "modes other than round-to-nearest\n";
+            logging::die();
+        }
+        if (options.getAllowFPReassociate() || options.getNoHonorNaNs() ||
+            options.getNoHonorInfs() || options.getNoSignedZero() ||
+            options.getAllowReciprocal() || options.getAllowApproxFunc() ||
+            options.getFPEvalMethod() == clang::LangOptions::FEM_Double ||
+            options.getFPEvalMethod() == clang::LangOptions::FEM_Extended)
+            add(Relaxed);
+        else if (options.getFPContractMode() != clang::LangOptions::FPM_Off)
+            add(Contract);
+    }
+
+    const clang::LangOptions &lang_;
+    Mode mode_{Strict};
+    bool removes_features_{false};
+};
+
+static const char *toCoqFPMode(FPModeFinder::Mode mode) {
+    switch (mode) {
+    case FPModeFinder::Strict:
+        return "abi.Fp_strict";
+    case FPModeFinder::Contract:
+        return "abi.Fp_contract";
+    case FPModeFinder::Relaxed:
+        return "abi.Fp_relaxed";
+    }
+    logging::fatal() << "Unknown floating-point mode\n";
+    logging::die();
+}
+
+// Whether a compiler can compute [_Float16] expressions in [float]. This is
+// about the target, not about Clang: without half-precision instructions, GCC
+// does it on aarch64 too, but Clang does not.
+static bool float16Excess(const clang::ASTContext &ctxt,
+                          const FPModeFinder &finder) {
+    if (ctxt.getLangOpts().getFloat16ExcessPrecision() ==
+        clang::LangOptions::FPP_None)
+        return false;
+    if (finder.removesTargetFeatures())
+        return true;
+    const auto &target = ctxt.getTargetInfo();
+    if (target.getTriple().isAArch64())
+        return !target.hasFeature("fullfp16");
+#if CLANG_VERSION_MAJOR >= 22
+    return !target.hasFastHalfType();
+#else
+    return !target.hasLegalHalfType();
+#endif
+}
+
+// The rules of BRiCk keep subnormal numbers.
+static void checkDenormalMode(const clang::CodeGenOptions &options) {
+    const auto ieee = llvm::DenormalMode::getIEEE();
+    if (options.FPDenormalMode != ieee ||
+        (options.FP32DenormalMode.isValid() &&
+         options.FP32DenormalMode != ieee)) {
+        logging::fatal() << "cpp2v does not support -fdenormal-fp-math with a "
+                            "mode other than ieee\n";
+        logging::die();
+    }
+}
+
 static fmt::Formatter &printAbi(fmt::Formatter &out,
-                                const clang::ASTContext &ctxt) {
+                                const clang::ASTContext &ctxt,
+                                const clang::CodeGenOptions &options) {
     checkTargetLayout(ctxt);
+    checkDenormalMode(options);
+    const auto finder = FPModeFinder::find(ctxt);
     const auto &target = ctxt.getTargetInfo();
     return out << "(abi.mkT " << toCoqLongBits(ctxt) << fmt::nbsp
                << toCoqIntRank(target.getUIntPtrType()) << fmt::nbsp
@@ -298,7 +454,8 @@ static fmt::Formatter &printAbi(fmt::Formatter &out,
                             !ctxt.getLangOpts().IgnoreExceptions)
                << fmt::nbsp
                << target.getExnObjectAlignment() / target.getCharWidth()
-               << ")";
+               << fmt::nbsp << toCoqFPMode(finder.mode())
+               << fmt::nbsp << fmt::BOOL(float16Excess(ctxt, finder)) << ")";
 }
 
 void printCache(::Module &mod, Cache &cache, CoqPrinter &print,
@@ -389,7 +546,7 @@ void ToCoqConsumer::writeStatic(const char *name, Cache &cache,
     }
     print.output() << "cpp.prog " << name << fmt::indent << fmt::line;
     print.output() << "abi ";
-    printAbi(print.output(), ctxt) << fmt::line;
+    printAbi(print.output(), ctxt, compiler_->getCodeGenOpts()) << fmt::line;
     print.output() << "defns" << fmt::indent;
 
     for (auto decl : mod.declarations()) {

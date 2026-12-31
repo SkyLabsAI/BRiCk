@@ -10,6 +10,26 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.31: the ABI record says how the compiler can round floating-point
+operations, and the rules use it.
+- `abi.t` has two new fields at the end, `fp_mode` and `float16_excess`. A term
+  with `abi.mkT` needs two more arguments. `cpp2v` computes them from the options,
+  the target and the pragmas. Units with different values do not link.
+- `val` has a new constructor `Vfloat_open ft`: an initialized value that is not
+  known, and that can be different for each use. A sum or difference has this value,
+  unless the unit is compiled with `-ffp-contract=off`. The same is true for
+  `_Float16` operations, literals and inexact conversions from integers, if the
+  target has no half-precision instructions. A program can load, store, copy
+  and pass it, and compute with it. There is no rule for comparisons, branches and
+  conversions to `bool` or integers.
+- `has_type v (Tfloat_ ft)` has a second case, `v = Vfloat_open ft`
+  (`has_type_prop_float`).
+- `eval_float_add` and the axioms for `-`, `*`, `/`, comparisons and unary minus have
+  a premise on the ABI. With `-ffast-math` or a part of it, there is no rule for
+  these operations.
+
+To keep the exact results, compile with `-ffp-contract=off`.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and

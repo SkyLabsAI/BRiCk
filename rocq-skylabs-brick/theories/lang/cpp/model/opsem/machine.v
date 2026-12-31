@@ -3149,7 +3149,7 @@ Section with_mem.
       | Eimplicit e => Atau (Feval VCo tu ρ e, K)
       | Eandclean e => Atau (Feval VCo tu ρ e, KFclean tu :: K)
       | Ecast (Cnoop _) e => Atau (Feval VCo tu ρ e, K)
-      | Efloat f v => Atau (Fret (Rval (Vfloat f v) 1), K)
+      | Efloat f v => Atau (Fret (Rval (Vfloat_literal (genv_abi σ) f v) 1), K)
       | Eenum_const gn id =>
           (* The value of the initializer, without access to local variables.
              The temporaries are destroyed at once. *)

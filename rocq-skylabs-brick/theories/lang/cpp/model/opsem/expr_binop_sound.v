@@ -186,6 +186,7 @@ Section arith.
   Lemma conv_float_not_raw tu from to v v' :
     conv_float tu from to v v' -> ~~ is_raw v'.
   Proof.
+    rewrite /conv_float /Vfloat_of_int.
     move=> [_]. destruct (representation_type tu from) => //=;
       destruct (representation_type tu to) => //=; repeat case_match; naive_solver.
   Qed.
