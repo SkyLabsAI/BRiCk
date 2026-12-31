@@ -191,7 +191,7 @@ Section run.
     | Eif2 _ e1 e2 e3 e4 _ => const_init e1 && const_init e2 && const_init e3 && const_init e4
     | Eopaque_ref _ _ => true
     | Einitlist es None _ => forallb const_init es
-    | Eandclean e => const_init e
+    | Eandclean e | Eoverlapping_init e => const_init e
     | _ => false
     end.
 

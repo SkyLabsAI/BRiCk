@@ -634,6 +634,13 @@ Module ExprNotations.
          ( in custom CPP_expr at level 0
          , e custom CPP_expr at level 200
          , only printing).
+  (* Visible, because no rule covers this node. *)
+  Notation "'__overlapping_init(' e )"
+      := (Eoverlapping_init e)
+         ( in custom CPP_expr at level 0
+         , e custom CPP_expr at level 200
+         , format "'[' __overlapping_init( e ) ']'"
+         , only printing).
 
   (* TODO (JH): [Eatomic] *)
 

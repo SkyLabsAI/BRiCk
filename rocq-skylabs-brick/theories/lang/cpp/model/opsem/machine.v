@@ -61,8 +61,8 @@ The complete machine models these gaps of the incomplete machine (search
 - a qualified <<void>> result type;
 - <<T{}>> at pointer types and at enumeration types, <<T{e}>> at each
   scalar type, arrays of pointers and of enumerations without initializers;
-- the initializers [Ecast Cuser], [Ecast (Cctor _)], [Eimplicit] and
-  [Elambda] of class objects; the glvalue casts [Cnoop] and [Cuser];
+- the initializers [Ecast Cuser], [Ecast (Cctor _)], [Eimplicit],
+  [Elambda] and [Eoverlapping_init] of class objects; the glvalue casts [Cnoop] and [Cuser];
 - a <<switch>> whose body is one statement;
 - arrays whose elements are not scalar objects (local variables with an
   initializer, constructor calls for each element, destruction), and
@@ -4634,6 +4634,7 @@ Section with_mem.
           | _ => Agap
           end
       | Eandclean e' => Atau (Fbase_ctor tu ρ b pb e', KFinit_clean tu :: K)
+      | Eoverlapping_init e' => Adiff (Atau (Fbase_ctor tu ρ b pb e', K))
       | _ => Agap
       end.
 
@@ -5067,6 +5068,9 @@ Section with_mem.
          loops on these forms: no proof was made for them. *)
       | Ecast Cuser e | Ecast (Cctor _) e | Eimplicit e =>
           Adiff (Atau (Finit tu ρ ty p e, K))
+      (* The complete machine: the choice of Clang for the number of copies.
+         No rule of the logic covers this node. *)
+      | Eoverlapping_init e => Adiff (Atau (Finit tu ρ ty p e, K))
       (* The complete machine: [wp_init_cast_noop]. The cast changes only the
          qualifiers of the type of the initializer; the constness of the
          object is that of [ty]. A cast to a [Trealigned] type states that

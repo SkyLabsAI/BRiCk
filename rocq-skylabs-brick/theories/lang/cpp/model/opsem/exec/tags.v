@@ -95,6 +95,7 @@ Proof.
      exact "Eandclean" |
      exact "Ematerialize_temp" |
      exact "Eextended_temp" |
+     exact "Eoverlapping_init" |
      exact "Eatomic" |
      exact "Estmt" |
      exact "Eva_arg" |

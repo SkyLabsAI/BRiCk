@@ -549,6 +549,32 @@ No rule in ../logic covers this node yet, so a proof that reaches it is stuck.
 [Ematerialize_temp] is not a substitute: it destroys the temporary too early.
 *)
 | Eextended_temp (e : Expr) (vc : ValCat) (owner : temp_owner)
+(**
+[Eoverlapping_init e] is the prvalue [e] of class type, where [e] initializes
+an object that can share its storage with other objects: a base class subobject,
+a <<[[no_unique_address]]>> member, or the object of a delegating constructor,
+which can be a base class subobject. The node is directly around the prvalue,
+inside the [Eandclean] of the full-expression, if there is one.
+
+The constructors that this initialization calls depend on the compiler
+(CWG 2403, <https://cplusplus.github.io/CWG/issues/2403.html>, open). One
+compiler initializes the object directly, and the other one initializes a
+temporary, and then calls a constructor with this temporary. With a class <<S>>
+that has tail padding:
+
+- <<S(S(7))>> for a base class or in a delegating constructor: Clang makes the
+  temporary, and GCC does not.
+- <<s(f())>> for a <<[[no_unique_address]]>> member <<s>>: GCC makes the
+  temporary, and Clang does not.
+
+[e] has the choice of Clang. cpp2v prints the node where the choice of a
+supported GCC can be different; [ClangPrinter::overlappingInit] in cpp2v has the
+conditions.
+
+No rule in ../logic covers this node, so a proof that reaches it is stuck. A
+rule must ask for a proof of each choice; [e] alone is not sufficient.
+*)
+| Eoverlapping_init (e : Expr)
 | Eatomic (op : AtomicOp) (args : list Expr) (t : type)
 | Estmt (_ : Stmt) (_ : type)
 | Eva_arg (e : Expr) (t : type)
@@ -1288,7 +1314,8 @@ with is_dependentE (e : Expr) : bool :=
   | Edelete _ _ p e t => is_dependentN p || is_dependentE e || is_dependentT t
   | Eandclean e => is_dependentE e
   | Ematerialize_temp e _
-  | Eextended_temp e _ _ => is_dependentE e
+  | Eextended_temp e _ _
+  | Eoverlapping_init e => is_dependentE e
   | Eatomic _ es t => existsb is_dependentE es || is_dependentT t
   | Estmt s t => is_dependentS s || is_dependentT t
   | Eva_arg e t => is_dependentE e || is_dependentT t
@@ -1491,7 +1518,8 @@ with has_unsupportedE (e : Expr) : bool :=
   | Edelete _ _ p e t => has_unsupportedN p || has_unsupportedE e || has_unsupportedT t
   | Eandclean e => has_unsupportedE e
   | Ematerialize_temp e _
-  | Eextended_temp e _ _ => has_unsupportedE e
+  | Eextended_temp e _ _
+  | Eoverlapping_init e => has_unsupportedE e
   | Eatomic _ es t => existsb has_unsupportedE es || has_unsupportedT t
   | Estmt s t => has_unsupportedS s || has_unsupportedT t
   | Eva_arg e t => has_unsupportedE e || has_unsupportedT t

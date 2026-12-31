@@ -532,6 +532,10 @@ Section with_monad.
     (* no rule yet: see [Eextended_temp] *)
     | Eextended_temp e _ _ =>
         FAIL "lifetime-extended temporary" <+> dtor_of (type_of e) <+> expr e
+    (* no rule: see [Eoverlapping_init] *)
+    | Eoverlapping_init e =>
+        FAIL "initializer with copies that depend on the compiler (CWG 2403)"
+        <+> dtor_of (type_of e) <+> expr e
     | Ethis t => type t
     | Eif e1 e2 e3 t | Ebf_if e1 e2 e3 t => expr e1 <+> expr e2 <+> expr e3 <+> type t
     | Eif2 _ e1 e2 e3 e4 t => expr e1 <+> expr e2 <+> expr e3 <+> expr e4 <+> type t
