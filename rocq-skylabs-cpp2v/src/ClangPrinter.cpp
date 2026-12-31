@@ -526,6 +526,15 @@ bool ClangPrinter::isNoOpAttr(attr::Kind kind) {
     case attr::NoBuiltin:
     case attr::Owner:
     case attr::Pointer:
+    // Nullability (`_Nonnull`, `_Nullable`): a violation is not undefined
+    // behavior (https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html).
+    // It is for the attributes `nonnull` and `returns_nonnull`. Clang adds
+    // `_Nonnull` to some C library builtins, such as `printf`: their
+    // specifications must exclude null.
+    case attr::TypeNonNull:
+    case attr::TypeNullable:
+    case attr::TypeNullableResult:
+    case attr::TypeNullUnspecified:
         return true;
     default:
         return false;
