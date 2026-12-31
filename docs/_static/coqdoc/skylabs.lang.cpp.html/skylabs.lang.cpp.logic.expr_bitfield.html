@@ -389,7 +389,9 @@ The cleanup of the temporaries of a full-expression whose result is
 </div>
 
 <div class="doc">
-<code>l op= r</code>: compare <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_binop_sound.html#expr_binop_sound_F.wp_lval_bop_assign"><span class="id" title="lemma">wp_lval_bop_assign</span></a></span>. 
+<code>l op= r</code>: compare <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.model.opsem.expr_binop_sound.html#expr_binop_sound_F.wp_lval_bop_assign"><span class="id" title="lemma">wp_lval_bop_assign</span></a></span>. A bit-field is not of a
+        floating-point type, thus the stored value is not a NaN and this rule
+        does not need <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.values.html#VAL_MIXIN.float_result"><span class="id" title="definition">float_result</span></a></span>. 
 </div>
 <div class="code">
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">Axiom</span> <a id="Expr__bitfield.with_resolve.wp_bitfield_glval_bop_assign" class="idref" href="#Expr__bitfield.with_resolve.wp_bitfield_glval_bop_assign"><span class="id" title="variable">wp_bitfield_glval_bop_assign</span></a> : <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#a46514f7419edb3d22453078cf7c9fb7"><span class="id" title="notation">forall</span></a> <a id="ty:125" class="idref" href="#ty:125"><span class="id" title="binder">ty</span></a> <a id="o:126" class="idref" href="#o:126"><span class="id" title="binder">o</span></a> <a id="oo:127" class="idref" href="#oo:127"><span class="id" title="binder">oo</span></a> <a id="l:128" class="idref" href="#l:128"><span class="id" title="binder">l</span></a> <a id="r:129" class="idref" href="#r:129"><span class="id" title="binder">r</span></a> <a id="Q:130" class="idref" href="#Q:130"><span class="id" title="binder">Q</span></a><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#a46514f7419edb3d22453078cf7c9fb7"><span class="id" title="notation">,</span></a><br/>
