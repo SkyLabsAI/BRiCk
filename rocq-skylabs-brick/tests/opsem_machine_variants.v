@@ -100,6 +100,13 @@ Section variants.
     Atau (Funwind tu Tint p false free, K).
   Proof. reflexivity. Qed.
 
+  (** A frame without objects does not stop the unwinding: here, the frame of
+      a floating-point conversion whose operand throws. *)
+  Example unwind_any_nan p ty :
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFany_nan ty :: K) =
+    Atau (Funwind tu Tint p false FreeTemps.id, K).
+  Proof. reflexivity. Qed.
+
   (** The storage of an object in initialization ends without a call of its
       destructor. *)
   Example unwind_decl p x q ty :

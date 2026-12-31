@@ -364,11 +364,14 @@ Section with_cpp.
     iApply mwp_tau; first by rewrite /= Hok. iNext.
     iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ H". iIntros (w Hw).
     iDestruct "H" as (v') "[%Hc Q]".
-    iApply (float_ret_sound tu tu' _ _ v w v' free with "Q");
+    iApply (float_ret_sound tu tu' _ _ v w v' free _ _ (fun _ _ => _) with "Q");
       [exact Hsub|exact: is_float_type_nonptr|exact Hw|exact Hc| |].
     { apply enum_conv_ok_not_enum => nm. exact: float_type_not_enum. }
-    iIntros "T Q". iApply ("HK" with "[T] Q"); last done.
-    by iApply (has_type_ty_eq _ t).
+    iIntros "T Q". iDestruct (has_type_has_type_prop with "T") as %Hv'.
+    iApply any_nan_sound; first done. iIntros "!>" (v'' Hn Hv'').
+    iApply ("HK" with "[] [Q]"); [|by iApply "Q"|done].
+    iApply (has_type_ty_eq _ t); first done.
+    iApply has_type_prop_has_type_noptr; first exact: is_float_type_nonptr. done.
   Qed.
 
   (** ** Bit casts *)

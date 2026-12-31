@@ -61,6 +61,23 @@ type of a packed member `I64 *p` now keeps the alignment of the pointee,
 have different alignments in its type, a use of its name other than a direct
 call can now be `Eunsupported`.
 
+2026.12.28: The logic no longer fixes the bits of a NaN that a floating-point
+operation gives. If the result of `+`, `-`, `*` or `/`, of unary `+` or `-`, of a
+conversion between floating-point types, or of a compound assignment is a NaN,
+the postcondition must hold for each NaN of the type. The new relation
+`float_result` (`semantics/values.v`) states this in `wp_operand_binop`,
+`wp_operand_unop`, `wp_operand_cast_float` and `wp_lval_bop_assign`. For each
+other result it is equality. A specification with the postcondition
+`Vfloat ft (float_value.add a b)` needs the precondition that this value is not a
+NaN (`float_value.is_nan`), or `float_result` in the postcondition.
+
+`float_value.is_signaling_nan` tells a signalling NaN from a quiet one, and
+`float_value.default_nan` is quiet now. `float_value.opp` changes the sign bit of
+a NaN too. Before, it returned the NaN without a change.
+
+`cpp2v` does not print a translation unit for i386 with `-malign-double`: there, a
+copy can change the bits of a NaN.
+
 2026.12.28: The type checker (`cpp2v -check-types` and `#[check_types]`,
 `syntax/typed.v`) checks the condition and the body of `while` and `switch`.
 Before, it ignored each error there. The condition of a `switch` must have an

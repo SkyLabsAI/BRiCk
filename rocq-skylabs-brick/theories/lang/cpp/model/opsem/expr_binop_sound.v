@@ -425,7 +425,12 @@ Section with_cpp.
           by rewrite ?drop_qualifiers_idemp ?Hd.
         + iDestruct (eval_binop_impure_well_typed with "E") as "(_ & _ & T)".
           by rewrite (has_type_ty_eq _ _ _ (ty_eq_drop_r ty)) Hd. }
-    iApply (mwp_mem _ _ (Fret (Rval v' free), K)); first done.
+    iAssert (has_type v' ty) as "#Ty"; first by iApply (has_type_ty_eq _ _ _ Hty).
+    iDestruct (has_type_has_type_prop with "Ty") as %Hv'.
+    have Hv'd : has_type_prop v' (drop_qualifiers ty)
+      by exact: (proj1 (has_type_prop_drop_qualifiers _ _) Hv').
+    iApply (mwp_mem _ _ (Fret (Rval v' free), KFany_nan (drop_qualifiers ty) :: K));
+      first done.
     iSplit.
     - iIntros (m) "Hm". iDestruct "H" as "[[E _] _]".
       iAssert [| m_binop σ m tu' o (drop_qualifiers (type_of e1))
@@ -438,7 +443,12 @@ Section with_cpp.
         - iRight. iApply (mem_interp_binop with "Hm E"). done. }
       iPureIntro. split; first by eauto.
       move=> c' [v'' [Hv'' ->]]. by rewrite (m_binop_det _ _ _ _ _ _ _ _ _ _ _ Hv'' Hb).
-    - iDestruct "H" as "[_ Q]". iNext. by iApply ("HK" with "Tv Q").
+    - iDestruct "H" as "[_ Q]". iNext.
+      iApply (any_nan_sound _ _ _ _ _ Hv'd).
+      iIntros "!>" (v'' Hn Hv''). iApply ("HK" with "[] [Q]"); [|by iApply "Q"|done].
+      iApply (has_type_ty_eq _ _ _ Hty).
+      iApply (float_result_has_type ty v' v''); [done| |done|done].
+      exact: (proj2 (has_type_prop_drop_qualifiers _ _) Hv'').
   Qed.
 
   (** ** Assignment *)
@@ -590,17 +600,19 @@ Section with_cpp.
         apply bool_decide_pack. by rewrite erase_qualifiers_idemp He1. }
       iApply (mwp_load _ _ _ _ lv); first done.
       iSplit.
-      { iDestruct "H" as "[_ [P _]]". iDestruct (_at_primR_load with "P") as (v') "[% P]".
+      { iDestruct "H" as "[_ H]". iDestruct ("H" $! resv with "[//]") as "[P _]".
+        iDestruct (_at_primR_load with "P") as (v') "[% P]".
         iExists _, v'. by iFrame. }
       iAssert (has_type lv (erase_qualifiers ty)) as "#Tl".
-      { iDestruct "H" as "[_ [P _]]". rewrite _at_primR. by iDestruct "P" as "(_ & $ & _)". }
+      { iDestruct "H" as "[_ H]". iDestruct ("H" $! resv with "[//]") as "[P _]".
+        rewrite _at_primR. by iDestruct "P" as "(_ & $ & _)". }
       iDestruct (has_type_has_type_prop with "Tl") as %Hlp.
       iIntros "!>" (w1 Hw1).
       rewrite (init_checked_defined _ lv w1) //.
       iApply (binop1_sound tu tu' _ _ _ _ lv rv resv); [done| |done|].
       { apply val_related_erase. by rewrite He1. }
       iSplit; first by iDestruct "H" as "[(_ & _ & $ & _) _]".
-      iNext. iDestruct "H" as "[_ [P HQ]]".
+      iNext. iDestruct "H" as "[_ H]". iDestruct ("H" $! resv with "[//]") as "[P HQ]".
       iDestruct (_at_primR_load with "P") as (v') "[_ P]".
       iApply (mwp_store _ _ _ _ _ _ v' resv with "Ts P"); [done|constructor|].
       iIntros "!> P". iApply ("HK" with "[] [HQ P]").
@@ -624,14 +636,16 @@ Section with_cpp.
       by iPureIntro. }
     iApply (mwp_load _ _ _ _ lv); first done.
     iSplit.
-    { iDestruct "H" as "[_ [P _]]". iDestruct (_at_primR_load with "P") as (v') "[% P]".
+    { iDestruct "H" as "[_ H]". iDestruct ("H" $! storedv with "[//]") as "[P _]".
+      iDestruct (_at_primR_load with "P") as (v') "[% P]".
       iExists _, v'. by iFrame. }
     iAssert (has_type lv (erase_qualifiers ty)) as "#Tl".
-    { iDestruct "H" as "[_ [P _]]". rewrite _at_primR. by iDestruct "P" as "(_ & $ & _)". }
+    { iDestruct "H" as "[_ H]". iDestruct ("H" $! storedv with "[//]") as "[P _]".
+      rewrite _at_primR. by iDestruct "P" as "(_ & $ & _)". }
     iDestruct (has_type_has_type_prop with "Tl") as %Hlp.
     iIntros "!>" (w1 Hw1).
     rewrite (init_checked_defined _ lv w1) //.
-    iApply (mwp_mem _ _ (Fret (Rval storedv 1),
+    iApply (mwp_mem _ _ (Fret (Rval storedv 1), KFany_nan (unrealign_head ty) ::
                          KFstore (erase_qualifiers ty) la (Rloc la free) :: K)); first done.
     iSplit.
     - iIntros (m) "Hm". iDestruct "H" as "[(_ & _ & E & _) _]".
@@ -648,12 +662,19 @@ Section with_cpp.
         - apply: (convert_m_convert tu); [done|done|constructor|exact Hc2]. }
       iPureIntro. split; first by eauto.
       move=> c' [w' [Hw' ->]]. have -> : w' = storedv by exact: m_arith_det Hw' Ha. done.
-    - iNext. iDestruct "H" as "[_ [P HQ]]".
+    - iNext. iDestruct "H" as "[_ H]".
+      iApply any_nan_sound; first done. iIntros "!>" (storedv' Hn Hst').
+      have Hraw' : ~~ is_raw storedv' by move: Hn => [->|[? [? [? [_ [-> _]]]]]].
+      iDestruct ("H" with "[//]") as "[P HQ]".
       iDestruct (_at_primR_load with "P") as (v') "[_ P]".
-      iApply (mwp_store _ _ _ _ _ _ v' storedv with "Ts P"); [done|constructor|].
+      iAssert (has_type storedv' (erase_qualifiers ty)) as "#Ts'".
+      { iApply (has_type_ty_eq _ (unrealign_head ty)).
+        { apply bool_decide_pack. by rewrite erase_qualifiers_idemp He2. }
+        iApply has_type_prop_has_type_noptr; first exact: arith_type_nonptr. done. }
+      iApply (mwp_store _ _ _ _ _ _ v' storedv' with "Ts' P"); [done|constructor|].
       iIntros "!> P". iApply ("HK" with "[] [HQ P]").
       + rewrite (reference_to_ty_eq _ _ _ Hty). iExact "T1".
-      + iApply "HQ". by iApply (_at_primR_store with "Ts P").
+      + iApply "HQ". by iApply (_at_primR_store with "Ts' P").
   Qed.
 
   (** ** Increment and decrement *)

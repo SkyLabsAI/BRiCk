@@ -216,6 +216,10 @@ static const char *toCoqLangVersion(const clang::LangOptions &lang) {
 // Two kinds of target are not supported: i386, where [long long] has
 // alignment 4 (SkyLabsAI/BRiCk#598), and 64-bit Windows, where [wchar_t] has
 // 16 bits (SkyLabsAI/BRiCk#599).
+//
+// BRiCk assumes that a copy keeps the bits of a NaN ([float_result]). On i386,
+// x87 loads change a signalling NaN to a quiet one, also with -malign-double,
+// which gives [long long] alignment 8.
 static void checkTargetLayout(const clang::ASTContext &ctxt) {
     const struct {
         clang::QualType ty;
@@ -262,6 +266,12 @@ static void checkTargetLayout(const clang::ASTContext &ctxt) {
     if (ctxt.getTypeAlign(ptr) != ctxt.getTypeSize(ptr)) {
         logging::fatal() << "cpp2v does not support this target: BRiCk "
                             "assumes that pointers are aligned to their size\n";
+        logging::die();
+    }
+    if (ctxt.getTargetInfo().getTriple().getArch() == llvm::Triple::x86) {
+        logging::fatal() << "cpp2v does not support this target: BRiCk "
+                            "assumes that a copy keeps the bits of a "
+                            "signalling NaN\n";
         logging::die();
     }
 }

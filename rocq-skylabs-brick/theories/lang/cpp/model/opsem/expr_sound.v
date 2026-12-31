@@ -87,18 +87,21 @@ Section with_cpp.
     iDestruct "H" as (v') "[%Hop Q]".
     have Hop' : eval_unop tu' o (drop_qualifiers (type_of e)) (drop_qualifiers ty) v v'
       by exact: eval_unop_mono Hop.
-    iApply (mwp_pure_det _ _ (Fret (Rval v' free), K)); first done.
+    have Hv' : has_type_prop v' (drop_qualifiers ty)
+      by destruct (eval_unop_pure_well_typed _ _ _ _ _ Hop).
+    iApply (mwp_pure_det _ _ (Fret (Rval v' free), KFany_nan (drop_qualifiers ty) :: K));
+      first done.
     { exists v'. split; last done. exists v. split; last done.
       by apply (proj1 (val_related_drop _ _ _)). }
     { move=> c' [v'' [Hv'' ->]].
       suff -> : v'' = v' by done.
       eapply m_unop_det; first exact: Hv''.
       exists v. split; last done. by apply (proj1 (val_related_drop _ _ _)). }
-    iNext. iApply ("HK" with "[] Q"); last done.
+    iNext. iApply (any_nan_sound _ _ _ _ _ Hv').
+    iIntros "!>" (v'' Hn Hv''). iApply ("HK" with "[] [Q]"); [|by iApply "Q"|done].
     iApply (has_type_ty_eq _ ty); first done.
     iApply has_type_prop_has_type_noptr; first done.
-    iPureIntro. apply has_type_prop_drop_qualifiers.
-    by destruct (eval_unop_pure_well_typed _ _ _ _ _ Hop).
+    iPureIntro. by apply has_type_prop_drop_qualifiers.
   Qed.
 
   (** ** Lvalue-to-rvalue conversion *)

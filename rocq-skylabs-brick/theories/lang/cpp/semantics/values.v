@@ -166,6 +166,105 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
     | _ => false
     end.
 
+  (** [is_nan v] holds when [v] is a floating-point NaN. *)
+  Definition is_nan (v : val) : bool :=
+    match v with
+    | Vfloat _ f => float_value.is_nan f
+    | _ => false
+    end.
+
+  (** [float_result v_computed v_returned]: the result of an arithmetic
+      operation (also unary) or of a floating-point conversion.
+      - [v_computed] is the value that the functions of [float_value] compute.
+      - [v_returned] is a value that the compiled program can give.
+
+      If [v_computed] is not a NaN, [v_returned] is equal to it. If it is a NaN,
+      [v_returned] is a NaN of the same type, with each sign and payload, quiet or
+      signalling. This is an overapproximation: a compiler gives only some of
+      these NaNs.
+
+      The bits of a NaN depend on the compiler, on the optimization level, and on
+      the order of the operands. For example, with Clang <<inf - inf>> is
+      <<0xffc00000>> at -O0 and <<0x7fc00000>> at -O2. Two smaller sets of NaNs
+      are wrong:
+      - "A result is signalling only if an operand is." In
+        <<double d = x; float y = (float)d;>>, for a signalling <<x>>, <<d>> can
+        be quiet and <<y>> signalling: Clang and GCC at -O1 replace <<y>> by
+        <<x>>, but they do the conversion for <<d>>.
+      - "Unary minus changes only the sign." In
+        <<float a = -x * y; float b = -a;>>, for a NaN <<y>>, <<a>> and <<b>> can
+        have the same sign: Clang at -O2 on AArch64 does a multiplication with
+        negation (<<fnmul>>) for each of the two.
+
+      The converse of the first point is also wrong: an operation can lose the
+      property "signalling". For a signalling <<x>>, <<x * 1.0f>> is quiet if the
+      hardware does the multiplication, and signalling if the compiler replaces it
+      by <<x>> (Clang at -O2, and GCC).
+
+      The rules in [logic/expr.v] use this relation: the postcondition must hold
+      for each [v_returned]. They assume the default floating-point environment.
+      There, an operation on a signalling NaN does not trap: it can raise the
+      invalid-operation exception, but this only sets a status flag. The rules
+      do not model this flag, and assume that the program does not read it.
+
+      A copy of a value does not use this relation: the rules assume that it keeps
+      the bits of a NaN. We know two cases where this is wrong:
+      - The program keeps [float] and [double] in x87 registers. There, also a
+        copy can change a signalling NaN to a quiet one. cpp2v refuses i386
+        (SkyLabsAI/BRiCk#598), but it does not check the flags that select x87 on
+        x86-64: -mno-sse, and -mfpmath=387 of GCC. These flags also break the
+        rules for values that are not NaNs, because x87 registers keep more
+        precision than the type.
+      - The compiler replaces the copy by another computation of the value. In
+        <<*a = x - x; if (x == INFINITY) return *a;>>, Clang 22.1 at -O1 returns
+        a NaN whose sign is not the one of the NaN in <<*a>>.
+
+      The rules for NaNs are also wrong for programs that are compiled with
+      -ffast-math: with this flag, Clang 22.1 at -O2 gives 0 for <<x != x>> if
+      <<x>> is a NaN. cpp2v does not check this flag. *)
+  Definition float_result (v_computed v_returned : val) : Prop :=
+    v_returned = v_computed \/
+    exists ft (f_computed f_returned : float_type.car ft),
+      v_computed = Vfloat ft f_computed /\ v_returned = Vfloat ft f_returned /\
+      float_value.is_nan f_computed = true /\ float_value.is_nan f_returned = true.
+
+  #[global] Instance float_result_equivalence : Equivalence float_result.
+  Proof.
+    split.
+    - by left.
+    - intros v v' [->|(ft & f & f' & ? & ? & ? & ?)]; first by left.
+      right. by exists ft, f', f.
+    - intros v1 v2 v3 [->|(ft & f1 & f2 & -> & -> & H1 & H2)]; first done.
+      intros [->|(ft' & f2' & f3 & Heq & -> & _ & H3)].
+      + right. by exists ft, f1, f2.
+      + move: (Heq) => [= ? _]. subst ft'. right. by exists ft, f1, f3.
+  Qed.
+
+  Lemma float_result_not_nan v v' :
+    is_nan v = false -> float_result v v' <-> v' = v.
+  Proof.
+    intros Hv. split; last by left.
+    intros [->|(ft & f & f' & -> & _ & Hf & _)]; first done.
+    by rewrite /= Hf in Hv.
+  Qed.
+
+  Lemma float_result_is_nan v v' :
+    float_result v v' -> is_nan v' = is_nan v.
+  Proof. by intros [->|(ft & f & f' & -> & -> & Hf & Hf')]; rewrite /= ?Hf ?Hf'. Qed.
+
+  Lemma float_result_Vfloat ft (f : float_type.car ft) v' :
+    float_result (Vfloat ft f) v' <->
+    if float_value.is_nan f
+    then exists f' : float_type.car ft, float_value.is_nan f' = true /\ v' = Vfloat ft f'
+    else v' = Vfloat ft f.
+  Proof.
+    destruct (float_value.is_nan f) eqn:Hf; last by apply float_result_not_nan.
+    split.
+    - intros [->|(ft' & g & f' & Heq & -> & _ & Hf')]; first by exists f.
+      move: (Heq) => [= ? _]. subst ft'. by exists f'.
+    - intros (f' & Hf' & ->). right. by exists ft, f, f'.
+  Qed.
+
   Definition is_true (v : val) : option bool :=
     match v with
     | Vint v => Some (bool_decide (v <> 0))
