@@ -2731,7 +2731,203 @@ public:
         done(expr, print.templates() ? Done::O : Done::T);
     }
 
+    // Whether [zero_init_val] (logic/expr.v) has a value for the scalar type
+    // [ty], so that [Eimplicit_init ty] has a rule. This is narrower than
+    // "is a scalar type": it leaves out member pointers, <<long double>> and
+    // every type that is not [plainType].
+    bool zeroInitScalar(QualType ty) {
+        if (!plainType(ty))
+            return false;
+        auto cty = ty.getCanonicalType();
+        if (cty->isPointerType() || cty->isNullPtrType())
+            return true;
+        if (cty->isEnumeralType()) {
+            // An enumeration with a fixed underlying type is complete
+            // without a definition (<<enum class E : unsigned;>>). cpp2v
+            // prints the underlying type of the first declaration.
+            auto ed = dyn_cast_or_null<EnumDecl>(cty->getAsTagDecl());
+            if (ed)
+                ed = ed->getCanonicalDecl();
+            return ed && ed->isComplete() && !ed->isInvalidDecl() &&
+                   plainType(ed->getIntegerType());
+        }
+        auto bt = cty->getAs<BuiltinType>();
+        if (!bt)
+            return false;
+        switch (bt->getKind()) {
+        case BuiltinType::Float16:
+        case BuiltinType::Float:
+        case BuiltinType::Double:
+        case BuiltinType::Float128:
+            return true;
+        default:
+            // [isInteger] includes <<bool>> and the character types.
+            return bt->isInteger();
+        }
+    }
+
+    // Whether the type [ty] can have an initializer with a rule: it is not
+    // dependent and not <<volatile>>, and cpp2v prints it with no changed
+    // alignment ([Trealigned]), no attribute ([Tattributed]), and no
+    // qualifier around an array (from <<const A>> with an array alias [A]).
+    bool plainType(QualType ty) {
+        return !ty.isNull() && !ty->isDependentType() &&
+               !ty.isVolatileQualified() && !underAligned(ty) &&
+               !overAligned(ty) && !realignedTypedefHead(ctxt, ty) &&
+               cprint.printsPlainHead(ty);
+    }
+
+    // The member of the union [rd] that zero-initialization initializes
+    // (<https://eel.is/c++draft/dcl.init.general#5.4>): the first one. It
+    // can be an anonymous union or struct.
+    static const FieldDecl *firstUnionMember(const CXXRecordDecl *rd) {
+        return rd->field_empty() ? nullptr : *rd->field_begin();
+    }
+
+    // A base class of a class. An alias has no effect on a base: not its
+    // qualifiers, not its alignment, and not its attributes.
+    static QualType baseType(const CXXBaseSpecifier &b) {
+        return b.getType().getCanonicalType().getUnqualifiedType();
+    }
+
+    // Whether [printZeroInit] can print the zero-initialization of an
+    // object of type [ty] with nodes that have rules: [Eimplicit_init] for
+    // the scalars of [zeroInitScalar] and for arrays of them, [Einitlist]
+    // for other arrays and for classes that BRiCk gives a body ([Gstruct]),
+    // and [Einitlist_union] for unions.
+    //
+    // - Each class must be an aggregate. The members of an aggregate are
+    //   a part of its interface: a program can name them in an initializer
+    //   list. For other classes the constructor call stays, so that a proof
+    //   uses the specification of the constructor.
+    // - The rules for [Einitlist] and [Einitlist_union] need the body of the
+    //   class. A class with a bit-field, for example, has none (see
+    //   [printsRecordBody]).
+    // - A class that has no trivial default constructor needs that
+    //   constructor to run after the zero-initialization.
+    bool zeroInitPrintable(QualType ty) {
+        if (!plainType(ty))
+            return false;
+        if (auto at = ctxt.getAsConstantArrayType(ty))
+            return at->getSize().getLimitedValue() != 0 &&
+                   zeroInitPrintable(at->getElementType());
+        if (ty->isArrayType())
+            return false;
+        if (!ty->isRecordType())
+            return zeroInitScalar(ty);
+        auto rd = ty->getAsCXXRecordDecl();
+        if (rd)
+            rd = rd->getDefinition();
+        if (!rd || rd->isInvalidDecl() || rd->isLambda() ||
+            !rd->hasTrivialDefaultConstructor() || !rd->isAggregate() ||
+            !printsRecordBody(ctxt, *rd))
+            return false;
+        for (auto &b : rd->bases())
+            if (!zeroInitPrintable(baseType(b)))
+                return false;
+        auto printable = [&](const FieldDecl *f) {
+            return !realignedFieldAlign(ctxt, *f) &&
+                   zeroInitPrintable(f->getType());
+        };
+        // The other members of a union get no value.
+        if (rd->isUnion()) {
+            auto first = firstUnionMember(rd);
+            return first && printable(first);
+        }
+        return llvm::all_of(rd->fields(), printable);
+    }
+
+    // Print the zero-initialization of an object of type [ty]
+    // (<https://eel.is/c++draft/dcl.init.general#5>), with the nodes of an
+    // aggregate initialization, without the type and the closing parenthesis
+    // of the outermost node. Requires [zeroInitPrintable(ty)], or an array
+    // of unknown bound with such elements.
+    //
+    // This is often the same term as for the initialization from an empty
+    // list, <<T x{};>>, but not for a union whose first member is a scalar,
+    // an array of arrays of scalars, or an array of enumerations. There, the
+    // term for the empty list gives no value.
+    void printZeroInitHead(QualType ty, loc::loc loc) {
+        if (auto at = ctxt.getAsArrayType(ty)) {
+            auto et = at->getElementType();
+            // [wp_init_implicit_init_array] takes the value of the elements
+            // from [get_default], which has no value for an enumeration.
+            if (zeroInitScalar(et) && !et->isEnumeralType()) {
+                print.ctor("Eimplicit_init");
+            } else {
+                print.ctor("Einitlist");
+                print.output() << "nil" << fmt::nbsp;
+                print.some();
+                printZeroInit(et, loc);
+                print.end_ctor();
+            }
+        } else if (auto rd = ty->getAsCXXRecordDecl()) {
+            rd = rd->getDefinition();
+            if (rd->isUnion()) {
+                auto first = firstUnionMember(rd);
+                print.ctor("Einitlist_union");
+                cprint.printFieldName(print, *first, loc) << fmt::nbsp;
+                print.some();
+                printZeroInit(first->getType(), loc);
+                print.end_ctor();
+            } else {
+                print.ctor("Einitlist");
+                std::vector<QualType> elems;
+                for (auto &b : rd->bases())
+                    elems.push_back(baseType(b));
+                for (auto f : rd->fields())
+                    elems.push_back(f->getType());
+                print.list(elems, [&](QualType t) { printZeroInit(t, loc); })
+                    << fmt::nbsp;
+                print.none();
+            }
+        } else {
+            print.ctor("Eimplicit_init");
+        }
+    }
+
+    void printZeroInit(QualType ty, loc::loc loc) {
+        printZeroInitHead(ty, loc);
+        print.output() << fmt::nbsp;
+        cprint.printValueQualType(print, ty, loc);
+        print.end_ctor();
+    }
+
+    // Value initialization of a class whose selected default constructor
+    // is not user-provided zero-initializes the object, then
+    // default-initializes it
+    // (<https://eel.is/c++draft/dcl.init.general#8.1>). When that
+    // constructor is trivial (<https://eel.is/c++draft/class.default.ctor#3>)
+    // the default-initialization does nothing, and the meaning is the
+    // zero-initialization alone.
+    //
+    // For an empty class the zero-initialization gives no value, so the
+    // constructor call stays.
+    //
+    // The zero-initialization also sets the padding to zero bits. The logic
+    // has no model of padding, so the rules do not state this.
+    bool trivialValueInit(const CXXConstructExpr *expr) {
+        if (expr->isTypeDependent() || expr->getType().isNull() || !expr->requiresZeroInitialization() ||
+            expr->getNumArgs() != 0 || cprint.realignedInit == expr)
+            return false;
+        auto ctor = expr->getConstructor();
+        auto rd =
+            expr->getType()->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
+        // <<new T[n]()>> with a bound <<n>> that is not a constant has the
+        // type <<T[]>>. The rule takes the bound from the new object.
+        auto ty = expr->getType();
+        if (auto at = ctxt.getAsIncompleteArrayType(ty))
+            ty = at->getElementType();
+        return ctor && ctor->isDefaultConstructor() && ctor->isTrivial() &&
+               rd && rd->getDefinition() && !rd->isEmpty() &&
+               zeroInitPrintable(ty);
+    }
+
     void VisitCXXConstructExpr(const CXXConstructExpr *expr) {
+        if (trivialValueInit(expr)) {
+            printZeroInitHead(expr->getType(), loc::of(expr));
+            return (void)done(expr);
+        }
         print.ctor("Econstructor");
         auto ctor = expr->getConstructor();
         cprint.printName(print, ctor, loc::of(expr));

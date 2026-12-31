@@ -140,6 +140,11 @@ bool realignedDiffer(const clang::ASTContext &ctxt, clang::QualType a,
 std::optional<uint64_t> realignedFieldAlign(const clang::ASTContext &ctxt,
                                             const clang::FieldDecl &field);
 
+// Whether the complete class [decl] is a [Gstruct] or a [Gunion] in BRiCk,
+// and not an opaque or unsupported record.
+bool printsRecordBody(const clang::ASTContext &ctxt,
+                      const clang::CXXRecordDecl &decl);
+
 class ClangPrinter {
 private:
     const clang::CompilerInstance *compiler_;
@@ -494,6 +499,11 @@ public:
     /// Whether `printAttrs` would print a non-empty list for this
     /// declaration.
     bool hasPrintedAttrs(const clang::Decl &, bool onType = false);
+
+    // Whether [printQualType] prints a scalar, class or array type with its
+    // own constructor at the head, below qualifiers and [Trealigned]: not
+    // [Tattributed] or [Tunsupported], and no qualifiers around an array.
+    bool printsPlainHead(clang::QualType);
 
     /// Print one attribute as an `attr.t`, given its kind and, when it is
     /// available and explicit, the attribute itself.
