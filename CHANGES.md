@@ -10,6 +10,21 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2026.12.31: The rules `wp_operand_sizeof` and `wp_operand_alignof`, and their `_abi`
+versions, have a new premise `unevaluated_operand ety = true` (`syntax/vla.v`). It
+refuses an operand with a variable-length array (VLA) whose bound has a side
+effect, for example `alignof(int[n++])`. C++ and Clang do not evaluate such a
+bound, but GCC does. The premise holds for each operand without a VLA, and `go`
+proves it.
+- If there is a VLA with the bound `b` in the source of a function, `cpp2v` prints the
+  check `alignof(char[b])` before the body of the function, and in the member
+  initializers of a constructor. There is no check for the bounds that the
+  declaration of a variable or a `typedef` evaluates, such as `typedef int A[b];`. The
+  rules refuse the check if `b` has a side effect. Thus proofs stop also if the AST
+  does not show the VLA, for example for `noexcept(sizeof(int[n++]))` and
+  `decltype(sizeof(int[n++])) x;`. The AST of the other functions does not change.
+- The support report shows the refused functions as unsupported.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and

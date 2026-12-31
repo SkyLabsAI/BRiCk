@@ -1046,9 +1046,142 @@ ClangPrinter::printVlaBounds(CoqPrinter &print,
     return print.output();
 }
 
+namespace {
+// Collects the bounds of the variable-length arrays in the source of
+// statements, expressions and types. A [TypeLoc] has what a [Type] loses: the
+// bound of a constant array, the operand of `decltype`, and the arguments of a
+// template.
+struct SourceVlaFinder : RecursiveASTVisitor<SourceVlaFinder> {
+    ClangPrinter::SourceVlaBounds bounds;
+    // The bounds that the declarations evaluate.
+    ClangPrinter::VlaBounds declared;
+
+    bool VisitVariableArrayTypeLoc(VariableArrayTypeLoc loc) {
+        // The bound of the type has the conversions that the bound of [loc]
+        // does not have, such as the read of a variable.
+        auto bound = loc.getTypePtr()->getSizeExpr();
+        if (bound && !llvm::is_contained(bounds, bound))
+            bounds.push_back(bound);
+        return true;
+    }
+
+    bool VisitVarDecl(VarDecl *decl) {
+        walkVlaBounds(decl->getType(), declared);
+        return true;
+    }
+    bool VisitTypedefNameDecl(TypedefNameDecl *decl) {
+        walkVlaBounds(decl->getUnderlyingType(), declared);
+        return true;
+    }
+
+    // The bodies of lambdas and of the member functions of local classes are
+    // the bodies of other functions.
+    bool TraverseLambdaExpr(LambdaExpr *lambda) {
+        for (auto init : lambda->capture_inits())
+            if (init && !TraverseStmt(init))
+                return false;
+        return true;
+    }
+    bool TraverseCXXRecordDecl(CXXRecordDecl *decl) {
+        for (auto attr : decl->attrs())
+            if (!TraverseAttr(attr))
+                return false;
+        return true;
+    }
+
+    // The declaration of the loop variable is in the body of the printed
+    // loop. GCC evaluates the bounds in its type once, before the loop. Thus,
+    // do not add them to [declared].
+    bool TraverseCXXForRangeStmt(CXXForRangeStmt *loop) {
+        auto var = loop->getLoopVariable();
+        for (auto attr : var->attrs())
+            if (!TraverseAttr(attr))
+                return false;
+        auto info = var->getTypeSourceInfo();
+        return (!info || TraverseTypeLoc(info->getTypeLoc())) &&
+               TraverseStmt(loop->getInit()) &&
+               TraverseStmt(loop->getRangeInit()) &&
+               TraverseStmt(loop->getBody());
+    }
+
+    // GCC rejects a variably modified type for the parameter of a function
+    // type or of a function declaration.
+    bool TraverseParmVarDecl(ParmVarDecl *) { return true; }
+
+    // [RecursiveASTVisitor] does not visit the attributes. The argument of
+    // `#pragma GCC unroll` is also in an attribute.
+    bool VisitAttributedStmt(AttributedStmt *stmt) {
+        for (auto attr : stmt->getAttrs())
+            if (!TraverseAttr(const_cast<Attr *>(attr)))
+                return false;
+        return true;
+    }
+
+    // [RecursiveASTVisitor] does not visit the type.
+    bool TraverseConvertVectorExpr(ConvertVectorExpr *expr) {
+        return TraverseTypeLoc(expr->getTypeSourceInfo()->getTypeLoc()) &&
+               TraverseStmt(expr->getSrcExpr());
+    }
+
+    ClangPrinter::SourceVlaBounds result() {
+        llvm::erase_if(bounds, [&](const Expr *bound) {
+            return llvm::is_contained(declared.bounds, bound);
+        });
+        return std::move(bounds);
+    }
+};
+} // namespace
+
+ClangPrinter::SourceVlaBounds
+ClangPrinter::sourceVlaBounds(const FunctionDecl &decl, const Stmt *body) {
+    SourceVlaFinder finder;
+    if (auto ctor = dyn_cast<CXXConstructorDecl>(&decl))
+        for (auto init : ctor->inits())
+            if (init)
+                finder.TraverseConstructorInitializer(init);
+    finder.TraverseStmt(const_cast<Stmt *>(body));
+    return finder.result();
+}
+
+fmt::Formatter &ClangPrinter::printVlaCheck(CoqPrinter &print,
+                                            const SourceVlaBounds &bounds) {
+    guard::ctor _{print, "Ealignof"};
+    print.ctor("inl", false);
+    for (size_t i = 0; i < bounds.size(); ++i)
+        print.ctor("Tvariable_array", false);
+    print.output() << "Tchar";
+    for (auto bound : llvm::reverse(bounds)) {
+        print.output() << fmt::nbsp;
+        printExpr(print, bound);
+        print.end_ctor();
+    }
+    print.end_ctor() << fmt::nbsp;
+    return printQualType(print, getContext().getSizeType(), loc::none);
+}
+
 fmt::Formatter &ClangPrinter::printFunctionBody(CoqPrinter &print,
                                                 const FunctionDecl &decl,
                                                 const Stmt *body) {
+    // GCC evaluates a bound with a side effect at places that depend on the
+    // statement, and that the evaluation in the AST does not always reach.
+    // Examples are an operand of `&&`, the header of a loop that a `goto`
+    // enters, and a `case` label. Thus the check comes before all statements.
+    if (auto source = sourceVlaBounds(decl, body); !source.empty()) {
+        guard::ctor seq{print, "Sseq"};
+        guard::list stmts{print};
+        print.ctor("Sexpr");
+        printVlaCheck(print, source);
+        print.end_ctor();
+        print.cons();
+        printUncheckedFunctionBody(print, decl, body);
+        print.cons();
+        return print.output();
+    }
+    return printUncheckedFunctionBody(print, decl, body);
+}
+
+fmt::Formatter &ClangPrinter::printUncheckedFunctionBody(
+    CoqPrinter &print, const FunctionDecl &decl, const Stmt *body) {
     auto vla = paramVlaBounds(decl);
     auto printBody = [&]() -> fmt::Formatter & {
         if (vla.empty())

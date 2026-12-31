@@ -1,0 +1,336 @@
+     = [("f()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sdecl
+                    [Dvar "k" "unsigned long"
+                       (Some
+                          (Esizeof
+                             (inr
+                                (Esizeof
+                                   (inl
+                                      (Tvariable_array "int"
+                                         (Epostinc (Evar "n" "int") "int")))
+                                   "unsigned long"))
+                             "unsigned long"))];
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]));
+        ("g()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sdecl
+                    [Dvar "k" "unsigned long"
+                       (Some
+                          (Ealignof
+                             (inl
+                                (Tvariable_array "int"
+                                   (Epostinc (Evar "n" "int") "int")))
+                             "unsigned long"))];
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]));
+        ("h()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sdecl [Dvar "k" "bool" (Some (Ebool true))];
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]));
+        ("i()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sdecl
+                    [Dvar "k" "unsigned long"
+                       (Some
+                          (Esizeof (inl "int[8]"%cpp_type) "unsigned long"))];
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]));
+        ("in_decltype()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sdecl
+                    [Dvar "k" "unsigned long"
+                       (Some
+                          (Esizeof (inl "unsigned long"%cpp_type)
+                             "unsigned long"))];
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]))]
+     : list (name * option Stmt)
+     = [("decl_type()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sdecl
+                    [Dvar "k" "unsigned long"
+                       (Some
+                          (Ecast (Cintegral "unsigned long") (Eint 0 "int")))];
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]));
+        ("decl_typedef()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))]; 
+                  Sdecl []; Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]));
+        ("stmt_call()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sexpr
+                    (Ecall (Ecast Cfun2ptr (Eglobal "tf<8ul>()" "void()")) []);
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]));
+        ("two()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array
+                          (Tvariable_array "char"
+                             (Ecast Cl2r (Epreinc (Evar "n" "int") "int")))
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned long");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sdecl
+                    [Dvar "k" "unsigned long"
+                       (Some
+                          (Esizeof
+                             (inr
+                                (Ebinop Badd
+                                   (Esizeof
+                                      (inl
+                                         (Tvariable_array "int"
+                                            (Epostinc (Evar "n" "int") "int")))
+                                      "unsigned long")
+                                   (Esizeof (inl "int[8]"%cpp_type)
+                                      "unsigned long")
+                                   "unsigned long"))
+                             "unsigned long"))];
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]));
+        ("bound_volatile(int)"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Ecast Cl2r (Evar "n" "volatile int"))))
+                    "unsigned long");
+               Sseq
+                 [Sreturn
+                    (Some
+                       (Esizeof
+                          (inl
+                             (Tptr
+                                (Tvariable_array "int"
+                                   (Ecast Cl2r (Evar "n" "volatile int")))))
+                          "unsigned long"))]]));
+        ("bound_noexcept(int)"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char" (Ecast Cl2r (Evar "n" "int"))))
+                    "unsigned long");
+               Sseq [Sreturn (Some (Ebool true))]]));
+        ("variable()"%cpp_name,
+         Some
+           (Sseq
+              [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+               Sdecl
+                 [Dvla_bounds [Epostinc (Evar "n" "int") "int"];
+                  Dvar "q"
+                    (Tptr
+                       (Tvariable_array "int"
+                          (Epostinc (Evar "n" "int") "int")))
+                    (Some
+                       (Ecast
+                          (Cnull2ptr
+                             (Tptr
+                                (Tvariable_array "int"
+                                   (Epostinc (Evar "n" "int") "int"))))
+                          Enull))];
+               Sdecl
+                 [Dvar "k" "unsigned long"
+                    (Some
+                       (Esizeof
+                          (inr
+                             (Esizeof
+                                (inr
+                                   (Ederef
+                                      (Ecast Cl2r
+                                         (Evar "q"
+                                            (Tptr
+                                               (Tvariable_array "int"
+                                                 (Epostinc 
+                                                 (Evar "n" "int") "int")))))
+                                      (Tvariable_array "int"
+                                         (Epostinc (Evar "n" "int") "int"))))
+                                "unsigned long"))
+                          "unsigned long"))];
+               Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]));
+        ("lambda_body()"%cpp_name,
+         Some
+           (Sseq
+              [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+               Sdecl
+                 [Dvar "k" "unsigned long"
+                    (Some
+                       (Esizeof
+                          (inr (Elambda "lambda_body()::@0" [Evar "n" "int"]))
+                          "unsigned long"))];
+               Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]));
+        ("ordinary_noexcept()"%cpp_name,
+         Some (Sseq [Sreturn (Some (Ebool false))]))]
+     : list (name * option Stmt)
+     = [[{|
+           init_path := InitField (Nid "a");
+           init_init :=
+             Ecomma
+               (Ealignof
+                  (inl
+                     (Tvariable_array "char"
+                        (Epostinc (Evar "n" "int") "int")))
+                  "unsigned long")
+               (Esizeof (inl "unsigned long"%cpp_type) "unsigned long")
+         |};
+         {|
+           init_path := InitField (Nid "b");
+           init_init :=
+             Ecomma
+               (Ealignof
+                  (inl
+                     (Tvariable_array "char"
+                        (Epostinc (Evar "n" "int") "int")))
+                  "unsigned long")
+               (Ecast Cl2r (Evar "n" "int"))
+         |}];
+        [{|
+           init_path := InitBase "V";
+           init_init :=
+             Ecomma
+               (Ealignof
+                  (inl
+                     (Tvariable_array "char"
+                        (Epostinc (Evar "n" "int&") "int")))
+                  "unsigned long")
+               (Econstructor "V::V()" [] "V")
+         |}]]
+     : list (list Initializer)
+     = [("f()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring;
+          "variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("g()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring;
+          "variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("h()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("i()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("in_decltype()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("unreached_and()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring;
+          "variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("decl_type()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("stmt_call()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("Init::Init(int)"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring;
+          "variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring;
+          "variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("Derived::Derived(int&)"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring;
+          "variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("uses_typedef()"%pstring, "unsupported"%pstring,
+         ["variable-length array in an unevaluated operand: GCC evaluates its bound, which has a side effect"%pstring],
+         []);
+        ("bound_var(int)"%pstring, "supported"%pstring, [], []);
+        ("bound_align(int)"%pstring, "supported"%pstring, [], []);
+        ("bound_noexcept(int)"%pstring, "supported"%pstring, [], []);
+        ("bound_nested(int)"%pstring, "supported"%pstring, [], []);
+        ("bound_div(int)"%pstring, "supported"%pstring, [], []);
+        ("lambda_body()"%pstring, "supported"%pstring, [], []);
+        ("ordinary(int*)"%pstring, "supported"%pstring, [], []);
+        ("ordinary_noexcept()"%pstring, "supported"%pstring, [], [])]
+     : list
+         (PrimString.string * PrimString.string * list PrimString.string *
+          list PrimString.string)
+     = [("h()"%cpp_name,
+         Some
+           (Sseq
+              [Sexpr
+                 (Ealignof
+                    (inl
+                       (Tvariable_array "char"
+                          (Epostinc (Evar "n" "int") "int")))
+                    "unsigned int");
+               Sseq
+                 [Sdecl [Dvar "n" "int" (Some (Eint 1 "int"))];
+                  Sdecl [Dvar "k" "bool" (Some (Ebool true))];
+                  Sreturn (Some (Ecast Cl2r (Evar "n" "int")))]]))]
+     : list (name * option Stmt)

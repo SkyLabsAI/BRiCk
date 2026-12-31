@@ -553,11 +553,31 @@ public:
     fmt::Formatter &printVlaBounds(CoqPrinter &,
                                    const std::vector<const clang::Expr *> &);
 
+    /// The bounds of the variable-length arrays in the source of the function
+    /// [decl]: in [body], which can be null, and in the member initializers of
+    /// a constructor. The result does not contain the bounds that a
+    /// declaration evaluates (see [VlaBounds]). Most of the others are in
+    /// operands that C++ and Clang do not evaluate, but GCC evaluates them if
+    /// they have a side effect. The AST does not always show them, because
+    /// cpp2v simplifies types and constants.
+    using SourceVlaBounds = std::vector<const clang::Expr *>;
+    static SourceVlaBounds sourceVlaBounds(const clang::FunctionDecl &decl,
+                                           const clang::Stmt *body);
+
+    /// Print the expression <<alignof(char[b1][b2]...)>> for [bounds]. It has
+    /// no effect, but the rule for [alignof] refuses bounds with a side effect.
+    /// See [syntax/vla.v].
+    fmt::Formatter &printVlaCheck(CoqPrinter &, const SourceVlaBounds &bounds);
+
     /// Print the body of the function definition [decl], preceded by the
-    /// evaluation of the bounds of its parameter types.
+    /// evaluation of the bounds of its parameter types, and by the check of
+    /// the bounds in its source ([printVlaCheck]).
     fmt::Formatter &printFunctionBody(CoqPrinter &,
                                       const clang::FunctionDecl &decl,
                                       const clang::Stmt *body);
+    fmt::Formatter &printUncheckedFunctionBody(CoqPrinter &,
+                                               const clang::FunctionDecl &decl,
+                                               const clang::Stmt *body);
 
     // Declarations
 

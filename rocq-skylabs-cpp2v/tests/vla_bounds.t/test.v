@@ -3,8 +3,12 @@ Require Import skylabs.lang.cpp.syntax.
 
 Require test.test_cpp.
 
+(* The statements of a body. [cpp2v] prints a check before the body if the
+   source has bounds that no [Dvla_bounds] has, for example in an unsupported
+   declaration. rocq-skylabs-brick/tests/vla_unevaluated.v tests it. *)
 Definition stmts (s : Stmt) : list Stmt :=
   match s with
+  | Sseq [Sexpr (Ealignof _ _); Sseq ss]
   | Sseq ss => ss
   | _ => [s]
   end.

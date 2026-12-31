@@ -1678,7 +1678,9 @@ static constexpr const char *vla_param_ctor_init =
 static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
                                         const CXXCtorInitializer &init,
                                         CoqPrinter &print, ClangPrinter &cprint,
-                                        bool vla_params) {
+                                        bool vla_params,
+                                        const ClangPrinter::SourceVlaBounds
+                                            &vla_check) {
     auto e = init.getInit();
     if (!e)
         fatal(cprint, loc::of(ctor), "initializer without expression");
@@ -1688,6 +1690,11 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
         guard::ctor _{print, "Eunsupported"};
         print.str(vla_param_ctor_init) << fmt::nbsp;
         return cprint.printQualType(print, e->getType(), loc::of(ctor));
+    }
+    std::optional<guard::ctor> comma;
+    if (!vla_check.empty()) {
+        comma.emplace(print, "Ecomma");
+        cprint.printVlaCheck(print, vla_check) << fmt::nbsp;
     }
     if (print.templates()) {
         guard::ctor _{print, "Einitializing_type"};
@@ -1725,9 +1732,13 @@ static fmt::Formatter &printInitializerList(CoqPrinter &print,
                                             ClangPrinter &cprint) {
     // The order here is corrrect with respect to initalization order.
     bool vla_params = !ClangPrinter::paramVlaBounds(decl).empty();
+    // GCC evaluates the bounds in all initializers first. The initializer that
+    // runs first depends on the most derived class, thus each initializer has
+    // the check for all of them.
+    auto vla_check = ClangPrinter::sourceVlaBounds(decl, nullptr);
     return print.list(decl.inits(), [&](auto init) {
         if (init)
-            printInitializer(decl, *init, print, cprint, vla_params);
+            printInitializer(decl, *init, print, cprint, vla_params, vla_check);
         else
             fatal(cprint, loc::of(decl), "null initializer");
     });
@@ -1797,7 +1808,7 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
             return printCompilerProvidedDtorBody(print, decl, *body, cprint);
         guard::some some(print);
         guard::ctor _(print, "UserDefined");
-        return cprint.printStmt(print, body);
+        return cprint.printFunctionBody(print, decl, body);
     } else if (decl.isDefaulted() || isImplicitSpecialMethod(decl)) {
         return printUndefinedDefault(print, decl);
     } else {
