@@ -61,9 +61,9 @@ Section variants.
     plan_c (Fexec tu ρ (Sasm a v i o c), K) = Aunsupported.
   Proof. reflexivity. Qed.
 
-  (** Exceptions: only the complete machine has steps for a
-      throw-expression. The incomplete machine runs a try-block without its
-      handlers ([wp_try]); the complete machine keeps them in a frame. *)
+  (** Exceptions: only the complete machine throws. The incomplete machine
+      loops at a throw-expression, and runs a try-block without its handlers
+      ([wp_try]); the complete machine keeps them in a frame. *)
 
   Example throw_incomplete ty x e : plan_i (Feval VCo tu ρ (Ethrow ty x e), K) = Aloop.
   Proof. reflexivity. Qed.
@@ -94,22 +94,26 @@ Section variants.
     Atau (Fexec tu ρ s, KFtry tu ρ false hs :: K).
   Proof. reflexivity. Qed.
 
-  (** The unwinding destroys the variables of a scope. *)
-  Example unwind_scope p free :
+  (** The unwinding destroys the variables of a scope. It starts only if a
+      handler of the frames matches. *)
+  Example unwind_scope p free s :
+    let K := KFtry tu ρ false [Hcatch_all s] :: K in
     plan_c (Funwind tu Tint p false FreeTemps.id, KFscope tu free :: K) =
     Atau (Funwind tu Tint p false free, K).
   Proof. reflexivity. Qed.
 
   (** A frame without objects does not stop the unwinding: here, the frame of
       a floating-point conversion whose operand throws. *)
-  Example unwind_any_nan p ty :
+  Example unwind_any_nan p ty s :
+    let K := KFtry tu ρ false [Hcatch_all s] :: K in
     plan_c (Funwind tu Tint p false FreeTemps.id, KFany_nan ty :: K) =
     Atau (Funwind tu Tint p false FreeTemps.id, K).
   Proof. reflexivity. Qed.
 
   (** The storage of an object in initialization ends without a call of its
       destructor. *)
-  Example unwind_decl p x q ty :
+  Example unwind_decl p x q ty s :
+    let K := KFtry tu ρ false [Hcatch_all s] :: K in
     plan_c (Funwind tu Tint p false FreeTemps.id,
             KFdecl tu ρ (FreeTemps.delete x ty q) :: K) =
     Aabandon q (Funwind tu Tint p false FreeTemps.id, K).
@@ -122,9 +126,36 @@ Section variants.
     Atau (Fexec tu ρ s2, KFhandler tu Tint p false :: K).
   Proof. reflexivity. Qed.
 
-  Example unwind_noexcept p :
-    plan_c (Funwind tu Tint p false FreeTemps.id, KFnoexcept :: K) = Atau (Fterminate, K).
+  (** Without such a handler, the machine calls <<std::terminate>> and does not
+      destroy the variables. *)
+  Example unwind_noexcept p free x e s :
+    let K := KFscope tu free :: KFtry tu ρ false [Hcatch x Tbool e s] :: KFnoexcept :: K in
+    plan_c (Funwind tu Tint p false FreeTemps.id, K) = Atau (Fterminate, K).
   Proof. reflexivity. Qed.
+
+  (** A temporary of the initializer of a handler parameter throws: the handler
+      is active, and the exception goes on ([except.handle]/9). *)
+  Example unwind_handler_param p t ρ' f g q s1 s2 :
+    let K := KFhandler tu t q false :: KFtry tu ρ false [Hcatch_all s2] :: K in
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFret (Renv ρ' f) :: KFcatch tu s1 :: K) =
+      Atau (Funwind tu Tint p false f, K) /\
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFdecl tu ρ g :: KFcatch tu s1 :: K) =
+      Atau (Fterminate, KFdecl tu ρ g :: KFcatch tu s1 :: K).
+  Proof. split; reflexivity. Qed.
+
+  (** If the machine does not know if the handler matches, it does not start
+      the unwinding. *)
+  Example unwind_unknown_match p free x e s :
+    let t := Tptr (Tfunction (FunctionType Tvoid nil)) in
+    let K := KFscope tu free :: KFtry tu ρ false [Hcatch x t e s] :: [] in
+    plan_c (Funwind tu t p false FreeTemps.id, K) = Atau (Fterminate, K).
+  Proof. reflexivity. Qed.
+
+  (** A function with an unknown exception specification. *)
+  Example unknown_exception_spec f :
+    f.(f_exception) = exception_spec.Unknown ->
+    noexcept_frames (CF:=complete_machine) (Ofunction f) K = KFno_unwind :: K.
+  Proof. by rewrite /noexcept_frames /can_throw /= => ->. Qed.
 
   Example unwind_no_handler p :
     plan_c (Funwind tu Tint p false FreeTemps.id, []) = Atau (Fterminate, []).
@@ -279,8 +310,8 @@ Section variants.
   (** The destructor of a local variable throws in a <<return>>, and the older
       variables [g] are not destroyed: the result object at [q] is destroyed
       before them ([except.ctor]/2). *)
-  Example unwind_return p q g :
-    let K' := KFcall (Tnamed "C") [] :: K in
+  Example unwind_return p q g s :
+    let K' := KFcall (Tnamed "C") [] :: KFtry tu ρ false [Hcatch_all s] :: K in
     plan_c (Funwind tu Tint p false FreeTemps.id,
             KFthen (Ffree tu g) :: KFret (Rstmt (ReturnVal q)) :: K') =
     Atau (Fparts tu [PTobj q (Tnamed "C")],
@@ -289,8 +320,8 @@ Section variants.
 
   (** The same for a variable with the destruction [f] and the older
       temporaries [g] of its initializer. *)
-  Example unwind_variable p ρ' f g :
-    let K' := KFscope tu g :: K in
+  Example unwind_variable p ρ' f g s :
+    let K' := KFscope tu g :: KFtry tu ρ false [Hcatch_all s] :: K in
     plan_c (Funwind tu Tint p false FreeTemps.id,
             KFthen (Ffree tu g) :: KFret (Renv ρ' f) :: K') =
     Atau (Funwind tu Tint p false f, KFthen (Ffree tu g) :: K').
@@ -324,6 +355,42 @@ Section variants.
     Atau (Funwind tu t p false FreeTemps.id,
           KFdiscard :: KFseq tu ρ s :: KFhandler tu t p b :: KFhandler tu t q b' :: K).
   Proof. reflexivity. Qed.
+
+  (** A qualification conversion below a pointer to member. *)
+  Example catch_member_pointer p :
+    let m q := Tmember_pointer (Tnamed "A") (Tqualified q Tint) in
+    let ety := Tptr (Tmember_pointer (Tnamed "A") Tint) in
+    let v := Ecast Cl2r (Eopaque_ref 0 (Tref ety)) in
+    catch_type σ (Tptr (Tconst (m QC))) ety p =
+      CMyes p (Ecast (Cnoop (Tptr (Tconst (m QC)))) v) /\
+    catch_type σ (Tptr (m QC)) ety p = CMno.
+  Proof. split; reflexivity. Qed.
+
+  Example catch_void_pointer p :
+    catch_type σ (Tptr Tvoid) (Tptr (Tconst (Tmember_pointer (Tnamed "A") Tint))) p = CMno.
+  Proof. reflexivity. Qed.
+
+  (** The same pointer type, written with a typedef of an array type. *)
+  Example catch_array_alias p :
+    catch_type σ (Tref (Tptr (Tconst (Tarray Tint 2)))) (Tptr (Tarray (Tconst Tint) 2)) p = CMgap.
+  Proof. reflexivity. Qed.
+
+  (** A typedef with an alignment names the same type. *)
+  Example catch_aligned_pointer p :
+    let ety := Tptr (Trealigned 1 Tint) in
+    let v := Ecast Cl2r (Eopaque_ref 0 (Tref ety)) in
+    catch_type σ (Tptr Tint) ety p = CMyes p (Ecast (Cbitcast (Tptr Tint)) v) /\
+    catch_type σ (Tptr Tlong) ety p = CMno /\
+    catch_type σ (Tptr (Tattributed [attr.Other "MayAlias" ""] Tint)) (Tptr Tint) p = CMgap.
+  Proof. split_and!; reflexivity. Qed.
+
+  (** Types of different kinds do not match, with each attribute. *)
+  Example catch_other_kind p :
+    let ma := [attr.Other "MayAlias" ""] in
+    catch_type σ (Tptr (Tattributed ma Tint)) Tint p = CMno /\
+    catch_type σ (Trealigned 1 Tint) Tdouble p = CMno /\
+    catch_type σ (Trealigned 1 Tint) Tint p = CMgap.
+  Proof. split_and!; reflexivity. Qed.
 
   (** Pointers to functions: the AST does not have <<noexcept>>. *)
   Example catch_function_pointer p :
