@@ -117,3 +117,37 @@ Definition with_unsupported_stmt : translation_unit :=
 
 Goal trace.runO (typed.decltype.check_tu with_unsupported_stmt) = Some tt.
 Proof. vm_compute. reflexivity. Qed.
+
+(** A call can have the type of each usual allocation function. *)
+Definition with_operator_new : translation_unit :=
+  Eval vm_compute in
+    fst (parser.translation_unit.list_decls
+      (parser.Dfunction "__builtin_operator_new"%cpp_name
+         (Build_Func "void*" ((localname.anon 0, Tulong) :: nil) CC_C Ar_Definite
+            exception_spec.MayThrow nil (Some (Builtin "__builtin_operator_new"))) ::
+       parser.Dfunction "other"%cpp_name
+         (Build_Func "void*" ((localname.anon 0, Tulong) :: nil) CC_C Ar_Definite
+            exception_spec.MayThrow nil None) ::
+       nil)
+      abi.abi_default).
+Definition global_ok (n : name) (t : type) : bool :=
+  bool_decide (trace.runO (typed.decltype.of_expr with_operator_new (Eglobal n t))
+               = Some (Tref t)).
+
+Goal forallb (global_ok "__builtin_operator_new")
+  ["void*(unsigned long)"; "void*(unsigned long, enum std::align_val_t)";
+   "void*(unsigned long, const std::nothrow_t&)";
+   "void*(unsigned long, enum std::align_val_t, const std::nothrow_t&)"]%cpp_type = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** All other types are wrong. *)
+Goal existsb (global_ok "__builtin_operator_new")
+  ["void*(unsigned long, void*)"; "void*(int)"; "void*()";
+   "void*(unsigned long, const std::nothrow_t&, enum std::align_val_t)";
+   "int*(unsigned long)"; "void*(unsigned long, ...)"; "void(void*)"]%cpp_type = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Other functions must have the type of their declaration. *)
+Goal global_ok "other" "void*(unsigned long)" = true /\
+     global_ok "other" "void*(unsigned long, enum std::align_val_t)" = false.
+Proof. vm_compute. split; reflexivity. Qed.
