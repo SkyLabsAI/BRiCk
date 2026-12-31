@@ -123,7 +123,23 @@ public:
     bool VisitDecompositionDecl(const DecompositionDecl *decl) {
         print.ctor("Ddecompose");
 
-        cprint.printExpr(print, decl->getInit(), names);
+        // [Ddecompose] makes a new object each time control passes through
+        // the declaration, and destroys it at the end of the block. With
+        // <<static>>, there is one hidden variable (an object or a
+        // reference), and with <<thread_local>> one for each thread
+        // (<https://eel.is/c++draft/dcl.struct.bind#1>). It is initialized
+        // once: a constant initialization occurs before control reaches the
+        // declaration (<https://eel.is/c++draft/basic.start.static#2>), and
+        // a dynamic one the first time control passes through it
+        // (<https://eel.is/c++draft/stmt.dcl#3>). BRiCk has no form for
+        // such a declaration, so its initializer is unsupported and no rule
+        // runs it. The uses of its bindings are unsupported too (see
+        // [VisitDeclRefExpr]).
+        if (decl->hasLocalStorage()) {
+            cprint.printExpr(print, decl->getInit(), names);
+        } else {
+            cprint.printUnsupportedBindingInit(print, *decl);
+        }
 
         int index = names.push_anon(decl);
         print.output() << fmt::nbsp << "(localname.anon " << index << ")";
@@ -157,6 +173,18 @@ public:
         return true;
     }
 };
+
+fmt::Formatter &
+ClangPrinter::printUnsupportedBindingInit(CoqPrinter &print,
+                                          const VarDecl &decl) {
+    static constexpr const char *why =
+        "structured binding declaration with static or thread storage duration";
+    error_prefix(logging::unsupported(), loc::of(decl))
+        << "warning: unsupported " << why << "\n";
+    guard::ctor _(print, "Eunsupported", false);
+    print.str(why) << fmt::nbsp;
+    return printQualType(print, decl.getType(), loc::of(decl));
+}
 
 bool ClangPrinter::printLocalDecl(CoqPrinter &print, const clang::Decl *decl,
                                   bool vla_bounds_printed) {

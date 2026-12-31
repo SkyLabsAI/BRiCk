@@ -1,0 +1,61 @@
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Eandclean
+                     (Ecast Cl2r
+                        (core.Emember false
+                           (Ematerialize_temp
+                              (Eexplicit_cast cast_style.functional
+                                 "build()::D"
+                                 (Ecast (Cnoop "build()::D")
+                                    (Einitlist
+                                       [Ecast Cl2r
+                                          (Eunsupported
+                                             "structured binding with static or thread storage duration"
+                                             "int&")]
+                                       None "build()::D")))
+                              Xvalue)
+                           (Nid "a") false "int"))))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sdecl
+               [Ddecompose
+                  (Eunsupported
+                     "structured binding declaration with static or thread storage duration"
+                     "Pair")
+                  "#0"
+                  [Bbind "x" "int"
+                     (core.Emember false (Evar "#0" "Pair") 
+                        (Nid "a") false "int");
+                   Bbind "y" "int"
+                     (core.Emember false (Evar "#0" "Pair") 
+                        (Nid "b") false "int")]];
+             Sreturn
+               (Some
+                  (Ecast Cl2r
+                     (Epreinc
+                        (Eunsupported
+                           "structured binding with static or thread storage duration"
+                           "int&")
+                        "int")))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sdecl
+               [Ddecompose
+                  (Eexplicit_cast cast_style.functional "Pair"
+                     (Ecast (Cnoop "Pair")
+                        (Einitlist [Eint 0 "int"; Eint 0 "int"] None "Pair")))
+                  "#0"
+                  [Bbind "x" "int"
+                     (core.Emember false (Evar "#0" "Pair") 
+                        (Nid "a") false "int");
+                   Bbind "y" "int"
+                     (core.Emember false (Evar "#0" "Pair") 
+                        (Nid "b") false "int")]];
+             Sreturn (Some (Ecast Cl2r (Epreinc (Evar "x" "int") "int")))])
+     : option Stmt
+     = [Evar "p" "Pair&"]
+     : list Expr
