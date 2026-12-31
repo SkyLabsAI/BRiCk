@@ -48,14 +48,20 @@ is one, else the copy constructor, as NRVO's move. `ctor` is trivial, so the TU 
 implicit copy constructor that is deprecated because the class declares a copy assignment operator.
 C structs and unions get `None`: C has no constructors.
 
-There are three exceptions. For the classes in this list that have no constructor with a body, a proof
+There are four exceptions. For the classes in this list that have no constructor with a body, a proof
 cannot pass or return the class by value. This is incomplete, but sound:
 - cpp2v does not print the body of the copy or move constructor of some unions: a union with a member
   that has a const subobject, or with a `[[no_unique_address]]` member.
 - cpp2v prints no body for two constructors that differ only by their constraints, because they have
   the same BRiCk name (`hasTwin`). An example is a class with `R(const R&) = default;` and
   `R(const R&) requires C;`. `std::expected<int, int>` of libstdc++ has this shape.
+- cpp2v refuses a constructor with a reference to an under-aligned type as its parameter, such as
+  `S(const S1 &) = default;` with `typedef S S1 __attribute__((aligned(1)));` (SkyLabsAI/BRiCk#774). The TU
+  does not have the constructor.
 - GCC copies more classes than [class.temporary]/3 allows (SkyLabsAI/BRiCk#822), see below.
+
+If the parameter is a reference to an over-aligned type, the TU has the constructor, but the copy is
+unsound: see [pr-619.md](pr-619.md).
 
 ### Classes that only GCC copies
 
