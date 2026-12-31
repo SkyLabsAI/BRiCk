@@ -284,7 +284,7 @@ Fixpoint x_align_of (σ : genv) (ty : type) : option N :=
 (** The value of the zero initialization of a scalar object. *)
 Definition zero_val (tu : translation_unit) (ty : type) : val :=
   match drop_qualifiers ty with
-  | Tmember_pointer (Tnamed cls) _ => Vmember_ptr cls None
+  | Tmember_pointer _ _ => default Vundef (mptr_null ty)
   | _ => default Vundef (zero_init_val tu ty)
   end.
 
@@ -352,8 +352,8 @@ Section mem.
   (** The value [v] of an object of type [cty], for an access at the type
       [ty]. *)
   Definition x_view (cty ty : type) (v : val) : xres val :=
-    let cty := unrealign_head (erase_qualifiers cty) in
-    let ty := unrealign_head (erase_qualifiers ty) in
+    let cty := forget_align (erase_qualifiers cty) in
+    let ty := forget_align (erase_qualifiers ty) in
     if bool_decide (cty = ty) then XOk v else
     match drop_qualifiers cty , drop_qualifiers ty , v with
     | _ , _ , Vundef => XOk Vundef
@@ -404,7 +404,8 @@ Section mem.
   (** The scalar types: an object of such a type is one cell. *)
   Definition x_scalar_ty (ty : type) : bool :=
     match drop_qualifiers ty with
-    | Tnum _ _ | Tchar_ _ | Tbool | Tptr _ | Tfloat_ _ | Tenum _ | Tnullptr => true
+    | Tnum _ _ | Tchar_ _ | Tbool | Tptr _ | Tfloat_ _ | Tenum _ | Tnullptr
+    | Tmember_pointer _ _ => true
     | _ => false
     end.
 
@@ -433,6 +434,16 @@ Section mem.
   (** The byte [j] of the integer [n]. *)
   Definition x_nth_byte (n j : N) : N := N.land (N.shiftr n (8 * j)) 255.
 
+  (** The object representation of the null pointer to member of type [ty]
+      in the Itanium C++ ABI (2.3), as an integer: -1 for a data member, 0 for
+      a member function. *)
+  Definition x_mptr_null (ty : type) : N :=
+    match drop_qualifiers ty with
+    | Tmember_pointer _ t =>
+        if abi.is_member_function t is Some true then 0 else 2 ^ (8 * x_size ty) - 1
+    | _ => 0
+    end.
+
   (** The object representation of the value [v] of type [ty], the first byte
       first. *)
   Definition x_repr (ty : type) (v : val) : xres (list xbyte) :=
@@ -449,7 +460,8 @@ Section mem.
            operation gives, and the processor and the model differ there. *)
         if float_value.eqb f f then int (Z.to_N (float_value.to_bits f))
         else XUnsup "the bytes of a NaN"
-    | _ => XUnsup "the bytes of a value that is not an integer, a character, a floating-point value or a pointer"
+    | Vmember_ptr _ None => int (x_mptr_null ty)
+    | Vmember_ptr cls (Some mb) => bytes (XBmptr cls mb)
     end.
 
   (** The bytes of a scalar object, the first byte first. *)
@@ -460,7 +472,8 @@ Section mem.
     end.
 
   (** The byte [b] as an integer. A byte of a pointer is the byte of its
-      address. [None]: an indeterminate byte. *)
+      address. A byte of a pointer to data member is the byte of the offset of
+      the member. [None]: an indeterminate byte. *)
   Definition x_byte_int (b : xbyte) : xres (option N) :=
     match b with
     | XBundef => XOk None
@@ -470,6 +483,11 @@ Section mem.
         match xaddr p with
         | Some a => XOk (Some (x_nth_byte a i))
         | None => XUnsup "a byte of a pointer without an address"
+        end
+    | XBmptr cls mb i =>
+        match fn_quals mb , offset_of σ cls mb with
+        | None , Some z => XOk (Some (x_nth_byte (Z.to_N z) i))
+        | _ , _ => XUnsup "the value of a byte of a pointer to member function"
         end
     end.
 
@@ -494,6 +512,13 @@ Section mem.
         | None => XUnsup "a pointer from bytes that are not an address of live storage"
         end
     | Tfloat_ ft => XOk (Vfloat ft (float_value.of_bits ft (Z.of_N n)))
+    | Tmember_pointer _ _ =>
+        match mptr_null ty with
+        | Some v =>
+            if bool_decide (n = x_mptr_null ty) then XOk v
+            else XUnsup "a pointer to member from bytes that are not the bytes of one"
+        | None => XUnsup "a value of this type from its bytes"
+        end
     | _ => XUnsup "a value of this type from its bytes"
     end.
 
@@ -506,12 +531,29 @@ Section mem.
     | _ => None
     end.
 
+  (** [x_whole_ptr] for a pointer to member of [n] bytes. *)
+  Definition x_whole_mptr (n : N) (bs : list xbyte) : option val :=
+    match bs with
+    | XBmptr cls mb 0 :: _ =>
+        if bool_decide (bs = XBmptr cls mb <$> seqN 0 n) then Some (Vmember_ptr cls (Some mb))
+        else None
+    | _ => None
+    end.
+
   (** The value of type [ty] with the object representation [bs], which has
       no indeterminate byte. *)
   Definition x_of_bytes (m : xmem) (ty : type) (bs : list xbyte) : xres val :=
     match drop_qualifiers ty , bs , x_whole_ptr bs with
     | Tptr _ , _ , Some p => XOk (Vptr p)
-    | Tnum int_rank.Ichar Unsigned , [(XBptr _ _ | XBpad) as b] , _ => XOk (Vraw (raw_of b))
+    | Tnum int_rank.Ichar Unsigned , [(XBptr _ _ | XBmptr _ _ _ | XBpad) as b] , _ =>
+        XOk (Vraw (raw_of b))
+    | Tmember_pointer _ _ , XBmptr _ _ _ :: _ , _ =>
+        match x_whole_mptr (x_size ty) bs with
+        | Some (Vmember_ptr c mb) =>
+            if bool_decide (mptr_null ty = Some (Vmember_ptr c None)) then XOk (Vmember_ptr c mb)
+            else XUnsup "a pointer to member from the bytes of a pointer to a member of another class"
+        | _ => XUnsup "a pointer to member from bytes that are not the bytes of one"
+        end
     | _ , _ , _ =>
         n ← foldr (fun b r => r ← r;;; b ← x_byte_int b;;; XOk (default 0 b + 256 * r))
               (XOk 0) bs;;;
@@ -1885,8 +1927,8 @@ Section va.
       | Tvoid | Tchar_ char_type.Cchar | Tnum int_rank.Ichar _ => true
       | _ => false
       end in
-    let aty := erase_qualifiers aty in
-    let t := erase_qualifiers t in
+    let aty := forget_align (erase_qualifiers aty) in
+    let t := forget_align (erase_qualifiers t) in
     if bool_decide (aty = t) then XOk v else
     match aty , t , v with
     | Tnum r _ , Tnum r' sgn , Vint z =>

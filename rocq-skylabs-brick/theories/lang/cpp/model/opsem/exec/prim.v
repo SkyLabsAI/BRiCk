@@ -95,7 +95,9 @@ Variant xbyte : Set :=
 | XBundef
 | XBpad
 | XBval (n : N)
-| XBptr (p : ptr) (i : N).
+| XBptr (p : ptr) (i : N)
+| XBmptr (cls : globname) (m : atomic_name) (i : N).
+  (* ^^ the byte [i] of the pointer to member <<&cls::m>> *)
 #[global] Instance xbyte_eq_dec : EqDecision xbyte.
 Proof. solve_decision. Defined.
 
@@ -124,6 +126,12 @@ Section prim.
         | XBval n => XOk (Vint (Z.of_N n))
         | XBpad => XUnsup "an operation on a padding byte"
         | XBptr _ _ => XUnsup "an operation on a byte of a pointer"
+        (* The byte of the offset of the member, in the Itanium C++ ABI. *)
+        | XBmptr cls m i =>
+            match fn_quals m , offset_of σ cls m with
+            | None , Some z => XOk (Vint (Z.land (Z.shiftr z (8 * Z.of_N i)) 255))
+            | _ , _ => XUnsup "an operation on a byte of a pointer to member function"
+            end
         end
     | _ => XOk w
     end.
