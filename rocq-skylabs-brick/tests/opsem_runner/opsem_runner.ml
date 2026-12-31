@@ -4,17 +4,8 @@
 
 (* Claude (an AI model of Anthropic) wrote this file.
 
-   The command of the runner of [model/opsem/exec/run.v].
-
-     opsem_runner [--fuel N] [--why] UNIT.tu NAME...
-
-   UNIT.tu is a translation unit in the OCaml Marshal format (the extracted
-   value of the Rocq term; see dump_tu.ml). Each NAME is a function of the
-   unit without parameters. The command prints one line "NAME = RESULT" for
-   each NAME. RESULT is the value of the call, "UB", "unsupported: TEXT",
-   "out of fuel", or "startup: RESULT" for a stop in the initialization of
-   the global objects. With --why, a second line "# NAME: TEXT" gives the
-   reason of each "UB". *)
+   The command of the runner of [model/opsem/exec/run.v]. README.md in this
+   directory has the instructions and the limits. *)
 
 module R = Runner_x
 
