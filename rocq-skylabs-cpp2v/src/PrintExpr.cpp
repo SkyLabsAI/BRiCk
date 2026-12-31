@@ -2386,6 +2386,9 @@ public:
             // clang makes up.
             if (!base.is<const Expr *>())
                 return unsupported_expr(expr, "source location object");
+            // The value points to the first character of a string literal.
+            guard::ctor _cast{print, "Ecast"};
+            print.output() << "Carray2ptr" << fmt::nbsp;
             cprint.printExpr(print, base.get<const Expr *>(), names);
         }
     }
