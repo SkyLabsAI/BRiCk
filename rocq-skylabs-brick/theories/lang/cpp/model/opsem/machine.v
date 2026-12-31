@@ -90,8 +90,8 @@ The complete machine stops ([Aunsupported]) at the other gaps (search [Agap]
 and [Fgap]). The largest are: variadic functions, the call of
 <<std::terminate>> ([Fterminate]), the exceptions that leave the
 construction of a class with virtual bases or of a union, handlers for a
-class with virtual bases and for types that contain the type of a function
-([has_fn_type]), exceptions with compiler flags that turn them off
+class with virtual bases, some handlers whose type contains the type of a
+function ([has_fn_type]), exceptions with compiler flags that turn them off
 ([can_unwind]), delegating constructors and virtual
 destructors in delete-expressions of classes with virtual bases, an
 assignment that changes the active member of a union, delete-expressions that
@@ -778,8 +778,8 @@ Inductive frame : Type :=
      the initialization exits by an exception, the deallocation function
      [cleanup] frees it ([expr.new]/27). *)
 | KFno_unwind
-  (* ^^ under an initialization for which the machine does not model the
-     unwinding *)
+  (* ^^ under an initialization or a call for which the machine does not model
+     the unwinding *)
 (* expressions *)
 | KFl2r (ty : type)
 (* bit-fields: the frames take an [Rbf] result *)
@@ -1255,12 +1255,15 @@ Section with_mem.
       other result goes through them. *)
 
   (** A <<noexcept>> function: an exception that leaves it calls
-      <<std::terminate>>. *)
+      <<std::terminate>>. The machine does not model an exception that leaves
+      a function with an unknown exception specification, for example the
+      dynamic one <<throw(int)>> (before C++17). *)
   Definition noexcept_frames (o : ObjValue) (K : list frame) : list frame :=
     if complete then
       match can_throw o with
       | exception_spec.NoThrow => KFnoexcept :: K
-      | _ => K
+      | exception_spec.Unknown => KFno_unwind :: K
+      | exception_spec.MayThrow => K
       end
     else K.
 
@@ -1423,10 +1426,12 @@ Section with_mem.
   (** A <<goto>> to the label [l] under the frames [K] finds its target in the
       running function. If not, the target is one that the machine does not
       model: a <<goto>> of a well-formed program always has its label in the
-      same function. *)
+      same function. The frames of the caller are directly under a handler of
+      the function-try-block of a destructor ([cdtor_try]). *)
   Fixpoint goto_found (l : ident) (K : list frame) : bool :=
     match K with
-    | nil | KFcall _ _ :: _ | KFdtor _ _ :: _ | KFdtor_union _ _ :: _ | KFvdtor _ _ :: _ => false
+    | nil | KFcall _ _ :: _ | KFdtor _ _ :: _ | KFdtor_union _ _ :: _ | KFvdtor _ _ :: _
+    | KFhandler _ _ _ true :: _ => false
     | KFseq tu ρ ss :: K =>
         (if jump_block tu ρ l ss nil is Some _ then true else false) || goto_found l K
     | KFlabels _ _ ls _ :: K => is_label l ls || goto_found l K
@@ -2673,7 +2678,7 @@ Section with_mem.
   Fixpoint ret_slot (K : list frame) : option ptr :=
     match K with
     | KFcall _ _ :: KFinit_ret _ p _ _ :: _ => Some p
-    | KFcall _ _ :: KFnoexcept :: KFinit_ret _ p _ _ :: _ => Some p
+    | KFcall _ _ :: (KFnoexcept | KFno_unwind) :: KFinit_ret _ p _ _ :: _ => Some p
     | KFcall _ _ :: _ => None
     | _ :: K => ret_slot K
     | nil => None
@@ -5777,12 +5782,6 @@ Section with_mem.
       | _ => false
       end.
 
-    (** Rocq copies the default case of a match on two types for each pair of
-        constructors. [qual_conv] calls this function there: with
-        [bool_decide], Rocq searches the instance again for each copy, and the
-        definition is slow to compile. *)
-    Definition type_eqb (t1 t2 : type) : bool := bool_decide (t1 = t2).
-
     (** The qualification conversion of a pointer to the type [t1] with the
         qualifiers [q1] to a pointer to [t2] ([conv.qual]/3). [outer]: each
         level between the pointer and this one is <<const>> in the result. Since
@@ -5792,14 +5791,19 @@ Section with_mem.
       | Tqualified q t1 => qual_conv outer (merge_tq q1 q) t1 t2
       | _ =>
           let '(q2, c2) := decompose_type t2 in
+          (* Rocq copies the default case of the match below about 4000 times,
+             and would search the [Decision] instance for each copy. *)
+          let same := bool_decide (t1 = c2) in
           is_tq_le q1 q2 && (bool_decide (q1 = q2) || outer) &&
           match t1 , c2 with
           | Tptr t1 , Tptr t2 => qual_conv (outer && q_const q2) QM t1 t2
+          | Tmember_pointer cls1 t1 , Tmember_pointer cls2 t2 =>
+              bool_decide (cls1 = cls2) && qual_conv (outer && q_const q2) QM t1 t2
           | Tarray t1 n1 , Tarray t2 n2 => bool_decide (n1 = n2) && qual_conv outer QM t1 t2
           | Tarray t1 _ , Tincomplete_array t2 =>
               (2020 <=? lang_version.to_N (language_version (genv_tu σ)))%N && outer && qual_conv outer QM t1 t2
           | Tincomplete_array t1 , Tincomplete_array t2 => qual_conv outer QM t1 t2
-          | _ , _ => type_eqb t1 c2
+          | _ , _ => same
           end
       end.
 
@@ -5810,8 +5814,60 @@ Section with_mem.
       match t with
       | Tptr t => Tptr (forget_bounds t)
       | Tarray t _ | Tincomplete_array t => Tincomplete_array (forget_bounds t)
+      | Tmember_pointer cls t => Tmember_pointer cls (forget_bounds t)
       | _ => t
       end.
+
+    (** The type [t] without the alignments of typedefs ([Trealigned]). In C++,
+        such a typedef names the same type. *)
+    Fixpoint forget_align (t : type) : type :=
+      match t with
+      | Trealigned _ t => forget_align t
+      | Tqualified q t => Tqualified q (forget_align t)
+      | Tptr t => Tptr (forget_align t)
+      | Tref t => Tref (forget_align t)
+      | Trv_ref t => Trv_ref (forget_align t)
+      | Tarray t n => Tarray (forget_align t) n
+      | Tincomplete_array t => Tincomplete_array (forget_align t)
+      | Tmember_pointer cls t => Tmember_pointer (forget_align cls) (forget_align t)
+      | _ => t
+      end.
+
+    (** The type [t] has an attribute that the AST keeps. Some of them do not
+        change the type (<<may_alias>>), others do, and the AST does not tell. *)
+    Fixpoint has_type_attr (t : type) : bool :=
+      match t with
+      | Tattributed _ _ => true
+      | Tptr t | Tref t | Trv_ref t | Tarray t _ | Tincomplete_array t | Tqualified _ t
+      | Trealigned _ t => has_type_attr t
+      | Tmember_pointer cls t => has_type_attr cls || has_type_attr t
+      | _ => false
+      end.
+
+    (** The type [t] without qualifiers, attributes and alignments at its
+        head. *)
+    Fixpoint type_head (t : type) : type :=
+      match t with
+      | Tqualified _ t | Trealigned _ t | Tattributed _ t => type_head t
+      | _ => t
+      end.
+
+    Definition is_arith_head (t : type) : bool :=
+      match type_head t with
+      | Tnum _ _ | Tchar_ _ | Tbool | Tfloat_ _ | Tenum _ => true
+      | _ => false
+      end.
+
+    (** One of the types is a pointer and the other is a class or an arithmetic
+        type. Then a handler for one does not match the other, with each
+        attribute. *)
+    Definition ptr_mismatch (t1 t2 : type) : bool :=
+      let ptr t := match type_head t with
+                   | Tptr _ | Tnullptr | Tmember_pointer _ _ => true
+                   | _ => false
+                   end in
+      let obj t := is_arith_head t || (if type_head t is Tnamed _ then true else false) in
+      (ptr t1 && obj t2) || (obj t1 && ptr t2).
 
     (** The qualifiers of [t]. An array has those of its elements
         ([basic.type.qualifier]/3). *)
@@ -5833,6 +5889,13 @@ Section with_mem.
         CMyes q (if isref then Eopaque_ref 0 (Tref u) else Ecast Cl2r (Eopaque_ref 0 (Tref t))) in
       if has_fn_type ety && has_fn_type u0 then CMgap else
       if bool_decide (u0 = ety) then obj ety p else
+      if ptr_mismatch ety u0 then CMno else
+      if has_type_attr ety || has_type_attr u0 then CMgap else
+      (* The same type in C++, but not in the AST: the machine has no access to
+         the exception object at the type of the handler. *)
+      let same := bool_decide (normalize_type (forget_align u0) = normalize_type (forget_align ety)) in
+      if same && (isref || negb (is_pointer ety)) then CMgap else
+      if bool_decide (forget_align u0 <> u0) && negb (is_pointer u0 || is_arith_head u0) then CMgap else
       match ety , u0 with
       | Tnamed cls , Tnamed base =>
           if name_has_fn_type base then CMgap else
@@ -5844,8 +5907,8 @@ Section with_mem.
           end
       | Tptr t1 , Tptr t2 =>
           (* The qualifiers of an array are those of its elements. *)
-          let t1 := normalize_type t1 in
-          let t2 := normalize_type t2 in
+          let t1 := normalize_type (forget_align t1) in
+          let t2 := normalize_type (forget_align t2) in
           let c1 := (decompose_type t1).2 in
           let '(q2, c2) := decompose_type t2 in
           if isref && negb (q_const cvu) then CMno else
@@ -5857,7 +5920,7 @@ Section with_mem.
           if bool_decide (forget_bounds (erase_qualifiers c1) = forget_bounds (erase_qualifiers c2)) then
             if qual_conv true QM t1 t2 then
               if isref then CMgap
-              else CMyes p (Ecast (if bool_decide (erase_qualifiers c1 = erase_qualifiers c2)
+              else CMyes p (Ecast (if bool_decide (erase_qualifiers ety = erase_qualifiers u0)
                                    then Cnoop u0 else Cbitcast u0) v)
             else CMno
           else
@@ -5905,6 +5968,35 @@ Section with_mem.
                       (Dvar (default (localname.opaque 1) x) t (Some (default e init))),
                     KFcatch tu s :: KFhandler tu0 ety p rethrow :: K)
           end
+      end.
+
+    (** The search for a handler ([except.handle]/8, [except.terminate]/1): an
+        exception of type [ty] in the frames [K] calls <<std::terminate>>. It
+        leaves the program, a <<noexcept>> function, a destructor in the
+        unwinding, or the initialization of a handler parameter. Then the
+        machine stops and does not unwind; an implementation can unwind up to
+        there ([except.terminate]/2). [init]: the frames above [K] finished an
+        initialization and destroy its temporaries. If it is that of a handler
+        parameter, the handler is active and the exception goes on
+        ([except.handle]/9, as in [handled_exn]). The result is also [true] at
+        a frame whose unwinding the machine does not model ([KFno_unwind]), and
+        if the machine does not know if a handler matches ([CMgap]) and no
+        later one matches: it stops for all of them. *)
+    Fixpoint unwind_ends (ty : type) (p : ptr) (init : bool) (K : list frame) : bool :=
+      match K with
+      | nil | (KFnoexcept | KFunwind _ _ _ _ _ | KFno_unwind) :: _ => true
+      | KFcatch _ _ :: K => if init then unwind_ends ty p false K else true
+      | KFtry _ _ _ hs :: K =>
+          if existsb (fun h => match h with
+                               | Hcatch_all _ => true
+                               | Hcatch _ t _ _ =>
+                                   if catch_type t ty p is CMyes _ _ then true else false
+                               end) hs
+          then false else unwind_ends ty p false K
+      | KFret (Rtemps _ | Renv _ _) :: K => unwind_ends ty p true K
+      | (KFinit_clean _ | KFinit_const _ _ | KFinit_addfree _ | KFdecl _ _ _) :: K =>
+          unwind_ends ty p init K
+      | _ :: K => unwind_ends ty p false K
       end.
 
     (** The destruction of the constructed subobjects of the object of class
@@ -6102,13 +6194,8 @@ Section with_mem.
         is not destroyed; its storage ends ([Aabandon]). The machine stops at
         a frame that has no case here.
 
-        An exception that leaves a destructor in the unwinding, the
-        initialization of a handler parameter, or a <<noexcept>> function
-        calls <<std::terminate>> ([except.terminate]/1). The machine unwinds
-        the frames up to there first. For a <<noexcept>> function an
-        implementation can do so or not; in the other cases it must not
-        ([except.terminate]/2). This does not change a result, because the
-        machine stops at [Fterminate]. *)
+        The unwinding does not start for an exception that calls
+        <<std::terminate>> ([unwind_ends]). *)
     Definition plan_unwind (tu : translation_unit) (ty : type) (p : ptr) (done : bool)
         (fr : frame) (K : list frame) : action :=
       let next_in tu f : action := Atau (Funwind tu ty p false f, K) in
@@ -6240,7 +6327,6 @@ Section with_mem.
       | KFctor cls q => undo cls q O true
       (* functions *)
       | KFcall _ consts => run (Fmutables consts)
-      | KFnoexcept | KFunwind _ _ _ _ _ | KFcatch _ _ => Atau (Fterminate, K)
       (* destructors: the other subobjects ([except.ctor]/3) *)
       | KFdtor cls q =>
           match (genv_tu σ).(types) !! cls with
@@ -6395,10 +6481,9 @@ Section with_mem.
       | Fvb_dtors tu cls p vbs => plan_vb_dtors tu cls p vbs K
       | Ffree_obj ty p => Afree_obj ty p (Fret Rdone, K)
       | Funwind tu ty p done free =>
+          if unwind_ends ty p false K then Atau (Fterminate, K) else
           match free , K with
           | FreeTemps.id , fr :: K => plan_unwind tu ty p done fr K
-          (* No handler ([except.handle]/9). *)
-          | FreeTemps.id , nil => Atau (Fterminate, nil)
           | _ , _ =>
               Atau (Ffree tu free, KFunwind tu ty p done FreeTemps.id :: K)
           end
