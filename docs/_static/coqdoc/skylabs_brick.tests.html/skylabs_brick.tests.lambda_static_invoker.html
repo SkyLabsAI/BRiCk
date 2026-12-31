@@ -1,0 +1,177 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.lambda_static_invoker</h1>
+
+<div class="code">
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.cpp</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax.typed</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The conversion of a lambda without captures to a function pointer returns
+    a pointer to the static invoker <span class="inlinecode"><span class="id" title="var">__invoke</span></span> of the closure type, if the call
+    operator is not <code>static</code>. A call of
+    the invoker "has the same effect as invoking the closure type's function
+    call operator on a default-constructed instance of the closure type"
+    (&lt;https://eel.is/c++draft/expr.prim.lambda.closure11>).
+
+    Clang's AST gives the invoker an empty body. cpp2v prints a call of the
+    function call operator on an [Elambda] without captures. An empty body
+    would say that a call through the function pointer does nothing, or, for a
+    lambda with a result, that it ends without a <<return>>. 
+</div>
+<div class="code">
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">source</span> <span class="id" title="var">flags</span> "-std=c++20" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; };<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">using</span> <span class="id" title="var">by_ref</span> = <span class="id" title="var">void</span>(<span class="id" title="var">int</span>&amp;);<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">using</span> <span class="id" title="var">by_value</span> = <span class="id" title="var">int</span>(<span class="id" title="var">int</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">using</span> <span class="id" title="var">by_long</span> = <span class="id" title="var">int</span>(<span class="id" title="var">long</span>);<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">using</span> <span class="id" title="var">by_class</span> = <span class="id" title="var">int</span>(<span class="id" title="var">S</span>);<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">ref_callback</span>() {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">by_ref</span>* <span class="id" title="var">invoke</span> = [](<span class="id" title="var">int</span>&amp; <span class="id" title="var">n</span>) { <span class="id" title="var">n</span> += 4; };<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span> = 3;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">invoke</span>(<span class="id" title="var">n</span>);<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">return</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;}<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">value_callback</span>() {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">by_value</span>* <span class="id" title="var">invoke</span> = [](<span class="id" title="var">int</span> <span class="id" title="var">n</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">n</span> + 1; };<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">return</span> <span class="id" title="var">invoke</span>(9);<br/>
+&nbsp;&nbsp;}<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">generic_callback</span>() {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">auto</span> <span class="id" title="var">closure</span> = [](<span class="id" title="tactic">auto</span> <span class="id" title="var">n</span>) -&gt; <span class="id" title="var">int</span> { <span class="id" title="keyword">return</span> <span class="id" title="var">int</span>(<span class="id" title="var">sizeof</span>(<span class="id" title="var">n</span>)) + <span class="id" title="var">int</span>(<span class="id" title="var">n</span>); };<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">by_value</span>* <span class="id" title="var">invoke_int</span> = <span class="id" title="var">closure</span>;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">by_long</span>* <span class="id" title="var">invoke_long</span> = <span class="id" title="var">closure</span>;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">return</span> 10 * <span class="id" title="var">invoke_int</span>(3) + <span class="id" title="var">invoke_long</span>(3);<br/>
+&nbsp;&nbsp;}<br/>
+<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">class_callback</span>() {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">by_class</span>* <span class="id" title="var">invoke</span> = [](<span class="id" title="var">S</span> <span class="id" title="var">s</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">s.x</span>; };<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">return</span> <span class="id" title="var">invoke</span>(<span class="id" title="var">S</span>{1});<br/>
+&nbsp;&nbsp;}<br/>
+<br/>
+&nbsp;&nbsp;// <span class="id" title="var">The</span> <span class="id" title="var">direct</span> <span class="id" title="var">call</span> <span class="id" title="var">and</span> <span class="id" title="var">the</span> <span class="id" title="var">invoker</span> <span class="id" title="var">use</span> <span class="id" title="var">two</span> <span class="id" title="var">specializations</span> <span class="id" title="keyword">of</span> <span class="id" title="var">the</span> <span class="id" title="var">call</span><br/>
+&nbsp;&nbsp;// <span class="id" title="var">operator</span> <span class="id" title="var">that</span> <span class="id" title="var">have</span> <span class="id" title="var">the</span> <span class="id" title="var">same</span> <span class="id" title="var">name</span> <span class="id" title="tactic">in</span> <span class="id" title="var">BRiCk</span>. <span class="id" title="var">The</span> <span class="id" title="var">body</span> <span class="id" title="keyword">of</span> <span class="id" title="var">the</span> <span class="id" title="var">invoker</span> <span class="id" title="keyword">is</span><br/>
+&nbsp;&nbsp;// <span class="id" title="var">unsupported</span>, <span class="id" title="var">so</span> <span class="id" title="var">only</span> <span class="id" title="var">the</span> <span class="id" title="tactic">first</span> <span class="id" title="var">one</span> <span class="id" title="keyword">is</span> <span class="id" title="tactic">in</span> <span class="id" title="var">the</span> <span class="id" title="var">translation</span> <span class="id" title="var">unit</span>.<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">direct_and_class</span>() {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="tactic">auto</span> <span class="id" title="var">closure</span> = [](<span class="id" title="tactic">auto</span> <span class="id" title="var">p</span>, <span class="id" title="var">S</span>) -&gt; <span class="id" title="var">int</span> { <span class="id" title="keyword">return</span> <span class="id" title="var">noexcept</span>(<span class="id" title="var">p</span>()); };<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="comment">(*invoke)(void&nbsp;<span class="comment">(*)(),&nbsp;S)&nbsp;=&nbsp;closure;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;return&nbsp;closure((void&nbsp;<span class="comment">(*)()&nbsp;noexcept)nullptr,&nbsp;S{1});<br/>
+&nbsp;&nbsp;}<br/>
+}}.<br/>
+<br/>
+[local] Open Scope pstring_scope.
+
+Definition is_invoker (n : name) : bool :=
+  match n with
+  | Nscoped _ (Nfunction _ f _)
+  | Ninst (Nscoped _ (Nfunction _ f _)) _ => bool_decide (f = "__invoke")
+  | _ => false
+  end.
+
+(** A static member function is an [Ofunction]. *)</span><br/>
+Definition&nbsp;invokers&nbsp;:&nbsp;list&nbsp;(obj_name&nbsp;*&nbsp;option&nbsp;FunctionBody)&nbsp;:=<br/>
+&nbsp;&nbsp;List.flat_map&nbsp;(fun&nbsp;'(n,&nbsp;o)&nbsp;=&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;match&nbsp;o&nbsp;with<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;Ofunction&nbsp;f&nbsp;=&gt;&nbsp;if&nbsp;is_invoker&nbsp;n&nbsp;then&nbsp;<span class="inlinecode">(<span class="id" title="var">n</span>,</span> <span class="inlinecode"><span class="id" title="var">f</span>.(<span class="id" title="var">f_body</span>))</span>&nbsp;else&nbsp;<span class="inlinecode"></span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;_&nbsp;=&gt;&nbsp;<span class="inlinecode"></span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;end)&nbsp;(map_to_list&nbsp;source.(symbols)).<br/>
+<br/>
+<span class="comment">(**&nbsp;The&nbsp;program&nbsp;has&nbsp;six&nbsp;invokers:&nbsp;two&nbsp;of&nbsp;them&nbsp;for&nbsp;the&nbsp;lambda&nbsp;of<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">generic_callback</span></span>,&nbsp;and&nbsp;one&nbsp;for&nbsp;the&nbsp;generic&nbsp;lambda&nbsp;of&nbsp;<span class="inlinecode"><span class="id" title="var">direct_and_class</span></span>.&nbsp;*)</span><br/>
+Goal&nbsp;length&nbsp;invokers&nbsp;=&nbsp;6*)</span><br/>
+Goal&nbsp;List.filter&nbsp;(fun&nbsp;'(_,&nbsp;b)&nbsp;=&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;if&nbsp;b&nbsp;is&nbsp;Some&nbsp;(Impl&nbsp;(Sseq&nbsp;<span class="inlinecode"></span>))&nbsp;then&nbsp;true&nbsp;else&nbsp;false)&nbsp;invokers&nbsp;=&nbsp;<span class="inlinecode"></span>.<br/>
+Proof.&nbsp;by&nbsp;vm_compute.&nbsp;Qed.<br/>
+<br/>
+<span class="comment">(**&nbsp;An&nbsp;invoker&nbsp;passes&nbsp;on&nbsp;a&nbsp;reference&nbsp;parameter&nbsp;as&nbsp;it&nbsp;is&nbsp;and&nbsp;reads&nbsp;a&nbsp;scalar<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;parameter.&nbsp;The&nbsp;invoker&nbsp;of&nbsp;a&nbsp;generic&nbsp;lambda&nbsp;calls&nbsp;the&nbsp;specialization&nbsp;of<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;the&nbsp;call&nbsp;operator&nbsp;template&nbsp;with&nbsp;its&nbsp;own&nbsp;template&nbsp;arguments.&nbsp;cpp2v&nbsp;cannot<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;pass&nbsp;on&nbsp;a&nbsp;parameter&nbsp;of&nbsp;class&nbsp;type:&nbsp;the&nbsp;body&nbsp;is&nbsp;<span class="inlinecode"><span class="id" title="var">Sunsupported</span></span>.&nbsp;*)</span><br/>
+Eval&nbsp;vm_compute&nbsp;in&nbsp;invokers.<br/>
+<br/>
+<span class="comment">(**&nbsp;The&nbsp;specializations&nbsp;of&nbsp;the&nbsp;call&nbsp;operator&nbsp;of&nbsp;the&nbsp;generic&nbsp;lambda&nbsp;are&nbsp;in&nbsp;the<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;translation&nbsp;unit,&nbsp;with&nbsp;their&nbsp;bodies.&nbsp;*)</span><br/>
+Definition&nbsp;defined_method&nbsp;(n&nbsp;:&nbsp;name)&nbsp;:&nbsp;bool&nbsp;:=<br/>
+&nbsp;&nbsp;match&nbsp;source.(symbols)&nbsp;!!&nbsp;n&nbsp;with<br/>
+&nbsp;&nbsp;|&nbsp;Some&nbsp;(Omethod&nbsp;m)&nbsp;=&gt;&nbsp;if&nbsp;m.(m_body)&nbsp;is&nbsp;Some&nbsp;(UserDefined&nbsp;_)&nbsp;then&nbsp;true&nbsp;else&nbsp;false<br/>
+&nbsp;&nbsp;|&nbsp;_&nbsp;=&gt;&nbsp;false<br/>
+&nbsp;&nbsp;end.<br/>
+<br/>
+Goal&nbsp;List.filter&nbsp;(fun&nbsp;n&nbsp;=&gt;&nbsp;negb&nbsp;(defined_method&nbsp;n))<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(List.flat_map&nbsp;(fun&nbsp;'(_,&nbsp;b)&nbsp;=&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;match&nbsp;b&nbsp;with<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;Some&nbsp;(Impl&nbsp;(Sseq&nbsp;<span class="inlinecode"><span class="id" title="var">Sreturn</span></span> <span class="inlinecode">(<span class="id" title="var">Some</span></span> <span class="inlinecode">(<span class="id" title="var">Eandclean</span></span>
+              <span class="inlinecode">(<span class="id" title="var">Eoperator_call</span></span> <span class="inlinecode"><span class="id" title="var">OOCall</span></span> <span class="inlinecode">(<span class="id" title="var">operator_impl.MFunc</span></span> <span class="inlinecode"><span class="id" title="var">f</span></span> <span class="inlinecode"><span class="id" title="var">Direct</span></span> <span class="inlinecode"><span class="id" title="var">_</span>)</span> <span class="inlinecode"><span class="id" title="var">_</span>)))</span>))<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;Some&nbsp;(Impl&nbsp;(Sseq&nbsp;<span class="inlinecode"><span class="id" title="var">Sexpr</span></span> <span class="inlinecode">(<span class="id" title="var">Eandclean</span></span>
+              <span class="inlinecode">(<span class="id" title="var">Eoperator_call</span></span> <span class="inlinecode"><span class="id" title="var">OOCall</span></span> <span class="inlinecode">(<span class="id" title="var">operator_impl.MFunc</span></span> <span class="inlinecode"><span class="id" title="var">f</span></span> <span class="inlinecode"><span class="id" title="var">Direct</span></span> <span class="inlinecode"><span class="id" title="var">_</span>)</span> <span class="inlinecode"><span class="id" title="var">_</span>))</span>))&nbsp;=&gt;&nbsp;<span class="inlinecode"><span class="id" title="var">f</span></span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;_&nbsp;=&gt;&nbsp;<span class="inlinecode"></span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;end)&nbsp;invokers)&nbsp;=&nbsp;<span class="inlinecode"></span>.<br/>
+Proof.&nbsp;by&nbsp;vm_compute.&nbsp;Qed.<br/>
+<br/>
+<span class="comment">(**&nbsp;No&nbsp;symbol&nbsp;is&nbsp;lost:&nbsp;an&nbsp;unsupported&nbsp;invoker&nbsp;does&nbsp;not&nbsp;bring&nbsp;a&nbsp;specialization<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;of&nbsp;the&nbsp;call&nbsp;operator&nbsp;into&nbsp;the&nbsp;translation&nbsp;unit&nbsp;(see&nbsp;<span class="inlinecode"><span class="id" title="var">direct_and_class</span></span>).&nbsp;*)</span><br/>
+Goal&nbsp;source.(dropped_symbols)&nbsp;=&nbsp;<span class="inlinecode"></span>.<br/>
+Proof.&nbsp;by&nbsp;vm_compute.&nbsp;Qed.<br/>
+<br/>
+<span class="comment">(**&nbsp;The&nbsp;printed&nbsp;bodies&nbsp;pass&nbsp;the&nbsp;type&nbsp;checker.&nbsp;*)</span><br/>
+Goal&nbsp;decltype.check_tu&nbsp;source&nbsp;=&nbsp;trace.Success&nbsp;tt.<br/>
+Proof.&nbsp;by&nbsp;vm_compute.&nbsp;Qed.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>
