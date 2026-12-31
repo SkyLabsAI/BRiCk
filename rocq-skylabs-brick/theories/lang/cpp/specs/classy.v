@@ -38,10 +38,13 @@ Section with_prop.
     ; add_args : list ARG -> spec_car -> spec_car
     }.
 
-  Class WithPost {RESULT : Type} : Type :=
-    { post_car : Type
+  Universes post_result post_data.
+  (** Let each instance choose the universe of its postcondition binders. *)
+  #[universes(polymorphic=yes)]
+  Class WithPost@{binder} {RESULT : Type@{post_result}} : Type :=
+    { post_car : Type@{post_data}
     ; start_post : post_car -> spec_car
-    ; post_with : forall T : Type@{universes.Quant}, (T -> post_car) -> PrimString.string -> dummy_prop -> post_car
+    ; post_with : forall T : Type@{binder}, (T -> post_car) -> PrimString.string -> dummy_prop -> post_car
     ; post_ret : RESULT -> PROP -> post_car
     }.
 
@@ -50,6 +53,7 @@ Section with_prop.
    *)
   Class HasVoid (T : Type) : Type := { _void : T }.
 
+  #[universes(polymorphic=yes)]
   Definition post_void {RESULT} {WP : @WithPost RESULT} {HV : HasVoid RESULT} (P : PROP) : post_car :=
     post_ret _void P.
 
