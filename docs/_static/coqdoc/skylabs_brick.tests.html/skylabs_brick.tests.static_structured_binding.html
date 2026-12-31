@@ -1,0 +1,228 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.static_structured_binding</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.prelude.base</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab81"></a><h1 class="section">Structured bindings with static or thread storage duration</h1>
+
+
+<div class="paragraph"> </div>
+
+A structured binding declaration with <code>static</code> has one hidden variable (an
+object or a reference), and one with <code>thread_local</code> has one for each thread
+(&lt;https://eel.is/c++draft/dcl.struct.bind1>). It is initialized once:
+before control reaches the declaration for a constant initialization
+(<https://eel.is/c++draft/basic.start.static2&gt;), and the first time control
+passes through the declaration for a dynamic one
+(&lt;https://eel.is/c++draft/stmt.dcl3>). [Ddecompose] makes a new object each
+time, so it cannot stand for such a declaration: with it, two calls of
+[s_value] below both return 1, and C++ returns 1 and then 2.
+
+BRiCk has no form for such a declaration. cpp2v prints its initializer as
+[Eunsupported], so that no rule runs the declaration, and also each use of its
+bindings. Structured bindings with automatic storage duration do not change. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">source</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Pair</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; <span class="id" title="var">int</span> <span class="id" title="var">b</span>; };<br/>
+<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">s_value</span>() { <span class="id" title="var">static</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{0, 0}; <span class="id" title="keyword">return</span> ++<span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">s_ref</span>(<span class="id" title="var">Pair</span> &amp;<span class="id" title="var">p</span>) { <span class="id" title="var">static</span> <span class="id" title="tactic">auto</span> &amp;[<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">p</span>; <span class="id" title="keyword">return</span> ++<span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">s_thread</span>() { <span class="id" title="var">thread_local</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{0, 0}; <span class="id" title="keyword">return</span> ++<span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">s_for</span>() {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">r</span> = 0;<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">for</span> (<span class="id" title="var">static</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{0, 3}; <span class="id" title="var">x</span> &lt; <span class="id" title="var">y</span>; ++<span class="id" title="var">x</span>) ++<span class="id" title="var">r</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">return</span> <span class="id" title="var">r</span>;<br/>
+}<br/>
+<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">default</span> <span class="id" title="var">member</span> <span class="id" title="var">initializer</span> <span class="id" title="keyword">of</span> [<span class="id" title="var">D</span>] <span class="id" title="keyword">is</span> <span class="id" title="var">printed</span> <span class="id" title="tactic">in</span> [<span class="id" title="var">h</span>], <span class="id" title="var">which</span> <span class="id" title="var">does</span> <span class="id" title="var">not</span> <span class="id" title="var">run</span><br/>
+// <span class="id" title="var">the</span> <span class="id" title="var">declaration</span> <span class="id" title="keyword">of</span> <span class="id" title="var">the</span> <span class="id" title="var">binding</span> &lt;&lt;<span class="id" title="var">x</span>&gt;&gt;. <span class="id" title="var">C</span>++: [<span class="id" title="var">h</span>] <span class="id" title="var">returns</span> 43.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">One</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; };<br/>
+<span class="id" title="tactic">auto</span> <span class="id" title="var">build</span>() { <span class="id" title="var">static</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>] = <span class="id" title="var">One</span>{43}; <span class="id" title="keyword">struct</span> <span class="id" title="var">D</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span> = <span class="id" title="var">x</span>; }; <span class="id" title="keyword">return</span> <span class="id" title="var">D</span>{}; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">int</span> <span class="id" title="var">x</span>) { <span class="id" title="keyword">return</span> <span class="id" title="var">decltype</span>(<span class="id" title="var">build</span>()){}.<span class="id" title="var">a</span>; }<br/>
+<br/>
+// <span class="id" title="var">Namespace</span> <span class="id" title="var">scope</span>.<br/>
+<span class="id" title="var">thread_local</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">tx</span>] = <span class="id" title="var">One</span>{1};<br/>
+<span class="id" title="tactic">auto</span> [<span class="id" title="var">gx</span>] = <span class="id" title="var">One</span>{2};<br/>
+<span class="id" title="var">int</span> *<span class="id" title="var">t_addr</span>() { <span class="id" title="keyword">return</span> &amp;<span class="id" title="var">tx</span>; }<br/>
+<span class="id" title="var">int</span> *<span class="id" title="var">g_addr</span>() { <span class="id" title="keyword">return</span> &amp;<span class="id" title="var">gx</span>; }<br/>
+<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">a_value</span>() { <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{0, 0}; <span class="id" title="keyword">return</span> ++<span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">a_ref</span>(<span class="id" title="var">Pair</span> &amp;<span class="id" title="var">p</span>) { <span class="id" title="tactic">auto</span> &amp;[<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">p</span>; <span class="id" title="keyword">return</span> ++<span class="id" title="var">x</span>; }<br/>
+}}.<br/>
+
+<br/>
+<span class="id" title="keyword">Definition</span> <a id="body_of" class="idref" href="#body_of"><span class="id" title="definition">body_of</span></a> (<a id="n:1" class="idref" href="#n:1"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#option"><span class="id" title="inductive">option</span></a> <span class="id" title="inductive">Stmt</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#n:1"><span class="id" title="variable">n</span></a> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Ofunction</span> <span class="id" title="var">f</span>) =&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <span class="id" title="var">f</span>.(<span class="id" title="projection">f_body</span>) <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Impl</span> <span class="id" title="var">s</span>) =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">s</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
+&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#None"><span class="id" title="constructor">None</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The initializers of the structured binding declarations of a statement. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Fixpoint</span> <a id="decomposed" class="idref" href="#decomposed"><span class="id" title="definition">decomposed</span></a> (<a id="s:2" class="idref" href="#s:2"><span class="id" title="binder">s</span></a> : <span class="id" title="inductive">Stmt</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <span class="id" title="inductive">Expr</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#s:2"><span class="id" title="variable">s</span></a> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;| <span class="id" title="constructor">Sseq</span> <span class="id" title="var">ss</span> =&gt; <span class="id" title="definition">flat_map</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#decomposed:3"><span class="id" title="definition">decomposed</span></a> <span class="id" title="var">ss</span><br/>
+&nbsp;&nbsp;| <span class="id" title="constructor">Sdecl</span> <span class="id" title="var">ds</span> =&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="definition">flat_map</span> (<span class="id" title="keyword">fun</span> <a id="d:5" class="idref" href="#d:5"><span class="id" title="binder">d</span></a> =&gt; <span class="id" title="keyword">if</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#d:5"><span class="id" title="variable">d</span></a> <span class="id" title="keyword">is</span> <span class="id" title="constructor">Ddecompose</span> <span class="id" title="var">e</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="keyword">then</span> <span class="id" title="notation">[</span><span class="id" title="var">e</span><span class="id" title="notation">]</span> <span class="id" title="keyword">else</span> <span class="id" title="notation">[]</span>) <span class="id" title="var">ds</span><br/>
+&nbsp;&nbsp;| <span class="id" title="constructor">Sfor</span> (<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">init</span>) <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> <span class="id" title="var">_</span> =&gt; <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#decomposed:3"><span class="id" title="definition">decomposed</span></a> <span class="id" title="var">init</span><br/>
+&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <span class="id" title="notation">[]</span><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">end</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Definition</span> <a id="inits" class="idref" href="#inits"><span class="id" title="definition">inits</span></a> (<a id="n:7" class="idref" href="#n:7"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#list"><span class="id" title="inductive">list</span></a> <span class="id" title="inductive">Expr</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">if</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#body_of"><span class="id" title="definition">body_of</span></a> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#n:7"><span class="id" title="variable">n</span></a> <span class="id" title="keyword">is</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">s</span> <span class="id" title="keyword">then</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#decomposed"><span class="id" title="definition">decomposed</span></a> <span class="id" title="var">s</span> <span class="id" title="keyword">else</span> <span class="id" title="notation">[]</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Definition</span> <a id="refused" class="idref" href="#refused"><span class="id" title="definition">refused</span></a> (<a id="ty:8" class="idref" href="#ty:8"><span class="id" title="binder">ty</span></a> : <span class="id" title="inductive">type</span>) : <span class="id" title="inductive">Expr</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="constructor">Eunsupported</span> "structured binding declaration with static or thread storage duration" <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#ty:8"><span class="id" title="variable">ty</span></a>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Static and thread storage duration: the initializer is unsupported. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">inits</span></a> "s_value()" <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">[</span></a><a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">refused</span></a> "Pair"<a id="Unnamed_thm" class="idref" href="#Unnamed_thm"><span class="id" title="definition">]</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">inits</span></a> "s_ref(Pair&amp;)" <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">[</span></a><a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">refused</span></a> "Pair&amp;"<a id="Unnamed_thm0" class="idref" href="#Unnamed_thm0"><span class="id" title="definition">]</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">inits</span></a> "s_thread()" <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">[</span></a><a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">refused</span></a> "Pair"<a id="Unnamed_thm1" class="idref" href="#Unnamed_thm1"><span class="id" title="definition">]</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">inits</span></a> "s_for()" <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">[</span></a><a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">refused</span></a> "Pair"<a id="Unnamed_thm2" class="idref" href="#Unnamed_thm2"><span class="id" title="definition">]</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The uses of the bindings are unsupported. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Definition</span> <a id="refused_use" class="idref" href="#refused_use"><span class="id" title="definition">refused_use</span></a> : <span class="id" title="inductive">Expr</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="constructor">Eunsupported</span> "structured binding with static or thread storage duration" "int&amp;".<br/>
+
+<br/>
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">body_of</span></a> "t_addr()" <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Sseq</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">[</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Sreturn</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">(</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">Eaddrof</span></a> <a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">refused_use</span></a><a id="Unnamed_thm3" class="idref" href="#Unnamed_thm3"><span class="id" title="definition">))])</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">body_of</span></a> "g_addr()" <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">(</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Sseq</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">[</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Sreturn</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">(</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">(</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">Eaddrof</span></a> <a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">refused_use</span></a><a id="Unnamed_thm4" class="idref" href="#Unnamed_thm4"><span class="id" title="definition">))])</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The check for unsupported parts finds these declarations. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Goal</span> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">(</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">fun</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="binder, definition"><span id="n:9" class="id">n</span></span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">=&gt;</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">if</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">body_of</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">n</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">is</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">Some</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">s</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">then</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">has_unsupportedS</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">s</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">else</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">false</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">)</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">&lt;$&gt;</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">[</span></a>"s_value()"<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> "s_ref(Pair&amp;)"<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> "s_thread()"<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> "s_for()"<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> "h(int)"<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> "a_value()"<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> "a_ref(Pair&amp;)"<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">]%</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">cpp_name</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">=</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">[</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">true</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">true</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">true</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">true</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">true</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">false</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">;</span></a> <a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">false</span></a><a id="Unnamed_thm5" class="idref" href="#Unnamed_thm5"><span class="id" title="definition">]</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+In <span class="inlinecode"><span class="id" title="var">h</span></span>, the use of the binding <code>x</code> is not the parameter <code>x</code>. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#body_of"><span class="id" title="definition">body_of</span></a> "h(int)".<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+Automatic storage duration: the declarations are as before. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#body_of"><span class="id" title="definition">body_of</span></a> "s_value()".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#body_of"><span class="id" title="definition">body_of</span></a> "a_value()".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.static_structured_binding.html#inits"><span class="id" title="definition">inits</span></a> "a_ref(Pair&amp;)".<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>
