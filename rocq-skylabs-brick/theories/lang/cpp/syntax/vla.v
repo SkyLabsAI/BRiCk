@@ -44,10 +44,17 @@ Require Import skylabs.lang.cpp.syntax.typing.
     stop. The check does not contain the bounds that the declaration of a
     variable or a <<typedef>> evaluates ([Dvla_bounds]).
 
-    cpp2v cannot find a bound in an attribute of a type that Clang ignores, such
-    as <<int __attribute__((aligned(sizeof(int ( * )[n++]))))>>. Also, there is
-    no check in a function that uses a constant from a <<constexpr>> function
-    with such a bound. *)
+    In two cases, a check is not sufficient, and cpp2v refuses the translation
+    unit:
+    - An attribute has an array bound that is not a decimal literal, for example
+      <<int __attribute__((aligned(sizeof(int ( * )[n++]))))>>. GCC evaluates the
+      bound also if it ignores the attribute. The AST does not have the arguments
+      of all attributes.
+    - A <<constexpr>> function has a bound with a side effect. This includes the
+      functions that are implicitly <<constexpr>>, such as the call operators of
+      lambdas. GCC evaluates the bound also in a constant expression, but Clang
+      does not. Thus the two compilers can compute different constants, and the
+      AST has only the constant of Clang. *)
 
 (** ** The bounds in an operand *)
 

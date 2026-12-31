@@ -85,8 +85,9 @@ unsigned long bound_div(int n) { return sizeof(sizeof(int[1 / n])); }
 // is 2 with the two compilers.
 int variable() { int n = 1; int ( *q)[n++] = nullptr; unsigned long k = sizeof(sizeof(*q)); return n; }
 
-// The body of a lambda is the body of another function. The result is 1.
-int lambda_body() { int n = 1; unsigned long k = sizeof([&] { return sizeof(int[n++]); }); return n; }
+// The body of a lambda is the body of another function. The result is 1. The
+// static variable prevents an implicit [constexpr], which cpp2v refuses.
+int lambda_body() { int n = 1; unsigned long k = sizeof([&] { static int s; return sizeof(int[n++]); }); return n; }
 
 // The rules refuse these functions, but GCC and Clang agree. Only the declaration
 // of the typedef evaluates the bound, and the AST does not show the typedef. The

@@ -23,6 +23,11 @@ proves it.
   rules refuse the check if `b` has a side effect. Thus proofs stop also if the AST
   does not show the VLA, for example for `noexcept(sizeof(int[n++]))` and
   `decltype(sizeof(int[n++])) x;`. The AST of the other functions does not change.
+- `cpp2v` refuses a translation unit if an attribute has an array bound that is not a
+  decimal literal, for example `__attribute__((aligned(sizeof(int (*)[n++]))))`. It
+  also refuses a bound with a side effect in a function that is `constexpr`, explicitly
+  or implicitly, such as the call operator of a lambda. In these two cases, the AST
+  does not show the difference between GCC and Clang.
 - The support report shows the refused functions as unsupported.
 
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label

@@ -23,6 +23,7 @@
 #include "clang/Basic/Version.inc"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/FrontendAction.h"
+#include "clang/Lex/Preprocessor.h"
 #include <Formatter.hpp>
 #include <algorithm>
 #include <cerrno>
@@ -103,9 +104,23 @@ static void test(const clang::Decl *decl, CoqPrinter &print,
 }
 } // namespace name_test
 
+void ToCoqConsumer::Initialize(clang::ASTContext &) {
+    compiler_->getPreprocessor().setTokenWatcher(
+        [this](const clang::Token &token) { attribute_bounds_.visit(token); });
+}
+
 void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     if (Context.getDiagnostics().getClient()->getNumErrors() == 0) {
         defineDeferredDefaults();
+        if (auto bound = attribute_bounds_.found(); bound.isValid()) {
+            logging::fatal()
+                << loc::addr(loc::of(bound), Context)
+                << ": error: cpp2v does not support an array bound in an "
+                   "attribute: GCC can evaluate it, and the AST of Clang does "
+                   "not show it (SkyLabsAI/BRiCk#793)\n";
+            logging::die();
+        }
+        checkConstexprVlaBounds(Context);
         toCoqModule(&Context, Context.getTranslationUnitDecl());
     }
 }

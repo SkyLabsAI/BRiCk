@@ -6,6 +6,7 @@
 #pragma once
 #include "Formatter.hpp"
 #include "Trace.hpp"
+#include "VlaChecks.hpp"
 #include <clang/AST/ASTConsumer.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/ASTMutationListener.h>
@@ -51,6 +52,7 @@ public:
 
 public:
     // Implementation of `clang::ASTConsumer`
+    virtual void Initialize(clang::ASTContext &Context) override;
     virtual void HandleTranslationUnit(clang::ASTContext &Context) override;
 
     virtual void HandleTagDeclDefinition(clang::TagDecl *decl) override;
@@ -134,6 +136,7 @@ private:
     const bool typedefs_;
     const std::optional<std::string> interactive_;
     const std::optional<std::string> attributes_;
+    AttributeBoundFinder attribute_bounds_;
     DeferredDefaults deferred_defaults_;
     // The scope of the translation unit, for [defineDeferredDefaults].
     clang::Scope *tu_scope_ = nullptr;

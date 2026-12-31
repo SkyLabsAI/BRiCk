@@ -1123,7 +1123,9 @@ struct SourceVlaFinder : RecursiveASTVisitor<SourceVlaFinder> {
                TraverseStmt(expr->getSrcExpr());
     }
 
-    ClangPrinter::SourceVlaBounds result() {
+    ClangPrinter::SourceVlaBounds result(bool with_declared) {
+        if (with_declared)
+            return std::move(bounds);
         llvm::erase_if(bounds, [&](const Expr *bound) {
             return llvm::is_contained(declared.bounds, bound);
         });
@@ -1133,14 +1135,15 @@ struct SourceVlaFinder : RecursiveASTVisitor<SourceVlaFinder> {
 } // namespace
 
 ClangPrinter::SourceVlaBounds
-ClangPrinter::sourceVlaBounds(const FunctionDecl &decl, const Stmt *body) {
+ClangPrinter::sourceVlaBounds(const FunctionDecl &decl, const Stmt *body,
+                              bool declared) {
     SourceVlaFinder finder;
     if (auto ctor = dyn_cast<CXXConstructorDecl>(&decl))
         for (auto init : ctor->inits())
             if (init)
                 finder.TraverseConstructorInitializer(init);
     finder.TraverseStmt(const_cast<Stmt *>(body));
-    return finder.result();
+    return finder.result(declared);
 }
 
 fmt::Formatter &ClangPrinter::printVlaCheck(CoqPrinter &print,

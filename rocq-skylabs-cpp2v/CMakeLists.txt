@@ -82,6 +82,7 @@ add_llvm_library(tocoq
   src/StringPrettyPrinter.cpp
   src/PrePrint.cpp
   src/ToCoq.cpp
+  src/VlaChecks.cpp
   src/FromClang.cpp
 )
 

@@ -555,14 +555,15 @@ public:
 
     /// The bounds of the variable-length arrays in the source of the function
     /// [decl]: in [body], which can be null, and in the member initializers of
-    /// a constructor. The result does not contain the bounds that a
-    /// declaration evaluates (see [VlaBounds]). Most of the others are in
-    /// operands that C++ and Clang do not evaluate, but GCC evaluates them if
-    /// they have a side effect. The AST does not always show them, because
-    /// cpp2v simplifies types and constants.
+    /// a constructor. The result contains the bounds that a declaration
+    /// evaluates (see [VlaBounds]) only if [declared] is true. Most of the
+    /// others are in operands that C++ and Clang do not evaluate, but GCC
+    /// evaluates them if they have a side effect. The AST does not always show
+    /// them, because cpp2v simplifies types and constants.
     using SourceVlaBounds = std::vector<const clang::Expr *>;
     static SourceVlaBounds sourceVlaBounds(const clang::FunctionDecl &decl,
-                                           const clang::Stmt *body);
+                                           const clang::Stmt *body,
+                                           bool declared = false);
 
     /// Print the expression <<alignof(char[b1][b2]...)>> for [bounds]. It has
     /// no effect, but the rule for [alignof] refuses bounds with a side effect.
