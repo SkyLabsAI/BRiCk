@@ -128,22 +128,28 @@ Unsupported Features
    * - Unknown cast kinds, non-default calling conventions
      - Unsupported syntax
      -
-   * - :cpp:`goto` into a nested statement, or forward past a
-       declaration (even a vacuously initialized one)
+   * - :cpp:`goto` into a statement with a declaration in its header, or past a
+       declaration with an initializer
      - No semantics
-     - These jumps are supported (``Kblock`` in ``logic/stmt.v``):
+     - These jumps are supported (``jump_to`` in ``logic/stmt.v``), from any
+       statement of the function:
 
-       * a forward :cpp:`goto` to a later statement of the same or an
-         enclosing block, when it skips no declaration;
-       * a backward :cpp:`goto` to a statement of the same or an enclosing
-         block. The rule unrolls the block from the label
-         (``wp_block_label_unroll``); ``wp_block_label_inv`` is the derived
-         rule with an invariant.
+       * to a statement of an enclosing block, forward or backward;
+       * into a nested block, a branch of an :cpp:`if`, the body of a loop or
+         the body of a :cpp:`switch` (``wp_enter``);
+       * past declarations of variables without an initializer, which are
+         declared at the jump.
+
+       The rule for a backward jump unrolls the block from the label.
+       ``wp_block_label_inv`` and, for a label in a nested statement,
+       ``wp_block_goto_inner_inv`` are the derived rules with an invariant.
 
        Other jumps reach the function boundary as ``Goto l``, which is
-       ``False``. This includes a backward jump in a :cpp:`switch` body to a
-       label before the :cpp:`case` that was entered.
-       `BRiCk#515 <https://github.com/SkyLabsAI/BRiCk/issues/515>`_
+       ``False``. C++ permits some of them: a jump past a variable of a class
+       type with a trivial default constructor (``cpp2v`` prints an
+       initializer), past a variable with static storage duration, and into
+       a statement whose header declares a variable without an initializer.
+       `BRiCk#710 <https://github.com/SkyLabsAI/BRiCk/issues/710>`_
    * - :cpp:`if consteval`
      - No semantics
      -

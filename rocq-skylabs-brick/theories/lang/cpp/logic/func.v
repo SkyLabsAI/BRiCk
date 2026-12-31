@@ -66,9 +66,9 @@ Definition Kreturn_inner `{Σ : cpp_logic, σ : genv} (ty : type) (Q : ptr -> mp
      scope declaring the variable: reaching the function boundary means the
      returned name was not an automatic variable of this function. *)
   | Break | Continue | ReturnNRVO _ _ => False
-  (* A [goto] whose label no enclosing block found (see [Kblock] and
-     [Klabels]): into a nested statement, forward past a declaration, or
-     back in a <<switch>> body to before the <<case>> that was entered. *)
+  (* A [goto] whose label no enclosing block found (see [jump_to] and
+     [Kpast] in [stmt.v]): past a declaration with an initializer, or into a
+     statement with a declaration in its header. *)
   | Goto _ => False
   end.
 #[global] Arguments Kreturn_inner _ _ _ _ _ _ !rt /.

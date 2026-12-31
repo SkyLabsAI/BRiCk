@@ -77,9 +77,6 @@ The complete machine models these gaps of the incomplete machine (search
   copy and move operations ([Fopen_union], [KFdtor_union], [Fucopy]);
 - structured bindings ([Fbindings]) and variables with static storage
   duration and block scope ([static_next]);
-- <<goto>> to a labeled statement of the function, also in a nested
-  statement, and past declarations without an initializer ([enter_stmt],
-  [KFlabels], [KFenter]);
 - classes with virtual bases: the construction and the destruction of a
   complete object and of a base subobject ([plan_vctor], [Fbase_ctor],
   [Fvdestroy]), the conversion to a virtual base ([KFvbcast]), and the
@@ -954,15 +951,11 @@ Inductive frame : Type :=
 | KFstatic (nm : name) (ρ : region)
   (* ^^ after the initialization of the variable [nm] with static storage
      duration and block scope: the variable is initialized *)
-| KFenter (tu : translation_unit) (l : ident) (ss : list Stmt)
-  (* ^^ after the declarations that a <<goto>> to the label [l] goes past:
-     the statement with the label is in the statements [ss] that follow
-     them in the block, in the scope of the new variables *)
 | KFlabels (tu : translation_unit) (ρ : region) (ls : list ident) (ss : list Stmt)
-  (* ^^ under the statements [ss] of a block, the first of which has the
-     labels [ls]: a <<goto>> to one of these labels from the statements
-     that follow, or from a statement in them, runs [ss] again ([Klabels]
-     of the logic). Only the complete machine makes this frame. *)
+  (* ^^ under the statements [ss] of a block or of the body of a <<switch>>
+     that have the labels [ls]: a <<goto>> to one of these labels from the
+     statements that follow, or from a statement in them, runs
+     <<goto l; ss>> ([Kpast] and [Kcase] of the logic) *)
 | KFvb_inits (tu : translation_unit) (ρ : region) (items : list (globname * ptr * Expr))
   (* ^^ after the initialization of one virtual base: its temporaries, then
      the other virtual bases. Only the complete machine makes this frame
@@ -1161,164 +1154,96 @@ Section with_mem.
   Definition Fgap : focus :=
     if complete then Funsupported else Floop.
 
-  (** A jump into a block does not go past an unsupported item of the block. cpp2v
-      prints the declaration <<__label__ L;>> of a GNU local label as
-      [Sunsupported] at the start of its block, and the label [L] of that
-      block is not the label [L] of the function. *)
-  Fixpoint m_unsupported (s : Stmt) : bool :=
-    match s with
-    | Slabeled _ s | Sattr _ s => m_unsupported s
-    | Sunsupported _ => true
-    | _ => false
-    end.
-
-  (** A jump goes into the body of a <<switch>> only if each <<case>> and
-      <<default>> is an item of the body, as [wp_switch_block] asks. ([no_case]
-      is also false for a statement with an unsupported statement in it, but
-      it does not look into a nested <<switch>>.) cpp2v
-      prints <<L: case 0: int x;>> as [Slabeled "L" (Sseq [Scase _; Sdecl _])].
-      The program does not have that block, which ends the scope of [x] too
-      early. *)
-  Definition m_switch_ok (body : Stmt) : bool :=
-    match body with
-    | Sseq b =>
-        forallb (fun s => match s with
-                          | Scase _ | Sdefault => true
-                          | _ => m_unsupported s || no_case s
-                          end) b
-    | _ => false
-    end.
-
-  Definition decl_no_init (d : VarDecl) : bool :=
-    match d with
-    | Dvar _ _ None => true
-    | _ => false
-    end.
-
-  (** A jump goes past the statement [s] of a block: [s] is a declaration
-      whose variables have no initializer, or another statement that is not
-      unsupported. *)
-  Definition m_can_skip (s : Stmt) : bool :=
-    match stmt_decl s with
-    | Some ds => forallb decl_no_init ds
-    | None => negb (m_unsupported s)
-    end.
-
-  Definition m_decl_init (init : option Stmt) : bool :=
-    if init is Some i then is_decl i else false.
-
-  (** The labels in the statement [s] that a jump from outside of [s] finds:
-      [enter_stmt] succeeds for exactly these labels. *)
-  Fixpoint m_labels (s : Stmt) : list ident :=
-    match s with
-    | Slabeled l s => l :: m_labels s
-    | Sattr _ s | Swhile None _ s | Sdo s _ => m_labels s
-    | Sfor init None _ _ s => if m_decl_init init then nil else m_labels s
-    | Sswitch init None _ s =>
-        if m_decl_init init then nil else if m_switch_ok s then m_labels s else nil
-    | Sif init None _ a b => if m_decl_init init then nil else m_labels a ++ m_labels b
-    | Sseq ss =>
-        (fix go (ss : list Stmt) : list ident :=
-           match ss with
-           | nil => nil
-           | s :: ss => m_labels s ++ if m_can_skip s then go ss else nil
-           end) ss
-    | _ => nil
-    end.
-
-  Definition m_is_label (l : ident) (ls : list ident) : bool :=
-    existsb (fun l' => bool_decide (l = l')) ls.
-
-  (** The frames [K] under the statements [s :: ss] of a block: in the
-      complete machine, with the frame of the labels in [s], if [s] has
-      labels ([KFlabels]). *)
+  (** The frames [K] under the statements [s :: ss] of a block, with the frame
+      of the labels in [s], if [s] has labels ([KFlabels]). *)
   Definition label_frames (tu : translation_unit) (ρ : region) (s : Stmt) (ss : list Stmt)
       (K : list frame) : list frame :=
-    if complete then
-      match m_labels s with
-      | nil => K
-      | ls => KFlabels tu ρ ls (s :: ss) :: K
-      end
-    else K.
-
-  (** The configuration after a jump to the label [l] in the statement [s]
-      ([jump_to] of the logic, and [stmt.goto], [stmt.dcl]/2): the statement
-      with the label, over the frames that the statements around it have
-      when control comes to it in sequence. So the rest of a block, the
-      test and the increment of a loop, and the end of a <<switch>> run
-      after it as they do in C++.
-
-      - A jump into a block skips the statements before the label. A
-        skipped statement with labels gets its frame ([skipped] of the
-        logic).
-      - A jump past a declaration statement is possible if each variable
-        has no initializer: the machine makes the variables first, and then
-        the jump goes on in their scope ([KFenter]). It does not model a
-        jump past another declaration, which is ill-formed for most types.
-      - The machine does not model a jump into a statement that has a
-        declaration in its header (<<if>>, <<while>>, <<for>>,
-        <<switch>>).
-      - A jump does not go past an unsupported statement ([m_unsupported]),
-        nor into the body of a <<switch>> that [m_switch_ok] rejects. *)
-  Fixpoint enter_stmt (tu : translation_unit) (ρ : region) (l : ident) (s : Stmt)
-      (K : list frame) {struct s} : option cfg :=
-    match s with
-    | Slabeled l' s' =>
-        if bool_decide (l = l') then Some (Fexec tu ρ s, K) else enter_stmt tu ρ l s' K
-    | Sattr _ s' => enter_stmt tu ρ l s' K
-    | Sseq ss =>
-        (fix go (ss : list Stmt) (K : list frame) {struct ss} : option cfg :=
-           match ss with
-           | nil => None
-           | s1 :: ss' =>
-               match stmt_decl s1 with
-               | Some ds =>
-                   if m_is_label l (m_labels s1) then Some (Fblock tu ρ (s1 :: ss'), K)
-                   else if forallb decl_no_init ds && m_is_label l (m_labels (Sseq ss'))
-                   then Some (Fdecls tu ρ ds FreeTemps.id,
-                              KFenter tu l ss' :: label_frames tu ρ s1 ss' K)
-                   else None
-               | None =>
-                   match enter_stmt tu ρ l s1 (KFseq tu ρ ss' :: label_frames tu ρ s1 ss' K) with
-                   | Some c => Some c
-                   | None =>
-                       if m_unsupported s1 then None else go ss' (label_frames tu ρ s1 ss' K)
-                   end
-               end
-           end) ss K
-    | Sif init None _ thn els =>
-        if m_decl_init init then None else
-        match enter_stmt tu ρ l thn K with
-        | Some c => Some c
-        | None => enter_stmt tu ρ l els K
-        end
-    | Swhile None _ body => enter_stmt tu ρ l body (KFloop tu ρ s :: K)
-    | Sdo body test => enter_stmt tu ρ l body (KFdo tu ρ test :: KFloop tu ρ s :: K)
-    | Sfor init None test incr body =>
-        if m_decl_init init then None else
-        enter_stmt tu ρ l body
-          (KFfor tu ρ incr :: KFloop tu ρ (Sfor None None test incr body) :: K)
-    | Sswitch init None _ body =>
-        if m_decl_init init then None else
-        if m_switch_ok body then enter_stmt tu ρ l body (KFswitch_body :: K) else None
-    | _ => None
+    match goto_targets s with
+    | nil => K
+    | ls => KFlabels tu ρ ls (s :: ss) :: K
     end.
 
-  (** A jump to the label [l] in the statements [ss] of a block. *)
-  Definition enter_block (tu : translation_unit) (ρ : region) (l : ident) (ss : list Stmt)
-      (K : list frame) : option cfg :=
-    enter_stmt tu ρ l (Sseq ss) K.
+  (** The frames [K] under the body [b] of a <<switch>> that runs from a
+      <<case>>, with the frame of the labels in [b] ([Kcase] of the logic): a
+      jump back to a label before that <<case>> runs [b] from the label. *)
+  Definition switch_frames (tu : translation_unit) (ρ : region) (b : list Stmt)
+      (K : list frame) : list frame :=
+    KFswitch_body ::
+      match goto_targets (Sseq b) with
+      | nil => K
+      | ls => KFlabels tu ρ ls b :: KFswitch_body :: K
+      end.
+
+  (** The configuration after a jump to the label [l] in the statement [s],
+      where [l] is in [goto_targets s] ([wp_enter] of the logic,
+      [stmt.goto]): the statement with the label, over the frames that the
+      statements around it have when control comes to it in sequence. So the
+      test and the increment of a loop and the end of a <<switch>> run after
+      it as they do in C++. The machine evaluates no condition, and no init
+      statement, on the way in.
+
+      A jump into a block is the jump forward <<goto l;>> in front of the
+      statements of the block ([jump_block]). *)
+  Fixpoint enter_stmt (tu : translation_unit) (ρ : region) (l : ident) (s : Stmt)
+      (K : list frame) {struct s} : cfg :=
+    match s with
+    | Slabeled l' s' =>
+        if bool_decide (l = l') then (Fexec tu ρ s, K) else enter_stmt tu ρ l s' K
+    | Sattr _ s' => enter_stmt tu ρ l s' K
+    | Sseq ss => (Fexec tu ρ (Sseq (Sgoto l :: ss)), K)
+    | Sif _ None _ thn els =>
+        if is_label l (goto_targets thn) then enter_stmt tu ρ l thn K
+        else enter_stmt tu ρ l els K
+    | Swhile None _ body => enter_stmt tu ρ l body (KFloop tu ρ s :: K)
+    | Sdo body test => enter_stmt tu ρ l body (KFdo tu ρ test :: KFloop tu ρ s :: K)
+    | Sfor _ None test incr body =>
+        enter_stmt tu ρ l body
+          (KFfor tu ρ incr :: KFloop tu ρ (Sfor None None test incr body) :: K)
+    | Sswitch _ None _ body => enter_stmt tu ρ l body (KFswitch_body :: K)
+    | _ => (Fgap, K)
+    end.
+
+  (** The configuration after a jump to the label [l] in the statements [ss]
+      of a block ([jump_to] of the logic):
+
+      - to a statement of the block with the label;
+      - into a statement with a nested label ([enter_stmt]);
+      - past a declaration statement, if each variable has no initializer
+        ([stmt.dcl]/2): the machine makes the variables, and the jump goes on
+        in their scope.
+
+      The jump gives a statement that it goes past the frame of its labels,
+      as if the statement had been run. *)
+  Fixpoint jump_block (tu : translation_unit) (ρ : region) (l : ident) (ss : list Stmt)
+      (K : list frame) {struct ss} : option cfg :=
+    match ss with
+    | nil => None
+    | s :: ss' =>
+        if is_label l (head_labels s) then Some (Fexec tu ρ (Sseq ss), K)
+        else
+          let K := label_frames tu ρ s ss' K in
+          match stmt_decl s with
+          | Some ds =>
+              if forallb vardecl_no_init ds && is_label l (block_goto_targets ss')
+              then Some (Fexec tu ρ (Sseq (Sdecl ds :: Sgoto l :: ss')), K)
+              else None
+          | None =>
+              if is_label l (inner_goto_targets s)
+              then Some (enter_stmt tu ρ l s (KFseq tu ρ ss' :: K))
+              else jump_block tu ρ l ss' K
+          end
+    end.
 
   (** A <<goto>> to the label [l] under the frames [K] finds its target in the
       running function. If not, the target is one that the machine does not
       model: a <<goto>> of a well-formed program always has its label in the
       same function. *)
   Fixpoint goto_found (l : ident) (K : list frame) : bool :=
-    let enters tu ρ ss := if enter_block tu ρ l ss nil is Some _ then true else false in
     match K with
     | nil | KFcall _ _ :: _ | KFdtor _ _ :: _ | KFdtor_union _ _ :: _ | KFvdtor _ _ :: _ => false
-    | KFseq tu ρ ss :: K => enters tu ρ ss || goto_found l K
-    | KFlabels tu ρ ls ss :: K => (m_is_label l ls && enters tu ρ ss) || goto_found l K
+    | KFseq tu ρ ss :: K =>
+        (if jump_block tu ρ l ss nil is Some _ then true else false) || goto_found l K
+    | KFlabels _ _ ls _ :: K => is_label l ls || goto_found l K
     | _ :: K => goto_found l K
     end.
 
@@ -4307,10 +4232,9 @@ Section with_mem.
       (* A label has no effect when the statement is reached in sequence
          ([wp_labeled]). *)
       | Slabeled _ s => Atau (Fexec tu ρ s, K)
-      (* The complete machine: <<goto>> ([wp_goto]). The statement ends
-         with [Goto l]; the frames of the blocks find the target ([KFseq],
-         [KFlabels]). *)
-      | Sgoto l => Adiff (if goto_found l K then Atau (Fret (Rstmt (Goto l)), K) else Agap)
+      (* This follows [wp_goto]. The statement ends with [Goto l]; the
+         frames of the blocks find the target ([KFseq], [KFlabels]). *)
+      | Sgoto l => if goto_found l K then Atau (Fret (Rstmt (Goto l)), K) else Agap
       (* This follows [wp_case] and [wp_default]. A <<case>> or <<default>>
          label has no effect when it is reached in sequence. *)
       | Scase _ | Sdefault => Atau (Fret (Rstmt Normal), K)
@@ -4324,7 +4248,9 @@ Section with_mem.
           | Some ss => Atau (Fexec tu ρ (Sseq (ss ++ [Sswitch None None e (Sseq b)])), K)
           | None =>
               match wp_switch_block (Some (default_from_cases (get_cases b))) b with
-              | Some cases => Atau (Feval VCo tu ρ e, KFswitch (type_of e) tu ρ cases :: K)
+              | Some cases =>
+                  Atau (Feval VCo tu ρ e,
+                        KFswitch (type_of e) tu ρ cases :: switch_frames tu ρ b K)
               | None => Agap
               end
           end
@@ -4339,10 +4265,8 @@ Section with_mem.
       | _ => Agap
       end.
 
-    (** This follows [wp_block]. In the complete machine, the frame of the
-        labels of a statement is under the statements that follow it
-        ([label_frames]); in the incomplete machine, [label_frames] is the
-        identity. *)
+    (** This follows [wp_block]. The frame of the labels of a statement is
+        under the statements that follow it ([label_frames]). *)
     Definition plan_block (tu : translation_unit) (ρ : region) (ss : list Stmt)
         (K : list frame) : action :=
       match ss with
@@ -4642,15 +4566,13 @@ Section with_mem.
       | KFseq tu ρ ss , Rstmt rt =>
           match rt with
           | Normal => Atau (Fblock tu ρ ss, K)
-          (* The complete machine: a jump forward to a statement in the
-             rest of this block ([Kblock]); else the <<goto>> leaves the
-             block. *)
+          (* A jump forward to a statement in the rest of this block
+             ([Kblock]); else the <<goto>> leaves the block. *)
           | Goto l =>
-              Adiff
-                (match enter_block tu ρ l ss K with
-                 | Some c => Atau c
-                 | None => Atau (Fret (Rstmt rt), K)
-                 end)
+              match jump_block tu ρ l ss K with
+              | Some c => Atau c
+              | None => Atau (Fret (Rstmt rt), K)
+              end
           | _ => Atau (Fret (Rstmt rt), K)
           end
       | KFdecls tu ds acc , Renv ρ free =>
@@ -4662,9 +4584,6 @@ Section with_mem.
       | KFscope tu free , Rstmt rt =>
           match rt with
           | ReturnNRVO _ _ => Agap
-          (* The complete machine: a <<goto>> that leaves the scope
-             destroys its variables, as <<return>> does. *)
-          | Goto _ => Adiff (Atau (Ffree tu free, KFret (Rstmt rt) :: K))
           | _ => Atau (Ffree tu free, KFret (Rstmt rt) :: K)
           end
       | KFloop tu ρ s , Rstmt rt =>
@@ -4700,7 +4619,7 @@ Section with_mem.
       | KFswitch_sel ty tu ρ cases w , Rdone =>
           Apure (fun c' => exists z x,
             val_related (σ:=σ) ty (Vint z) w /\ x ∈ cases /\ x.1 z /\
-            c' = (Fblock tu ρ x.2, KFswitch_body :: K))
+            c' = (Fblock tu ρ x.2, K))
       | KFswitch_body , Rstmt rt =>
           match rt with
           | Break => Atau (Fret (Rstmt Normal), K)
@@ -4948,24 +4867,13 @@ Section with_mem.
           end
       | KFvdtor_ret tu cls p vbs , Robj r => Afree Tvoid r (Fvb_dtors tu cls p vbs, K)
       (* A <<goto>> to a label in a statement that the block went past
-         ([Klabels]): the jump goes into the statements from that one. *)
+         ([Kpast]): the jump goes into the statements from that one. *)
       | KFlabels tu ρ ls ss , Rstmt rt =>
           match rt with
           | Goto l =>
-              if m_is_label l ls then
-                match enter_block tu ρ l ss K with
-                | Some c => Atau c
-                | None => Atau (Fret (Rstmt rt), K)
-                end
+              if is_label l ls then Atau (Fexec tu ρ (Sseq (Sgoto l :: ss)), K)
               else Atau (Fret (Rstmt rt), K)
           | _ => Atau (Fret (Rstmt rt), K)
-          end
-      (* The variables that a <<goto>> went past exist now: the jump goes
-         on in their scope. *)
-      | KFenter tu l ss , Renv ρ free =>
-          match enter_block tu ρ l ss (KFscope tu free :: K) with
-          | Some c => Atau c
-          | None => Agap
           end
       (* A structured binding declaration. *)
       | KFbindings tu ρ ds , Renv ρi free => Atau (Fbindings tu ρi ds ρ free, K)

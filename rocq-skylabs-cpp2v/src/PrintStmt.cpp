@@ -418,51 +418,167 @@ public:
         return true;
     }
 
-    // Print [stmt] as items of an [Sseq] list, each followed by a cons:
-    // [Scase]/[Sdefault] are markers within that list, not statements.
-    void printListItem(const Stmt *stmt, CoqPrinter &print,
-                       ClangPrinter &cprint, ASTContext &ctxt) {
-        if (auto cs = dyn_cast_or_null<CaseStmt>(stmt)) {
-            llvm::APSInt lo, hi;
-            auto rhs = cs->getRHS();
-            if (!constexprEvalInt(*cs->getLHS(), ctxt, lo) ||
-                (rhs && !constexprEvalInt(*rhs, ctxt, hi))) {
-                // not evaluatable
-                guard::ctor _{print, "Sunsupported"};
-                print.str("unsupported (dependent) case label");
-            } else if (rhs) {
-                // evaluatable range
-                guard::ctor _{print, "Scase"};
-                guard::ctor __(print, "Range");
-                print.output() << lo << fmt::nbsp << hi;
-            } else {
-                // evaluatable simple case
-                guard::ctor _{print, "Scase"};
-                guard::ctor __(print, "Exact");
-                print.output() << lo;
-            }
-            print.cons();
-            printListItem(cs->getSubStmt(), print, cprint, ctxt);
-        } else if (auto ds = dyn_cast_or_null<DefaultStmt>(stmt)) {
+    // The statement after the first label or attribute list of [stmt], or
+    // [nullptr] if [stmt] starts with neither.
+    static const Stmt *labeledSubStmt(const Stmt *stmt) {
+        if (auto s = dyn_cast<SwitchCase>(stmt))
+            return s->getSubStmt();
+        if (auto s = dyn_cast<LabelStmt>(stmt))
+            return s->getSubStmt();
+        if (auto s = dyn_cast<AttributedStmt>(stmt))
+            return s->getSubStmt();
+        return nullptr;
+    }
+
+    // Whether one of the labels of [stmt] is a [case] or [default] label.
+    static bool hasSwitchLabel(const Stmt *stmt) {
+        for (auto s = stmt; s; s = labeledSubStmt(s))
+            if (isa<SwitchCase>(s))
+                return true;
+        return false;
+    }
+
+    // Print one [case] or [default] label, without its statement.
+    void printSwitchLabel(const SwitchCase *stmt, CoqPrinter &print,
+                          ASTContext &ctxt) {
+        auto cs = dyn_cast<CaseStmt>(stmt);
+        if (!cs) {
             print.output() << "Sdefault";
-            print.cons();
-            if (ds->getSubStmt())
-                printListItem(ds->getSubStmt(), print, cprint, ctxt);
+            return;
+        }
+        llvm::APSInt lo, hi;
+        auto rhs = cs->getRHS();
+        if (!constexprEvalInt(*cs->getLHS(), ctxt, lo) ||
+            (rhs && !constexprEvalInt(*rhs, ctxt, hi))) {
+            // not evaluatable
+            guard::ctor _{print, "Sunsupported"};
+            print.str("unsupported (dependent) case label");
+        } else if (rhs) {
+            // evaluatable range
+            guard::ctor _{print, "Scase"};
+            guard::ctor __(print, "Range");
+            print.output() << lo << fmt::nbsp << hi;
         } else {
-            cprint.printStmt(print, stmt);
-            print.cons();
+            // evaluatable simple case
+            guard::ctor _{print, "Scase"};
+            guard::ctor __(print, "Exact");
+            print.output() << lo;
         }
     }
 
-    // A label outside a statement list, e.g. <<if (c) case 1: s;>> (Duff's
-    // device, state machines). Wrap it in a block so that the term is a
-    // [Stmt]; [supported] rejects such a [switch] (case nested in a
-    // statement).
-    void VisitSwitchCase(const SwitchCase *stmt, CoqPrinter &print,
-                         ClangPrinter &cprint, ASTContext &ctxt) {
+    // Print [stmt] as items of an [Sseq] list, each followed by a cons.
+    //
+    // [Scase]/[Sdefault] are markers within that list, not statements. So a
+    // [case] or [default] label can be neither in [Slabeled] nor in [Sattr],
+    // and a block around it would end the scope of a declaration that
+    // follows it too early (<<L: case 0: int x;>>). All the labels of a
+    // statement mark the same point of the program. Thus, the markers come
+    // first, and the other labels stay on the statement:
+    // <<L: case 0: s>> prints as <<case 0: L: s>>.
+    void printListItem(const Stmt *stmt, CoqPrinter &print,
+                       ClangPrinter &cprint, ASTContext &ctxt) {
+        for (auto s = stmt; s; s = labeledSubStmt(s))
+            if (auto label = dyn_cast<SwitchCase>(s)) {
+                printSwitchLabel(label, print, ctxt);
+                print.cons();
+            }
+        printWithoutSwitchLabels(stmt, print, cprint);
+        print.cons();
+    }
+
+    // Print [stmt] without its [case] and [default] labels: its other
+    // labels, its attributes, and then the statement that they precede.
+    // In the AST of Clang, attributes can precede a label only if a [case] or
+    // [default] label is between them (<<[[likely]] case 0: L: s>>). Clang
+    // gives the attributes in <<[[maybe_unused]] L: s>> to the declaration of
+    // [L], and rejects those of a statement there. They come after the label
+    // here, since the logic does not look for a label in [Sattr] ([has_label]
+    // in [logic/stmt.v]). The attributes that [Sattr] keeps have no effect, so
+    // their place does not matter.
+    void printWithoutSwitchLabels(const Stmt *stmt, CoqPrinter &print,
+                                  ClangPrinter &cprint) {
+        llvm::SmallVector<const LabelStmt *, 4> labels;
+        llvm::SmallVector<const AttributedStmt *, 4> attributed;
+        while (stmt) {
+            if (auto s = dyn_cast<LabelStmt>(stmt))
+                labels.push_back(s);
+            else if (auto s = dyn_cast<AttributedStmt>(stmt))
+                attributed.push_back(s);
+            else if (!isa<SwitchCase>(stmt))
+                break;
+            stmt = labeledSubStmt(stmt);
+        }
+
+        unsigned open = 0;
+        auto printLabels = [&]() {
+            for (auto s : labels) {
+                if (isGnuLocalLabel(s->getDecl())) {
+                    unsupportedGnuLocalLabel(s, print, cprint);
+                    return false;
+                }
+                print.ctor("Slabeled");
+                print.str(s->getDecl()->getNameAsString()) << fmt::nbsp;
+                ++open;
+            }
+            for (auto s : attributed) {
+                for (auto a : s->getAttrs())
+                    if (auto why = unsupportedStmtAttr(a)) {
+                        unsupportedStmt(s, print, cprint, *why);
+                        return false;
+                    }
+                print.ctor("Sattr");
+                print.begin_list();
+                for (auto a : s->getAttrs()) {
+                    print.str(a->getSpelling());
+                    print.cons();
+                }
+                print.end_list();
+                ++open;
+            }
+            return true;
+        };
+        if (printLabels())
+            cprint.printStmt(print, stmt);
+        while (open--)
+            print.end_ctor();
+    }
+
+    // Print [stmt], a substatement that is not a compound statement, as the
+    // block that it implicitly defines ([stmt.select], [stmt.iter]).
+    void printImplicitBlock(const Stmt *stmt, CoqPrinter &print,
+                            ClangPrinter &cprint, ASTContext &ctxt) {
         guard::ctor _{print, "Sseq"};
         guard::list __{print};
         printListItem(stmt, print, cprint, ctxt);
+    }
+
+    // A labeled statement or a statement with attributes, outside a
+    // statement list. If it has a [case] or [default] label, e.g.
+    // <<if (c) case 1: s;>> (Duff's device, state machines), it is the
+    // substatement of an <<if>> or of a loop, which is a block, so the term
+    // is a [Stmt]. [supported] rejects such a [switch] (case nested in a
+    // statement).
+    void printLabeledStmt(const Stmt *stmt, CoqPrinter &print,
+                          ClangPrinter &cprint, ASTContext &ctxt) {
+        if (hasSwitchLabel(stmt))
+            printImplicitBlock(stmt, print, cprint, ctxt);
+        else
+            printWithoutSwitchLabels(stmt, print, cprint);
+    }
+
+    void VisitSwitchCase(const SwitchCase *stmt, CoqPrinter &print,
+                         ClangPrinter &cprint, ASTContext &ctxt) {
+        printLabeledStmt(stmt, print, cprint, ctxt);
+    }
+
+    void VisitLabelStmt(const LabelStmt *stmt, CoqPrinter &print,
+                        ClangPrinter &cprint, ASTContext &ctxt) {
+        printLabeledStmt(stmt, print, cprint, ctxt);
+    }
+
+    void VisitAttributedStmt(const AttributedStmt *stmt, CoqPrinter &print,
+                             ClangPrinter &cprint, ASTContext &ctxt) {
+        printLabeledStmt(stmt, print, cprint, ctxt);
     }
 
     void VisitSwitchStmt(const SwitchStmt *stmt, CoqPrinter &print,
@@ -502,13 +618,10 @@ public:
          * statement would bury its labels one `Sseq` deeper, where
          * `get_cases` cannot see them.
          */
-        if (isa<CompoundStmt>(stmt->getBody())) {
+        if (isa<CompoundStmt>(stmt->getBody()))
             cprint.printStmt(print, stmt->getBody());
-        } else {
-            guard::ctor _{print, "Sseq"};
-            guard::list __{print};
-            printListItem(stmt->getBody(), print, cprint, ctxt);
-        }
+        else
+            printImplicitBlock(stmt->getBody(), print, cprint, ctxt);
         print.end_ctor();
     }
 
@@ -691,38 +804,6 @@ public:
                 return std::nullopt;
             return std::string("statement attribute: ") + a->getSpelling();
         }
-    }
-
-    void VisitAttributedStmt(const clang::AttributedStmt *stmt,
-                             CoqPrinter &print, ClangPrinter &cprint,
-                             ASTContext &) {
-        for (auto a : stmt->getAttrs())
-            if (auto why = unsupportedStmtAttr(a))
-                return unsupportedStmt(stmt, print, cprint, *why);
-
-        print.ctor("Sattr");
-        print.begin_list();
-        for (auto i : stmt->getAttrs()) {
-            print.str(i->getSpelling());
-            print.cons();
-        }
-        print.end_list();
-
-        cprint.printStmt(print, stmt->getSubStmt());
-
-        print.end_ctor();
-    }
-
-    void VisitLabelStmt(const LabelStmt *stmt, CoqPrinter &print,
-                        ClangPrinter &cprint, ASTContext &) {
-        if (isGnuLocalLabel(stmt->getDecl())) {
-            unsupportedGnuLocalLabel(stmt, print, cprint);
-            return;
-        }
-        print.ctor("Slabeled");
-        print.str(stmt->getDecl()->getNameAsString()) << fmt::nbsp;
-        cprint.printStmt(print, stmt->getSubStmt());
-        print.end_ctor();
     }
 
     void VisitGotoStmt(const GotoStmt *stmt, CoqPrinter &print,

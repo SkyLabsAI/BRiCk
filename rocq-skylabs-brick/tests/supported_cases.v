@@ -135,6 +135,15 @@ int labeled_decl_switch() {
   return x;
 }
 
+// jumps into a nested statement and past a declaration without an
+// initializer.
+int goto_nested(int n) { goto L; while (n < 3) { n += 10; L: n++; } return n; }
+int goto_past_decl(int x) { if (x) goto L; int r; r = 1; L: return 0; }
+
+// a jump into a statement with a declaration in its header, which is not
+// supported.
+int goto_header_decl(int x) { goto L; if (int y; x) { L: ; } return 0; }
+
 // a [switch] body that is not a block.
 int braceless(int x) { switch (x) case 1: return 1; return 0; }
 
@@ -199,7 +208,7 @@ Eval vm_compute in List.map show (supported.report.run source
   ; "dtor_local()"; "prvalue()"; "to_nonvirtual_base(LN&)"; "to_virtual_base(LO&)"
   ; "vcall_vbase(VA*)"; "vcall_vbase_const(VA*)"; "vcall_vbase_const_obj(const VA*)"; "vcall_nv_vbase(VC*)"; "ext(int)"; "calls_setjmp()"
   ; "dot_member(S&, int S::*)"; "arrow_member(S*, int S::*)"; "call_member(S&, int (S::*)())"
-  ; "stmt_expr()"; "off()"; "off_element()"; "addressof(O&)"; "constant_evaluated()"; "label_only()"; "local_label()"; "local_label_only()"; "local_label_tmpl<int>(int)"; "labeled_decl_switch()"; "fam(M*)"; "braceless(int)"
+  ; "stmt_expr()"; "off()"; "off_element()"; "addressof(O&)"; "constant_evaluated()"; "label_only()"; "local_label()"; "local_label_only()"; "local_label_tmpl<int>(int)"; "labeled_decl_switch()"; "goto_nested(int)"; "goto_past_decl(int)"; "goto_header_decl(int)"; "fam(M*)"; "braceless(int)"
   ; "lib_memcpy(char*, const char*)"; "lib_strlen(const char*)"; "direct_memcpy(char*, const char*)"
   ; "direct_undeclared(const char*, const char*)"
   ; "P::P(const P&)"; "long_double_ptr(long double*)"; "anon_ptr(?record*)"

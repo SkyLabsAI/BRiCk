@@ -85,44 +85,47 @@ Section with_resolver.
   #[local] Notation while_unroll := (while_unroll tu).
   #[local] Notation for_unroll := (for_unroll tu).
   #[local] Notation do_unroll := (do_unroll tu).
+  #[local] Notation Kinner := (Kinner tu).
 
   Implicit Types Q : Kpred.
 
   Lemma wp_block_label_unroll ρ s ss Q :
     head_labels s <> nil ->
-    wp_block_head ρ s ss (Klabel (head_labels s) (wp_block ρ (s :: ss) Q) Q)
+    wp_block_head ρ s ss
+      (Kinner ρ s ss Q (Klabel (head_labels s) (wp_block ρ (s :: ss) Q) Q))
     |-- wp_block ρ (s :: ss) Q.
   Proof.
-    intros Hls.
-    trans (wp_block_head ρ s ss (Klabels (wp ρ (Sseq (s :: ss))) s Q));
-      last by rewrite wp_block_unfold.
-    rewrite /Klabels. destruct (head_labels s) as [|l ls]; first done.
+    intros Hls. rewrite [X in _ |-- X]wp_block_unfold /Kpast /Klabels.
+    destruct (head_labels s) as [|l ls]; first done.
     rewrite Kagain_eq. iIntros "H". iApply (wp_block_head_frame with "[] H").
-    iIntros (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+    iIntros (rt). iApply Kinner_frame. iSplit; first by iIntros (?) "$".
+    iIntros (?). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
     iApply wp_seq.
   Qed.
 
   Lemma wp_block_label_once ρ s ss Q :
     head_labels s <> nil ->
-    wp_block_head ρ s ss (Klabel (head_labels s) False Q)
+    wp_block_head ρ s ss (Kinner ρ s ss Q (Klabel (head_labels s) False Q))
     |-- wp_block ρ (s :: ss) Q.
   Proof.
     intros Hls. rewrite -wp_block_label_unroll //.
     iIntros "H". iApply (wp_block_head_frame with "[] H").
-    iIntros (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+    iIntros (rt). iApply Kinner_frame. iSplit; first by iIntros (?) "$".
+    iIntros (?). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
     by iIntros "[]".
   Qed.
 
   Lemma wp_block_label_inv (P : mpred) ρ s ss Q :
     head_labels s <> nil ->
-    P ** □ (P -* wp_block_head ρ s ss (Klabel (head_labels s) P Q))
+    P ** □ (P -* wp_block_head ρ s ss (Kinner ρ s ss Q (Klabel (head_labels s) P Q)))
     |-- wp_block ρ (s :: ss) Q.
   Proof.
     intros Hls. iIntros "[P #H]".
     iAssert (□ (P -* wp_block ρ (s :: ss) Q))%I with "[]" as "#PW"; last by iApply "PW".
     iLöb as "IH". iIntros "!> P". iApply wp_block_label_unroll; first done.
     iApply (wp_block_head_later_frame with "[] (H P)").
-    iIntros "!>" (rt). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
+    iIntros "!>" (rt). iApply Kinner_frame. iSplit; first by iIntros (?) "$".
+    iIntros (?). iApply Klabel_frame. iSplit; last by iIntros (?) "$".
     iApply "IH".
   Qed.
 

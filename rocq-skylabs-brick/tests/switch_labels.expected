@@ -1,0 +1,80 @@
+     = Some
+         [Scase (Exact 0); Slabeled "L" (Sdecl [Dvar "x" "int" None]);
+          Sexpr (Eassign (Evar "x" "int") (Eint 2 "int") "int")]
+     : option (list Stmt)
+     = Some
+         [Sdefault; Slabeled "L" (Sdecl [Dvar "x" "int" None]);
+          Sexpr (Eassign (Evar "x" "int") (Eint 2 "int") "int")]
+     : option (list Stmt)
+     = Some
+         [Scase (Exact 0);
+          Sattr ["likely"%pstring] (Sdecl [Dvar "x" "int" None]);
+          Sexpr (Eassign (Evar "x" "int") (Eint 2 "int") "int")]
+     : option (list Stmt)
+     = Some
+         [Scase (Exact 0); Slabeled "L" (Sdecl [Dvar "x" "int" None]);
+          Slabeled "M"
+            (Sexpr (Eassign (Evar "x" "int") (Eint 2 "int") "int"))]
+     : option (list Stmt)
+     = Some
+         [Scase (Exact 0);
+          Slabeled "L"
+            (Slabeled "M"
+               (Sexpr (Eassign_op Badd (Evar "r" "int") (Eint 1 "int") "int")));
+          Scase (Exact 1); Scase (Range 2 3);
+          Slabeled "N"
+            (Sexpr (Eassign_op Badd (Evar "r" "int") (Eint 2 "int") "int"));
+          Scase (Exact 4); Scase (Exact 5);
+          Slabeled "O"
+            (Sattr ["likely"%pstring]
+               (Sattr ["suppress"%pstring]
+                  (Sexpr
+                     (Eassign_op Badd (Evar "r" "int") (Eint 10 "int") "int"))));
+          Sbreak; Sdefault;
+          Slabeled "P"
+            (Sexpr (Eassign (Evar "r" "int") (Eint 7 "int") "int"))]
+     : option (list Stmt)
+     = Some
+         [Scase (Exact 0);
+          Slabeled "L" (Sexpr (Epreinc (Evar "n" "int") "int"));
+          Sif None None
+            (Ebinop Blt (Ecast Cl2r (Evar "n" "int")) (Eint 3 "int") "bool")
+            (Sgoto "L") (Sseq [])]
+     : option (list Stmt)
+     = Some [Scase (Exact 0); Slabeled "L" (Sreturn (Some (Eint 1 "int")))]
+     : option (list Stmt)
+     = Some
+         [Slabeled "L"
+            (Sseq [Scase (Exact 0); Sreturn (Some (Eint 1 "int"))])]
+     : option (list Stmt)
+     = Some
+         [Scase (Exact 0);
+          Sif None None (Ecast Cint2bool (Ecast Cl2r (Evar "e" "int")))
+            (Sseq
+               [Scase (Exact 1); Slabeled "L" (Sreturn (Some (Eint 1 "int")))])
+            (Sseq [])]
+     : option (list Stmt)
+     = Some
+         [[Slabeled "L" (Sdecl [Dvar "x" "int" None]);
+           Sexpr (Eassign (Evar "x" "int") (Eint 2 "int") "int")];
+          []]
+     : option (list (list Stmt))
+     = Some
+         [[Sattr ["likely"%pstring] (Sdecl [Dvar "x" "int" None]);
+           Sexpr (Eassign (Evar "x" "int") (Eint 2 "int") "int")];
+          []]
+     : option (list (list Stmt))
+     = None
+     : option (list (list Stmt))
+     = None
+     : option (list (list Stmt))
+     = [("attributed(int)"%pstring, "supported"%pstring);
+        ("chain(int)"%pstring, "supported"%pstring);
+        ("in_block(int)"%pstring, "unsupported"%pstring);
+        ("in_if(int)"%pstring, "unsupported"%pstring);
+        ("jump_back()"%pstring, "supported"%pstring);
+        ("jump_past()"%pstring, "supported"%pstring);
+        ("labeled(int)"%pstring, "supported"%pstring);
+        ("labeled_default(int)"%pstring, "supported"%pstring);
+        ("no_block(int)"%pstring, "supported"%pstring)]
+     : list (PrimString.string * PrimString.string)

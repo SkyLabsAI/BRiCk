@@ -61,111 +61,114 @@ Section variants.
     plan_c (Fexec tu ρ (Sasm a v i o c), K) = Aunsupported.
   Proof. reflexivity. Qed.
 
-  (** <<goto>>: only the complete machine has steps. A jump forward finds
-      the statement with the label in the block; the frame of a label that
-      the block went past runs the block again from it. *)
+  (** *** <<goto>>
 
-  Example goto_incomplete : plan_i (Fexec tu ρ (Sgoto "l"%pstring), K) = Aloop.
-  Proof. reflexivity. Qed.
+      Both machines run it. The statement ends with [Goto l]. The frame of the
+      rest of a block, or the frame of the labels that a block went past, runs
+      the block from the target. *)
 
-  Example goto_complete :
+  Example goto_step CF :
     let K := KFseq tu ρ [Slabeled "l"%pstring Sbreak] :: K in
-    plan_c (Fexec tu ρ (Sgoto "l"%pstring), K) = Atau (Fret (Rstmt (Goto "l"%pstring)), K).
+    plan (CF:=CF) σ (Fexec tu ρ (Sgoto "l"%pstring), K) =
+    Atau (Fret (Rstmt (Goto "l"%pstring)), K).
   Proof. reflexivity. Qed.
 
-  Example goto_forward :
-    plan_c (Fret (Rstmt (Goto "l"%pstring)),
-            KFseq tu ρ [Sbreak; Slabeled "l"%pstring Scontinue] :: K) =
-    Atau (Fexec tu ρ (Slabeled "l"%pstring Scontinue),
-          KFseq tu ρ [] ::
-          KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Scontinue] :: K).
+  Example goto_forward CF :
+    plan (CF:=CF) σ
+      (Fret (Rstmt (Goto "l"%pstring)),
+       KFseq tu ρ [Sbreak; Slabeled "l"%pstring Scontinue] :: K) =
+    Atau (Fexec tu ρ (Sseq [Slabeled "l"%pstring Scontinue]), K).
   Proof. reflexivity. Qed.
 
-  Example goto_backward :
-    plan_c (Fret (Rstmt (Goto "l"%pstring)),
-            KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Scontinue] :: K) =
-    Atau (Fexec tu ρ (Slabeled "l"%pstring Scontinue),
-          KFseq tu ρ [] ::
-          KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Scontinue] :: K).
+  Example goto_backward CF :
+    plan (CF:=CF) σ
+      (Fret (Rstmt (Goto "l"%pstring)),
+       KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Scontinue] :: K) =
+    Atau (Fexec tu ρ (Sseq [Sgoto "l"%pstring; Slabeled "l"%pstring Scontinue]), K).
   Proof. reflexivity. Qed.
 
   (** A jump into the body of a loop: the frame of the loop is under the
       statement with the label, so the test runs after the body. *)
-  Example goto_into_loop e :
+  Example goto_into_loop CF e :
     let loop := Swhile None e (Slabeled "l"%pstring Scontinue) in
-    plan_c (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ [loop] :: K) =
+    plan (CF:=CF) σ (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ [loop] :: K) =
     Atau (Fexec tu ρ (Slabeled "l"%pstring Scontinue),
           KFloop tu ρ loop :: KFseq tu ρ [] :: KFlabels tu ρ ["l"%pstring] [loop] :: K).
   Proof. reflexivity. Qed.
 
-  (** A jump past a declaration without an initializer: the machine makes
-      the variable, then the jump goes on in its scope. *)
-  Example goto_past_decl x :
-    plan_c (Fret (Rstmt (Goto "l"%pstring)),
-            KFseq tu ρ [Sdecl [Dvar x Tint None]; Slabeled "l"%pstring Scontinue] :: K) =
-    Atau (Fdecls tu ρ [Dvar x Tint None] FreeTemps.id,
-          KFenter tu "l"%pstring [Slabeled "l"%pstring Scontinue] :: K).
+  (** A jump into a nested block is a jump forward in that block. *)
+  Example goto_into_block CF ss :
+    let block := Sseq [Sbreak; Slabeled "l"%pstring Scontinue] in
+    plan (CF:=CF) σ (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ (block :: ss) :: K) =
+    Atau (Fexec tu ρ (Sseq [Sgoto "l"%pstring; Sbreak; Slabeled "l"%pstring Scontinue]),
+          KFseq tu ρ ss :: KFlabels tu ρ ["l"%pstring] (block :: ss) :: K).
   Proof. reflexivity. Qed.
 
-  Example goto_past_decl_scope ρ' free :
-    plan_c (Fret (Renv ρ' free),
-            KFenter tu "l"%pstring [Slabeled "l"%pstring Scontinue] :: K) =
-    Atau (Fexec tu ρ' (Slabeled "l"%pstring Scontinue),
-          KFseq tu ρ' [] ::
-          KFlabels tu ρ' ["l"%pstring] [Slabeled "l"%pstring Scontinue] ::
-          KFscope tu free :: K).
+  (** A jump past a declaration without an initializer: the machine makes
+      the variable, then the jump goes on in its scope. *)
+  Example goto_past_decl CF x :
+    plan (CF:=CF) σ
+      (Fret (Rstmt (Goto "l"%pstring)),
+       KFseq tu ρ [Sdecl [Dvar x Tint None]; Slabeled "l"%pstring Scontinue] :: K) =
+    Atau (Fexec tu ρ (Sseq [Sdecl [Dvar x Tint None]; Sgoto "l"%pstring;
+                            Slabeled "l"%pstring Scontinue]), K).
   Proof. reflexivity. Qed.
 
   (** The machine does not model a jump past a declaration with an
       initializer: the <<goto>> leaves the block. *)
-  Example goto_past_init x e :
-    plan_c (Fret (Rstmt (Goto "l"%pstring)),
-            KFseq tu ρ [Sdecl [Dvar x Tint (Some e)]; Slabeled "l"%pstring Scontinue] :: K) =
+  Example goto_past_init CF x e :
+    plan (CF:=CF) σ
+      (Fret (Rstmt (Goto "l"%pstring)),
+       KFseq tu ρ [Sdecl [Dvar x Tint (Some e)]; Slabeled "l"%pstring Scontinue] :: K) =
     Atau (Fret (Rstmt (Goto "l"%pstring)), K).
   Proof. reflexivity. Qed.
 
   (** A jump goes into the body of a <<switch>> whose cases are items of the
       body. *)
-  Example goto_into_switch e :
-    let sw := Sswitch None None e
-                (Sseq [Scase (Exact 0); Slabeled "l"%pstring Sbreak]) in
-    plan_c (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ [sw] :: K) =
-    Atau (Fexec tu ρ (Slabeled "l"%pstring Sbreak),
-          KFseq tu ρ [] :: KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Sbreak] ::
+  Example goto_into_switch CF e :
+    let body := [Scase (Exact 0); Slabeled "l"%pstring Sbreak] in
+    let sw := Sswitch None None e (Sseq body) in
+    plan (CF:=CF) σ (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ [sw] :: K) =
+    Atau (Fexec tu ρ (Sseq (Sgoto "l"%pstring :: body)),
           KFswitch_body :: KFseq tu ρ [] :: KFlabels tu ρ ["l"%pstring] [sw] :: K).
   Proof. reflexivity. Qed.
 
-  (** [switch (e) { k: case 0: int x; l: break; }]: the block that cpp2v adds
-      around the labeled <<case>> ends the scope of [x] too early. The machine
-      stops at a <<goto>> into the body. *)
-  Example goto_into_switch_labeled_case e x :
-    plan_c (Fexec tu ρ (Sgoto "l"%pstring),
-            KFseq tu ρ
-              [Sswitch None None e
-                 (Sseq [Slabeled "k"%pstring
-                          (Sseq [Scase (Exact 0); Sdecl [Dvar x Tint None]]);
-                        Slabeled "l"%pstring Sbreak])] ::
-            KFscope tu FreeTemps.id :: KFcall Tint nil :: K) =
-    Aunsupported.
-  Proof. reflexivity. Qed.
+  (** The body of a <<switch>> runs from a <<case>>. The frame of the labels of
+      the body is under it, for a jump back to a label before that <<case>>. *)
+  Example switch_labels CF e :
+    let body := [Scase (Exact 0); Slabeled "l"%pstring Sbreak; Scase (Exact 1);
+                 Sgoto "l"%pstring] in
+    exists cases,
+      plan (CF:=CF) σ (Fexec tu ρ (Sswitch None None e (Sseq body)), K) =
+      Atau (Feval VCo tu ρ e,
+            KFswitch (type_of e) tu ρ cases :: KFswitch_body ::
+            KFlabels tu ρ ["l"%pstring] body :: KFswitch_body :: K).
+  Proof. by eexists. Qed.
 
-  (** [goto l; <unsupported>; l: break;]: the machine stops. *)
-  Example goto_past_unsupported u :
-    plan_c (Fexec tu ρ (Sgoto "l"%pstring),
-            KFseq tu ρ [Sunsupported u; Slabeled "l"%pstring Sbreak] :: KFcall Tint nil :: K) =
-    Aunsupported.
-  Proof. reflexivity. Qed.
+  (** The machine has no step from a <<goto>> whose target it does not find in
+      the function: the incomplete machine loops, and the complete machine
+      stops. *)
+  Definition goto_stops K : Prop :=
+    plan_i (Fexec tu ρ (Sgoto "l"%pstring), K) = Aloop /\
+    plan_c (Fexec tu ρ (Sgoto "l"%pstring), K) = Aunsupported.
 
   (** [{ int y; goto l; int x = e; l: break; }]: the jump out of the scope does
-      not find the label in the block again. The machine stops at the
-      <<goto>>. *)
+      not find the label in the block again. *)
   Example goto_past_init_stop x y e :
     let ss := [Sdecl [Dvar x Tint (Some e)]; Slabeled "l"%pstring Sbreak] in
-    plan_c (Fexec tu ρ (Sgoto "l"%pstring),
-            KFseq tu ρ ss :: KFscope tu FreeTemps.id ::
-            KFlabels tu ρ ["l"%pstring] (Sdecl [Dvar y Tint None] :: Sgoto "l"%pstring :: ss) ::
-            KFcall Tint nil :: K) =
-    Aunsupported.
+    goto_stops
+      (KFseq tu ρ ss :: KFscope tu FreeTemps.id ::
+       label_frames tu ρ (Sdecl [Dvar y Tint None]) (Sgoto "l"%pstring :: ss)
+         (KFcall Tint nil :: K)).
+  Proof. done. Qed.
+
+  (** [goto l; <unsupported>; l: break;]: the jump stays in its block, so the
+      unsupported statement is not the declaration of a local label [l]. *)
+  Example goto_past_unsupported CF u :
+    plan (CF:=CF) σ
+      (Fret (Rstmt (Goto "l"%pstring)),
+       KFseq tu ρ [Sunsupported u; Slabeled "l"%pstring Sbreak] :: K) =
+    Atau (Fexec tu ρ (Sseq [Slabeled "l"%pstring Sbreak]), K).
   Proof. reflexivity. Qed.
 
   (** The branch of an <<if>> can be a declaration. *)
@@ -176,28 +179,29 @@ Section variants.
   Proof. reflexivity. Qed.
 
   (** A jump past the declaration [k: int x;]: a later <<goto k>> finds it. *)
-  Example goto_past_labeled_decl x :
+  Example goto_past_labeled_decl CF x :
     let ss := [Slabeled "k"%pstring (Sdecl [Dvar x Tint None]); Slabeled "l"%pstring Scontinue] in
-    plan_c (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ ss :: K) =
-    Atau (Fdecls tu ρ [Dvar x Tint None] FreeTemps.id,
-          KFenter tu "l"%pstring [Slabeled "l"%pstring Scontinue] ::
+    plan (CF:=CF) σ (Fret (Rstmt (Goto "l"%pstring)), KFseq tu ρ ss :: K) =
+    Atau (Fexec tu ρ (Sseq [Sdecl [Dvar x Tint None]; Sgoto "l"%pstring;
+                            Slabeled "l"%pstring Scontinue]),
           KFlabels tu ρ ["k"%pstring] ss :: K).
   Proof. reflexivity. Qed.
 
   (** [{ __label__ l; l: continue; } l: break;]: the jump goes to the label
       of the function, not to the local label. *)
-  Example goto_local_label :
+  Example goto_local_label CF :
     let inner := Sseq [Sunsupported "__label__ l"%pstring; Slabeled "l"%pstring Scontinue] in
-    plan_c (Fret (Rstmt (Goto "l"%pstring)),
-            KFseq tu ρ [inner; Slabeled "l"%pstring Sbreak] :: K) =
-    Atau (Fexec tu ρ (Slabeled "l"%pstring Sbreak),
-          KFseq tu ρ [] ::
-          KFlabels tu ρ ["l"%pstring] [Slabeled "l"%pstring Sbreak] :: K).
+    plan (CF:=CF) σ
+      (Fret (Rstmt (Goto "l"%pstring)),
+       KFseq tu ρ [inner; Slabeled "l"%pstring Sbreak] :: K) =
+    Atau (Fexec tu ρ (Sseq [Slabeled "l"%pstring Sbreak]), K).
   Proof. reflexivity. Qed.
 
-  Example block_frames_incomplete s ss :
-    plan_i (Fblock tu ρ (Slabeled "l"%pstring (Sexpr s) :: ss), K) =
-    Atau (Fexec tu ρ (Slabeled "l"%pstring (Sexpr s)), KFseq tu ρ ss :: K).
+  Example block_frames CF s ss :
+    plan (CF:=CF) σ (Fblock tu ρ (Slabeled "l"%pstring (Sexpr s) :: ss), K) =
+    Atau (Fexec tu ρ (Slabeled "l"%pstring (Sexpr s)),
+          KFseq tu ρ ss ::
+          KFlabels tu ρ ["l"%pstring] (Slabeled "l"%pstring (Sexpr s) :: ss) :: K).
   Proof. reflexivity. Qed.
 
   Example unsupported_focus : plan_c (Funsupported, K) = Aunsupported.

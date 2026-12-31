@@ -1,0 +1,22 @@
+     = Some ["L"%pstring]
+     : option (list ident)
+     = Some []
+     : option (list ident)
+     = Some
+         (Sseq
+            [Sdecl [Dvar "x" "int" (Some (Eint 1 "int"))]; 
+             Sgoto "M";
+             Sswitch None None (Eint 0 "int")
+               (Sseq
+                  [Scase (Exact 0);
+                   Slabeled "L" (Sdecl [Dvar "x" "int" None]);
+                   Slabeled "M"
+                     (Sexpr (Eassign (Evar "x" "int") (Eint 2 "int") "int"))]);
+             Sreturn (Some (Ecast Cl2r (Evar "x" "int")))])
+     : option Stmt
+     = Some []
+     : option (list ident)
+     = Some []
+     : option (list ident)
+     = ["unsupported"%pstring; "supported"%pstring; "supported"%pstring]
+     : list PrimString.string
