@@ -81,18 +81,25 @@ The complete machine models these gaps of the incomplete machine (search
   complete object and of a base subobject ([plan_vctor], [Fbase_ctor],
   [Fvdestroy]), the conversion to a virtual base ([KFvbcast]), and the
   virtual calls that the dispatch through a virtual base gives
-  ([Fvimpl]); the functions of the C library on the bytes of objects.
+  ([Fvimpl]); the functions of the C library on the bytes of objects;
+- exceptions: <<throw>>, <<try>> and the handlers, function-try-blocks, the
+  unwinding of scopes, calls, constructors, destructors, arrays, aggregates
+  and new-expressions, and <<noexcept>> ([plan_unwind], [plan_handlers]).
 
 The complete machine stops ([Aunsupported]) at the other gaps (search [Agap]
-and [Fgap]). The largest are: variadic functions, exceptions (the AST has no
-<<throw>> and no <<try>>), delegating constructors and virtual
+and [Fgap]). The largest are: variadic functions, the call of
+<<std::terminate>> ([Fterminate]), the exceptions that leave the
+construction of a class with virtual bases or of a union, handlers for a
+class with virtual bases and for types that contain the type of a function
+([has_fn_type]), exceptions with compiler flags that turn them off
+([can_unwind]), delegating constructors and virtual
 destructors in delete-expressions of classes with virtual bases, an
-assignment that changes the active member of a union, deallocation functions
-with a body in C++, <<volatile>> objects, under-aligned objects
-([Trealigned]), defaulted bodies of constructors and methods of classes that
-are not unions, delegating constructors, pointers to members, the
-conversions between pointers and integers, and the start and the end of the
-program.
+assignment that changes the active member of a union, delete-expressions that
+call a deallocation function with a body in C++,
+<<volatile>> objects, under-aligned objects ([Trealigned]), defaulted bodies
+of constructors and methods of classes that are not unions, delegating
+constructors, pointers to members, the conversions between pointers and
+integers, and the start and the end of the program.
 
 The function [plan] gives the next [action] of each configuration. The step
 relation [mstep] is the interpretation of that action. Thus, [plan] is total
@@ -152,6 +159,15 @@ has no step.
   local variable starts with this step.
 - [mem_free_obj σ m ty p m']: [m'] is [m] without the storage of the object
   of class type [ty] at [p].
+- [mem_abandon σ m p m']: [m'] is [m] after the end of the storage at [p] of
+  a complete object whose initialization an exception stopped. The
+  constructed subobjects are destroyed before this step. The storage can be
+  in each state: kept by the machine, owned by the program, or open.
+- [mem_keep_obj σ m ty p m']: [m'] is [m] after the machine takes back the
+  storage at [p] of a complete object of class type [ty] whose
+  initialization an exception stopped, or that an exception destroyed. The
+  machine keeps the storage, as after [mem_alloc_obj]: a handler can
+  initialize the result object of the function again.
 - [mem_open_struct σ m cls p m']: [m'] is [m] after the start of the
   construction of the object of class [cls] at [p]: the storage becomes the
   uninitialized fields and the padding of the object.
@@ -282,6 +298,8 @@ Class MachineMem : Type :=
 ; mem_alloc_obj : genv -> mem -> Rtype -> ptr -> mem -> Prop
 ; mem_claim_obj : genv -> mem -> Rtype -> ptr -> mem -> Prop
 ; mem_free_obj : genv -> mem -> Rtype -> ptr -> mem -> Prop
+; mem_abandon : genv -> mem -> ptr -> mem -> Prop
+; mem_keep_obj : genv -> mem -> type -> ptr -> mem -> Prop
 ; mem_open_struct : genv -> mem -> globname -> ptr -> mem -> Prop
 ; mem_close_struct : genv -> mem -> globname -> ptr -> mem -> Prop
 ; mem_identity : genv -> mem -> ident_op -> globname -> ptr -> mem -> Prop
@@ -525,10 +543,20 @@ Variant dtor_item : Type :=
 | DIsub (o : offset) (k : fld_kind)
 | DIrevert
 | DIsettle (b : globname)
-| DIvsub (o : offset) (c : globname).
+| DIvsub (o : offset) (c : globname)
   (* ^^ the destruction of the base subobject of the class [c] with virtual
      bases at the offset [o]: the non-virtual part only
      ([wp_base_destructor]). Only the complete machine makes this item. *)
+| DIend.
+  (* ^^ the end of the items without the end of the object: the constructor
+     of the object did not finish. Only the complete machine makes this
+     item. *)
+
+(** A finished part of the initialization of an array or of an aggregate: an
+    object, or the temporaries of an initializer. *)
+Variant init_part : Type :=
+| PTobj (p : ptr) (ty : type)
+| PTfree (f : FreeTemps.t).
 
 Inductive focus : Type :=
 | Feval (vc : vcat) (tu : translation_unit) (ρ : region) (e : Expr)
@@ -693,6 +721,18 @@ Inductive focus : Type :=
   (* ^^ the end of the new object of type [ty] at [p] ([Aend_new]), then
      [f]. Only the complete machine makes this focus, for a
      delete-expression. *)
+| Funwind (tu : translation_unit) (ty : type) (p : ptr) (done : bool) (free : FreeTemps.t)
+  (* ^^ the exception object of type [ty] at [p] is thrown: the destruction
+     of the temporaries [free], then the unwinding of the frames
+     ([plan_unwind]). [done]: the initialization that the next frame waits
+     for is complete, and its object must be destroyed. Only the complete
+     machine makes this focus and the next two. *)
+| Fparts (tu : translation_unit) (ps : list init_part)
+  (* ^^ the destruction of the parts [ps] in order, without the end of the
+     storage of the objects *)
+| Fterminate
+  (* ^^ the call of <<std::terminate>> ([except.terminate]): the machine
+     does not model the end of the program *)
 | Floop
 | Funsupported
   (* ^^ the complete machine stops here: it does not model this behavior yet
@@ -700,6 +740,46 @@ Inductive focus : Type :=
 | Fstuck.
 
 Inductive frame : Type :=
+(* exceptions *)
+| KFthrow (tu : translation_unit) (ty : type) (p : ptr)
+  (* ^^ after the initialization of the exception object of type [ty] at
+     [p]: the exception is thrown. Only the complete machine makes this
+     frame and the next ones until [KFno_unwind]. *)
+| KFunwind (tu : translation_unit) (ty : type) (p : ptr) (done : bool) (free : FreeTemps.t)
+  (* ^^ after a destruction in the unwinding for the exception object at
+     [p]: the temporaries [free], then the other frames ([Funwind]) *)
+| KFtry (tu : translation_unit) (ρ : region) (rethrow : bool)
+    (hs : list (Handler_ type Expr Stmt))
+  (* ^^ under a try-block with the handlers [hs]. [rethrow]: the end of a
+     handler throws the exception again (a function-try-block of a
+     constructor or a destructor, [except.handle]/14). *)
+| KFcatch (tu : translation_unit) (s : Stmt)
+  (* ^^ after the declaration of the parameter of a handler: its body [s] *)
+| KFhandler (tu : translation_unit) (ty : type) (p : ptr) (rethrow : bool)
+  (* ^^ under an active handler: the exception object of type [ty] at [p]
+     is the currently handled exception *)
+| KFnoexcept
+  (* ^^ under the call of a function that does not let an exception out
+     ([except.spec]/5) *)
+| KFctor (cls : globname) (p : ptr)
+  (* ^^ under the body of a constructor of the class [cls] for the object at
+     [p]: all subobjects are constructed *)
+| KFparts (tu : translation_unit) (ps : list init_part) (cur : option (ptr * type))
+  (* ^^ under the initialization of the elements of an array or of an
+     aggregate: [ps] are the finished parts, the last one first, and [cur]
+     is the element in initialization *)
+| KFpart (tu : translation_unit) (ps : list init_part)
+  (* ^^ after the destructor call for one element of [Fparts]: the other
+     elements *)
+| KFnew_guard (tu : translation_unit) (cleanup : option (new_cleanup.t name type))
+    (nargs : nat) (storage : option (alloc_kind * ptr * N))
+  (* ^^ under a new-expression with [nargs] placement arguments. [storage]
+     is the storage that the allocation function gave, with its size. If
+     the initialization exits by an exception, the deallocation function
+     [cleanup] frees it ([expr.new]/27). *)
+| KFno_unwind
+  (* ^^ under an initialization for which the machine does not model the
+     unwinding *)
 (* expressions *)
 | KFl2r (ty : type)
 (* bit-fields: the frames take an [Rbf] result *)
@@ -1045,6 +1125,11 @@ Section with_mem.
     machine continues to keep the storage). Else the machine loops.
   - [Afree_obj ty p c']: the deallocation of the storage of the object of
     class type [ty] at [p], then [c'].
+  - [Aabandon p c']: the end of the storage at [p] of a complete object
+    whose initialization an exception stopped ([mem_abandon]), then [c'].
+  - [Akeep_obj ty p c']: the machine keeps the storage of the object at [p]
+    again ([mem_keep_obj]), then [c'].
+    Only the complete machine makes this step.
   - [Aopen_struct cls p c']: the storage at [p] becomes the uninitialized
     scalar fields and the padding of an object of class [cls], then [c'].
     The storage of each class field becomes a kept block (as for
@@ -1114,6 +1199,8 @@ Section with_mem.
   | Aclaim_obj (ty : type) (p : ptr) (c' : cfg)
   | Acheck_obj (ty : type) (p : ptr) (c' : cfg)
   | Afree_obj (ty : type) (p : ptr) (c' : cfg)
+  | Aabandon (p : ptr) (c' : cfg)
+  | Akeep_obj (ty : type) (p : ptr) (c' : cfg)
   | Aopen_struct (cls : globname) (p : ptr) (c' : cfg)
   | Aclose_struct (cls : globname) (p : ptr) (c' : cfg)
   | Aident (op : ident_op) (cls : globname) (p : ptr) (c' : cfg)
@@ -1153,6 +1240,103 @@ Section with_mem.
   (** [Agap] for the target of a step. *)
   Definition Fgap : focus :=
     if complete then Funsupported else Floop.
+
+  Definition is_throw (e : Expr) : bool :=
+    match e with
+    | Ethrow _ _ _ | Erethrow => true
+    | _ => false
+    end.
+
+  (** *** The frames of exceptions
+
+      The complete machine has frames that only the unwinding uses. Each
+      other result goes through them. *)
+
+  (** A <<noexcept>> function: an exception that leaves it calls
+      <<std::terminate>>. *)
+  Definition noexcept_frames (o : ObjValue) (K : list frame) : list frame :=
+    if complete then
+      match can_throw o with
+      | exception_spec.NoThrow => KFnoexcept :: K
+      | _ => K
+      end
+    else K.
+
+  Definition try_frames (tu : translation_unit) (ρ : region)
+      (hs : list (Handler_ type Expr Stmt)) (K : list frame) : list frame :=
+    if complete then KFtry tu ρ false hs :: K else K.
+
+  (** A constructor or a destructor whose body [s] is a function-try-block:
+      the handlers are also for the exceptions of the initializers and of the
+      destruction of the subobjects ([except.pre]/4). So the machine takes
+      the body out of the statement ([cdtor_body]) and puts the frame of the
+      handlers under the whole construction or destruction
+      ([cdtor_try]). *)
+  Definition cdtor_body (s : Stmt) : Stmt :=
+    if complete then
+      match s with
+      | Stry true s _ => s
+      | _ => s
+      end
+    else s.
+  Definition cdtor_try (tu : translation_unit) (ρ : region) (s : Stmt) (K : list frame) :
+      list frame :=
+    if complete then
+      match s with
+      | Stry true _ hs => KFtry tu ρ true hs :: K
+      | _ => K
+      end
+    else K.
+
+  (** The machine does not model the function-try-block of the destructor of
+      a class with virtual bases. *)
+  Definition no_fn_try (s : Stmt) : Stmt :=
+    match s with
+    | Stry true _ _ => Sunsupported "a function-try-block of this destructor"%pstring
+    | _ => s
+    end.
+
+  Definition ctor_frames (cls : globname) (p : ptr) (K : list frame) : list frame :=
+    if complete then KFctor cls p :: K else K.
+
+  (** The start of the initialization of the element [cur] of an array or of
+      an aggregate. [free] are the temporaries of the finished elements: the
+      first element puts them in the frame; the frame has the later ones
+      ([parts_done]). *)
+  Definition parts_start (tu : translation_unit) (cur : ptr * type) (free : FreeTemps.t)
+      (K : list frame) : list frame :=
+    if complete then
+      match K with
+      | KFparts tu' ps None :: K => KFparts tu' ps (Some cur) :: K
+      | _ => KFparts tu [PTfree free] (Some cur) :: K
+      end
+    else K.
+
+  (** The end of the initialization of the current element, with the
+      temporaries [free]. They exist before the element is complete, so the
+      element is destroyed first ([except.ctor]/3). *)
+  Definition parts_done (free : FreeTemps.t) (K : list frame) : list frame :=
+    if complete then
+      match K with
+      | KFparts tu ps (Some c) :: K => KFparts tu (PTobj c.1 c.2 :: PTfree free :: ps) None :: K
+      | _ => K
+      end
+    else K.
+
+  Definition new_frames (tu : translation_unit) (cleanup : option (new_cleanup.t name type))
+      (nargs : nat) (K : list frame) : list frame :=
+    if complete then KFnew_guard tu cleanup nargs None :: K else K.
+
+  (** The allocation function of a new-expression gave the storage at [ps]. *)
+  Definition new_storage (ak : alloc_kind) (ps : ptr) (sz : option N) (K : list frame) :
+      list frame :=
+    if complete then
+      match K with
+      | KFnew_guard tu c nargs _ :: K =>
+          KFnew_guard tu c nargs ((fun n => (ak, ps, n)) <$> sz) :: K
+      | _ => K
+      end
+    else K.
 
   (** The frames [K] under the statements [s :: ss] of a block, with the frame
       of the labels in [s], if [s] has labels ([KFlabels]). *)
@@ -1418,7 +1602,13 @@ Section with_mem.
         | Tref rty | Trv_ref rty => ty_eq (type_of e) rty
         | _ => ty_eq (type_of e) ty
         end
-    | _ , Eif _ th el _ => ty_eq (type_of e) (type_of th) && ty_eq (type_of e) (type_of el)
+    (* In the complete machine, an arm can be a throw-expression
+       ([expr.cond]/2). *)
+    | _ , Eif _ th el _ =>
+        (if complete then is_throw th || ty_eq (type_of e) (type_of th)
+         else ty_eq (type_of e) (type_of th)) &&
+        (if complete then is_throw el || ty_eq (type_of e) (type_of el)
+         else ty_eq (type_of e) (type_of el))
     | _ , Eif2 _ _ _ th el _ => ty_eq (type_of e) (type_of th) && ty_eq (type_of e) (type_of el)
     | VCl , Ematerialize_temp e' _ | VCx , Ematerialize_temp e' _ =>
         ty_eq (type_of e) (type_of e')
@@ -2342,7 +2532,13 @@ Section with_mem.
     | Ebf_glvalue e' =>
         match glval_cat e' with
         | Some vc => Atau (Feval vc tu ρ e', KFbf_glvalue :: K)
-        | None => Agap
+        | None =>
+            (* The complete machine: a throw-expression ([expr.cond]/2). *)
+            Adiff
+              (match e' with
+               | Ethrow _ _ _ | Erethrow => Atau (Feval VCo tu ρ e', KFbf_glvalue :: K)
+               | _ => Agap
+               end)
         end
     | Ebf_andclean e' => Atau (Fbf tu ρ e', KFclean tu :: K)
     | Ebf_comma e1 e2 => Atau (Fdiscard tu ρ e1, KFbf_comma tu ρ e2 :: K)
@@ -2372,6 +2568,62 @@ Section with_mem.
               (Finitialize tu ρ (type_of e) p e, KFtemp (type_of e) p :: K))
         | _ => Agap
         end
+    end.
+
+  (** A throw-expression ([expr.throw]): the exception object, its
+      initialization, then the unwinding ([KFthrow]). The machine does not
+      elide the copy of a local variable. *)
+  Definition plan_throw (tu : translation_unit) (ρ : region) (ty : type) (init : Expr)
+      (K : list frame) : action :=
+    match scalar_type ty , drop_qualifiers ty with
+    | Some (sty, _) , _ => Aalloc sty (fun p => (Finitialize tu ρ ty p init, KFthrow tu ty p :: K))
+    | None , Tnamed cls =>
+        Aalloc_obj (Tnamed cls) (fun p => (Finitialize tu ρ ty p init, KFthrow tu ty p :: K))
+    | None , _ => Agap
+    end.
+
+  (** The translation unit [tu] is compiled with exceptions and with the code
+      for the unwinding. With other compiler flags, an exception does not run
+      the destructors and the handlers ([abi.unwind]), or it leaves a
+      <<noexcept>> function without a call of <<std::terminate>>
+      ([abi.exceptions]). The machine does not model these programs. *)
+  Definition can_unwind (tu : translation_unit) : bool :=
+    tu.(abi).(abi.exceptions) && tu.(abi).(abi.unwind).
+
+  (** The currently handled exception ([except.handle]/8): the innermost
+      active handler, also in the callers. A handler is active after the
+      initialization of its parameter ([except.handle]/7): the frame [KFcatch]
+      is on the frame of its handler until then ([plan_handlers]). But the
+      parameter is complete when the temporaries of its initializer are
+      destroyed ([KFret]). *)
+  Fixpoint handled_exn (K : list frame) : option (translation_unit * type * ptr) :=
+    match K with
+    | nil => None
+    | KFret (Renv _ _) :: KFcatch _ _ :: KFhandler tu ty p _ :: _
+    | KFret (Rtemps _) :: KFdecl _ _ _ :: KFcatch _ _ :: KFhandler tu ty p _ :: _ =>
+        Some (tu, ty, p)
+    | KFcatch _ _ :: KFhandler _ _ _ _ :: K => handled_exn K
+    | KFhandler tu ty p _ :: _ => Some (tu, ty, p)
+    | _ :: K => handled_exn K
+    end.
+
+  (** The destruction of the exception object of type [ty] at [p] when a
+      handler for it ends: none if another active handler in [K] has the same
+      object. *)
+  Definition exn_release (ty : type) (p : ptr) (K : list frame) : FreeTemps.t :=
+    if existsb (fun fr => match fr with
+                          | KFhandler _ _ q _ => bool_decide (p = q)
+                          | _ => false
+                          end) K
+    then FreeTemps.id
+    else FreeTemps.delete None ty p.
+
+  (** <<throw;>>: the same exception object is thrown again. Without a
+      currently handled exception, <<std::terminate>> ([expr.throw]/4). *)
+  Definition plan_rethrow (K : list frame) : action :=
+    match handled_exn K with
+    | Some (tu, ty, p) => Atau (Funwind tu ty p false FreeTemps.id, K)
+    | None => Atau (Fterminate, K)
     end.
 
   (** This follows [wp_cond2]. The machine puts the common operand in a new
@@ -2414,6 +2666,7 @@ Section with_mem.
   Fixpoint ret_slot (K : list frame) : option ptr :=
     match K with
     | KFcall _ _ :: KFinit_ret _ p _ _ :: _ => Some p
+    | KFcall _ _ :: KFnoexcept :: KFinit_ret _ p _ _ :: _ => Some p
     | KFcall _ _ :: _ => None
     | _ :: K => ret_slot K
     | nil => None
@@ -2993,19 +3246,26 @@ Section with_mem.
              | Tptr _ , Tnum sz sgn => Atau (Feval VCo tu ρ e, KFptr2int sz sgn :: K)
              | _ , _ => Agap
              end)
-      | Enew new_fn es (new_form.Allocating pa) aty None oinit _ =>
-          plan_new tu ρ new_fn es pa aty oinit K
+      (* The complete machine: exceptions. *)
+      | Ethrow ty _ init => Adiff (plan_throw tu ρ ty init K)
+      | Erethrow => Adiff (plan_rethrow K)
+      | Enew new_fn es (new_form.Allocating pa) aty None oinit cl =>
+          plan_new tu ρ new_fn es pa aty oinit (new_frames tu cl (length es) K)
       | Enew new_fn es new_form.NonAllocating aty None oinit _ =>
           plan_new tu ρ new_fn es false aty oinit K
       (* The complete machine: a new-expression for an array
          ([wp_operand_array_new]): the bound first, then [KFnew_bound]. *)
-      | Enew new_fn es form aty (Some bound) oinit _ =>
+      | Enew new_fn es form aty (Some bound) oinit cl =>
           Adiff
             (Atau (Feval VCo tu ρ bound,
                    KFnew_bound tu ρ new_fn es
                      (if form is new_form.Allocating _ then true else false)
                      (if form is new_form.Allocating pa then pa else false)
-                     aty oinit :: K))
+                     aty oinit ::
+                   match form with
+                   | new_form.Allocating _ => new_frames tu cl (length es) K
+                   | new_form.NonAllocating => K
+                   end))
       (* The complete machine: a statement expression (a GNU extension). The
          body runs as the body of a function whose result is the value of
          its last statement, with the local variables of the enclosing
@@ -3238,6 +3498,9 @@ Section with_mem.
           plan_emcall_vs VCl tu ρ arrow ct fn fty obj es (type_of e) K
       | Eoperator_call oo oi es => plan_opcall VCl tu ρ oo oi es (type_of e) K
       | Ematerialize_temp e Lvalue => plan_temp tu ρ e K
+      (* The complete machine: exceptions. *)
+      | Ethrow ty _ init => Adiff (plan_throw tu ρ ty init K)
+      | Erethrow => Adiff (plan_rethrow K)
       (* This follows [wp_lval_explicit_cast]. *)
       | Eexplicit_cast _ _ e => Atau (Feval VCl tu ρ e, K)
       (* This follows [wp_lval_opaque_ref]. *)
@@ -3288,6 +3551,9 @@ Section with_mem.
           plan_emcall_vs VCx tu ρ arrow ct fn fty obj es (type_of e) K
       | Eoperator_call oo oi es => plan_opcall VCx tu ρ oo oi es (type_of e) K
       | Ematerialize_temp e Xvalue => plan_temp tu ρ e K
+      (* The complete machine: exceptions. *)
+      | Ethrow ty _ init => Adiff (plan_throw tu ρ ty init K)
+      | Erethrow => Adiff (plan_rethrow K)
       (* This follows [wp_xval_explicit_cast]. *)
       | Eexplicit_cast _ _ e => Atau (Feval VCx tu ρ e, K)
       (* This follows [wp_xval_opaque_ref]. *)
@@ -3747,6 +4013,8 @@ Section with_mem.
       (* The complete machine: the copy of an array, element by element
          ([wp_init_arrayloop_init]): the source one time, then the elements
          in order ([Farrloop]). *)
+      | Ethrow ety _ init => Adiff (plan_throw tu ρ ety init K)
+      | Erethrow => Adiff (plan_rethrow K)
       | Earrayloop_init oname src level _ init aty =>
           Adiff
             (match erase_qualifiers ty , array_elem aty , glval_cat src with
@@ -3966,7 +4234,8 @@ Section with_mem.
       | nil => Atau (Fret (Rtemps free), K)
       | e :: es =>
           Atau (Finitialize tu ρ ety (p .[ erase_qualifiers ety ! idx ]) e,
-                KFinitlist tu ρ ety p es idx free :: K)
+                KFinitlist tu ρ ety p es idx free ::
+                  parts_start tu (p .[ erase_qualifiers ety ! idx ], ety) free K)
       end.
 
     Definition plan_fill (ty : type) (c : bool) (p : ptr) (v : val) (ixs : list N)
@@ -4191,10 +4460,10 @@ Section with_mem.
       | Sseq ss => Atau (Fblock tu ρ ss, K)
       | Sexpr e => Atau (Fdiscard tu ρ e, KFexpr tu :: K)
       | Sattr _ s => Atau (Fexec tu ρ s, K)
-      (* This follows [wp_try]: the handlers do not run. This is also the
-         C++ behavior of an execution without an exception, and the machine
-         does not run [Ethrow]. *)
-      | Stry _ s _ => Atau (Fexec tu ρ s, K)
+      (* This follows [wp_try]: the incomplete machine has no exceptions,
+         thus the handlers do not run. The complete machine keeps the
+         handlers in a frame ([try_frames]). *)
+      | Stry _ s hs => Atau (Fexec tu ρ s, try_frames tu ρ hs K)
       (* The complete machine: a declaration that is not an item of a block,
          for example the branch of an <<if>>. The branch is a block
          ([stmt.select]/2, [stmt.iter]/2). *)
@@ -4443,9 +4712,42 @@ Section with_mem.
           truth σ tty w (fun b =>
             (Feval vc tu ρ (if b then th else el),
              KFaddfree (free2 >*> FreeTemps.delete None ty p >*> free1)%free :: K))
-      | KFclean tu , Rval v free => Atau (Ffree tu free, KFret (Rval v 1) :: K)
-      | KFclean tu , Rloc p free => Atau (Ffree tu free, KFret (Rloc p 1) :: K)
-      | KFinit_clean tu , Rtemps free => Atau (Ffree tu free, KFret (Rtemps 1) :: K)
+      (* The end of a full-expression. If it initializes a scalar object or a
+         reference, the complete machine does the initialization before it
+         destroys the temporaries ([intro.execution]/5,
+         [class.temporary]/4). *)
+      | KFclean tu , Rval v free =>
+          let a := Atau (Ffree tu free, KFret (Rval v 1) :: K) in
+          if complete then
+            match K with
+            | (KFinit_store _ _ _ as fr) :: K =>
+                Atau (Fret (Rval v 1), fr :: KFinit_addfree free :: KFinit_clean tu :: K)
+            | _ => a
+            end
+          else a
+      | KFclean tu , Rloc p free =>
+          let a := Atau (Ffree tu free, KFret (Rloc p 1) :: K) in
+          if complete then
+            match K with
+            | (KFinit_ref _ _ as fr) :: K =>
+                Atau (Fret (Rloc p 1), fr :: KFinit_addfree free :: KFinit_clean tu :: K)
+            | _ => a
+            end
+          else a
+      | KFinit_clean tu , Rtemps free =>
+          let c := (Ffree tu free, KFret (Rtemps 1) :: K) in
+          (* The complete machine: a variable with static storage duration is
+             initialized before the destruction of the temporaries
+             ([stmt.dcl]/3). *)
+          if complete then
+            match K with
+            | KFstatic nm _ :: _ => Astatic_set nm SSdone c
+            (* A discarded prvalue: its object is a temporary too, and it is
+               destroyed first. *)
+            | KFtemp _ _ :: _ => Atau (Fret (Rtemps free), K)
+            | _ => Atau c
+            end
+          else Atau c
       | KFinit_comma tu ρ ty p e2 , Rtemps free1 =>
           Atau (Finit tu ρ ty p e2, KFinit_addfree free1 :: K)
       | KFinit_cond tty tu ρ ty p th el , Rval w free =>
@@ -4514,7 +4816,9 @@ Section with_mem.
           if bool_decide (ps = nullptr) then Agap else
           Anew aty ps (fun pobj =>
             match oinit with
-            | Some e => (Finitialize tu ρ aty pobj e, KFnew_ret pobj free :: K)
+            | Some e =>
+                (Finitialize tu ρ aty pobj e,
+                 KFnew_ret pobj free :: new_storage AKnew ps (size_of σ aty) K)
             | None => (Fret (Rtemps FreeTemps.id), KFnew_ret pobj free :: K)
             end)
       | KFnew_ret pobj free , Rtemps free' =>
@@ -4527,7 +4831,7 @@ Section with_mem.
       | KFtemp ty p , Rtemps free =>
           Atau (Fret (Rloc p (FreeTemps.delete None ty p >*> free)), K)
       | KFinitlist tu ρ ety p es idx free , Rtemps free' =>
-          Atau (Finitlist tu ρ ety p es (Z.succ idx) (free' >*> free), K)
+          Atau (Finitlist tu ρ ety p es (Z.succ idx) (free' >*> free), parts_done free' K)
       | KFincdec tu o sty t ity pre , Rloc p free =>
           (* The read of an indeterminate value is undefined behavior. *)
           Aload sty p (fun w =>
@@ -4650,7 +4954,7 @@ Section with_mem.
           Atau (Fbind ts args ρ consts body ret, K)
       | KFmutables consts , Rdone => Atau (Fmutables consts, K)
       | KFagg_ident tu ρ cls p items , Rtemps free =>
-          Aident IOinit cls p (Feach tu ρ items free, K)
+          Aident IOinit cls p (Feach tu ρ items free, KFno_unwind :: K)
       | KFthen_ret r , Rtemps _ => Atau (Fret r, K)
       | KFinit_const cls p , Rtemps free =>
           Atau (Fconst (cQp.mut 1) (cQp.const 1) p (Tnamed cls), KFret (Rtemps free) :: K)
@@ -4695,7 +4999,7 @@ Section with_mem.
       | KFinits tu ρ cls p items , Rtemps free =>
           Atau (Ffree tu free, KFthen (Finits tu ρ cls p items) :: K)
       | KFeach tu ρ items free , Rtemps free' =>
-          Atau (Feach tu ρ items (free' >*> free), K)
+          Atau (Feach tu ρ items (free' >*> free), parts_done free' K)
       (* This follows [Kreturn_void]: the end of the object, then a new
          object of type <<void>> is the result ([KFcallee]). *)
       | KFdtor cls p , Rstmt rt =>
@@ -4787,7 +5091,8 @@ Section with_mem.
                  | _ => Fgap
                  end
              end,
-             KFnew_ret pobj (free >*> free0) :: K))
+             KFnew_ret pobj (free >*> free0) ::
+               new_storage AKnew_array ps ((fun n => ov + n)%N <$> size_of σ arr) K))
       (* A delete-expression for an array ([wp_delete_obj] at the type
          [Tincomplete_array ety]): a null pointer has no effect. Else the
          pointer must be an array that a new-expression created with this
@@ -4827,7 +5132,9 @@ Section with_mem.
                      (Rbind (localname.arrayloop_index level) idxp ρ))
                   ety trg init idxp (seqN 0 sz) free), K))
       | KFarrloop tu ρ ety trg init idxp ixs free , Rtemps free' =>
-          Atau (Ffree tu free', KFthen (Farrloop tu ρ ety trg init idxp ixs free) :: K)
+          Atau (Ffree tu free',
+                KFthen (Farrloop tu ρ ety trg init idxp ixs free) ::
+                  parts_done FreeTemps.id K)
       (* Classes with virtual bases. *)
       | KFvb_inits tu ρ items , Rtemps free =>
           Atau (Ffree tu free, KFthen (Fvb_inits tu ρ items) :: K)
@@ -4898,6 +5205,24 @@ Section with_mem.
               Aclose_union cls p (Fret Rdone, KFcallee Tvoid Normal :: K)
           | _ => Astuck
           end
+      (* Exceptions. The end of the initialization of the exception object:
+         its temporaries are destroyed in the unwinding. *)
+      | KFthrow tu ty p , Rtemps free =>
+          if can_unwind tu then Atau (Funwind tu ty p false free, K) else Agap
+      | KFunwind tu ty p done free , (Rdone | Rstmt Normal) => Atau (Funwind tu ty p done free, K)
+      | KFpart tu ps , Robj r => Afree Tvoid r (Fparts tu ps, K)
+      | KFcatch tu s , Renv ρ free => Atau (Fexec tu ρ s, KFscope tu free :: K)
+      (* The end of a handler: the exception object is destroyed, but not if
+         another active handler has it ([except.throw]/4). *)
+      | KFhandler tu ty p rethrow , Rstmt rt =>
+          match rethrow , rt with
+          | true , Normal => Atau (Funwind tu ty p false FreeTemps.id, K)
+          | true , ReturnVoid =>
+              Atau (Ffree tu (exn_release ty p K), KFcallee Tvoid Normal :: K)
+          | _ , _ => Atau (Ffree tu (exn_release ty p K), KFret (Rstmt rt) :: K)
+          end
+      | (KFtry _ _ _ _ | KFnoexcept | KFctor _ _ | KFparts _ _ _ | KFnew_guard _ _ _ _
+         | KFno_unwind) , r => Atau (Fret r, K)
       (* A result of the wrong kind for the frame: no step. *)
       | _ , _ => Astuck
       end.
@@ -4935,7 +5260,8 @@ Section with_mem.
       match ts , args with
       | nil , nil =>
           Atau (Finits (genv_tu σ) ρ cls p items,
-                KFthen (Fexec (genv_tu σ) ρ body) :: KFcall Tvoid consts :: K)
+                KFthen (Fexec (genv_tu σ) ρ (cdtor_body body)) ::
+                  ctor_frames cls p (cdtor_try (genv_tu σ) ρ body (KFcall Tvoid consts :: K)))
       | xty :: ts , pa :: args =>
           let qty := decompose_type xty.2 in
           if q_const qty.1 then
@@ -4988,7 +5314,7 @@ Section with_mem.
       match items with
       | nil => Atau (Fret (Rtemps free), K)
       | (p, ty, e) :: items =>
-          Atau (Finitialize tu ρ ty p e, KFeach tu ρ items free :: K)
+          Atau (Finitialize tu ρ ty p e, KFeach tu ρ items free :: parts_start tu (p, ty) free K)
       end.
 
     (** The items [flds] of the end of the object of class [cls] at [p]
@@ -5019,6 +5345,7 @@ Section with_mem.
           end
       | DIvsub o c :: flds =>
           Atau (Fvdestroy (genv_tu σ) c (p ,, o) false, KFthen (Fdmembers cls p flds) :: K)
+      | DIend :: _ => Atau (Fret Rdone, K)
       end.
 
     Definition plan_mutables (consts : list (ptr * decltype)) (K : list frame) : action :=
@@ -5198,19 +5525,27 @@ Section with_mem.
                               | UserDefined s | CompilerProvided s => s
                               | Defaulted => Sseq nil
                               end in
-                  (Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid) body,
-                   KFdtor d.(d_class) thisp :: K)
+                  (Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid) (cdtor_body body),
+                   KFdtor d.(d_class) thisp ::
+                     cdtor_try (genv_tu σ) (Remp (Some thisp) None Tvoid) body K)
               | None =>
                   (* The complete machine: a class of [struct_ok_c]. *)
                   (Fdiff
                      (if struct_ok_c st then
                         Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid)
                           (match b with
-                           | UserDefined s | CompilerProvided s => s
+                           | UserDefined s | CompilerProvided s => cdtor_body s
                            | Defaulted => Sseq nil
                            end)
                       else Fgap),
-                   if complete then KFdtor d.(d_class) thisp :: K else K)
+                   if complete then
+                     KFdtor d.(d_class) thisp ::
+                       match b with
+                       | UserDefined s | CompilerProvided s =>
+                           cdtor_try (genv_tu σ) (Remp (Some thisp) None Tvoid) s K
+                       | Defaulted => K
+                       end
+                   else K)
               end
           | _ , _ , _ =>
               (* The complete machine: the destructor of a union: the body,
@@ -5220,7 +5555,7 @@ Section with_mem.
                   | Some b , [thisp] , Some (Gunion _) =>
                       Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid)
                         (match b with
-                         | UserDefined s | CompilerProvided s => s
+                         | UserDefined s | CompilerProvided s => cdtor_body s
                          | Defaulted => Sseq nil
                          end)
                   (* The destructor of a class with virtual bases
@@ -5232,15 +5567,22 @@ Section with_mem.
                         Fvb_ident true d.(d_class) thisp
                           (Fexec (genv_tu σ) (Remp (Some thisp) None Tvoid)
                              (match b with
-                              | UserDefined s | CompilerProvided s => s
+                              | UserDefined s | CompilerProvided s => no_fn_try s
                               | Defaulted => Sseq nil
                               end))
                       else Fgap
                   | _ , _ , _ => Fgap
                   end),
                match d.(d_body) , args , (genv_tu σ).(types) !! d.(d_class) with
-               | Some _ , [thisp] , Some (Gunion _) =>
-                   if complete then KFdtor_union d.(d_class) thisp :: K else K
+               | Some b , [thisp] , Some (Gunion _) =>
+                   if complete then
+                     KFdtor_union d.(d_class) thisp ::
+                       match b with
+                       | UserDefined s | CompilerProvided s =>
+                           cdtor_try (genv_tu σ) (Remp (Some thisp) None Tvoid) s K
+                       | Defaulted => K
+                       end
+                   else K
                | Some _ , [thisp] , Some (Gvstruct _) =>
                    if complete then KFvdtor d.(d_class) thisp :: K else K
                | _ , _ , _ => K
@@ -5254,7 +5596,8 @@ Section with_mem.
         different type. *)
     Definition plan_call (ft : type) (fp : ptr) (args : list ptr) (K : list frame) : action :=
       Apure (fun c' => exists o,
-        mem_code σ fp o /\ ft = type_of_value o /\ c' = enter_code o args K).
+        mem_code σ fp o /\ ft = type_of_value o /\
+        c' = enter_code o args (noexcept_frames o K)).
 
     (** The virtual call ([dispatch Virtual], [resolve_virtual]): the
         machine reads the derivation of the object at [this] of the static
@@ -5345,6 +5688,571 @@ Section with_mem.
                end)
         end
       else Agap.
+
+    (** *** Exceptions: handlers and unwinding *)
+
+    (** The paths from the class [cls] to its base class [target], without
+        [cls]. [None]: a class with virtual bases, or a class without a
+        definition; the machine does not search them. *)
+    Fixpoint base_paths (fuel : nat) (cls target : globname) : option (list (list globname)) :=
+      if bool_decide (cls = target) then Some [nil] else
+      match fuel with
+      | O => None
+      | S fuel =>
+          match (genv_tu σ).(types) !! cls with
+          | Some (Gstruct st) =>
+              foldr (fun b acc =>
+                ps ← acc;
+                qs ← base_paths fuel b.1 target;
+                Some ((cons b.1 <$> qs) ++ ps)) (Some nil) st.(s_bases)
+          | Some (Gunion _) => Some nil
+          | _ => None
+          end
+      end.
+
+    (** Each step of [path] from the class [cls] goes to a public base
+        class. *)
+    Fixpoint path_public (cls : globname) (path : list globname) : bool :=
+      match path with
+      | nil => true
+      | b :: path =>
+          match (genv_tu σ).(types) !! cls with
+          | Some (Gstruct st) => bool_decide (b ∉ st.(s_nonpublic_bases))
+          | _ => false
+          end && path_public b path
+      end.
+
+    Definition path_ptr (p : ptr) (cls : globname) (path : list globname) : ptr :=
+      (foldl (fun (pc : ptr * globname) b => (pc.1 ,, _base pc.2 b, b)) (p, cls) path).1.
+
+    (** The match of a handler with an exception object of type [ety] at [p]
+        ([except.handle]/3). [CMyes q e]: the handler matches, [q] is the
+        object that [Eopaque_ref 0] names (the exception object or its base
+        subobject), and [e] initializes the parameter if the AST gives no
+        initializer. [CMgap]: the machine does not know the answer. A
+        handler for a base class matches only if the base is public and not
+        ambiguous. *)
+    Variant catch_match : Type :=
+    | CMno
+    | CMgap
+    | CMyes (q : ptr) (e : Expr).
+
+    (** The type [t] has the type of a function in it, also in the arguments of
+        a template. The types of functions do not have <<noexcept>> in the AST
+        (SkyLabsAI/BRiCk#633), so two such types can be equal here and
+        different in the program. The machine does not match them. *)
+    Fixpoint has_fn_type (t : type) : bool :=
+      match t with
+      | Tfunction _ => true
+      | Tptr t | Tref t | Trv_ref t | Tarray t _ | Tincomplete_array t | Tqualified _ t
+      | Trealigned _ t => has_fn_type t
+      | Tmember_pointer c t => has_fn_type c || has_fn_type t
+      | Tnamed n | Tenum n => name_has_fn_type n
+      | _ => false
+      end
+    with name_has_fn_type (n : name) : bool :=
+      match n with
+      | Ninst n args => name_has_fn_type n || existsb arg_has_fn_type args
+      | Nscoped n _ => name_has_fn_type n
+      | _ => false
+      end
+    with arg_has_fn_type (a : temp_arg) : bool :=
+      match a with
+      | Atype t => has_fn_type t
+      | Apack args => existsb arg_has_fn_type args
+      | _ => false
+      end.
+
+    (** Rocq copies the default case of a match on two types for each pair of
+        constructors. [qual_conv] calls this function there: with
+        [bool_decide], Rocq searches the instance again for each copy, and the
+        definition is slow to compile. *)
+    Definition type_eqb (t1 t2 : type) : bool := bool_decide (t1 = t2).
+
+    (** The qualification conversion of a pointer to the type [t1] with the
+        qualifiers [q1] to a pointer to [t2] ([conv.qual]/3). [outer]: each
+        level between the pointer and this one is <<const>> in the result. Since
+        C++20, an array with a bound converts to an array without one. *)
+    Fixpoint qual_conv (outer : bool) (q1 : type_qualifiers) (t1 t2 : type) {struct t1} : bool :=
+      match t1 with
+      | Tqualified q t1 => qual_conv outer (merge_tq q1 q) t1 t2
+      | _ =>
+          let '(q2, c2) := decompose_type t2 in
+          is_tq_le q1 q2 && (bool_decide (q1 = q2) || outer) &&
+          match t1 , c2 with
+          | Tptr t1 , Tptr t2 => qual_conv (outer && q_const q2) QM t1 t2
+          | Tarray t1 n1 , Tarray t2 n2 => bool_decide (n1 = n2) && qual_conv outer QM t1 t2
+          | Tarray t1 _ , Tincomplete_array t2 =>
+              (2020 <=? lang_version.to_N (language_version (genv_tu σ)))%N && outer && qual_conv outer QM t1 t2
+          | Tincomplete_array t1 , Tincomplete_array t2 => qual_conv outer QM t1 t2
+          | _ , _ => type_eqb t1 c2
+          end
+      end.
+
+    (** The type [t] without the bounds of its arrays. Two similar pointer
+        types ([conv.qual]/2) are equal without the qualifiers and the bounds;
+        [qual_conv] compares the bounds. *)
+    Fixpoint forget_bounds (t : type) : type :=
+      match t with
+      | Tptr t => Tptr (forget_bounds t)
+      | Tarray t _ | Tincomplete_array t => Tincomplete_array (forget_bounds t)
+      | _ => t
+      end.
+
+    (** The qualifiers of [t]. An array has those of its elements
+        ([basic.type.qualifier]/3). *)
+    Fixpoint type_cv (t : type) : type_qualifiers :=
+      match t with
+      | Tqualified q t => merge_tq q (type_cv t)
+      | Tarray t _ | Tincomplete_array t => type_cv t
+      | _ => QM
+      end.
+
+    Definition catch_type (t : type) (ety : type) (p : ptr) : catch_match :=
+      let '(isref, u) := match drop_qualifiers t with
+                         | Tref u => (true, u)
+                         | _ => (false, t)
+                         end in
+      let '(cvu, u0) := decompose_type u in
+      let ety := drop_qualifiers ety in
+      let obj (t : type) (q : ptr) : catch_match :=
+        CMyes q (if isref then Eopaque_ref 0 (Tref u) else Ecast Cl2r (Eopaque_ref 0 (Tref t))) in
+      if has_fn_type ety && has_fn_type u0 then CMgap else
+      if bool_decide (u0 = ety) then obj ety p else
+      match ety , u0 with
+      | Tnamed cls , Tnamed base =>
+          if name_has_fn_type base then CMgap else
+          match base_paths 64 cls base with
+          | Some [path] =>
+              if path_public cls path then obj (Tnamed base) (path_ptr p cls path) else CMno
+          | Some _ => CMno
+          | None => CMgap
+          end
+      | Tptr t1 , Tptr t2 =>
+          (* The qualifiers of an array are those of its elements. *)
+          let t1 := normalize_type t1 in
+          let t2 := normalize_type t2 in
+          let c1 := (decompose_type t1).2 in
+          let '(q2, c2) := decompose_type t2 in
+          if isref && negb (q_const cvu) then CMno else
+          let conv (e : Expr) : catch_match :=
+            if negb (is_tq_le (type_cv t1) q2) then CMno
+            else if isref then CMgap
+            else CMyes p e in
+          let v := Ecast Cl2r (Eopaque_ref 0 (Tref ety)) in
+          if bool_decide (forget_bounds (erase_qualifiers c1) = forget_bounds (erase_qualifiers c2)) then
+            if qual_conv true QM t1 t2 then
+              if isref then CMgap
+              else CMyes p (Ecast (if bool_decide (erase_qualifiers c1 = erase_qualifiers c2)
+                                   then Cnoop u0 else Cbitcast u0) v)
+            else CMno
+          else
+          match c1 , c2 with
+          | Tfunction _ , Tvoid => CMno
+          | _ , Tvoid => conv (Ecast (Cbitcast u0) v)
+          | Tnamed cls , Tnamed base =>
+              if name_has_fn_type base then CMgap else
+              match base_paths 64 cls base with
+              | Some [path] =>
+                  if path_public cls path
+                  then conv (Ecast (Cderived2base (Tnamed <$> removelast path) u0) v)
+                  else CMno
+              | Some _ => CMno
+              | None => CMgap
+              end
+          | _ , _ => CMno
+          end
+      | Tnullptr , Tptr _ =>
+          if isref then (if q_const cvu then CMgap else CMno)
+          else CMyes p (Ecast (Cnull2ptr u0) (Ecast Cl2r (Eopaque_ref 0 (Tref ety))))
+      | Tnullptr , Tmember_pointer _ _ =>
+          if isref then (if q_const cvu then CMgap else CMno)
+          else CMyes p (Ecast (Cnull2memberptr u0) (Ecast Cl2r (Eopaque_ref 0 (Tref ety))))
+      | Tfunction _ , _ | Tmember_pointer _ _ , Tmember_pointer _ _ => CMgap
+      | _ , _ => CMno
+      end.
+
+    (** The first handler of [hs] that matches the exception object of type
+        [ety] at [p] ([except.handle]/4), and its activation: the
+        parameter, then the body. Without such a handler, the unwinding goes
+        on. *)
+    Fixpoint plan_handlers (tu : translation_unit) (ρ : region) (rethrow : bool)
+        (hs : list (Handler_ type Expr Stmt)) (tu0 : translation_unit) (ety : type) (p : ptr)
+        (K : list frame) : action :=
+      match hs with
+      | nil => Atau (Funwind tu0 ety p false FreeTemps.id, K)
+      | Hcatch_all s :: _ => Atau (Fexec tu ρ s, KFhandler tu0 ety p rethrow :: K)
+      | Hcatch x t init s :: hs =>
+          match catch_type t ety p with
+          | CMno => plan_handlers tu ρ rethrow hs tu0 ety p K
+          | CMgap => Agap
+          | CMyes q e =>
+              Atau (Fdecl tu (Rbind (localname.opaque 0) q ρ)
+                      (Dvar (default (localname.opaque 1) x) t (Some (default e init))),
+                    KFcatch tu s :: KFhandler tu0 ety p rethrow :: K)
+          end
+      end.
+
+    (** The destruction of the constructed subobjects of the object of class
+        [cls] at [q], whose constructor did not finish: [r] is the number of
+        the items of [ctor_items] that did not start. [done]: also the
+        current item is complete. The result is a list for [Fdmembers]. *)
+    Definition ctor_undo (cls : globname) (r : nat) (done : bool) : option (list dtor_item) :=
+      match (genv_tu σ).(types) !! cls with
+      | Some (Gstruct st) =>
+          let nb := length st.(s_bases) in
+          let tot := (nb + 1 + length st.(s_fields))%nat in
+          let c := if done then (tot - r)%nat else (tot - r - 1)%nat in
+          let bases := mjoin ((fun b => [DIsettle b.1; DIsub (o_base σ cls b.1) (FKclass b.1)]) <$>
+                                rev (firstn c st.(s_bases))) in
+          Some ((if bool_decide (c <= nb)%nat then bases else
+                 flat_map (fun m => dtor_subs σ (o_field σ (Field cls m.(mem_name))) m.(mem_type))
+                   (rev (firstn (c - nb - 1) st.(s_fields))) ++ DIrevert :: bases) ++ [DIend])
+      (* A union: the member did not finish. If it is complete, the machine
+         does not know if its destructor runs. *)
+      | Some (Gunion _) => if done then None else Some [DIend]
+      | _ => None
+      end.
+
+    (** The destruction of the item before the [r] last items of
+        [ctor_items] (the first item of [ctor_undo cls r true]). *)
+    Definition ctor_undo_last (cls : globname) (r : nat) : option (list dtor_item) :=
+      match (genv_tu σ).(types) !! cls with
+      | Some (Gstruct st) =>
+          let nb := length st.(s_bases) in
+          let i := (nb + 1 + length st.(s_fields) - r - 1)%nat in
+          Some ((if bool_decide (i < nb)%nat then
+                  match st.(s_bases) !! i with
+                  | Some b => [DIsettle b.1; DIsub (o_base σ cls b.1) (FKclass b.1)]
+                  | None => nil
+                  end
+                else
+                  match st.(s_fields) !! (i - nb - 1)%nat with
+                  | Some m =>
+                      if bool_decide (i = nb) then nil
+                      else dtor_subs σ (o_field σ (Field cls m.(mem_name))) m.(mem_type)
+                  | None => nil
+                  end) ++ [DIend])
+      | _ => None
+      end.
+
+    (** The destruction of the subobjects [ps] in order, without the end of
+        their storage. *)
+    Definition plan_parts (tu : translation_unit) (ps : list init_part) (K : list frame) :
+        action :=
+      match ps with
+      | nil => Atau (Fret Rdone, K)
+      | PTfree f :: ps => Atau (Ffree tu f, KFthen (Fparts tu ps) :: K)
+      | PTobj q t :: ps =>
+          match decompose_type t with
+          | (cv, Tnamed c) =>
+              (* A <<const>> object becomes mutable, as in [plan_destroy]. *)
+              if q_const cv then
+                Atau (Fconst (cQp.const 1) (cQp.mut 1) q (Tnamed c),
+                      KFthen (Fparts tu (PTobj q (Tnamed c) :: ps)) :: K)
+              else
+              match class_dtor (genv_tu σ) c with
+              | Some dn => Atau (Fcall (dtor_type c) (_global dn) [q], KFpart tu ps :: K)
+              | None =>
+                  if is_vstruct σ c then
+                    Atau (Fvdestroy (genv_tu σ) c q true, KFthen (Fparts tu ps) :: K)
+                  else Agap
+              end
+          | (_, Tarray ety n) =>
+              Atau (Fparts tu (((fun i => PTobj (q .[ erase_qualifiers ety ! Z.of_N i ]) ety) <$>
+                                  rev (seqN 0 n)) ++ ps), K)
+          | _ => Atau (Fparts tu ps, K)
+          end
+      end.
+
+    (** The deallocation of the storage of a new-expression whose
+        initialization exits by an exception ([expr.new]/27): the end of the
+        storage for a function of the C++ runtime, as in a
+        delete-expression; else a call of the function. *)
+    Definition plan_new_undo (tu : translation_unit)
+        (cleanup : option (new_cleanup.t name type)) (nargs : nat)
+        (storage : option (alloc_kind * ptr * N)) (K : list frame) : action :=
+      match storage , cleanup with
+      | None , _ | _ , None => Atau (Fret Rdone, K)
+      | Some (ak, ps, sz) , Some c =>
+          let fn := c.(new_cleanup.fn) in
+          match (genv_tu σ).(symbols) !! fn.1 with
+          | Some (Ofunction f) =>
+              match f.(f_body) with
+              | Some (Impl _) =>
+                  if c.(new_cleanup.pass_align) || bool_decide (nargs <> O) then Agap else
+                  let x := localname.opaque 0 in
+                  let pty := Tptr Tvoid in
+                  let args := Ecast Cl2r (Evar x pty) ::
+                    (if c.(new_cleanup.pass_size)
+                     then [Eint (Z.of_N sz) (abi.size_t_type tu.(abi))] else nil) in
+                  Aalloc pty (fun q =>
+                    (Fret (Rval (Vptr ps) FreeTemps.id),
+                     KFinit_store pty false q ::
+                       KFdecl tu (Rbind x q (Remp None None Tvoid)) (FreeTemps.delete (Some x) pty q) ::
+                       KFcatch tu (Sexpr (Ecall (Ecast Cfun2ptr (Eglobal fn.1 fn.2)) args)) :: K))
+              | _ => if bool_decide (nargs = O) then Atau (Ffree_storage ak ps Rdone, K) else Agap
+              end
+          | _ => Agap
+          end
+      end.
+
+    Definition res_temps (r : res) : FreeTemps.t :=
+      match r with
+      | Rval _ f | Rloc _ f | Rtemps f | Renv _ f | Rbf _ _ f => f
+      | _ => FreeTemps.id
+      end.
+
+    (** The result type of the function whose body runs in [K]. *)
+    Fixpoint fun_ret (K : list frame) : option type :=
+      match K with
+      | nil => None
+      | KFcall ret _ :: _ => Some ret
+      | _ :: K => fun_ret K
+      end.
+
+    (** The parameter of a handler is complete: the handler is active, so an
+        exception leaves the handler ([handled_exn]). *)
+    Definition active_handler (K : list frame) : list frame :=
+      match K with
+      | KFcatch _ _ :: K => K
+      | _ => K
+      end.
+
+    (** The destructor of a temporary or of a local variable throws, but
+        another object is complete that was constructed later: the object that
+        a <<return>> statement initializes, a variable whose initializer has
+        the temporary, or a subobject. That object is destroyed first
+        ([except.ctor]/2: the reverse order of the construction). The frames
+        [gs] destroy the older objects, and [K] starts at the frame that keeps
+        the result of the initialization ([KFret]) or the next one. [f] are
+        temporaries that are older than the object. [None]: no such object. *)
+    Fixpoint complete_obj (tu : translation_unit) (ty : type) (p : ptr) (gs : list frame)
+        (f : FreeTemps.t) (K : list frame) : option action :=
+      let gs' := (gs ++ [KFaddfree f])%list in
+      let undo c K' : option action :=
+        Some (Atau (c, KFunwind tu ty p false FreeTemps.id :: gs' ++ K')) in
+      match K with
+      | ((KFtemp _ _ | KFargcls _ _ | KFthrow _ _ _ | KFdecl _ _ _ | KFreturn _ _
+        | KFstatic _ _) as fr) :: K =>
+          Some (Atau (Funwind tu ty p true FreeTemps.id, fr :: gs' ++ active_handler K))
+      | KFparts tu' ps (Some c) :: K =>
+          undo (Fparts tu' [PTobj c.1 c.2]) (KFparts tu' ps None :: K)
+      | (KFinits _ _ cls q its :: _) as K =>
+          match ctor_undo_last cls (length its) with
+          | Some its => undo (Fdmembers cls q its) K
+          | None => Some Agap
+          end
+      | (KFinit_clean _ | KFinit_const _ _ | KFeach _ _ _ _
+        | KFinitlist _ _ _ _ _ _ _ | KFarrloop _ _ _ _ _ _ _ _) :: K =>
+          complete_obj tu ty p gs f K
+      | KFinit_addfree f' :: K => complete_obj tu ty p gs (f >*> f') K
+      | _ => None
+      end.
+
+    Definition plan_complete_obj (tu : translation_unit) (ty : type) (p : ptr) (gs K : list frame) :
+        option action :=
+      match K with
+      | KFret (Rtemps f) :: K => complete_obj tu ty p gs f K
+      | KFret (Renv _ f) :: K => Some (Atau (Funwind tu ty p false f, gs ++ active_handler K))
+      | KFret (Rstmt (ReturnVal q)) :: K =>
+          (* The frame [KFreturn] is for the storage. *)
+          Some match fun_ret K with
+               | Some ret =>
+                   Atau (Fparts tu [PTobj q ret],
+                         KFunwind tu ty p false FreeTemps.id :: gs ++ KFreturn tu q :: K)
+               | None => Agap
+               end
+      | KFthen (Finits tu' ρ cls q its) :: K =>
+          complete_obj tu ty p gs FreeTemps.id (KFinits tu' ρ cls q its :: K)
+      (* The copy of an array: the element that is complete ([parts_done]). *)
+      | KFthen (Farrloop _ _ _ _ _ _ _ _) :: KFparts tu' (PTobj q t :: ps) None :: K =>
+          complete_obj tu ty p gs FreeTemps.id (KFparts tu' ps (Some (q, t)) :: K)
+      | _ => None
+      end.
+
+    (** The frames that destroy the remaining temporaries or variables of one
+        list ([plan_free]), and the other frames. *)
+    Fixpoint free_frames (K : list frame) : list frame * list frame :=
+      match K with
+      | (KFthen (Ffree _ _) as fr) :: K => let r := free_frames K in (fr :: r.1, r.2)
+      | _ => (nil, K)
+      end.
+
+    (** One step of the unwinding ([except.ctor]): the exception object of
+        type [ty] at [p] leaves the frame [fr], which is over [K]. The frame
+        tells which objects are constructed: the temporaries of the finished
+        operands, the variables of a scope, the subobjects of an object in
+        construction. The machine destroys them, the last one first, then
+        goes on with [K]. An object whose own initialization did not finish
+        is not destroyed; its storage ends ([Aabandon]). The machine stops at
+        a frame that has no case here.
+
+        An exception that leaves a destructor in the unwinding, the
+        initialization of a handler parameter, or a <<noexcept>> function
+        calls <<std::terminate>> ([except.terminate]/1). The machine unwinds
+        the frames up to there first. For a <<noexcept>> function an
+        implementation can do so or not; in the other cases it must not
+        ([except.terminate]/2). This does not change a result, because the
+        machine stops at [Fterminate]. *)
+    Definition plan_unwind (tu : translation_unit) (ty : type) (p : ptr) (done : bool)
+        (fr : frame) (K : list frame) : action :=
+      let next_in tu f : action := Atau (Funwind tu ty p false f, K) in
+      let next f : action := next_in tu f in
+      let pass : action := Atau (Funwind tu ty p done FreeTemps.id, K) in
+      let run_in tu c f : action := Atau (c, KFunwind tu ty p false f :: K) in
+      let run c : action := run_in tu c FreeTemps.id in
+      let abandon q f : action := Aabandon q (Funwind tu ty p false f, K) in
+      let abandon_var tu f g : action :=
+        match f with
+        | FreeTemps.delete _ _ q => Aabandon q (Funwind tu ty p false g, K)
+        | _ => Agap
+        end in
+      let undo cls q r done : action :=
+        match ctor_undo cls r done with
+        | Some its => run (Fdmembers cls q its)
+        | None => Agap
+        end in
+      match fr with
+      (* frames without objects *)
+      | KFl2r _ | KFbf_field _ _ | KFbf_glvalue | KFbf_comma _ _ _ | KFbf_cond _ _ _ _ _
+      | KFbf_l2r _ | KFunop _ _ _ _ | KF2fst _ _ _ | KFseqand _ _ _ _ _ | KFseqor _ _ _ _ _
+      | KFcomma _ _ _ _ | KFdiscard | KFbf_discard | KFaddrof | KFderef _
+      | KFcond _ _ _ _ _ _ | KFclean _ | KFint2bool _ | KFptr2bool | KFintegral _ _ _
+      | KFfloat _ _ _ | KFconst _ | KFoffset _ | KFoffset_loc _ _ | KFdyncast _ _
+      | KFdyncast_loc _ _ | KFtypeid _ _ | KFinit_store _ _ _ | KFinit_ref _ _
+      | KFincdec _ _ _ _ _ _ | KFarith _ _ _ _ _ _ _ _ | KFincdec_ptr _ _ _ _
+      | KFbinop1 _ _ _ _ _ _ | KFmember _ _ _ | KFignore _ _ _ _ _ | KFinit_comma _ _ _ _ _
+      | KFinit_cond _ _ _ _ _ _ _ | KFexpr _ | KFif _ _ _ _ _ | KFseq _ _ _ | KFdecl_block _ _
+      | KFloop _ _ _ | KFdo _ _ _ | KFfor _ _ _ | KFfor_decl _ _ _ _ | KFswitch _ _ _ _
+      | KFswitch_sel _ _ _ _ _ | KFswitch_body | KFlabels _ _ _ _
+      | KFcallee _ _ | KFmutables _ | KFfunptr | KFthis _ | KFnew _ _ _ _ | KFdelete _ _ | KFdelete_arr _ _
+      | KFnew_bound _ _ _ _ _ _ _ _ | KFbindings _ _ _ | KFptr2int _ _ | KFvbcast _ _ _ _
+      | KFarrloop_src _ _ _ _ _ _ _ _ => next FreeTemps.id
+      (* The current initialization stays complete. *)
+      | KFinit_clean _ | KFinit_const _ _ => pass
+      | KFinit_addfree f => Atau (Funwind tu ty p done f, K)
+      (* temporaries of the finished operands *)
+      | KF2snd _ r _ | KFbf_store _ _ r | KFstore _ _ r | KFfree_ret _ _ r | KFthen_ret r =>
+          next (res_temps r)
+      | KFtobool _ f | KFaddfree f | KFcond2_br _ _ _ _ _ _ _ _ f | KFrecv _ _ f
+      | KFbvar _ _ _ _ _ f | KFbbind _ _ _ _ _ f | KFnew_arr _ _ _ _ _ f => next f
+      | KFatom_arg _ _ _ _ _ acc _ => next (foldr (fun a f => a.2 >*> f) FreeTemps.id acc)
+      | KFargs _ _ _ _ acc _ _ => next (foldr (fun a f => a.2 >*> f) FreeTemps.id acc)
+      (* [f] has the destructors of the parameters: they can use the
+         parameters in [ifree], which have no destructor. *)
+      | KFcall_ret tu _ _ ifree f | KFinit_ret tu _ ifree f => next_in tu (f >*> ifree)
+      | KFscope tu f | KFdecls tu _ f => next_in tu f
+      (* After a destruction or before the next step. *)
+      | KFret r =>
+          match r with
+          | Rtemps f =>
+              default (Atau (Funwind tu ty p true f, K)) (plan_complete_obj tu ty p nil (fr :: K))
+          (* The result object of the function ([except.ctor]/2). *)
+          | Rstmt (ReturnVal _) => default Agap (plan_complete_obj tu ty p nil (fr :: K))
+          | Renv _ _ =>
+              default (next (res_temps r)) (plan_complete_obj tu ty p nil (fr :: K))
+          | Rstmt (ReturnNRVO _ _) => Agap
+          | Robj _ => Agap
+          | _ => next (res_temps r)
+          end
+      | KFthen f =>
+          match f with
+          | Ffree tu' g =>
+              let r := free_frames (fr :: K) in
+              default (next_in tu' g) (plan_complete_obj tu ty p r.1 r.2)
+          | Ffree_storage ak q r => run_in tu (Ffree_storage ak q Rdone) (res_temps r)
+          | Fdmembers _ _ _ | Fparts _ _ | Ffree_obj _ _ => run f
+          | Finits _ _ _ _ _ => default Agap (plan_complete_obj tu ty p nil (fr :: K))
+          (* The body of a constructor whose initializers threw: the frame
+             [KFinits] destroyed the subobjects. *)
+          | Fexec _ _ _ =>
+              match K with
+              | KFctor _ _ :: K => Atau (Funwind tu ty p false FreeTemps.id, K)
+              | _ => next FreeTemps.id
+              end
+          | Fret r => next (res_temps r)
+          | Farrloop _ _ _ _ _ _ _ _ => next FreeTemps.id
+          | _ => Agap
+          end
+      (* objects in initialization *)
+      | KFcond2 _ _ _ _ _ _ _ q | KFargobj q => abandon q FreeTemps.id
+      | KFtemp t q | KFargcls t q =>
+          if done then next (FreeTemps.delete None t q) else abandon q FreeTemps.id
+      | KFthrow tu t q =>
+          if done then next_in tu (FreeTemps.delete None t q)
+          else Aabandon q (Funwind tu ty p false FreeTemps.id, K)
+      | KFdecl tu _ f => if done then next_in tu f else abandon_var tu f FreeTemps.id
+      | KFreturn _ q =>
+          (* The storage of the result object is that of the caller. A handler
+             of this function can initialize it again. *)
+          if bool_decide (ret_slot K = Some q) then
+            match fun_ret K with
+            | Some ret =>
+                if done then
+                  Atau (Fparts tu [PTobj q ret],
+                        KFunwind tu ty p false FreeTemps.id :: KFreturn tu q :: K)
+                else Akeep_obj ret q (Funwind tu ty p false FreeTemps.id, K)
+            | None => Agap
+            end
+          else abandon q FreeTemps.id
+      (* The next evaluation of the declaration initializes the variable
+         again ([stmt.dcl]/3), but not if the variable is complete and a
+         destructor of a temporary threw. *)
+      | KFstatic nm _ =>
+          if done then run (Fstatic_set nm SSdone (Fret Rdone)) else
+          let undo := run (Fstatic_set nm SSnone (Fret Rdone)) in
+          match (genv_tu σ).(symbols) !! nm with
+          | Some (Ovar t _) =>
+              match scalar_type t , decompose_type t with
+              | Some _ , _ | None , (_, (Tref _ | Trv_ref _)) => undo
+              | None , (_, Tnamed cls) =>
+                  Akeep_obj (Tnamed cls) (_global (resolve:=σ) nm)
+                    (Fstatic_set nm SSnone (Fret Rdone), KFunwind tu ty p false FreeTemps.id :: K)
+              (* The storage of an array. *)
+              | _ , _ => Agap
+              end
+          | _ => Agap
+          end
+      (* subobjects *)
+      (* The temporaries are in the frame [KFparts]. *)
+      | KFeach _ _ _ _ | KFinitlist _ _ _ _ _ _ _ | KFarrloop _ _ _ _ _ _ _ _ => pass
+      | KFparts tu ps cur =>
+          run_in tu (Fparts tu (match done , cur with
+                                | true , Some c => PTobj c.1 c.2 :: ps
+                                | _ , _ => ps
+                                end)) FreeTemps.id
+      | KFinits _ _ cls q its => undo cls q (length its) done
+      | KFctor cls q => undo cls q O true
+      (* functions *)
+      | KFcall _ consts => run (Fmutables consts)
+      | KFnoexcept | KFunwind _ _ _ _ _ | KFcatch _ _ => Atau (Fterminate, K)
+      (* destructors: the other subobjects ([except.ctor]/3) *)
+      | KFdtor cls q =>
+          match (genv_tu σ).(types) !! cls with
+          | Some (Gstruct st) => run (Fdmembers cls q (dtor_items_c σ cls st))
+          | _ => Agap
+          end
+      | KFdmember cls q its => run (Fdmembers cls q its)
+      | KFdtor_union cls q =>
+          Aclose_union cls q (Funwind tu ty p false FreeTemps.id, K)
+      | KFdtor_ret t q => Afree_obj t q (Funwind tu ty p false FreeTemps.id, K)
+      (* The storage of a new-expression, before the temporaries. *)
+      | KFnew_ret _ f =>
+          if done then Agap else
+          match K with
+          | KFnew_guard tu' c nargs st :: K' =>
+              plan_new_undo tu' c nargs st (KFunwind tu ty p false f :: K')
+          | _ => next f
+          end
+      | KFnew_guard _ _ _ _ => next FreeTemps.id
+      (* handlers *)
+      | KFtry tu' ρ rethrow hs => plan_handlers tu' ρ rethrow hs tu ty p K
+      | KFhandler tu' t q _ =>
+          if bool_decide (p = q) then next FreeTemps.id
+          else run (Ffree tu' (exn_release t q K))
+      | _ => Agap
+      end.
 
     Definition plan (c : cfg) : action :=
       let '(f, K) := c in
@@ -5472,6 +6380,16 @@ Section with_mem.
       | Fvdestroy tu cls p whole => plan_vdestroy tu cls p whole K
       | Fvb_dtors tu cls p vbs => plan_vb_dtors tu cls p vbs K
       | Ffree_obj ty p => Afree_obj ty p (Fret Rdone, K)
+      | Funwind tu ty p done free =>
+          match free , K with
+          | FreeTemps.id , fr :: K => plan_unwind tu ty p done fr K
+          (* No handler ([except.handle]/9). *)
+          | FreeTemps.id , nil => Atau (Fterminate, nil)
+          | _ , _ =>
+              Atau (Ffree tu free, KFunwind tu ty p done FreeTemps.id :: K)
+          end
+      | Fparts tu ps => plan_parts tu ps K
+      | Fterminate => Agap
       | Fvimpl tq fty this args r => plan_vimpl tq fty this args r K
       | Farrloop tu ρ ety trg init idxp ixs free =>
           let ity := abi.size_t_type tu.(abi) in
@@ -5480,7 +6398,8 @@ Section with_mem.
           | i :: ixs =>
               Astore ity false idxp (Vint (Z.of_N i))
                 (Finitialize tu ρ ety (trg .[ erase_qualifiers ety ! Z.of_N i ]) init,
-                 KFarrloop tu ρ ety trg init idxp ixs free :: K)
+                 KFarrloop tu ρ ety trg init idxp ixs free ::
+                   parts_start tu (trg .[ erase_qualifiers ety ! Z.of_N i ], ety) free K)
           end
       | Fstatic_set nm st f => Astatic_set nm st (f, K)
       (* The parameter of a defaulted copy or move operation is a
@@ -5528,6 +6447,8 @@ Section with_mem.
           or_incomplete ((exists m1, mem_claim_obj σ m ty p m1) /\ c' = c1 /\ m' = m)
             (c' = c /\ m' = m)
       | Afree_obj ty p c1 => mem_free_obj σ m ty p m' /\ c' = c1
+      | Aabandon p c1 => mem_abandon σ m p m' /\ c' = c1
+      | Akeep_obj ty p c1 => mem_keep_obj σ m ty p m' /\ c' = c1
       | Aopen_struct cls p c1 => mem_open_struct σ m cls p m' /\ c' = c1
       | Aclose_struct cls p c1 => mem_close_struct σ m cls p m' /\ c' = c1
       | Aident op cls p c1 =>

@@ -61,6 +61,71 @@ Section variants.
     plan_c (Fexec tu ρ (Sasm a v i o c), K) = Aunsupported.
   Proof. reflexivity. Qed.
 
+  (** Exceptions: only the complete machine has steps for a
+      throw-expression. The incomplete machine runs a try-block without its
+      handlers ([wp_try]); the complete machine keeps them in a frame. *)
+
+  Example throw_incomplete ty x e : plan_i (Feval VCo tu ρ (Ethrow ty x e), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example throw_complete x e :
+    plan_c (Feval VCo tu ρ (Ethrow Tint x e), K) =
+    Aalloc Tint (fun p => (Finitialize tu ρ Tint p e, KFthrow tu Tint p :: K)).
+  Proof. reflexivity. Qed.
+
+  (** The unwinding starts only if the compiler flags give the code for it. *)
+  Example throw_unwind p free :
+    tu.(abi).(abi.exceptions) = true -> tu.(abi).(abi.unwind) = true ->
+    plan_c (Fret (Rtemps free), KFthrow tu Tint p :: K) =
+    Atau (Funwind tu Tint p false free, K).
+  Proof. by rewrite /= /can_unwind => -> ->. Qed.
+
+  Example throw_no_unwind p free :
+    tu.(abi).(abi.unwind) = false ->
+    plan_c (Fret (Rtemps free), KFthrow tu Tint p :: K) = Aunsupported.
+  Proof. by rewrite /= /can_unwind andb_comm => ->. Qed.
+
+  Example try_incomplete s hs :
+    plan_i (Fexec tu ρ (Stry false s hs), K) = Atau (Fexec tu ρ s, K).
+  Proof. reflexivity. Qed.
+
+  Example try_complete s hs :
+    plan_c (Fexec tu ρ (Stry false s hs), K) =
+    Atau (Fexec tu ρ s, KFtry tu ρ false hs :: K).
+  Proof. reflexivity. Qed.
+
+  (** The unwinding destroys the variables of a scope. *)
+  Example unwind_scope p free :
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFscope tu free :: K) =
+    Atau (Funwind tu Tint p false free, K).
+  Proof. reflexivity. Qed.
+
+  (** The storage of an object in initialization ends without a call of its
+      destructor. *)
+  Example unwind_decl p x q ty :
+    plan_c (Funwind tu Tint p false FreeTemps.id,
+            KFdecl tu ρ (FreeTemps.delete x ty q) :: K) =
+    Aabandon q (Funwind tu Tint p false FreeTemps.id, K).
+  Proof. reflexivity. Qed.
+
+  (** A handler of another type does not match; <<catch (...)>> matches. *)
+  Example unwind_handlers p x e s1 s2 :
+    plan_c (Funwind tu Tint p false FreeTemps.id,
+            KFtry tu ρ false [Hcatch x Tbool e s1; Hcatch_all s2] :: K) =
+    Atau (Fexec tu ρ s2, KFhandler tu Tint p false :: K).
+  Proof. reflexivity. Qed.
+
+  Example unwind_noexcept p :
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFnoexcept :: K) = Atau (Fterminate, K).
+  Proof. reflexivity. Qed.
+
+  Example unwind_no_handler p :
+    plan_c (Funwind tu Tint p false FreeTemps.id, []) = Atau (Fterminate, []).
+  Proof. reflexivity. Qed.
+
+  Example terminate_complete : plan_c (Fterminate, K) = Aunsupported.
+  Proof. reflexivity. Qed.
+
   (** *** <<goto>>
 
       Both machines run it. The statement ends with [Goto l]. The frame of the
@@ -202,6 +267,61 @@ Section variants.
     Atau (Fexec tu ρ (Slabeled "l"%pstring (Sexpr s)),
           KFseq tu ρ ss ::
           KFlabels tu ρ ["l"%pstring] (Slabeled "l"%pstring (Sexpr s) :: ss) :: K).
+  Proof. reflexivity. Qed.
+
+  (** The destructor of a local variable throws in a <<return>>, and the older
+      variables [g] are not destroyed: the result object at [q] is destroyed
+      before them ([except.ctor]/2). *)
+  Example unwind_return p q g :
+    let K' := KFcall (Tnamed "C") [] :: K in
+    plan_c (Funwind tu Tint p false FreeTemps.id,
+            KFthen (Ffree tu g) :: KFret (Rstmt (ReturnVal q)) :: K') =
+    Atau (Fparts tu [PTobj q (Tnamed "C")],
+          KFunwind tu Tint p false FreeTemps.id :: KFthen (Ffree tu g) :: KFreturn tu q :: K').
+  Proof. reflexivity. Qed.
+
+  (** The same for a variable with the destruction [f] and the older
+      temporaries [g] of its initializer. *)
+  Example unwind_variable p ρ' f g :
+    let K' := KFscope tu g :: K in
+    plan_c (Funwind tu Tint p false FreeTemps.id,
+            KFthen (Ffree tu g) :: KFret (Renv ρ' f) :: K') =
+    Atau (Funwind tu Tint p false f, KFthen (Ffree tu g) :: K').
+  Proof. reflexivity. Qed.
+
+  (** [throw;] in the initialization of the parameter of a handler: the new
+      handler, for the exception at [p], is not active yet. The current
+      exception is the one at [q]. In the body of the handler, it is the one
+      at [p]. *)
+  Example rethrow_in_parameter t p q s b b' :
+    plan_c (Feval VCo tu ρ Erethrow,
+            KFdiscard :: KFcatch tu s :: KFhandler tu t p b :: KFhandler tu t q b' :: K) =
+    Atau (Funwind tu t q false FreeTemps.id,
+          KFdiscard :: KFcatch tu s :: KFhandler tu t p b :: KFhandler tu t q b' :: K).
+  Proof. reflexivity. Qed.
+
+  (** The parameter is complete, and a destructor of a temporary of its
+      initializer runs [throw;]: the new handler is active. *)
+  Example rethrow_after_parameter t p q s b b' f g :
+    plan_c (Feval VCo tu ρ Erethrow,
+            KFret (Rtemps f) :: KFdecl tu ρ g :: KFcatch tu s :: KFhandler tu t p b ::
+              KFhandler tu t q b' :: K) =
+    Atau (Funwind tu t p false FreeTemps.id,
+          KFret (Rtemps f) :: KFdecl tu ρ g :: KFcatch tu s :: KFhandler tu t p b ::
+            KFhandler tu t q b' :: K).
+  Proof. reflexivity. Qed.
+
+  Example rethrow_in_body t p q s b b' :
+    plan_c (Feval VCo tu ρ Erethrow,
+            KFdiscard :: KFseq tu ρ s :: KFhandler tu t p b :: KFhandler tu t q b' :: K) =
+    Atau (Funwind tu t p false FreeTemps.id,
+          KFdiscard :: KFseq tu ρ s :: KFhandler tu t p b :: KFhandler tu t q b' :: K).
+  Proof. reflexivity. Qed.
+
+  (** Pointers to functions: the AST does not have <<noexcept>>. *)
+  Example catch_function_pointer p :
+    let t := Tptr (Tfunction (FunctionType Tvoid nil)) in
+    catch_type σ t t p = CMgap.
   Proof. reflexivity. Qed.
 
   Example unsupported_focus : plan_c (Funsupported, K) = Aunsupported.
@@ -376,7 +496,9 @@ Section variants.
 
   Example new_array_complete fn es pa aty bound oinit cleanup :
     plan_c (Feval VCo tu ρ (Enew fn es (new_form.Allocating pa) aty (Some bound) oinit cleanup), K) =
-    Atau (Feval VCo tu ρ bound, KFnew_bound tu ρ fn es true pa aty oinit :: K).
+    Atau (Feval VCo tu ρ bound,
+          KFnew_bound tu ρ fn es true pa aty oinit ::
+            KFnew_guard tu cleanup (length es) None :: K).
   Proof. reflexivity. Qed.
 
   Example new_array_incomplete fn es pa aty bound oinit cleanup :
