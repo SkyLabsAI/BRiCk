@@ -1080,19 +1080,14 @@ Section variants.
     Example mptr_null_class : mptr_null (Tmember_pointer (Tnamed cls) ty) = Some (Vmember_ptr cls None).
     Proof. reflexivity. Qed.
 
-    (** The order of the operands of <<.*>> and <<->*>> since C++17 and before
-        ([expr.mptr.oper]/4). *)
+    (** The operands of <<.*>> and <<->*>> have two orders, also since C++17,
+        because of GCC (SkyLabsAI/BRiCk#894). *)
     Example mptr_order arrow e pm o :
       plan_mptr tu ρ arrow e pm o K =
       let f1 := Farg tu ρ (CIobj arrow e) in
       let f2 := Feval VCo tu ρ pm in
-      if evaluation_order.since_cpp17 (language_version tu)
-      then Atau (f1, KF2fst true f2 o :: K)
-      else Achoice (f1, KF2fst true f2 o :: K) (f2, KF2fst false f1 o :: K).
-    Proof.
-      rewrite /plan_mptr /plan2 /evaluation_order.order_of.
-      by destruct (evaluation_order.since_cpp17 _).
-    Qed.
+      Achoice (f1, KF2fst true f2 o :: K) (f2, KF2fst false f1 o :: K).
+    Proof. reflexivity. Qed.
 
     (** A null pointer to member: undefined behavior. *)
     Example mptr_field_null p f1 f2 free :
