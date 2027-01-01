@@ -2277,6 +2277,12 @@ Section with_mem.
     | _ => false
     end.
 
+  (** <<std::byte>>, also in the inline namespace <<__1>> of libc++. *)
+  Definition is_std_byte (n : globname) : bool :=
+    let std := Nglobal (Nid "std") in
+    bool_decide (n = Nscoped std (Nid "byte")) ||
+    bool_decide (n = Nscoped (Nscoped std (Nid "__1")) (Nid "byte")).
+
   (** [init_checked] for a read in an expression. The complete machine also
       checks the reads at a type with the alignment of a typedef, at an
       enumeration type and at the type of a pointer to member. The read of an
@@ -2285,7 +2291,7 @@ Section with_mem.
     if complete then
       let ty := unrealign_head ty in
       match drop_qualifiers ty with
-      | Tenum n => bool_decide (n <> Nscoped (Nglobal (Nid "std")) (Nid "byte"))
+      | Tenum n => negb (is_std_byte n)
       | Tmember_pointer _ _ => true
       | _ => init_checked ty
       end
@@ -3763,6 +3769,34 @@ Section with_mem.
               end
           end
       | _ , _ => (Fgap, K)
+      end.
+
+    (** A delete-expression for a null pointer of type [Tptr t]: it is
+        unspecified if it calls the deallocation function ([expr.delete]/6).
+        Clang does so with <<-Oz>> for one object, but not for a class with a
+        virtual destructor or a destroying operator delete. GCC does not.
+        The result is the call, where the machine can also do it. *)
+    Definition null_dealloc (global : bool) (fn : obj_name) (t : type)
+        (r : res) (K : list frame) : option cfg :=
+      let tu := genv_tu σ in
+      let virt :=
+        match drop_qualifiers t with
+        | Tnamed cls =>
+            match tu.(types) !! cls with
+            | Some (Gstruct st) => has_virtual_dtor st
+            | Some (Gvstruct vs) => has_virtual_dtor vs.(vs_struct)
+            | _ => false
+            end
+        | _ => false
+        end in
+      if virt then None else
+      match delete_operator.delete_for tu global fn t , size_of σ t with
+      | Some op , Some sz =>
+          match op.2.(delete_operator.destroying) , tu.(symbols) !! op.1 with
+          | None , Some (Ofunction _) => Some (Fdealloc op t sz nullptr r, K)
+          | _ , _ => None
+          end
+      | _ , _ => None
       end.
 
     (** [delete_cfg] for the array of [n] elements of type [ety] at [p]. The
@@ -6154,7 +6188,8 @@ Section with_mem.
           end
       | KFdtor_ret ty p , Robj r => Afree_obj ty p (Fret Rdone, KFfree_ret Tvoid r Rdone :: K)
       | KFdmember cls p flds , Robj r => Afree Tvoid r (Fdmembers cls p flds, K)
-      (* A delete-expression ([wp_delete_obj]): a null pointer has no effect.
+      (* A delete-expression ([wp_delete_obj]): a null pointer has no effect,
+         or only the deallocation function runs ([null_dealloc]).
          Else the deletion of the object ([delete_cfg]). For
          a class with a virtual destructor, the object is the most-derived
          object, which the machine reads from the memory, as for a virtual
@@ -6162,7 +6197,12 @@ Section with_mem.
          step). *)
       | KFdelete tu global fn ty , Rval (Vptr p) free =>
           let done := Rval Vundef free in
-          if bool_decide (p = nullptr) then Atau (Fret done, K) else
+          if bool_decide (p = nullptr) then
+            match null_dealloc global fn ty done K with
+            | Some c => Achoice (Fret done, K) c
+            | None => Atau (Fret done, K)
+            end
+          else
           let destroy (t : type) (q : ptr) : cfg := delete_cfg tu global fn t q done K in
           match drop_qualifiers ty with
           | Tnamed cls =>

@@ -338,6 +338,7 @@ Section variants.
   Example read_enum :
     read_checked (CF:=complete_machine) (Tenum "E") = true /\
     read_checked (CF:=complete_machine) (Tenum "std::byte") = false /\
+    read_checked (CF:=complete_machine) (Tenum "std::__1::byte") = false /\
     read_checked (CF:=incomplete_machine) (Tenum "E") = false.
   Proof. split_and!; reflexivity. Qed.
 
@@ -762,10 +763,18 @@ Section variants.
   Example alloc_storage_loop n k c m : run_c (Aalloc_storage AKnew n k) c m c m.
   Proof. by right. Qed.
 
-  Example delete_null_complete global fn ty free :
+  (** A null pointer: nothing, or the call of the deallocation function. *)
+  Example delete_null_complete global fn ty free c :
+    null_dealloc σ global fn ty (Rval Vundef free) K = Some c ->
     plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu global fn ty :: K) =
+    Achoice (Fret (Rval Vundef free), K) c.
+  Proof. intros H. by rewrite /plan /= bool_decide_true // H. Qed.
+
+  Example delete_null_virtual global fn cls st free :
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> has_virtual_dtor st = true ->
+    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu global fn (Tnamed cls) :: K) =
     Atau (Fret (Rval Vundef free), K).
-  Proof. by rewrite /plan /= bool_decide_true. Qed.
+  Proof. intros H1 H2. by rewrite /plan /= bool_decide_true // /null_dealloc /= H1 H2. Qed.
 
   Example delete_incomplete fn e ty :
     plan_i (Feval VCo tu ρ (Edelete false false fn e ty), K) = Aloop.
