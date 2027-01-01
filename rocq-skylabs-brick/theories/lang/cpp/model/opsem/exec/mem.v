@@ -494,6 +494,12 @@ Section mem.
         | None => XUnsup "a pointer from bytes that are not an address of live storage"
         end
     | Tfloat_ ft => XOk (Vfloat ft (float_value.of_bits ft (Z.of_N n)))
+    | Tenum nm =>
+        match drop_qualifiers <$> underlying_type (genv_tu σ) nm with
+        | Some (Tnum _ Unsigned) => XOk (Vint (Z.of_N n))
+        | Some (Tnum sz Signed) => XOk (Vint (to_signed (int_rank.bitsize (genv_abi σ) sz) (Z.of_N n)))
+        | _ => XUnsup "a value of this enumeration type from its bytes"
+        end
     | _ => XUnsup "a value of this type from its bytes"
     end.
 
@@ -681,6 +687,29 @@ Section mem.
     | None => false
     end.
 
+  (** The bytes of an object of type [ty] at [p], if <<malloc>> gave the
+      storage and each byte is an object of type <<unsigned char>>, for
+      example after a <<memcpy>> ([x_put_bytes]), or has no object yet.
+      <<malloc>> implicitly creates an object of type [ty] there
+      ([intro.object]). *)
+  Definition x_heap_bytes (m : xmem) (ty : type) (p : ptr) : option (N * list xbyte) :=
+    match xaddr p with
+    | Some a =>
+        let byte i :=
+          match PM.find (xkey (a + i)) m.(xm_cells) with
+          | Some c =>
+              if bool_decide (c.(xc_ty) = Tuchar) && negb c.(xc_const)
+              then match x_cell_bytes c with XOk [b] => Some b | _ => None end
+              else None
+          | None => if x_cover m (a + i) is None then Some XBundef else None
+          end in
+        if x_scalar_ty ty && x_heap_range m a (x_size ty) &&
+           bool_decide (a `mod` default 1 (x_align_of σ ty) = 0)
+        then (fun bs => (a, bs)) <$> mapM byte (seqN 0 (x_size ty))
+        else None
+    | None => None
+    end.
+
   Definition x_load (m : xmem) (ty : type) (p : ptr) : xres val :=
     xmap (x_give ty)
     match x_cell m p with
@@ -693,12 +722,21 @@ Section mem.
         then x_load_byte m ty p else
         match x_view c.(xc_ty) ty c.(xc_val) with
         | XOk v => XOk v
-        | e => if x_byte_type ty then x_load_byte m ty p else e
+        | e =>
+            if x_byte_type ty then x_load_byte m ty p else
+            match x_heap_bytes m ty p with
+            | Some (_, bs) =>
+                if forallb (fun b => if b is XBundef then false else true) bs
+                then x_of_bytes m (erase_qualifiers ty) bs else XOk Vundef
+            | None => e
+            end
         end
     | XUb w => XUb w
     | XUnsup w =>
         if x_fresh m ty p then XOk (match xaddr p with Some a => x_new_val m a ty | None => Vundef end)
-        else if x_byte_type ty then x_load_byte m ty p else XUnsup w
+        else if x_byte_type ty then x_load_byte m ty p else
+        (* some bytes have an object, and the first one has none *)
+        if x_heap_bytes m ty p is Some _ then XOk Vundef else XUnsup w
     end.
 
   Definition x_store_byte (m : xmem) (ty : type) (p : ptr) (v : val) : xres xmem :=
@@ -712,6 +750,12 @@ Section mem.
         end
     end.
 
+  (** The store of an object of type [ty] at [a] over the objects of its
+      bytes ([x_heap_bytes]). *)
+  Definition x_store_heap (m : xmem) (ty : type) (cst : bool) (a : N) (v : val) : xres xmem :=
+    let cells := foldN (fun cs i => PM.remove (xkey (a + i)) cs) (x_size ty) m.(xm_cells) in
+    XOk (set_cells (fun _ => PM.add (xkey a) (XCell (erase_qualifiers ty) v cst) cells) m).
+
   Definition x_store (m : xmem) (ty : type) (cst : bool) (p : ptr) (v : val) : xres xmem :=
     let v := x_keep v in
     match x_cell m p with
@@ -721,7 +765,12 @@ Section mem.
         if x_byte_type ty && negb (bool_decide (x_size c.(xc_ty) = 1)) then x_store_byte m ty p v else
         match x_view ty c.(xc_ty) v with
         | XOk v' => XOk (set_cells (PM.add (xkey a) (XCell c.(xc_ty) v' cst)) m)
-        | e => if x_byte_type ty then x_store_byte m ty p v else (_ ← e;;; XOk m)
+        | e =>
+            if x_byte_type ty then x_store_byte m ty p v else
+            match x_heap_bytes m ty p with
+            | Some _ => x_store_heap m ty cst a v
+            | None => _ ← e;;; XOk m
+            end
         end
     | XUb w => XUb w
     | XUnsup w =>
@@ -729,7 +778,8 @@ Section mem.
         | Some a =>
             if x_fresh m ty p
             then XOk (set_cells (PM.add (xkey a) (XCell (erase_qualifiers ty) v cst)) m)
-            else if x_byte_type ty then x_store_byte m ty p v else XUnsup w
+            else if x_byte_type ty then x_store_byte m ty p v else
+            if x_heap_bytes m ty p is Some _ then x_store_heap m ty cst a v else XUnsup w
         | None => XUnsup w
         end
     end.
@@ -2023,12 +2073,18 @@ Definition runtime_body (n : obj_name) : option FunctionBody :=
                end
       | nil => None
       end
-  (* The functions of the C library on the bytes of objects. *)
-  | Nglobal (Nfunction _ nm _) | Nglobal (Nid nm) =>
+  (* The functions of the C library on the bytes of objects. They have C
+     language linkage: a C++ function with the same name is another function. *)
+  | Nglobal (Nid nm) =>
       match builtin_decode nm with
       | Some (BOmem _) => Some (Builtin nm)
       | _ => None
       end
+  (* The header <<cstring>> of glibc declares two C++ overloads of
+     <<memchr>>. *)
+  | Nglobal (Nfunction _ nm [Tptr t; Tnum int_rank.Iint Signed; Tnum int_rank.Ilong Unsigned]) =>
+      if bool_decide (nm = "memchr") && bool_decide (drop_qualifiers t = Tvoid)
+      then Some (Builtin nm) else None
   | _ => None
   end.
 

@@ -179,7 +179,7 @@ Section run.
       the dynamic initializers. *)
   Fixpoint const_init (e : Expr) : bool :=
     match e with
-    | Eint _ _ | Echar _ _ | Ebool _ | Enull | Estring _ _ | Eimplicit_init _ => true
+    | Eint _ _ | Echar _ _ | Ebool _ | Enull | Efloat _ _ | Estring _ _ | Eimplicit_init _ => true
     | Eaddrof (Eglobal _ _) => true
     | Ecast (Carray2ptr | Cfun2ptr) (Eglobal _ _) => true
     | Ecast (Cintegral _ | Cnoop _ | Cnull2ptr _ | Cint2bool | Cbitcast _ | Cint2float _ |
