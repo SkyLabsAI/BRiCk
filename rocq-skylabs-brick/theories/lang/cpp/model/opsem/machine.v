@@ -1826,6 +1826,8 @@ Section with_mem.
          else ty_eq (type_of e) (type_of el))
     | VCl , Ematerialize_temp e' _ | VCx , Ematerialize_temp e' _ =>
         ty_eq (type_of e) (type_of e')
+    (* The step to the other alternatives compares the next two types. *)
+    | _ , Echoice (_ :: e' :: _) => ty_eq (type_of e) (type_of e')
     | _ , _ => true
     end.
 
@@ -4040,6 +4042,10 @@ Section with_mem.
           then Atau (Feval VCo tu ρ (Ecast Cl2r (Evar (localname.opaque n) t)), K)
           else Agap
       | Eimplicit e => Atau (Feval VCo tu ρ e, K)
+      (* [wp_operand_choice] *)
+      | Echoice nil => Agap
+      | Echoice (e :: nil) => Atau (Feval VCo tu ρ e, K)
+      | Echoice (e :: es) => Achoice (Feval VCo tu ρ e, K) (Feval VCo tu ρ (Echoice es), K)
       | Eandclean e => Atau (Feval VCo tu ρ e, KFclean tu :: K)
       | Ecast (Cnoop _) e => Atau (Feval VCo tu ρ e, K)
       | Efloat f v => Atau (Fret (Rval (Vfloat f v) 1), K)
@@ -4369,6 +4375,10 @@ Section with_mem.
       | Eif2 n common tst th el _ =>
           plan_cond2_common tu ρ common (KFcond2 VCl tu ρ n tst th el) K
       | Eimplicit e => Atau (Feval VCl tu ρ e, K)
+      (* [wp_lval_choice] *)
+      | Echoice nil => Agap
+      | Echoice (e :: nil) => Atau (Feval VCl tu ρ e, K)
+      | Echoice (e :: es) => Achoice (Feval VCl tu ρ e, K) (Feval VCl tu ρ (Echoice es), K)
       | Eandclean e => Atau (Feval VCl tu ρ e, KFclean tu :: K)
       | Eglobal x ty =>
           let p := _global (resolve:=σ) x in
@@ -4458,6 +4468,10 @@ Section with_mem.
       | Eif2 n common tst th el _ =>
           plan_cond2_common tu ρ common (KFcond2 VCx tu ρ n tst th el) K
       | Eimplicit e => Atau (Feval VCx tu ρ e, K)
+      (* [wp_xval_choice] *)
+      | Echoice nil => Agap
+      | Echoice (e :: nil) => Atau (Feval VCx tu ρ e, K)
+      | Echoice (e :: es) => Achoice (Feval VCx tu ρ e, K) (Feval VCx tu ρ (Echoice es), K)
       | Eandclean e => Atau (Feval VCx tu ρ e, KFclean tu :: K)
       | Ecast (Cnoop (Trv_ref _)) e =>
           match glval_cat e with
@@ -5016,6 +5030,10 @@ Section with_mem.
              end)
       (* This follows [wp_init_clean]. *)
       | Eandclean e => Atau (Finit tu ρ ty p e, KFinit_clean tu :: K)
+      (* [wp_init_choice] *)
+      | Echoice nil => Agap
+      | Echoice (e :: nil) => Atau (Finit tu ρ ty p e, K)
+      | Echoice (e :: es) => Achoice (Finit tu ρ ty p e, K) (Finit tu ρ ty p (Echoice es), K)
       (* This follows [wp_init_member_call] and [wp_init_operator_call]: as
          for [Ecall] ([Acheck_obj]), then [plan_imcall]. *)
       | Emember_call _ _ _ _ | Eoperator_call _ _ _ =>

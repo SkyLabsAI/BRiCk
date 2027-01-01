@@ -324,6 +324,7 @@ Fixpoint to_unresolved_name (e : MExpr) : Mname :=
   | Etypeid _ _ => Nunsupported "Etypeid"
   | Eoffsetof _ _ _ => Nunsupported "Eoffsetof"
   | Econstructor _ _ _ => Nunsupported "Econstructor"
+  | Echoice _ => Nunsupported "Echoice"
   | Einherited_constructor _ _ _ => Nunsupported "Einherited_constructor"
   | Elambda _ _ => Nunsupported "Elambda"
   | Eimplicit_init _ => Nunsupported "Eimplicit_init"

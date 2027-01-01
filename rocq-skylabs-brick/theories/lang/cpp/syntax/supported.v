@@ -537,6 +537,8 @@ Section with_monad.
     | Eif2 _ e1 e2 e3 e4 t => expr e1 <+> expr e2 <+> expr e3 <+> expr e4 <+> type t
     | Elambda nm es => name nm <+> lst expr es
     | Econstructor nm es t => REF nm <+> name nm <+> lst expr es <+> type t
+    | Echoice nil => FAIL "choice without an alternative"
+    | Echoice es => lst expr es
     | Einherited_constructor nm _ t => REF nm <+> name nm <+> type t
     | Eimplicit e | Ebf_glvalue e | Ebf_andclean e => expr e
     | Emember_ignore _ _ e => expr e

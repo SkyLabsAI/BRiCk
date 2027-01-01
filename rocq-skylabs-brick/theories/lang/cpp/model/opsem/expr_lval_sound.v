@@ -169,6 +169,63 @@ Section with_cpp.
     iApply ("HK" with "T Q"). done.
   Qed.
 
+  (** ** The choice between expressions *)
+
+  Lemma wp_lval_choice : RULE (@E_rules.wp_lval_choice).
+  Proof.
+    intros tu ρ e es Q. revert e. induction es as [|e2 es IH] => e.
+    - rewrite big_andL_singleton wp_lval_unseal.
+      iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+      wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (p free) "T Q". iApply ("HK" with "T Q").
+    - rewrite big_andL_cons IH wp_lval_unseal.
+      iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+      destruct (static_ok VCl (Echoice (e :: e2 :: es))) eqn:Hok;
+        last by iApply mwp_loop; rewrite /= Hok.
+      have Hty : ty_eq (type_of (Echoice (e :: e2 :: es))) (type_of e2) by apply Is_true_true.
+      iApply mwp_choice; first by rewrite /= Hok. iNext. iSplit.
+      + iDestruct "H" as "[H _]". iApply ("H" $! tu' with "[//] M"). iIntros (p free) "T Q". iApply ("HK" with "T Q").
+      + iDestruct "H" as "[_ H]". iApply ("H" $! tu' with "[//] M"). iIntros (p free) "T Q".
+        iApply ("HK" with "[T] Q"). by rewrite (reference_to_ty_eq _ _ _ Hty).
+  Qed.
+
+  Lemma wp_xval_choice : RULE (@E_rules.wp_xval_choice).
+  Proof.
+    intros tu ρ e es Q. revert e. induction es as [|e2 es IH] => e.
+    - rewrite big_andL_singleton wp_xval_unseal.
+      iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+      wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (p free) "T Q". iApply ("HK" with "T Q").
+    - rewrite big_andL_cons IH wp_xval_unseal.
+      iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+      destruct (static_ok VCx (Echoice (e :: e2 :: es))) eqn:Hok;
+        last by iApply mwp_loop; rewrite /= Hok.
+      have Hty : ty_eq (type_of (Echoice (e :: e2 :: es))) (type_of e2) by apply Is_true_true.
+      iApply mwp_choice; first by rewrite /= Hok. iNext. iSplit.
+      + iDestruct "H" as "[H _]". iApply ("H" $! tu' with "[//] M"). iIntros (p free) "T Q". iApply ("HK" with "T Q").
+      + iDestruct "H" as "[_ H]". iApply ("H" $! tu' with "[//] M"). iIntros (p free) "T Q".
+        iApply ("HK" with "[T] Q"). by rewrite (reference_to_ty_eq _ _ _ Hty).
+  Qed.
+
+  Lemma wp_operand_choice : RULE (@E_rules.wp_operand_choice).
+  Proof.
+    intros tu ρ e es Q. revert e. induction es as [|e2 es IH] => e.
+    - rewrite big_andL_singleton wp_operand_unseal.
+      iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+      wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (v free) "T Q". iIntros (w Hw).
+      iApply ("HK" with "T Q"). done.
+    - rewrite big_andL_cons IH wp_operand_unseal.
+      iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+      destruct (static_ok VCo (Echoice (e :: e2 :: es))) eqn:Hok;
+        last by iApply mwp_loop; rewrite /= Hok.
+      have Hty : ty_eq (type_of (Echoice (e :: e2 :: es))) (type_of e2) by apply Is_true_true.
+      iApply mwp_choice; first by rewrite /= Hok. iNext. iSplit.
+      + iDestruct "H" as "[H _]". iApply ("H" $! tu' with "[//] M"). iIntros (v free) "T Q". iIntros (w Hw).
+        iApply ("HK" with "T Q"). done.
+      + iDestruct "H" as "[_ H]". iApply ("H" $! tu' with "[//] M"). iIntros (v free) "T Q". iIntros (w Hw).
+        iApply ("HK" with "[T] Q").
+        * by iApply (has_type_ty_eq _ _ _ Hty).
+        * iPureIntro. apply: val_related_ty_eq Hw. exact: ty_eq_sym.
+  Qed.
+
   (** ** The comma operator *)
 
   Lemma wp_lval_comma : RULE (@E_rules.wp_lval_comma).

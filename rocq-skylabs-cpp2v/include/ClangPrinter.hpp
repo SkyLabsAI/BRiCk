@@ -251,6 +251,12 @@ public:
     // A temporary that binds to a reference to an under-aligned scalar type.
     // GCC allocates it at that type.
     const clang::Expr *underAlignedTemp{nullptr};
+    // Names of captured variables for which another object with the same value
+    // makes no difference:
+    // - The capture <<[&x]>> of a lambda. This is not a use of the value of the
+    //   variable (<https://eel.is/c++draft/expr.prim.lambda.capture#12>).
+    // - A read of a scalar, as in <<x + 1>> and <<x.m + 1>>.
+    llvm::SmallPtrSet<const clang::Expr *, 4> plainNames;
 
     // The name of a function that is called directly. The call converts its
     // arguments to the type that cpp2v prints for the function, and the result

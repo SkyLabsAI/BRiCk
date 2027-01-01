@@ -2015,6 +2015,7 @@ Module Expr.
       | Eunsupported _ _ => 57
       | Ethrow _ _ _ => 81
       | Erethrow => 82
+      | Echoice _ => 84
       | Estmt _ _ => 58
       | Efloat _ _ => 63
       end.
@@ -2084,6 +2085,7 @@ Module Expr.
       | 66 => box_Eunresolved_sizeof_pack
       | 67 => box_Einherited_constructor
       | 68 => box_Einitlist_std
+      | 84 => list Expr
       | 69 => box_Ebitfield
       | 70 | 79 => Expr
       | 71 => box_Eseqand
@@ -2178,6 +2180,7 @@ Module Expr.
       | Eunsupported msg t => Box_Eunsupported msg t
       | Ethrow t x e => Box_Ethrow t x e
       | Erethrow => ()
+      | Echoice es => es
       end.
     Definition compare_data (t : positive) : car t -> car t -> comparison :=
       match t as t return car t -> car t -> comparison with
@@ -2245,6 +2248,7 @@ Module Expr.
       | 66 => box_Eunresolved_sizeof_pack_compare
       | 67 => box_Einherited_constructor_compare
       | 68 => box_Einitlist_std_compare
+      | 84 => List.compare compareE
       | 69 => box_Ebitfield_compare
       | 70 | 79 => compareE
       | 71 => box_Eseqand_compare
@@ -2359,6 +2363,7 @@ Module Expr.
       | Eunsupported msg t => COMP (Eunsupported msg t)
       | Ethrow t x e => COMP (Ethrow t x e)
       | Erethrow => compare_tag (Reduce (tag Erethrow))
+      | Echoice es => COMP (Echoice es)
       | Estmt s t => compare_ctor (Reduce (tag $ Estmt s t)) (fun _ => Reduce (data $ Estmt s t))
       end.
   End compare_body.

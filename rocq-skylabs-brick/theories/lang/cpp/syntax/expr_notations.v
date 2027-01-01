@@ -530,6 +530,13 @@ Module ExprNotations.
   Notation "'this'" := (Ethis _) (in custom CPP_expr at level 0, only printing).
   Notation "'nullptr'" := (Enull) (in custom CPP_expr at level 0, only printing).
 
+  Notation "'one_of(' e1 , .. , e2 ')'"
+      := (Echoice (cons e1 .. (cons e2 nil) ..))
+         ( in custom CPP_expr at level 0
+         , e1 custom CPP_expr at level 200
+         , e2 custom CPP_expr at level 200
+         , only printing).
+
   (* NOTE: [Einitlist nil (Some _) _] corresponds to an ill-formed program
      (cf. the [Lt] case of [wp_array_init_fill])
    *)

@@ -470,6 +470,23 @@ Should be [gn : classname]
 *)
 | Eoffsetof (gn : type) (_ : ident) (t : type)
 | Econstructor (on : name) (args : list Expr) (t : type)
+(**
+[Echoice es] is one of the expressions [es], and the program does not know
+which one. The expressions have the same type and value category.
+
+cpp2v prints this node where compilers use different objects, or call
+different constructors. Compilers assume that copies are transparent: a copy
+of an object has the same value, and nobody observes the copy or its address.
+This node allows each behavior that the assumption permits. For a program
+where the assumption holds, each alternative gives the same result.
+
+Use: the name [x] of a captured constant in the body of a lambda-expression.
+The alternatives are the member of the closure, and another object with the
+same value (<https://gcc.gnu.org/bugzilla/show_bug.cgi?id=88164>).
+
+[Echoice nil] has no behavior and no rule. cpp2v does not print it.
+*)
+| Echoice (es : list Expr)
 | Einherited_constructor (on : name) (args : list ident) (t : type)
   (* ^^ this is a direct dispatch constructor and can not be represented within C++ itself.
      Morally, this looks like the following:
@@ -1272,6 +1289,7 @@ with is_dependentE (e : Expr) : bool :=
   | Etypeid te t => sum.existsb is_dependentT is_dependentE te || is_dependentT t
   | Eoffsetof gn _ t => is_dependentT gn || is_dependentT t
   | Econstructor n es t => is_dependentN n || existsb is_dependentE es || is_dependentT t
+  | Echoice es => existsb is_dependentE es
   | Einherited_constructor n _ t => is_dependentN n || is_dependentT t
   | Elambda n es => is_dependentN n || existsb is_dependentE es
   | Eimplicit e => is_dependentE e
@@ -1475,6 +1493,7 @@ with has_unsupportedE (e : Expr) : bool :=
   | Etypeid te t => sum.existsb has_unsupportedT has_unsupportedE te || has_unsupportedT t
   | Eoffsetof gn _ t => has_unsupportedT gn || has_unsupportedT t
   | Econstructor n es t => has_unsupportedN n || existsb has_unsupportedE es || has_unsupportedT t
+  | Echoice es => existsb has_unsupportedE es
   | Einherited_constructor n _ t => has_unsupportedN n || has_unsupportedT t
   | Elambda n es => has_unsupportedN n || existsb has_unsupportedE es
   | Eimplicit e => has_unsupportedE e
