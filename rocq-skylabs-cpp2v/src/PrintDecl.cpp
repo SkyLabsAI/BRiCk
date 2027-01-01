@@ -1945,6 +1945,9 @@ static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
             printedTypeAlign(ctxt, ty.getCanonicalType()))
             return "parameters of over-aligned types are not supported";
     }
+    if (hasUnderAlignedReference(ctxt, decl))
+        return "references to under-aligned types are not supported as "
+               "parameters or results";
     return nullptr;
 }
 

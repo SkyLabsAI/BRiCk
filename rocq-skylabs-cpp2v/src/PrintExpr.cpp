@@ -826,6 +826,45 @@ public:
                                false);
     }
 
+    // Whether [expr] calls or names a function that cpp2v refuses for a reference
+    // to an under-aligned type (see [hasUnderAlignedReference]), or calls a
+    // pointer or a reference to a function of such a type.
+    bool usesUnderAlignedReference(const Expr *expr) const {
+        auto refused = [&](const Decl *decl) {
+            auto fd = dyn_cast_or_null<FunctionDecl>(decl);
+            return fd && hasUnderAlignedReference(ctxt, *fd);
+        };
+        const Decl *decl = nullptr;
+        if (auto call = dyn_cast<CallExpr>(expr)) {
+            decl = call->getDirectCallee();
+            if (!decl) {
+                auto callee = call->getCallee()->IgnoreParens();
+                if (auto bo = dyn_cast<BinaryOperator>(callee);
+                    bo && bo->isPtrMemOp())
+                    callee = bo->getRHS();
+                return hasUnderAlignedReference(ctxt, callee->getType());
+            }
+        } else if (auto ce = dyn_cast<CXXConstructExpr>(expr))
+            decl = ce->getConstructor();
+        else if (auto ce = dyn_cast<CXXInheritedCtorInitExpr>(expr))
+            decl = ce->getConstructor();
+        else if (auto ne = dyn_cast<CXXNewExpr>(expr))
+            // If the constructor throws, the program calls [operator delete].
+            return refused(ne->getOperatorNew()) ||
+                   refused(ne->getOperatorDelete());
+        else {
+            // A pointer to a member function is printed without its operand.
+            if (auto uo = dyn_cast<UnaryOperator>(expr);
+                uo && uo->getOpcode() == UnaryOperatorKind::UO_AddrOf)
+                expr = uo->getSubExpr()->IgnoreParens();
+            if (auto dre = dyn_cast<DeclRefExpr>(expr))
+                decl = dre->getDecl();
+            else if (auto me = dyn_cast<MemberExpr>(expr))
+                decl = me->getMemberDecl();
+        }
+        return refused(decl);
+    }
+
     void Visit(const Expr *expr) {
         if (expr == nullptr) [[unlikely]] {
             guard::ctor _{print, "Eunsupported"};
@@ -844,6 +883,9 @@ public:
             unsupported_expr(expr, *why);
         } else if (variablyModifiedCast(expr)) {
             unsupported_expr(expr, "cast to a variably modified type");
+        } else if (usesUnderAlignedReference(expr)) {
+            unsupported_expr(expr, "use of a function with a reference to an "
+                                   "under-aligned type as a parameter or result");
         } else if (redeclaredFunction(expr)) {
             unsupported_expr(expr, "function with declarations of different "
                                    "alignments");

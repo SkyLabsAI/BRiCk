@@ -250,6 +250,7 @@ unsupported.
   $TESTCASE_ROOT/under.cpp:18:39: warning: passing 1-byte aligned argument to 32-byte aligned parameter 'this' of 'S' may result in an unaligned pointer access
   unsigned long temp_rec() { return low(U{7}); }
                                         ^
+  $TESTCASE_ROOT/under.cpp:18:39: warning: passing 1-byte aligned argument to 32-byte aligned parameter 1 of 'low' may result in an unaligned pointer access
   $TESTCASE_ROOT/under.cpp:20:30: warning: passing 1-byte aligned argument to 4-byte aligned parameter 1 of 'take' may result in an unaligned pointer access
   int temp_int() { return take(I1(5)); }
                                ^
@@ -262,7 +263,7 @@ unsupported.
   $TESTCASE_ROOT/under.cpp:30:31: warning: passing 1-byte aligned argument to 32-byte aligned parameter 'this' of 'S' may result in an unaligned pointer access
   void discard_comma() { (void)(U(), 0); }
                                 ^
-  5 warnings generated.
+  6 warnings generated.
   rocq c -w -notation-overridden -w -notation-incompatible-prefix under_17_cpp.v
   $ tr -s ' \n' ' ' < under_17_cpp.v | grep -o -E 'Eunsupported "[^"]*"'
   Eunsupported "MaterializeTemporaryExpr"
@@ -275,6 +276,97 @@ unsupported.
   Eunsupported "CXXTemporaryObjectExpr"
   Eunsupported "CXXTemporaryObjectExpr"
   Eunsupported "ConditionalOperator"
+
+Clang generates the code of a function from its canonical type, which has no
+typedefs. So it assumes the natural alignment behind a parameter or a result
+of a reference type, also if a typedef lowers it, and GCC does not. A function
+with such a parameter or result in one of its declarations (r_) is
+unsupported. So are the calls to one (c_), directly or through a pointer, and
+the uses of its name (n_). Pointers to these typedefs, other references, and
+references to the natural type are supported (k_).
+
+  $ check_cpp2v references.cpp
+  cpp2v -v -check-types -o references_17_cpp.v references.cpp -- -std=c++17 2>&1 | sed 's/^ *[0-9]* | //'
+  $TESTCASE_ROOT/references.cpp:103:38: warning: passing 1-byte aligned argument to 4-byte aligned parameter 1 of 's_template<int>' may result in an unaligned pointer access
+  void k_template(P &p) { s_template(p.i); }
+                                       ^
+  $TESTCASE_ROOT/references.cpp:104:83: warning: passing 1-byte aligned argument to 4-byte aligned parameter 1 may result in an unaligned pointer access
+  void k_pointer_natural(void (*f)(I1 &), void (*g)(int &), P &p) { (p.x ? f : g)(p.i); }
+                                                                                    ^
+  2 warnings generated.
+  rocq c -w -notation-overridden -w -notation-incompatible-prefix references_17_cpp.v
+  $ cpp2v --no-sharing -o references.v references.cpp -- -std=c++17 2>&1 | grep -o 'error: .*'
+  [1]
+  $ tr -s ' \n' ' ' < references.v | sed -E 's/ \((D(function|method|unsupported|link)) /\n\1 /g' > declarations.txt
+  $ sed -n -E 's/function_qualifiers\.//g; s/^Dunsupported (.*) "references to under-aligned types are not supported as parameters or results"\)$/\1/p' declarations.txt
+  (Nglobal (Nfunction N "r_rvalue" ((Trv_ref Tint) :: nil)))
+  (Nglobal (Nfunction N "r_incomplete" ((Tref (Tnamed (Nglobal (Nid "Incomplete")))) :: nil)))
+  (Nglobal (Nfunction N "r_elements" ((Tref (Qconst (Tarray Tint 2))) :: nil)))
+  (Nglobal (Nfunction N "r_unbounded" ((Tref (Tincomplete_array (Qconst Tint))) :: nil)))
+  (Nglobal (Nfunction N "r_array" ((Tref (Qconst (Tarray Tint 2))) :: nil)))
+  (Nglobal (Nfunction N "r_second" (Tint :: (Tref (Qconst Tint)) :: nil)))
+  (Nglobal (Nfunction N "r_transformed" ((Tref (Qconst (@Tunary_xform "remove_const"%bs (Qconst Tint) Tint))) :: nil)))
+  (Nglobal (Nfunction N "r_enumeration" ((Tref (Tenum (Nglobal (Nid "Enumeration")))) :: nil)))
+  (Nglobal (Nfunction N "r_referent" ((Tref (Qconst Tint)) :: nil)))
+  (Nscoped (Nglobal (Nid "R")) (Nop_conv N (Tref Tint)))
+  (Nscoped (Nglobal (Nid "R")) (Nop N OOPlusEqual ((Tref (Qconst Tint)) :: nil)))
+  (Nscoped (Nglobal (Nid "R")) (Nop Nc OOCall ((Tref (Qconst Tint)) :: nil)))
+  (Nscoped (Nglobal (Nid "R")) (Nfunction N "method" ((Tref (Qconst Tint)) :: nil)))
+  (Nscoped (Nglobal (Nid "R")) (Nfunction N "fun" ((Tref (Qconst Tint)) :: nil)))
+  (Nglobal (Nop N OOMinus ((Tref (Tnamed (Nglobal (Nid "R")))) :: (Tref (Qconst Tint)) :: nil)))
+  (Nglobal (Nop N (OONew false) (Tulong :: (Tref (Qconst Tint)) :: nil)))
+  (Nglobal (Nop N (OODelete false) ((Tptr Tvoid) :: (Tptr (Qconst Tchar)) :: (Tref (Qconst Tint)) :: nil)))
+  (Nscoped (Nscoped (Nglobal (Nfunction N "c_lambda" ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil))) (Nanon 0)) (Nfunction N "__invoke" ((Tref Tint) :: nil)))
+  (Nglobal (Nfunction N "r_scalar" ((Tref (Qconst Tint)) :: nil)))
+  (Nglobal (Nfunction N "r_class" ((Tref (Qconst (Tnamed (Nglobal (Nid "S"))))) :: nil)))
+  (Nglobal (Nfunction N "r_reference" ((Tref (Qconst Tint)) :: nil)))
+  (Nglobal (Nfunction N "r_redeclared" ((Tref (Qconst Tint)) :: nil)))
+  (Nglobal (Nfunction N "r_result" ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil)))
+  (Ninst (Nglobal (Nfunction N "r_template" (Tint :: (Tref (Qconst Tint)) :: nil))) ((Atype Tint) :: nil))
+  (Nscoped (Nglobal (Nid "R")) (Nctor ((Tref Tint) :: nil)))
+  (Nscoped (Nglobal (Nid "Inheriting")) (Nctor ((Tref Tint) :: nil)))
+  (Nscoped (Ninst (Nglobal (Nid "Template")) ((Atype Tint) :: nil)) (Nfunction N "r_definition" ((Tref (Qconst Tint)) :: nil)))
+  (Nscoped (Nscoped (Nglobal (Nfunction N "c_lambda" ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil))) (Nanon 0)) (Nop Nc OOCall ((Tref Tint) :: nil)))
+  $ grep -E '^Dfunction [^"]*"[cnk]_' declarations.txt | sed -E 's/^[^"]*"([a-z_]+)".*(Eunsupported "[^"]*").*/\1: \2/; s/^Dfunction [^"]*"([a-z_]+)".*/\1: supported/'
+  c_scalar: Eunsupported "CallExpr"
+  c_natural: Eunsupported "CallExpr"
+  c_temporary: Eunsupported "CallExpr"
+  c_result: Eunsupported "CallExpr"
+  c_redeclared: Eunsupported "CallExpr"
+  c_template: Eunsupported "CallExpr"
+  c_in_template: Eunsupported "CallExpr"
+  c_constructor: Eunsupported "CXXConstructExpr"
+  c_inherited: Eunsupported "CXXConstructExpr"
+  c_conversion: Eunsupported "CXXMemberCallExpr"
+  c_member_operator: Eunsupported "CXXOperatorCallExpr"
+  c_call_operator: Eunsupported "CXXOperatorCallExpr"
+  c_operator: Eunsupported "CXXOperatorCallExpr"
+  c_method: Eunsupported "CXXMemberCallExpr"
+  c_static: Eunsupported "CallExpr"
+  c_lambda: Eunsupported "CXXOperatorCallExpr"
+  c_pointer: Eunsupported "CallExpr"
+  c_reference: Eunsupported "CallExpr"
+  c_pointer_typedef: Eunsupported "CallExpr"
+  c_pointer_result: Eunsupported "CallExpr"
+  c_member_pointer: Eunsupported "CXXMemberCallExpr"
+  c_placement_new: Eunsupported "CXXNewExpr"
+  c_placement_delete: Eunsupported "CXXNewExpr"
+  c_definition: Eunsupported "CallExpr"
+  n_function: Eunsupported "DeclRefExpr"
+  n_address: Eunsupported "UnaryOperator"
+  n_static: Eunsupported "MemberExpr"
+  n_member: Eunsupported "UnaryOperator"
+  k_pointer: supported
+  k_value: supported
+  k_pointer_ref: supported
+  k_natural: supported
+  k_over: supported
+  k_bound: supported
+  k_template: supported
+  k_pointer_natural: supported
+  k_callback: supported
+  k_load: supported
+  k_local: supported
 
 Every way to pack a record goes through Clang's layout, so they all give the
 same wrappers: the attribute on one field, the C++11 attribute spelling, a
