@@ -530,6 +530,25 @@ The expression is always a prvalue of class type, so it is consumed by
      >>
      (this is true at least in c++11)
    *)
+(**
+[Eextended_temp e vc owner] is a temporary, like [Ematerialize_temp e vc], that
+lives longer than its full-expression, because it is bound to a reference
+(<https://eel.is/c++draft/class.temporary#6>) or is in the initializer of a
+range-based <<for>> (<https://eel.is/c++draft/class.temporary#7>). For example,
+in <<const S &s = S{6};>> the temporary lives as long as <<s>>.
+
+The evaluation initializes the temporary where the node is, so the node can be
+anywhere in the initializer: in an operand of a conditional, or between the
+elements of an initializer list. The end of the full-expression does not
+destroy the temporary. [owner] says what does (see [temp_owner]): for
+[Automatic], the end of the scope of the variable whose initializer contains
+the node, in the reverse order of the completion of the constructions
+(<https://eel.is/c++draft/class.temporary#11>).
+
+No rule in ../logic covers this node yet, so a proof that reaches it is stuck.
+[Ematerialize_temp] is not a substitute: it destroys the temporary too early.
+*)
+| Eextended_temp (e : Expr) (vc : ValCat) (owner : temp_owner)
 | Eatomic (op : AtomicOp) (args : list Expr) (t : type)
 | Estmt (_ : Stmt) (_ : type)
 | Eva_arg (e : Expr) (t : type)
@@ -1268,7 +1287,8 @@ with is_dependentE (e : Expr) : bool :=
   | Enew p es _ t e1 e2 c => is_dependentN p.1 || is_dependentT p.2 || existsb is_dependentE es || is_dependentT t || option.existsb is_dependentE e1 || option.existsb is_dependentE e2 || option.existsb (new_cleanup.existsb is_dependentN is_dependentT) c
   | Edelete _ _ p e t => is_dependentN p || is_dependentE e || is_dependentT t
   | Eandclean e => is_dependentE e
-  | Ematerialize_temp e _ => is_dependentE e
+  | Ematerialize_temp e _
+  | Eextended_temp e _ _ => is_dependentE e
   | Eatomic _ es t => existsb is_dependentE es || is_dependentT t
   | Estmt s t => is_dependentS s || is_dependentT t
   | Eva_arg e t => is_dependentE e || is_dependentT t
@@ -1470,7 +1490,8 @@ with has_unsupportedE (e : Expr) : bool :=
   | Enew p es _ t e1 e2 c => has_unsupportedN p.1 || has_unsupportedT p.2 || existsb has_unsupportedE es || has_unsupportedT t || option.existsb has_unsupportedE e1 || option.existsb has_unsupportedE e2 || option.existsb (new_cleanup.existsb has_unsupportedN has_unsupportedT) c
   | Edelete _ _ p e t => has_unsupportedN p || has_unsupportedE e || has_unsupportedT t
   | Eandclean e => has_unsupportedE e
-  | Ematerialize_temp e _ => has_unsupportedE e
+  | Ematerialize_temp e _
+  | Eextended_temp e _ _ => has_unsupportedE e
   | Eatomic _ es t => existsb has_unsupportedE es || has_unsupportedT t
   | Estmt s t => has_unsupportedS s || has_unsupportedT t
   | Eva_arg e t => has_unsupportedE e || has_unsupportedT t

@@ -136,15 +136,16 @@ Succeed Example TEST_empty_list : True :=
         end).
 
 (** <<std::initializer_list<int> l = {1, 2, 3};>>: the backing array is
-    lifetime-extended to match <<l>>. cpp2v still emits the [Einitlist_std]
-    node; it is the scope-extruded temporary underneath that it cannot
-    represent. *)
+    lifetime-extended to match <<l>>, so it is an [Eextended_temp] under the
+    [Einitlist_std] node. *)
 Succeed Example TEST_extended_temporary : True :=
   ltac:(let b := eval vm_compute in (body "extended_temporary") in
         lazymatch b with
-        | context [ Einitlist_std (Eunsupported "MaterializeTemporaryExpr" _) _ ] =>
+        | context [ Einitlist_std
+                      (Eextended_temp (Einitlist [_;_;_] None (Tarray _ 3))
+                         Xvalue temp_owner.Automatic) _ ] =>
             exact I
-        | _ => fail 0 "no Einitlist_std over a scope-extruded backing array in" b
+        | _ => fail 0 "no Einitlist_std over a lifetime-extended backing array in" b
         end).
 
 (** ** Which of these functions BRiCk supports
@@ -162,5 +163,5 @@ Succeed Example TEST_supported :
   := ltac:(vm_compute; reflexivity).
 
 Succeed Example TEST_extended_temporary_unsupported :
-  unsupported "extended_temporary" = ["MaterializeTemporaryExpr"]
+  unsupported "extended_temporary" = ["lifetime-extended temporary"]
   := ltac:(vm_compute; reflexivity).

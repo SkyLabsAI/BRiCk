@@ -118,8 +118,9 @@ Unsupported Features
      - `BRiCk#15 <https://github.com/SkyLabsAI/BRiCk/issues/15>`_
    * - Lifetime-extended temporaries, e.g. :cpp:`const T& x = f();` or
        :cpp:`std::initializer_list<int> il = {1, 2, 3};`
-     - Unsupported syntax
-     - These require scope-extruded temporaries.
+     - No semantics
+     - ``cpp2v`` emits ``Eextended_temp``. A rule needs scope-extruded
+       temporaries.
        `BRiCk#272 <https://github.com/SkyLabsAI/BRiCk/issues/272>`_
    * - :cpp:`long double` (x87 extended precision), vector types
        (``__vector_size__``), block pointers

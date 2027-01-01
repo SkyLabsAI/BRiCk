@@ -379,7 +379,8 @@ Module decltype.
         | Enew _ _ _ aty _ _ _ => mret $ Tptr aty
         | Edelete _ _ _ _ _ => mret Tvoid
         | Eandclean e => of_expr e
-        | Ematerialize_temp e vc => of_materialize_temp e vc
+        | Ematerialize_temp e vc
+        | Eextended_temp e vc _ => of_materialize_temp e vc
         | Eatomic _ _ t => mret t
         | Estmt _ t => mret t
         | Eva_arg _ t => mret $ normalize t

@@ -450,7 +450,8 @@ Module decltype.
         | Ebf_postdec e t | Emember _ e _ _ t | Ebitfield _ e _ t =>
             is_type_dependent e || is_dependentT t
         | Eaddrof e | Eimplicit e | Eandclean e | Ebf_andclean e | Ebf_glvalue e
-        | Ematerialize_temp e _ | Emember_ignore _ _ e => is_type_dependent e
+        | Ematerialize_temp e _ | Eextended_temp e _ _ | Emember_ignore _ _ e =>
+            is_type_dependent e
         | Ebinop _ e1 e2 t | Eassign e1 e2 t | Eassign_op _ e1 e2 t
         | Ebf_assign e1 e2 t | Ebf_assign_op _ e1 e2 t | Esubscript e1 e2 t =>
             is_type_dependent e1 || is_type_dependent e2 || is_dependentT t
@@ -1460,7 +1461,8 @@ Module decltype.
             let* _ := or_dependent [e] (check et) $ if_builtin [et] $ check (decay et) in
             mret Tvoid
         | Eandclean e => of_expr e
-        | Ematerialize_temp e vc =>
+        | Ematerialize_temp e vc
+        | Eextended_temp e vc _ =>
             let* _ := guard (vc <> Prvalue) in
             of_exprtype vc <$> (of_expr e >>= requirePR)
         | Eatomic _ es t =>

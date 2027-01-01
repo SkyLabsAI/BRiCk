@@ -331,6 +331,8 @@ Proof. codec.solve_countable. Qed.
 Proof. codec.solve_countable. Qed.
 #[export] Instance SwitchBranch_countable : Countable SwitchBranch.
 Proof. codec.solve_countable. Qed.
+#[export] Instance temp_owner_countable : Countable temp_owner.
+Proof. codec.solve_countable. Qed.
 #[export] Instance literal_string_countable : Countable literal_string.t.
 Proof. codec.solve_countable. Qed.
 

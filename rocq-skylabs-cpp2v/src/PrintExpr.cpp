@@ -618,6 +618,93 @@ static void sameObject(const Expr *e,
     }
 }
 
+// Collects the uses of default member initializers whose temporaries live as
+// long as the variable that [e] initializes. [e] is the initializer, or a part
+// of it that initializes the variable, a subobject of it, or a reference in it,
+// directly or through another temporary that the variable extends
+// (<https://eel.is/c++draft/class.temporary#6>). A form that is not here only
+// costs precision: the owner is then [temp_owner.Member], which says nothing
+// about the storage duration.
+static void extendedInits(const Expr *e,
+                          llvm::SmallPtrSetImpl<const Expr *> &inits) {
+    while (e) {
+        if (auto p = dyn_cast<ParenExpr>(e))
+            e = p->getSubExpr();
+        else if (auto f = dyn_cast<FullExpr>(e))
+            e = f->getSubExpr();
+        else if (auto b = dyn_cast<CXXBindTemporaryExpr>(e))
+            e = b->getSubExpr();
+        else if (auto t = dyn_cast<SubstNonTypeTemplateParmExpr>(e))
+            e = t->getReplacement();
+        else if (auto m = dyn_cast<MaterializeTemporaryExpr>(e))
+            e = m->getSubExpr();
+        else if (auto l = dyn_cast<CXXStdInitializerListExpr>(e))
+            e = l->getSubExpr();
+        else if (auto d = dyn_cast<CXXDefaultInitExpr>(e)) {
+            if (!inits.insert(d).second)
+                return;
+            e = d->getExpr();
+        } else if (auto l = dyn_cast<InitListExpr>(e)) {
+            if (l->isSyntacticForm() && l->getSemanticForm())
+                l = l->getSemanticForm();
+            for (auto i : l->inits())
+                extendedInits(i, inits);
+            e = l->hasArrayFiller() ? l->getArrayFiller() : nullptr;
+        } else if (auto l = dyn_cast<LambdaExpr>(e)) {
+            for (auto i : l->capture_inits())
+                extendedInits(i, inits);
+            return;
+        } else if (auto c = dyn_cast<AbstractConditionalOperator>(e)) {
+            extendedInits(c->getTrueExpr(), inits);
+            e = c->getFalseExpr();
+        } else if (auto b = dyn_cast<BinaryOperator>(e)) {
+            if (b->isCommaOp())
+                e = b->getRHS();
+            else if (b->getOpcode() == BinaryOperatorKind::BO_PtrMemD)
+                e = b->getLHS();
+            else
+                return;
+        } else if (auto m = dyn_cast<MemberExpr>(e)) {
+            // A reference member names another object.
+            auto field = dyn_cast<FieldDecl>(m->getMemberDecl());
+            if (m->isArrow() || !field || field->getType()->isReferenceType())
+                return;
+            e = m->getBase();
+        } else if (auto s = dyn_cast<ArraySubscriptExpr>(e)) {
+            // A pointer does not extend what it points to.
+            auto decay = dyn_cast<ImplicitCastExpr>(s->getBase());
+            if (!decay || decay->getCastKind() != CK_ArrayToPointerDecay)
+                return;
+            e = decay->getSubExpr();
+        } else if (auto c = dyn_cast<CastExpr>(e)) {
+            // Not a conversion that reads an object or gives a pointer.
+            auto sub = c->getSubExpr();
+            if (c->isGLValue() ? !sub->isGLValue()
+                               : !(sub->isPRValue() &&
+                                   (c->getType()->isRecordType() ||
+                                    c->getType()->isArrayType())))
+                return;
+            e = sub;
+        } else
+            return;
+    }
+}
+
+ClangPrinter::InitializedVar::InitializedVar(ClangPrinter &cprint,
+                                             const VarDecl &var,
+                                             const Expr *init)
+    : cprint(cprint), var(cprint.initializedVar),
+      inits(cprint.extendedDefaultInits) {
+    cprint.initializedVar = &var;
+    cprint.extendedDefaultInits.clear();
+    extendedInits(init, cprint.extendedDefaultInits);
+}
+
+ClangPrinter::InitializedVar::~InitializedVar() {
+    cprint.initializedVar = var;
+    cprint.extendedDefaultInits = inits;
+}
+
 void ClangPrinter::placePrvalue(const Expr *e, const QualType &object) {
     auto &ctxt = getContext();
     if (!e || object.isNull() || object->isDependentType() ||
@@ -1053,7 +1140,7 @@ public:
     std::optional<StringRef> unsafeGlvalue(const Expr *expr) {
         if (expr->isTypeDependent() || expr->isValueDependent())
             return std::nullopt;
-        expr = expr->IgnoreParens();
+        expr = boundGlvalue(expr);
         if (isa<MaterializeTemporaryExpr, CompoundLiteralExpr>(expr))
             return std::nullopt;
         if (auto co = dyn_cast<AbstractConditionalOperator>(expr)) {
@@ -3443,9 +3530,8 @@ public:
     /// wrapping an [InitListExpr] of type <<const E[N]>>, so the backing array's
     /// storage is handled by the existing temporary machinery. Note that this
     /// means the lifetime-extended case, e.g.
-    /// <<std::initializer_list<int> il = {1,2,3};>>, reports the
-    /// "scope-extruded temporary" limitation from
-    /// [VisitMaterializeTemporaryExpr].
+    /// <<std::initializer_list<int> il = {1,2,3};>>, has an [Eextended_temp]
+    /// as the backing array.
     void VisitCXXStdInitializerListExpr(const CXXStdInitializerListExpr *expr) {
         print.ctor("Einitlist_std");
         cprint.printExpr(print, expr->getSubExpr(), names) << fmt::nbsp;
@@ -3856,11 +3942,36 @@ public:
         print.end_ctor();
     }
 
-    void VisitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *expr) {
-        if (expr->getExtendingDecl()) {
-            // BRiCk does not currently support scope-extruded temporaries
-            return unsupported_expr(expr, "scope-extruded temporary");
+    // The [temp_owner] of a temporary that a declaration keeps alive
+    // (https://eel.is/c++draft/class.temporary#6).
+    const char *extendedTempOwner(const MaterializeTemporaryExpr &expr) const {
+        // In a default member initializer, Clang can record the data member.
+        // [getStorageDuration] is then always automatic, also if the object is
+        // static, or if there is no variable (<<new D{}>>). Clang can also
+        // record the variable of another use of the same initializer (see
+        // [ClangPrinter::initializedVar] and
+        // [ClangPrinter::extendedDefaultInits]).
+        auto var = dyn_cast<VarDecl>(expr.getExtendingDecl());
+        if (!var || !cprint.initializedVar ||
+            var->getCanonicalDecl() !=
+                cprint.initializedVar->getCanonicalDecl())
+            return "temp_owner.Member";
+        switch (expr.getStorageDuration()) {
+        case SD_Automatic:
+            return "temp_owner.Automatic";
+        case SD_Static:
+            return "temp_owner.Static";
+        case SD_Thread:
+            return "temp_owner.Thread";
+        case SD_FullExpression:
+        case SD_Dynamic:
+            break;
         }
+        always_assert(false && "extended temporary without a storage duration");
+        return "";
+    }
+
+    void VisitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *expr) {
         // BRiCk materializes the temporary at the type of its operand, which
         // has no alignment (see [ClangPrinter::printValueQualType]), so
         // naturally aligned.
@@ -3894,9 +4005,12 @@ public:
             cprint.printDeclType(print, expr);
             print.end_ctor() << fmt::nbsp;
         }
-        print.ctor("Ematerialize_temp");
+        const auto extending = expr->getExtendingDecl();
+        print.ctor(extending ? "Eextended_temp" : "Ematerialize_temp");
         cprint.printExpr(print, expr->getSubExpr(), names) << fmt::nbsp;
         cprint.printValCat(print, expr);
+        if (extending)
+            print.output() << fmt::nbsp << extendedTempOwner(*expr);
         print.end_ctor();
         if (checked)
             print.end_ctor();
@@ -3961,6 +4075,10 @@ public:
         // Match Clang CodeGen: nested defaults retain the outer use site.
         CurrentSourceLocExprScope::SourceLocExprScopeGuard scope(
             expr, cprint.sourceLocExprScope());
+        // The variable does not extend the temporaries of this use.
+        llvm::SaveAndRestore<const VarDecl *> var(cprint.initializedVar);
+        if (!cprint.extendedDefaultInits.contains(expr))
+            cprint.initializedVar = nullptr;
         print.ctor("Edefault_init_expr");
         // The type of the member can have another alignment than that of the
         // initializer.
