@@ -24,12 +24,23 @@ SRC="$PWD/$1"
 DST="$PWD/$2"
 
 SUMMARY_CSV="$DST/perf_summary.csv"
+GC_SUMMARY_CSV="$DST/gc_summary.csv"
 
 cd "$SRC"
 
 handle_glob(){
   GLOB="$1"
   BASE="${GLOB%.glob}"
+  # Older cached globs have no GC entry. Leave its counters blank, not zero.
+  GC="$GLOB.gc.csvline"
+  if [[ -f "$GC" ]]; then
+    echo "$BASE.v,$(cat "$GC")" >> "$GC_SUMMARY_CSV"
+    # Consume the sidecar so a later base build cannot reuse job GC counts.
+    mkdir -p "$DST/$(dirname "$GC")/"
+    mv "$GC" "$DST/$BASE.gc.csvline"
+  elif [[ -f "$GLOB.perf.csvline" ]]; then
+    echo "$BASE.v,," >> "$GC_SUMMARY_CSV"
+  fi
   # Gather the performance data.
   PERF="$GLOB.perf.json"
   if [[ -f "$PERF" ]]; then
@@ -52,6 +63,7 @@ handle_glob(){
 export -f handle_glob
 export DST
 export SUMMARY_CSV
+export GC_SUMMARY_CSV
 
 if [[ -d "$DST" ]]; then
   echo "Directory $DST already exists."
@@ -60,6 +72,7 @@ fi
 
 mkdir "$DST"
 touch "$SUMMARY_CSV"
+touch "$GC_SUMMARY_CSV"
 
 find -type f -name '*.glob' \
   | xargs -I {} bash -c 'handle_glob "$@"' _ {}
@@ -69,6 +82,11 @@ echo "File,instructions,time (μs),Major heap words,Minor heap words" \
 sort "$SUMMARY_CSV" >> "$SUMMARY_CSV.sorted"
 mv "$SUMMARY_CSV.sorted" "$SUMMARY_CSV"
 sed -i 's/^\.\/\(.*\)/\1/g' "$SUMMARY_CSV"
+
+echo "File,Major collections,Minor collections" > "$GC_SUMMARY_CSV.sorted"
+sort "$GC_SUMMARY_CSV" >> "$GC_SUMMARY_CSV.sorted"
+mv "$GC_SUMMARY_CSV.sorted" "$GC_SUMMARY_CSV"
+sed -i 's/^\.\/\(.*\)/\1/g' "$GC_SUMMARY_CSV"
 
 if [[ -f "$DST/no_data.txt" ]]; then
   sed -i 's/^\.\/\(.*\)/\1/g' "$DST/no_data.txt"

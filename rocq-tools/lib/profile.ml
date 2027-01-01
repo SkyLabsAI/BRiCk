@@ -100,13 +100,37 @@ let extract_cmd : JSON.t -> JSON.t -> Data.cmd = fun b e ->
   let ic = get_instr e in
   Data.make_cmd ~line ~sbyte ~ebyte ~text ~ic ()
 
-let extract : JSON.t -> Data.t = fun json ->
+let process_events json =
   let evs = get_list (get_field json "traceEvents") in
+  match collect_dur_events evs with
+  | [] -> error "empty list of events"
+  | (full_start, full_end) :: evs ->
+      if get_string (get_field full_start "name") <> "process" then
+        error "outer duration event is not a process";
+      (full_start, full_end, evs)
+
+type gc = {
+  major_collections : int option;
+  minor_collections : int option;
+}
+
+let extract_gc json =
+  let (_, full_end, _) = process_events json in
+  let args = get_assoc (get_field full_end "args") in
+  let counter name =
+    match List.assoc_opt name args with
+    | None -> None
+    | Some value ->
+        let value = get_int value in
+        if value < 0 then error "negative GC collection count in %s" name;
+        Some value
+  in
+  {major_collections = counter "major_collect";
+   minor_collections = counter "minor_collect"}
+
+let extract : JSON.t -> Data.t = fun json ->
+  let (full_start, full_end, evs) = process_events json in
   let (ic, tm, mj, mn, evs) =
-    match collect_dur_events evs with
-    | []                            -> error "empty list of events"
-    | (full_start, full_end) :: evs ->
-    assert (get_string (get_field full_start "name") = "process");
     let args = get_field full_end "args" in
     let ic = get_instr args in
     let tm =
@@ -116,7 +140,6 @@ let extract : JSON.t -> Data.t = fun json ->
     in
     let mj = get_words (get_field args "major_words") in
     let mn = get_words (get_field args "minor_words") in
-    (* TODO: also save "minor/major_collect" *)
     (ic, tm, mj, mn, evs)
   in
   let cs =

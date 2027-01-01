@@ -58,6 +58,7 @@ Extracting all the data
   $ globfs extract err_out.glob
   $ ls *.v* *.glob*
   err_out.glob
+  err_out.glob.gc.csvline
   err_out.glob.perf.csvline
   err_out.glob.perf.json
   err_out.glob.stderr
@@ -65,26 +66,31 @@ Extracting all the data
   err_out.v
   err_out.vo
   huge.glob
+  huge.glob.gc.csvline
   huge.glob.perf.csvline
   huge.glob.perf.json
   huge.v
   huge.vo
   large.glob
+  large.glob.gc.csvline
   large.glob.perf.csvline
   large.glob.perf.json
   large.v
   large.vo
   medium.glob
+  medium.glob.gc.csvline
   medium.glob.perf.csvline
   medium.glob.perf.json
   medium.v
   medium.vo
   medium_variation.glob
+  medium_variation.glob.gc.csvline
   medium_variation.glob.perf.csvline
   medium_variation.glob.perf.json
   medium_variation.v
   medium_variation.vo
   small.glob
+  small.glob.gc.csvline
   small.glob.perf.csvline
   small.glob.perf.json
   small.v

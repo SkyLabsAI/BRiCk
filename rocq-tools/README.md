@@ -137,6 +137,30 @@ $ rocq-perf.extract-all _build/default data
 ```
 will extract all relevant data to a new folder named `data`.
 
+The folder includes a separate `gc_summary.csv` with the following columns:
+
+```text
+File,Major collections,Minor collections
+```
+
+These are the process-level `major_collect` and `minor_collect` counters from
+Rocq's profile. They count collections during processing of the file; they do
+not measure time or instructions spent in GC. Join on `File` with
+`perf_summary.csv` to investigate instruction changes alongside GC behavior.
+
+The wrapper saves the counters as a `gc.csvline` entry in each `.glob`, so
+Dune cache hits retain them. Profiles without hardware instruction counts can
+still supply GC counts. Missing counters appear as empty cells, whereas a
+measured zero appears as `0`. Old cached globs with performance summaries but
+no GC entry also produce empty cells; their discarded counters cannot be
+recovered without rebuilding. Like other cached profiling data, the counters
+describe the execution that produced the artifact, not necessarily this run.
+
+CI's `summary-reports` artifact includes `gc_summary.csv` for the job build and
+`gc_summary_ref.csv` for the reference build when a comparison is performed.
+A build using an older extractor produces neither GC summary; CI tolerates
+the absent file so comparisons against older revisions still work.
+
 To set up a performance comparison, one must produce two data folders: one for
 the reference branch, and one for the target branch. These two folders may for
 example be produced by separate CI stages, and then passed to another job that

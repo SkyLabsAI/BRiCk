@@ -120,6 +120,16 @@ let embed_perf_and_summary glob perf_file summary_file =
     with
     | Json_error(s) -> panic "Error: bad profiling data, %s." s
   in
+  (* Keep GC counters separately, including when instructions are unavailable. *)
+  let gc =
+    try Profile.extract_gc json with Profile.Error(s) ->
+      panic "Error: cannot extract the GC data, %s." s
+  in
+  let counter = function None -> "" | Some n -> string_of_int n in
+  let data = Printf.sprintf "%s,%s\n"
+    (counter gc.major_collections) (counter gc.minor_collections) in
+  let key = Globfs.Key.of_string "gc.csvline" in
+  Globfs.append_data ~glob ~key ~data;
   let perf =
     try Profile.extract json with Profile.Error(s) ->
       panic "Error: cannot extract the profiling data, %s." s
