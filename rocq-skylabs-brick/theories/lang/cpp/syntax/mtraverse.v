@@ -284,6 +284,7 @@ Module WithAlignment.
       | Econstructor n es t => Econstructor <$> traverseN n <*> traverse (T:=eta list) traverseE es <*> ET (traverseT t)
       | Einherited_constructor n args t => Einherited_constructor <$> traverseN n <*> mret args <*> ET (traverseT t)
       | Elambda n es => Elambda <$> traverseN n <*> traverse (T:=eta list) traverseE es
+      | Echoice es => Echoice <$> traverse (T:=eta list) traverseE es
 
       | Eimplicit e => Eimplicit <$> traverseE e
       | Eimplicit_init t => Eimplicit_init <$> ET (traverseT t)

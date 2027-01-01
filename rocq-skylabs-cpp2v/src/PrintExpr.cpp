@@ -1859,6 +1859,185 @@ public:
         return this_capture;
     }
 
+    // Whether [s] means the same at each place: it names no local variable,
+    // parameter or <<this>>.
+    static bool isClosed(const Stmt *s) {
+        if (!s)
+            return true;
+        if (isa<CXXThisExpr, LambdaExpr, OpaqueValueExpr, StmtExpr>(s))
+            return false;
+        if (auto ref = dyn_cast<DeclRefExpr>(s)) {
+            auto var = dyn_cast<VarDecl>(ref->getDecl());
+            if (isa<BindingDecl>(ref->getDecl()) ||
+                (var && !var->hasGlobalStorage()))
+                return false;
+        }
+        return llvm::all_of(s->children(), isClosed);
+    }
+
+    // The initializer of the constant that [expr] names, if it can be printed
+    // in another function. [nullptr] for a use that is not evaluated, such as
+    // <<sizeof(n)>> for a variable <<n>> that is not constant.
+    const Expr *uncapturedConstant(const DeclRefExpr *expr) {
+        auto var = dyn_cast<VarDecl>(expr->getDecl());
+        if (!var || expr->getType()->isDependentType())
+            return nullptr;
+        auto init = var->getAnyInitializer();
+        if (!init || init->isValueDependent() ||
+            !(var->isConstexpr() || var->isUsableInConstantExpressions(ctxt)))
+            return nullptr;
+        // For <<[=]>>, GCC captures the object that a reference names, and uses
+        // the copy in the closure. This closure has no such member
+        // (<https://github.com/SkyLabsAI/BRiCk/issues/878>).
+        if (var->getType()->isReferenceType())
+            for (const DeclContext *dc = cprint.getLambdaClass()->first; dc;
+                 dc = dc->getParent())
+                if (auto rd = dyn_cast<CXXRecordDecl>(dc);
+                    rd && rd->isLambda() &&
+                    rd->getLambdaCaptureDefault() == LCD_ByCopy)
+                    return nullptr;
+        return isClosed(init) ? init : nullptr;
+    }
+
+    // The name in <<x>> or <<x.m.n>>, where the class of each object is trivially
+    // copyable, without <<mutable>> members. Then each object that <<x>> can be
+    // has the same value in <<m.n>>.
+    static const Expr *nameOfValue(const Expr *e) {
+        e = e->IgnoreParens();
+        while (auto member = dyn_cast<MemberExpr>(e)) {
+            auto field = dyn_cast<FieldDecl>(member->getMemberDecl());
+            e = member->getBase()->IgnoreParens();
+            auto rd = e->getType()->getAsCXXRecordDecl();
+            if (!field || member->isArrow() || field->getType()->isReferenceType() ||
+                !rd || !rd->getDefinition() || !trivialCopy(*rd->getDefinition()))
+                return nullptr;
+        }
+        return isa<DeclRefExpr>(e) ? e : nullptr;
+    }
+
+    static const CXXConstructorDecl *trivialCopy(const CXXRecordDecl &rd) {
+        if (!rd.isTriviallyCopyable() || rd.hasMutableFields())
+            return nullptr;
+        for (auto ctor : rd.ctors()) {
+            unsigned quals = 0;
+            if (ctor->isCopyConstructor(quals) && (quals & Qualifiers::Const) &&
+                ctor->isTrivial() && !ctor->isDeleted() &&
+                !ctor->isIneligibleOrNotSelected())
+                return ctor;
+        }
+        return nullptr;
+    }
+
+    // The name [expr] of a captured variable, in the body of a lambda.
+    // [member] prints the member [field] of the closure.
+    //
+    // Compilers assume that a copy of a constant is the constant. So the name
+    // can be the member, another object with the same value, or (for a
+    // reference that is captured by copy) the object that the reference names.
+    // <<Echoice>> has all of them: cpp2v does not know which one a compiler
+    // uses.
+    template <typename MEMBER>
+    void printCapture(const DeclRefExpr *expr, const FieldDecl &field,
+                      MEMBER member) {
+        auto decl = expr->getDecl();
+        auto var = dyn_cast<VarDecl>(decl);
+        if (auto binding = dyn_cast<BindingDecl>(decl))
+            var = dyn_cast_or_null<VarDecl>(binding->getDecomposedDecl());
+        const auto ty = expr->getType();
+        const auto elem = ctxt.getBaseElementType(ty);
+        // The program can change the value of other variables, and a compiler
+        // does not know the value of a parameter.
+        if (!var || isa<ParmVarDecl, ImplicitParamDecl>(var) ||
+            ty->isDependentType() || !elem.isConstQualified() ||
+            elem.isVolatileQualified())
+            return member();
+        auto init = isa<BindingDecl>(decl) ? nullptr : var->getAnyInitializer();
+        if (init && init->isValueDependent())
+            return member();
+        const bool reference = var->getType()->isReferenceType();
+        auto known = [&]() {
+            return var->isConstexpr() ||
+                   var->isUsableInConstantExpressions(ctxt) ||
+                   (init && var->evaluateValue());
+        };
+        auto rd = ty->getAsCXXRecordDecl();
+        auto copy = rd && rd->getDefinition() ? trivialCopy(*rd->getDefinition())
+                                              : nullptr;
+        const bool scalar = ty->isScalarType();
+        // The object that a reference names. A compiler uses it only if it
+        // knows the object.
+        const bool referent = reference &&
+                              !field.getType()->isReferenceType() && known();
+        const bool other = !cprint.plainNames.contains(expr) &&
+                           (scalar || copy || (!reference && known()));
+        if (!referent && !other)
+            return member();
+
+        auto temporary = [&](auto value, bool cast) {
+            if (cast) {
+                print.ctor("Ecast");
+                print.ctor("Cnoop", false);
+                cprint.printDeclType(print, expr);
+                print.end_ctor() << fmt::nbsp;
+            }
+            print.ctor("Ematerialize_temp");
+            value();
+            print.output() << fmt::nbsp << "Lvalue";
+            print.end_ctor();
+            if (cast)
+                print.end_ctor();
+        };
+        auto unsupported = [&]() {
+            print.ctor("Eunsupported", false);
+            print.str("captured constant whose initializer names a local variable")
+                << fmt::nbsp;
+            cprint.printDeclType(print, expr);
+            print.end_ctor();
+        };
+
+        guard::ctor choice(print, "Echoice");
+        print.begin_list();
+        member();
+        print.cons();
+        if (referent) {
+            if (init && isClosed(init))
+                cprint.printExpr(print, init, names);
+            else
+                unsupported();
+            print.cons();
+        }
+        if (other) {
+            if (scalar)
+                temporary(
+                    [&]() {
+                        print.ctor("Ecast", false) << "Cl2r" << fmt::nbsp;
+                        member();
+                        print.end_ctor();
+                    },
+                    true);
+            else if (copy)
+                temporary(
+                    [&]() {
+                        print.ctor("Econstructor", false);
+                        cprint.printName(print, *copy) << fmt::nbsp;
+                        print.begin_list();
+                        member();
+                        print.cons();
+                        print.end_list() << fmt::nbsp;
+                        cprint.printQualType(print, ty, loc::of(expr));
+                        print.end_ctor();
+                    },
+                    false);
+            else if (init && isClosed(init))
+                temporary([&]() { cprint.printInitAt(print, init, ty, names); },
+                          !ctxt.hasSameType(init->getType(), ty));
+            else
+                unsupported();
+            print.cons();
+        }
+        print.end_list();
+    }
+
     void VisitDeclRefExpr(const DeclRefExpr *expr) {
         auto var_decl = expr->getDecl();
         if (!var_decl) {
@@ -1882,25 +2061,42 @@ public:
             auto &[lambda, cv] = maybe_lambda.value();
             if (auto capture = getCaptureField(lambda, expr->getDecl())) {
 
-                // TODO this needs to become [Emember true Ethis (??) false _]
-                print.ctor("Ecapture_var");
-                // The qualifiers on the <<operator()>> method.
-                cprint.printQualifier(print, cv.hasConst(), cv.hasVolatile())
-                    << fmt::nbsp;
-                // The name of the lambda class
-                cprint.printName(print, lambda, loc::of(lambda)) << fmt::nbsp;
-                // The name of the captured variable.
-                // >> The actual [FieldDecl] might be (is?) anonymous, so we
-                // pull the data from the
-                //    variable that is being captured
-                always_assert(0 < var_decl->getName().size());
-                // TODO NAMES: this should never be anonymous, but it
-                // technically could be
-                cprint.printCaptureVarName(print, *lambda, *var_decl)
-                    << fmt::nbsp;
-                // The type of the field
-                cprint.printQualType(print, capture->getType(),
-                                     loc::of(var_decl));
+                printCapture(expr, *capture, [&]() {
+                    // TODO this needs to become [Emember true Ethis (??) false _]
+                    print.ctor("Ecapture_var");
+                    // The qualifiers on the <<operator()>> method.
+                    cprint.printQualifier(print, cv.hasConst(), cv.hasVolatile())
+                        << fmt::nbsp;
+                    // The name of the lambda class
+                    cprint.printName(print, lambda, loc::of(lambda)) << fmt::nbsp;
+                    // The name of the captured variable.
+                    // >> The actual [FieldDecl] might be (is?) anonymous, so we
+                    // pull the data from the
+                    //    variable that is being captured
+                    always_assert(0 < var_decl->getName().size());
+                    // TODO NAMES: this should never be anonymous, but it
+                    // technically could be
+                    cprint.printCaptureVarName(print, *lambda, *var_decl)
+                        << fmt::nbsp;
+                    // The type of the field
+                    cprint.printQualType(print, capture->getType(),
+                                         loc::of(var_decl));
+                    print.end_ctor();
+                });
+            } else if (auto init = uncapturedConstant(expr)) {
+                // Clang captures no object, because the expression only uses
+                // the value: any object with this value is right. A reference
+                // is the object that it names.
+                if (expr->getDecl()->getType()->isReferenceType())
+                    return (void)cprint.printExpr(print, init, names);
+                print.ctor("Ecast");
+                print.ctor("Cnoop", false);
+                cprint.printDeclType(print, expr);
+                print.end_ctor() << fmt::nbsp;
+                print.ctor("Ematerialize_temp");
+                cprint.printInitAt(print, init, expr->getType(), names)
+                    << fmt::nbsp << "Lvalue";
+                print.end_ctor();
                 print.end_ctor();
             } else {
                 print.ctor("Eunevaluated_var");
@@ -2329,6 +2525,9 @@ public:
     }
 
     void VisitImplicitCastExpr(const ImplicitCastExpr *expr) {
+        if (expr->getCastKind() == CastKind::CK_LValueToRValue)
+            if (auto name = nameOfValue(expr->getSubExpr()))
+                cprint.plainNames.insert(name);
         // todo(gmm): this is a complete hack because there is no way that i
         // know of to get the type of a builtin. what this does is get the type
         // of the expression that contains the builtin.
@@ -4096,6 +4295,15 @@ public:
         print.ctor("Elambda");
 
         auto LambdaClass = expr->getLambdaClass();
+        auto captureInit = expr->capture_init_begin();
+        for (auto &capture : expr->captures()) {
+            if (capture.capturesVariable() && *captureInit &&
+                capture.getCaptureKind() == LCK_ByRef &&
+                !(isa<VarDecl>(capture.getCapturedVar()) &&
+                  cast<VarDecl>(capture.getCapturedVar())->isInitCapture()))
+                cprint.plainNames.insert((*captureInit)->IgnoreParenImpCasts());
+            ++captureInit;
+        }
 
         cprint.printName(print, *LambdaClass) << fmt::nbsp;
 

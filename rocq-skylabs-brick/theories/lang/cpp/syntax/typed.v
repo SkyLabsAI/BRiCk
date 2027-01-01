@@ -1461,6 +1461,13 @@ Module decltype.
             let* _ := or_dependent [e] (check et) $ if_builtin [et] $ check (decay et) in
             mret Tvoid
         | Eandclean e => of_expr e
+        | Echoice es =>
+            (* The alternatives have the same type and value category. *)
+            let* ts := traverse (T:=eta list) of_expr es in
+            let* _ := guard (ts <> nil) in
+            let t := hd Tvoid ts in
+            let* _ := traverse (T:=eta list) (require_same_type t) ts in
+            mret t
         | Ematerialize_temp e vc
         | Eextended_temp e vc _ =>
             let* _ := guard (vc <> Prvalue) in

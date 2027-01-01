@@ -287,6 +287,19 @@ Section with_cpp.
 
   (** ** Initializations by a subexpression *)
 
+  Lemma wp_init_choice : RULE (@E_rules.wp_init_choice).
+  Proof.
+    intros tu ρ ty e es p Q. revert e. induction es as [|e2 es IH] => e.
+    - rewrite big_andL_singleton wp_init_unseal.
+      iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
+      wp_tau. by iApply ("H" $! tu' with "[//] M").
+    - rewrite big_andL_cons IH wp_init_unseal.
+      iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
+      iApply mwp_choice; first done. iNext. iSplit.
+      + iDestruct "H" as "[H _]". by iApply ("H" $! tu' with "[//] M").
+      + iDestruct "H" as "[_ H]". by iApply ("H" $! tu' with "[//] M").
+  Qed.
+
   Lemma wp_init_comma : RULE (@E_rules.wp_init_comma).
   Proof.
     intros. rewrite wp_init_unseal.

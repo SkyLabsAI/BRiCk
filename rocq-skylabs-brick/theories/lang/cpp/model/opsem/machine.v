@@ -624,6 +624,10 @@ Variant dtor_item : Type :=
   (* ^^ the destruction of the base subobject of the class [c] with virtual
      bases at the offset [o]: the non-virtual part only
      ([wp_base_destructor]). Only the complete machine makes this item. *)
+| DImut (o : offset) (c : globname)
+  (* ^^ the <<const>> subobject of the class [c] at the offset [o] becomes
+     mutable: <<const>> has no effect during the destruction
+     ([class.dtor]/5). Only the complete machine makes this item. *)
 | DIend.
   (* ^^ the end of the items without the end of the object: the constructor
      of the object did not finish. Only the complete machine makes this
@@ -858,10 +862,11 @@ Inductive frame : Type :=
 | KFctor (cls : globname) (p : ptr)
   (* ^^ under the body of a constructor of the class [cls] for the object at
      [p]: all subobjects are constructed *)
-| KFparts (tu : translation_unit) (ps : list init_part) (cur : option (ptr * type))
+| KFparts (tu : translation_unit) (arr : bool) (ps : list init_part) (cur : option (ptr * type))
   (* ^^ under the initialization of the elements of an array or of an
      aggregate: [ps] are the finished parts, the last one first, and [cur]
-     is the element in initialization *)
+     is the element in initialization. [arr]: an array; else the order of the
+     unwinding has no choice ([plan_unwind]). *)
 | KFpart (tu : translation_unit) (ps : list init_part)
   (* ^^ after the destructor call for one element of [Fparts]: the other
      elements *)
@@ -948,6 +953,16 @@ Inductive frame : Type :=
 | KFtemp (ty : type) (p : ptr)
   (* ^^ after the initialization of the temporary object of type [ty] at [p]
      ([Ematerialize_temp]): its location *)
+| KFext (ty : type) (p : ptr) (owner : temp_owner)
+  (* ^^ after the initialization of the temporary object of type [ty] at [p]
+     whose lifetime a declaration extends ([Eextended_temp]): its location.
+     The destruction of the object goes to the declaration ([attach_ext]). *)
+| KFdecl_ext (tu : translation_unit) (ρ : region) (free ext : FreeTemps.t)
+  (* ^^ [KFdecl] for a declaration with lifetime-extended temporaries: [free]
+     destroys the variable, and [ext] the temporaries, the last one first
+     ([ext_free]) *)
+| KFcast_ref
+  (* ^^ under an explicit cast to a reference ([ext_early]) *)
 | KFinitlist (tu : translation_unit) (ρ : region) (ety : type) (p : ptr)
     (es : list Expr) (idx : Z) (free : FreeTemps.t)
   (* ^^ after the initialization of the element [idx]: the other elements *)
@@ -1425,16 +1440,24 @@ Section with_mem.
   Definition ctor_frames (cls : globname) (p : ptr) (K : list frame) : list frame :=
     if complete then KFctor cls p :: K else K.
 
+  (** No temporaries. *)
+  Fixpoint is_id (f : FreeTemps.t) : bool :=
+    match f with
+    | FreeTemps.id => true
+    | FreeTemps.seq f g | FreeTemps.par f g => is_id f && is_id g
+    | _ => false
+    end.
+
   (** The start of the initialization of the element [cur] of an array or of
       an aggregate. [free] are the temporaries of the finished elements: the
       first element puts them in the frame; the frame has the later ones
       ([parts_done]). *)
-  Definition parts_start (tu : translation_unit) (cur : ptr * type) (free : FreeTemps.t)
-      (K : list frame) : list frame :=
+  Definition parts_start (tu : translation_unit) (arr : bool) (cur : ptr * type)
+      (free : FreeTemps.t) (K : list frame) : list frame :=
     if complete then
       match K with
-      | KFparts tu' ps None :: K => KFparts tu' ps (Some cur) :: K
-      | _ => KFparts tu [PTfree free] (Some cur) :: K
+      | KFparts tu' arr' ps None :: K => KFparts tu' arr' ps (Some cur) :: K
+      | _ => KFparts tu arr [PTfree free] (Some cur) :: K
       end
     else K.
 
@@ -1444,7 +1467,8 @@ Section with_mem.
   Definition parts_done (free : FreeTemps.t) (K : list frame) : list frame :=
     if complete then
       match K with
-      | KFparts tu ps (Some c) :: K => KFparts tu (PTobj c.1 c.2 :: PTfree free :: ps) None :: K
+      | KFparts tu arr ps (Some c) :: K =>
+          KFparts tu arr (PTobj c.1 c.2 :: PTfree free :: ps) None :: K
       | _ => K
       end
     else K.
@@ -1501,16 +1525,17 @@ Section with_mem.
       the program does not write one: before the binding of a reference, which
       has its own check ([KFinit_ref]), and where the program only reads the
       object, for example in an operand of a conditional expression. The
-      machine does not check these. *)
+      machine does not check these. The frame [KFcast_ref] marks the cast for
+      [ext_early]. *)
   Definition align_frames (e : Expr) (K : list frame) : list frame :=
     if complete then
       match e with
       | Ecast (Cnoop (Tref t | Trv_ref t)) e' =>
           match realigned_head t , realigned_head (type_of (under_noop e')) with
-          | None , None => K
-          | _ , _ => KFthis (erase_qualifiers t) :: K
+          | None , None => KFcast_ref :: K
+          | _ , _ => KFthis (erase_qualifiers t) :: KFcast_ref :: K
           end
-      | _ => K
+      | _ => KFcast_ref :: K
       end
     else K.
 
@@ -1801,6 +1826,8 @@ Section with_mem.
          else ty_eq (type_of e) (type_of el))
     | VCl , Ematerialize_temp e' _ | VCx , Ematerialize_temp e' _ =>
         ty_eq (type_of e) (type_of e')
+    (* The step to the other alternatives compares the next two types. *)
+    | _ , Echoice (_ :: e' :: _) => ty_eq (type_of e) (type_of e')
     | _ , _ => true
     end.
 
@@ -2046,6 +2073,41 @@ Section with_mem.
     | _ => None
     end.
 
+  (** An array type with qualifiers has the same meaning as the array type
+      with these qualifiers on its elements ([basic.type.qualifier]/3): for
+      example, [Qconst (Tarray Tint 2)], which cpp2v prints for a <<constexpr>>
+      array or a <<const>> typedef of an array. [arr_norm] gives the second form.
+      Only the complete machine uses it: the incomplete machine loops on the
+      first form. *)
+  Fixpoint arr_push (cv : type_qualifiers) (ty : type) : type :=
+    match ty with
+    | Tqualified q t => arr_push (merge_tq q cv) t
+    | Tarray ety n => Tarray (arr_push cv ety) n
+    | _ => tqualified cv ty
+    end.
+  Definition arr_norm (ty : type) : type :=
+    if complete then
+      match decompose_type ty with
+      | (_, Tarray _ _) => arr_push QM ty
+      | _ => ty
+      end
+    else ty.
+  (** The type of the initializer list [aty] of an array of type [ty]. The
+      object decides if its elements are <<const>>: for example, the list of the
+      temporary in <<const A2 &a = A2{1, 2};>> has a type without <<const>>. *)
+  Definition arr_init_type (ty aty : type) : type :=
+    if complete then
+      if bool_decide (erase_qualifiers ty = erase_qualifiers aty) then arr_norm ty
+      else arr_norm aty
+    else aty.
+  Definition arr_norm_decl (d : VarDecl) : VarDecl :=
+    if complete then
+      match d with
+      | Dvar x ty init => Dvar x (arr_norm ty) init
+      | _ => d
+      end
+    else d.
+
   (** The local arrays that the machine supports: the type [Tarray ety sz]
       (without qualifiers) with [0 < sz] and scalar elements. The result is
       the type at which the machine stores the elements ([scalar_type]),
@@ -2099,12 +2161,15 @@ Section with_mem.
     mjoin ((fun b => [DIsettle b.1; DIsub (o_base σ cls b.1) (FKclass b.1)]) <$> rev st.(s_bases)).
 
   (** The classes that only the complete machine supports: [struct_fields],
-      and fields of array type or of reference type. An array field has a
-      positive length and elements of a type of [fld_ok_c]. *)
+      and fields of array type, of reference type, or of <<const>> class or
+      array type. An array field has a positive length and elements of a type of
+      [fld_ok_c]. *)
   Fixpoint fld_ok_c (ty : type) : bool :=
     match ty with
     | Tarray ety n => bool_decide (0 < n)%N && fld_ok_c ety
     | Tnamed _ | Tref _ | Trv_ref _ => true
+    | Tqualified q t =>
+        if scalar_type ty is Some _ then true else negb (q_volatile q) && fld_ok_c t
     | _ => if scalar_type ty is Some _ then true else false
     end.
 
@@ -2116,15 +2181,18 @@ Section with_mem.
 
   (** The class subobjects of an object of type [ty] at the offset [o], the
       last one first: the destructor of each one runs at the end of the
-      object that contains them. *)
-  Fixpoint dtor_subs (σ : genv) (o : offset) (ty : type) : list dtor_item :=
+      object that contains them. [c]: the subobjects are <<const>>. *)
+  Fixpoint dtor_subs_cv (σ : genv) (c : bool) (o : offset) (ty : type) : list dtor_item :=
     match ty with
-    | Tnamed c => [DIsub o (FKclass c)]
+    | Tnamed cls => (if c then [DImut o cls] else nil) ++ [DIsub o (FKclass cls)]
     | Tarray ety n =>
-        flat_map (fun i => dtor_subs σ (o ,, o_sub σ (erase_qualifiers ety) (Z.of_N i)) ety)
+        flat_map
+          (fun i => dtor_subs_cv σ c (o ,, o_sub σ (erase_qualifiers ety) (Z.of_N i)) ety)
           (rev (seqN 0 n))
+    | Tqualified q t => dtor_subs_cv σ (c || q_const q) o t
     | _ => nil
     end.
+  Definition dtor_subs (σ : genv) : offset -> type -> list dtor_item := dtor_subs_cv σ false.
 
   (** [dtor_items] for the classes of [struct_ok_c]. *)
   Definition dtor_items_c (σ : genv) (cls : globname) (st : Struct) : list dtor_item :=
@@ -2211,6 +2279,12 @@ Section with_mem.
     | _ => false
     end.
 
+  (** <<std::byte>>, also in the inline namespace <<__1>> of libc++. *)
+  Definition is_std_byte (n : globname) : bool :=
+    let std := Nglobal (Nid "std") in
+    bool_decide (n = Nscoped std (Nid "byte")) ||
+    bool_decide (n = Nscoped (Nscoped std (Nid "__1")) (Nid "byte")).
+
   (** [init_checked] for a read in an expression. The complete machine also
       checks the reads at a type with the alignment of a typedef, at an
       enumeration type and at the type of a pointer to member. The read of an
@@ -2219,7 +2293,7 @@ Section with_mem.
     if complete then
       let ty := unrealign_head ty in
       match drop_qualifiers ty with
-      | Tenum n => bool_decide (n <> Nscoped (Nglobal (Nid "std")) (Nid "byte"))
+      | Tenum n => negb (is_std_byte n)
       | Tmember_pointer _ _ => true
       | _ => init_checked ty
       end
@@ -3055,6 +3129,161 @@ Section with_mem.
         end
     end.
 
+  (** *** Temporaries whose lifetime a declaration extends
+
+      [Eextended_temp e vc owner] makes a temporary object as
+      [Ematerialize_temp e vc] does. The end of the full-expression does not
+      destroy it ([class.temporary]/6): the temporary lives as long as the
+      variable of the declaration whose initializer contains the expression.
+
+      GCC destroys some of these temporaries at a different time
+      (<https://github.com/SkyLabsAI/BRiCk/issues/875>). Where the tests show
+      that, the machine has a choice between the two times ([ext_early],
+      [ext_free]). *)
+
+  (** The frames that are not in the initializer of a declaration: the
+      search for the declaration of a temporary stops there. *)
+  Definition ext_boundary (fr : frame) : bool :=
+    match fr with
+    | KFexpr _ | KFif _ _ _ _ _ | KFseq _ _ _ | KFdecl_block _ _ | KFscope _ _
+    | KFloop _ _ _ | KFreturn _ _ | KFdo _ _ _ | KFfor _ _ _ | KFswitch _ _ _ _
+    | KFcall _ _ | KFcallee _ _
+    | KFtry _ _ _ _ | KFcatch _ _ | KFhandler _ _ _ _ => true
+    | _ => false
+    end.
+
+  (** The destruction of a variable ([free]) and of the temporaries of its
+      declaration ([ext]). C++ destroys the variable first
+      ([class.temporary]/8). If the variable is an object, GCC destroys the
+      temporaries first: both orders are possible. *)
+  Definition ext_free (free ext : FreeTemps.t) : FreeTemps.t :=
+    match free with
+    | FreeTemps.delete _ qty _ =>
+        if ref_type qty is Some _ then FreeTemps.seq free ext else FreeTemps.par free ext
+    | _ => FreeTemps.seq free ext
+    end.
+
+  (** The frames [K] with the destruction [f] of a lifetime-extended
+      temporary in the frame of the declaration whose initializer runs
+      ([KFdecl]). The temporaries are destroyed in the reverse order of the end
+      of their construction ([class.temporary]/8).
+
+      The filler of an array runs one time for each element, under a
+      [KFinit_clean]. C++ destroys the temporaries of a default argument there
+      before the next element ([class.temporary]/5), and the compilers do not
+      agree on an extended temporary: the machine does not model it. *)
+  Fixpoint attach_ext (f : FreeTemps.t) (K : list frame) : option (list frame) :=
+    match K with
+    | nil => None
+    | KFinit_clean _ :: (KFinitlist _ _ _ _ _ _ _ | KFeach _ _ _ _) :: _ => None
+    | KFdecl tu ρ free :: K' => Some (KFdecl_ext tu ρ free f :: K')
+    | KFdecl_ext tu ρ free ext :: K' => Some (KFdecl_ext tu ρ free (f >*> ext) :: K')
+    | fr :: K' => if ext_boundary fr then None else cons fr <$> attach_ext f K'
+    end.
+
+  (** The place of a lifetime-extended temporary of type [ty] at [p] among the
+      usual temporaries. The machine uses [FreeTemps.release] for it, which it
+      makes for nothing else. At the end of a full-expression, it has no
+      effect. In the unwinding of the initializer, the temporary is destroyed
+      there ([plan_free], [ext_unwind]): it is younger than the
+      temporaries that come after it in the list. *)
+  Definition ext_mark (ty : type) (p : ptr) : FreeTemps.t := FreeTemps.release ty p 1%Qp.
+
+  (** The temporaries that have a mark in the temporaries [f], or in the frames
+      [gs] that destroy the remaining ones of a full-expression. *)
+  Fixpoint ext_marks (f : FreeTemps.t) : list ptr :=
+    match f with
+    | FreeTemps.release _ p _ => [p]
+    | FreeTemps.seq f g | FreeTemps.par f g => ext_marks f ++ ext_marks g
+    | _ => nil
+    end.
+  Definition frames_marks (gs : list frame) : list ptr :=
+    flat_map (fun fr => match fr with
+                        | KFthen (Ffree _ f) | KFaddfree f => ext_marks f
+                        | _ => nil
+                        end) gs.
+
+  (** The destructions in [ext] of the temporaries in [qs] ([b = true]) or of
+      the other ones. *)
+  Fixpoint ext_filter (b : bool) (qs : list ptr) (ext : FreeTemps.t) : FreeTemps.t :=
+    match ext with
+    | FreeTemps.seq f g => FreeTemps.seq (ext_filter b qs f) (ext_filter b qs g)
+    | FreeTemps.delete _ _ p =>
+        if Bool.eqb b (bool_decide (p ∈ qs)) then ext else FreeTemps.id
+    | _ => ext
+    end.
+
+  (** The destructions [ext] without that of the temporary at [q], if it is
+      there. *)
+  Fixpoint ext_remove (q : ptr) (ext : FreeTemps.t) : option FreeTemps.t :=
+    match ext with
+    | FreeTemps.delete _ _ p => if bool_decide (p = q) then Some FreeTemps.id else None
+    | FreeTemps.seq f ext =>
+        match ext_remove q f with
+        | Some _ => Some ext
+        | None => FreeTemps.seq f <$> ext_remove q ext
+        end
+    | _ => None
+    end.
+
+  (** If [K] are the frames of the unwinding of an initializer and its
+      declaration has the lifetime-extended temporary at [q]: [K] without it.
+      [u]: the frame [KFunwind] is above [K]. *)
+  Fixpoint ext_unwind (u : bool) (q : ptr) (K : list frame) : option (list frame) :=
+    match K with
+    | nil => None
+    | KFdecl_ext tu ρ free ext :: K' =>
+        if u then (fun ext => KFdecl_ext tu ρ free ext :: K') <$> ext_remove q ext else None
+    | (KFunwind _ _ _ _ _ as fr) :: K' => cons fr <$> ext_unwind true q K'
+    | fr :: K' => if ext_boundary fr then None else cons fr <$> ext_unwind u q K'
+    end.
+
+  (** If GCC can destroy the temporary under the frames [K] at the end of the
+      full-expression:
+      - the expression is in a comma expression or in a branch of a
+        conditional expression that initializes an object ([KFinit_addfree]);
+      - an explicit cast to a reference applies to it ([KFcast_ref]), and
+        between the cast and the reference that the declaration binds there is
+        an operation, for example a member access. [cast]: such a cast is
+        above [K]. *)
+  Fixpoint ext_early (cast : bool) (K : list frame) : bool :=
+    match K with
+    | nil | (KFdecl _ _ _ | KFdecl_ext _ _ _ _ | KFstatic _ _) :: _ => false
+    | KFinit_addfree _ :: _ => true
+    | KFcast_ref :: K => ext_early true K
+    | KFinit_ref _ _ :: K => ext_early false K
+    | (KFclean _ | KFthis _ | KFaddfree _) :: K => ext_early cast K
+    | fr :: K => negb (ext_boundary fr) && (cast || ext_early cast K)
+    end.
+
+  (** [plan_temp] with the frame [KFext]. The machine does not model a
+      temporary that belongs to a data member ([temp_owner.Member]): the
+      compilers destroy it at different times. *)
+  Definition plan_ext_temp (tu : translation_unit) (ρ : region) (e : Expr)
+      (owner : temp_owner) (K : list frame) : action :=
+    let qty := arr_norm (type_of e) in
+    match owner with
+    | temp_owner.Member => Agap
+    | _ =>
+        match scalar_type qty with
+        | Some (ty, _) =>
+            Aalloc ty (fun p =>
+              (Finitialize tu ρ qty p e, KFext qty p owner :: K))
+        | None =>
+            match decompose_type qty with
+            | (_, Tnamed cls) =>
+                Aalloc_obj (Tnamed cls) (fun p =>
+                  (Finitialize tu ρ qty p e, KFext qty p owner :: K))
+            | (_, Tarray ety sz) =>
+                if bool_decide (0 < sz)%N then
+                  Aalloc_array (erase_qualifiers ety) sz (fun p =>
+                    (Finitialize tu ρ qty p e, KFext qty p owner :: K))
+                else Agap
+            | _ => Agap
+            end
+        end
+    end.
+
   (** A throw-expression ([expr.throw]): the exception object, its
       initialization, then the unwinding ([KFthrow]). The machine does not
       elide the copy of a local variable. *)
@@ -3085,7 +3314,8 @@ Section with_mem.
     match K with
     | nil => None
     | KFret (Renv _ _) :: KFcatch _ _ :: KFhandler tu ty p _ :: _
-    | KFret (Rtemps _) :: KFdecl _ _ _ :: KFcatch _ _ :: KFhandler tu ty p _ :: _ =>
+    | KFret (Rtemps _) :: (KFdecl _ _ _ | KFdecl_ext _ _ _ _) :: KFcatch _ _ ::
+        KFhandler tu ty p _ :: _ =>
         Some (tu, ty, p)
     | KFcatch _ _ :: KFhandler _ _ _ _ :: K => handled_exn K
     | KFhandler tu ty p _ :: _ => Some (tu, ty, p)
@@ -3543,6 +3773,34 @@ Section with_mem.
       | _ , _ => (Fgap, K)
       end.
 
+    (** A delete-expression for a null pointer of type [Tptr t]: it is
+        unspecified if it calls the deallocation function ([expr.delete]/6).
+        Clang does so with <<-Oz>> for one object, but not for a class with a
+        virtual destructor or a destroying operator delete. GCC does not.
+        The result is the call, where the machine can also do it. *)
+    Definition null_dealloc (global : bool) (fn : obj_name) (t : type)
+        (r : res) (K : list frame) : option cfg :=
+      let tu := genv_tu σ in
+      let virt :=
+        match drop_qualifiers t with
+        | Tnamed cls =>
+            match tu.(types) !! cls with
+            | Some (Gstruct st) => has_virtual_dtor st
+            | Some (Gvstruct vs) => has_virtual_dtor vs.(vs_struct)
+            | _ => false
+            end
+        | _ => false
+        end in
+      if virt then None else
+      match delete_operator.delete_for tu global fn t , size_of σ t with
+      | Some op , Some sz =>
+          match op.2.(delete_operator.destroying) , tu.(symbols) !! op.1 with
+          | None , Some (Ofunction _) => Some (Fdealloc op t sz nullptr r, K)
+          | _ , _ => None
+          end
+      | _ , _ => None
+      end.
+
     (** [delete_cfg] for the array of [n] elements of type [ety] at [p]. The
         elements are destroyed, the last one first. The machine does not
         model a deallocation function with a size parameter if the storage
@@ -3784,6 +4042,10 @@ Section with_mem.
           then Atau (Feval VCo tu ρ (Ecast Cl2r (Evar (localname.opaque n) t)), K)
           else Agap
       | Eimplicit e => Atau (Feval VCo tu ρ e, K)
+      (* [wp_operand_choice] *)
+      | Echoice nil => Agap
+      | Echoice (e :: nil) => Atau (Feval VCo tu ρ e, K)
+      | Echoice (e :: es) => Achoice (Feval VCo tu ρ e, K) (Feval VCo tu ρ (Echoice es), K)
       | Eandclean e => Atau (Feval VCo tu ρ e, KFclean tu :: K)
       | Ecast (Cnoop _) e => Atau (Feval VCo tu ρ e, K)
       | Efloat f v => Atau (Fret (Rval (Vfloat f v) 1), K)
@@ -4113,6 +4375,10 @@ Section with_mem.
       | Eif2 n common tst th el _ =>
           plan_cond2_common tu ρ common (KFcond2 VCl tu ρ n tst th el) K
       | Eimplicit e => Atau (Feval VCl tu ρ e, K)
+      (* [wp_lval_choice] *)
+      | Echoice nil => Agap
+      | Echoice (e :: nil) => Atau (Feval VCl tu ρ e, K)
+      | Echoice (e :: es) => Achoice (Feval VCl tu ρ e, K) (Feval VCl tu ρ (Echoice es), K)
       | Eandclean e => Atau (Feval VCl tu ρ e, KFclean tu :: K)
       | Eglobal x ty =>
           let p := _global (resolve:=σ) x in
@@ -4173,6 +4439,8 @@ Section with_mem.
       (* The complete machine: exceptions. *)
       | Ethrow ty _ init => Adiff (plan_throw tu ρ ty init K)
       | Erethrow => Adiff (plan_rethrow K)
+      (* The complete machine: a lifetime-extended temporary. *)
+      | Eextended_temp e Lvalue owner => Adiff (plan_ext_temp tu ρ e owner K)
       (* This follows [wp_lval_explicit_cast]. *)
       | Eexplicit_cast _ _ e => Atau (Feval VCl tu ρ e, align_frames e K)
       (* This follows [wp_lval_opaque_ref]. *)
@@ -4200,6 +4468,10 @@ Section with_mem.
       | Eif2 n common tst th el _ =>
           plan_cond2_common tu ρ common (KFcond2 VCx tu ρ n tst th el) K
       | Eimplicit e => Atau (Feval VCx tu ρ e, K)
+      (* [wp_xval_choice] *)
+      | Echoice nil => Agap
+      | Echoice (e :: nil) => Atau (Feval VCx tu ρ e, K)
+      | Echoice (e :: es) => Achoice (Feval VCx tu ρ e, K) (Feval VCx tu ρ (Echoice es), K)
       | Eandclean e => Atau (Feval VCx tu ρ e, KFclean tu :: K)
       | Ecast (Cnoop (Trv_ref _)) e =>
           match glval_cat e with
@@ -4236,6 +4508,8 @@ Section with_mem.
       (* The complete machine: exceptions. *)
       | Ethrow ty _ init => Adiff (plan_throw tu ρ ty init K)
       | Erethrow => Adiff (plan_rethrow K)
+      (* The complete machine: a lifetime-extended temporary. *)
+      | Eextended_temp e Xvalue owner => Adiff (plan_ext_temp tu ρ e owner K)
       (* This follows [wp_xval_explicit_cast]. *)
       | Eexplicit_cast _ _ e => Atau (Feval VCx tu ρ e, align_frames e K)
       (* This follows [wp_xval_opaque_ref]. *)
@@ -4494,7 +4768,7 @@ Section with_mem.
         (e : Expr) (K : list frame) : action :=
       match e with
       | Einitlist es fill aty =>
-          match array_elem aty with
+          match array_elem (arr_init_type ty aty) with
           | Some ety =>
               match erase_qualifiers ty with
               | Tarray ety0 sz =>
@@ -4595,7 +4869,7 @@ Section with_mem.
              BRiCk does not give [has_type] for the null pointer at each
              pointer type. The complete machine has the same steps as for the
              other scalar types. *)
-          match array_elem aty with
+          match array_elem (arr_init_type ty aty) with
           | Some ety =>
               match erase_qualifiers ty with
               | Tarray ety0 sz =>
@@ -4720,7 +4994,7 @@ Section with_mem.
       | Erethrow => Adiff (plan_rethrow K)
       | Earrayloop_init oname src level _ init aty =>
           Adiff
-            (match erase_qualifiers ty , array_elem aty , glval_cat src with
+            (match erase_qualifiers ty , array_elem (arr_init_type ty aty) , glval_cat src with
              | Tarray _ sz , Some ety , Some vc =>
                  Atau (Feval vc tu ρ src, KFarrloop_src tu ρ oname level ety p sz init :: K)
              | _ , _ , _ => Agap
@@ -4756,6 +5030,10 @@ Section with_mem.
              end)
       (* This follows [wp_init_clean]. *)
       | Eandclean e => Atau (Finit tu ρ ty p e, KFinit_clean tu :: K)
+      (* [wp_init_choice] *)
+      | Echoice nil => Agap
+      | Echoice (e :: nil) => Atau (Finit tu ρ ty p e, K)
+      | Echoice (e :: es) => Achoice (Finit tu ρ ty p e, K) (Finit tu ρ ty p (Echoice es), K)
       (* This follows [wp_init_member_call] and [wp_init_operator_call]: as
          for [Ecall] ([Acheck_obj]), then [plan_imcall]. *)
       | Emember_call _ _ _ _ | Eoperator_call _ _ _ =>
@@ -4804,8 +5082,16 @@ Section with_mem.
           Adiff (Atau (Finit tu ρ ty p e, K))
       (* The complete machine: [wp_init_cast_noop]. The cast changes only the
          qualifiers of the type of the initializer; the constness of the
-         object is that of [ty]. *)
-      | Ecast (Cnoop _) e => Adiff (Atau (Finit tu ρ ty p e, K))
+         object is that of [ty]. A cast to a [Trealigned] type states that
+         the object has a lower alignment than its type. The storage at [p]
+         has the alignment of its type: the machine does not model such an
+         object. *)
+      | Ecast (Cnoop t) e =>
+          Adiff
+            (match drop_qualifiers t with
+             | Trealigned _ _ => Agap
+             | _ => Atau (Finit tu ρ ty p e, K)
+             end)
       | Elambda cls es =>
           Adiff (Atau (Finit tu ρ ty p (Einitlist es None (Tnamed cls)), K))
       (* The complete machine: [wp_init_string]. The array holds the code
@@ -4951,7 +5237,7 @@ Section with_mem.
       | e :: es =>
           Atau (Finitialize tu ρ ety (p .[ erase_qualifiers ety ! idx ]) e,
                 KFinitlist tu ρ ety p es idx free ::
-                  parts_start tu (p .[ erase_qualifiers ety ! idx ], ety) free K)
+                  parts_start tu true (p .[ erase_qualifiers ety ! idx ], ety) free K)
       end.
 
     Definition plan_fill (ty : type) (c : bool) (p : ptr) (v : val) (ixs : list N)
@@ -5008,7 +5294,7 @@ Section with_mem.
           match scalar_type qty with
           | Some (ty, _) => Afree ty p (Fret Rdone, K)
           | None =>
-              match qty with
+              match arr_norm qty with
               | Tarray ety sz =>
                   if scalar_type ety is Some _ then Atau (Ffree tu (arr_frees ety sz p), K)
                   else
@@ -5028,7 +5314,15 @@ Section with_mem.
           Adiff
             (Ava (VAfree p) (fun _ =>
                (Ffree tu (FreeTemps.seqs_rev ((fun '(t, q) => FreeTemps.delete None t q) <$> va)), K)))
-      | FreeTemps.release _ _ _ => Agap
+      (* The complete machine: the place of a lifetime-extended temporary
+         ([ext_mark]). Clang and GCC do not destroy some of these temporaries
+         in the unwinding: the second choice. *)
+      | FreeTemps.release ty p _ =>
+          Adiff
+            (match ext_unwind false p K with
+             | Some K' => Achoice (Ffree tu (FreeTemps.delete None ty p), K') (Fret Rdone, K')
+             | None => Atau (Fret Rdone, K)
+             end)
       end.
 
     (** This follows [wp_decl_var] for a reference ([ref_type]). A reference
@@ -5695,6 +5989,25 @@ Section with_mem.
                             c' = (Fret (Rval (Vptr p') free), KFinit_store (Tref ty) false p :: K))
       | KFtemp ty p , Rtemps free =>
           Atau (Fret (Rloc p (FreeTemps.delete None ty p >*> free)), K)
+      (* A lifetime-extended temporary. An automatic one is destroyed with
+         the variable of its declaration; the machine has no step if the
+         expression is not in the initializer of a declaration. One with
+         static or thread storage duration is not destroyed: the machine
+         does not model the end of the program or of a thread. *)
+      | KFext ty p owner , Rtemps free =>
+          let or_early c :=
+            if ext_early false K
+            then Achoice c (Fret (Rloc p (FreeTemps.delete None ty p >*> free)), K)
+            else Atau c in
+          match owner with
+          | temp_owner.Automatic =>
+              match attach_ext (FreeTemps.delete None ty p) K with
+              | Some K' => or_early (Fret (Rloc p (ext_mark ty p >*> free)), K')
+              | None => Agap
+              end
+          | temp_owner.Static | temp_owner.Thread => or_early (Fret (Rloc p free), K)
+          | temp_owner.Member => Agap
+          end
       | KFinitlist tu ρ ety p es idx free , Rtemps free' =>
           Atau (Finitlist tu ρ ety p es (Z.succ idx) (free' >*> free), parts_done free' K)
       | KFincdec tu o sty t ity pre , Rloc p free =>
@@ -5749,6 +6062,8 @@ Section with_mem.
           Atau (Fdecls tu ρ ds (free >*> acc), K)
       | KFdecl tu ρ free , Rtemps frees =>
           Atau (Ffree tu frees, KFret (Renv ρ free) :: K)
+      | KFdecl_ext tu ρ free ext , Rtemps frees =>
+          Atau (Ffree tu frees, KFret (Renv ρ (ext_free free ext)) :: K)
       | KFdecl_block tu ss , Renv ρ free =>
           Atau (Fblock tu ρ ss, KFscope tu free :: K)
       | KFscope tu free , Rstmt rt =>
@@ -5891,7 +6206,8 @@ Section with_mem.
           end
       | KFdtor_ret ty p , Robj r => Afree_obj ty p (Fret Rdone, KFfree_ret Tvoid r Rdone :: K)
       | KFdmember cls p flds , Robj r => Afree Tvoid r (Fdmembers cls p flds, K)
-      (* A delete-expression ([wp_delete_obj]): a null pointer has no effect.
+      (* A delete-expression ([wp_delete_obj]): a null pointer has no effect,
+         or only the deallocation function runs ([null_dealloc]).
          Else the deletion of the object ([delete_cfg]). For
          a class with a virtual destructor, the object is the most-derived
          object, which the machine reads from the memory, as for a virtual
@@ -5899,7 +6215,12 @@ Section with_mem.
          step). *)
       | KFdelete tu global fn ty , Rval (Vptr p) free =>
           let done := Rval Vundef free in
-          if bool_decide (p = nullptr) then Atau (Fret done, K) else
+          if bool_decide (p = nullptr) then
+            match null_dealloc global fn ty done K with
+            | Some c => Achoice (Fret done, K) c
+            | None => Atau (Fret done, K)
+            end
+          else
           let destroy (t : type) (q : ptr) : cfg := delete_cfg tu global fn t q done K in
           match drop_qualifiers ty with
           | Tnamed cls =>
@@ -6077,7 +6398,7 @@ Section with_mem.
               Atau (Ffree tu (exn_release ty p K), KFcallee Tvoid Normal :: K)
           | _ , _ => Atau (Ffree tu (exn_release ty p K), KFret (Rstmt rt) :: K)
           end
-      | (KFtry _ _ _ _ | KFnoexcept | KFctor _ _ | KFparts _ _ _ | KFnew_guard _ _ _ _
+      | (KFcast_ref | KFtry _ _ _ _ | KFnoexcept | KFctor _ _ | KFparts _ _ _ _ | KFnew_guard _ _ _ _
          | KFno_unwind) , r => Atau (Fret r, K)
       (* A result of the wrong kind for the frame: no step. *)
       | _ , _ => Astuck
@@ -6252,7 +6573,7 @@ Section with_mem.
       match items with
       | nil => Atau (Fret (Rtemps free), K)
       | (p, ty, e) :: items =>
-          Atau (Finitialize tu ρ ty p e, KFeach tu ρ items free :: parts_start tu (p, ty) free K)
+          Atau (Finitialize tu ρ ty p e, KFeach tu ρ items free :: parts_start tu false (p, ty) free K)
       end.
 
     (** The items [flds] of the end of the object of class [cls] at [p]
@@ -6283,6 +6604,9 @@ Section with_mem.
           end
       | DIvsub o c :: flds =>
           Atau (Fvdestroy (genv_tu σ) c (p ,, o) false, KFthen (Fdmembers cls p flds) :: K)
+      | DImut o c :: flds =>
+          Atau (Fconst (cQp.const 1) (cQp.mut 1) (p ,, o) (Tnamed c),
+                KFthen (Fdmembers cls p flds) :: K)
       | DIend :: _ => Atau (Fret Rdone, K)
       end.
 
@@ -6940,7 +7264,8 @@ Section with_mem.
                                end) hs
           then false else unwind_ends ty p false K
       | KFret (Rtemps _ | Renv _ _) :: K => unwind_ends ty p true K
-      | (KFinit_clean _ | KFinit_const _ _ | KFinit_addfree _ | KFdecl _ _ _) :: K =>
+      | (KFinit_clean _ | KFinit_const _ _ | KFinit_addfree _ | KFdecl _ _ _
+         | KFdecl_ext _ _ _ _) :: K =>
           unwind_ends ty p init K
       | _ :: K => unwind_ends ty p false K
       end.
@@ -7087,10 +7412,24 @@ Section with_mem.
         Some (Atau (c, KFunwind tu ty p false FreeTemps.id :: gs' ++ K')) in
       match K with
       | ((KFtemp _ _ | KFargcls _ _ | KFthrow _ _ _ | KFdecl _ _ _ | KFreturn _ _
-        | KFstatic _ _) as fr) :: K =>
+        | KFstatic _ _ | KFext _ _ _) as fr) :: K =>
           Some (Atau (Funwind tu ty p true FreeTemps.id, fr :: gs' ++ active_handler K))
-      | KFparts tu' ps (Some c) :: K =>
-          undo (Fparts tu' [PTobj c.1 c.2]) (KFparts tu' ps None :: K)
+      (* The variable is destroyed, then the lifetime-extended temporaries
+         without a mark in the frames [gs']: they are younger than the
+         temporaries there. The others are destroyed at their marks. Or all
+         lifetime-extended temporaries are destroyed first (GCC). *)
+      | (KFdecl_ext tu' ρ f' ext as fr) :: K =>
+          let u := Funwind tu ty p true FreeTemps.id in
+          let c := (u, fr :: gs' ++ active_handler K) in
+          Some match frames_marks gs' with
+               | nil => Atau c
+               | qs =>
+                   Achoice (u, KFdecl_ext tu' ρ f' (ext_filter false qs ext) :: gs' ++
+                                 KFdecl_ext tu' ρ FreeTemps.id (ext_filter true qs ext) ::
+                                 active_handler K) c
+               end
+      | KFparts tu' arr ps (Some c) :: K =>
+          undo (Fparts tu' [PTobj c.1 c.2]) (KFparts tu' arr ps None :: K)
       | (KFinits _ _ cls q its :: _) as K =>
           match ctor_undo_last cls (length its) with
           | Some its => undo (Fdmembers cls q its) K
@@ -7119,8 +7458,8 @@ Section with_mem.
       | KFthen (Finits tu' ρ cls q its) :: K =>
           complete_obj tu ty p gs FreeTemps.id (KFinits tu' ρ cls q its :: K)
       (* The copy of an array: the element that is complete ([parts_done]). *)
-      | KFthen (Farrloop _ _ _ _ _ _ _ _) :: KFparts tu' (PTobj q t :: ps) None :: K =>
-          complete_obj tu ty p gs FreeTemps.id (KFparts tu' ps (Some (q, t)) :: K)
+      | KFthen (Farrloop _ _ _ _ _ _ _ _) :: KFparts tu' arr (PTobj q t :: ps) None :: K =>
+          complete_obj tu ty p gs FreeTemps.id (KFparts tu' arr ps (Some (q, t)) :: K)
       | _ => None
       end.
 
@@ -7154,6 +7493,8 @@ Section with_mem.
       let abandon_var tu f g : action :=
         match f with
         | FreeTemps.delete _ _ q => Aabandon q (Funwind tu ty p false g, K)
+        (* The variable is destroyed already ([complete_obj]). *)
+        | FreeTemps.id => next_in tu g
         | _ => Agap
         end in
       let undo cls q r done : action :=
@@ -7178,7 +7519,7 @@ Section with_mem.
       | KFva_start _ | KFva_arg _ _ | KFstmt_expr
       | KFcallee _ _ | KFmutables _ | KFfunptr | KFthis _ | KFnew _ _ _ _ | KFdelete _ _ _ _ | KFdelete_arr _ _ _ _
       | KFnew_bound _ _ _ _ _ _ _ _ | KFbindings _ _ _ | KFptr2int _ _ | KFvbcast _ _ _ _
-      | KFarrloop_src _ _ _ _ _ _ _ _ => next FreeTemps.id
+      | KFarrloop_src _ _ _ _ _ _ _ _ | KFcast_ref => next FreeTemps.id
       (* The current initialization stays complete. *)
       | KFinit_clean _ | KFinit_const _ _ => pass
       | KFinit_addfree f => Atau (Funwind tu ty p done f, K)
@@ -7231,12 +7572,14 @@ Section with_mem.
           end
       (* objects in initialization *)
       | KFargobj q => abandon q FreeTemps.id
-      | KFtemp t q | KFargcls t q =>
+      | KFtemp t q | KFargcls t q | KFext t q _ =>
           if done then next (FreeTemps.delete None t q) else abandon q FreeTemps.id
       | KFthrow tu t q =>
           if done then next_in tu (FreeTemps.delete None t q)
           else Aabandon q (Funwind tu ty p false FreeTemps.id, K)
       | KFdecl tu _ f => if done then next_in tu f else abandon_var tu f FreeTemps.id
+      | KFdecl_ext tu _ f ext =>
+          if done then next_in tu (ext_free f ext) else abandon_var tu f ext
       | KFreturn _ q =>
           (* The storage of the result object is that of the caller. A handler
              of this function can initialize it again. *)
@@ -7271,11 +7614,27 @@ Section with_mem.
       (* subobjects *)
       (* The temporaries are in the frame [KFparts]. *)
       | KFeach _ _ _ _ | KFinitlist _ _ _ _ _ _ _ | KFarrloop _ _ _ _ _ _ _ _ => pass
-      | KFparts tu ps cur =>
-          run_in tu (Fparts tu (match done , cur with
-                                | true , Some c => PTobj c.1 c.2 :: ps
-                                | _ , _ => ps
-                                end)) FreeTemps.id
+      (* C++ destroys the parts in the reverse order of their construction.
+         For an array, Clang and GCC destroy the temporaries of the elements
+         before the elements that are complete
+         (<https://github.com/SkyLabsAI/BRiCk/issues/780>,
+         <https://github.com/SkyLabsAI/BRiCk/issues/781>). *)
+      | KFparts tu arr ps cur =>
+          let ps := match done , cur with
+                    | true , Some c => PTobj c.1 c.2 :: ps
+                    | _ , _ => ps
+                    end in
+          let is_free pt := match pt with PTfree _ => true | _ => false end in
+          let has_temp := existsb (fun pt => match pt with
+                                             | PTfree f => negb (is_id f)
+                                             | _ => false
+                                             end) ps in
+          let K' := KFunwind tu ty p false FreeTemps.id :: K in
+          if arr && has_temp then
+            Achoice (Fparts tu ps, K')
+                    (Fparts tu (List.filter is_free ps ++
+                                List.filter (fun pt => negb (is_free pt)) ps), K')
+          else Atau (Fparts tu ps, K')
       | KFinits _ _ cls q its => undo cls q (length its) done
       | KFctor cls q => undo cls q O true
       (* functions *)
@@ -7320,7 +7679,7 @@ Section with_mem.
           else Agap
       | Fdiscard tu ρ e => plan_discard tu ρ e K
       | Fbf tu ρ e => plan_bf σ tu ρ e K
-      | Finitialize tu ρ qty p e => plan_initialize tu ρ qty p e K
+      | Finitialize tu ρ qty p e => plan_initialize tu ρ (arr_norm qty) p e K
       | Finit tu ρ ty p e => plan_init tu ρ ty p e K
       | Finitlist tu ρ ety p es idx free => plan_initlist tu ρ ety p es idx free K
       | Ffill ty c p v ixs => plan_fill ty c p v ixs K
@@ -7332,7 +7691,7 @@ Section with_mem.
           | nil => Atau (Fret (Renv ρ acc), K)
           | d :: ds => Atau (Fdecl tu ρ d, KFdecls tu ds acc :: K)
           end
-      | Fdecl tu ρ d => plan_decl tu ρ d K
+      | Fdecl tu ρ d => plan_decl tu ρ (arr_norm_decl d) K
       | Ffree tu free => plan_free tu free K
       | Fapply2 o r1 r2 free => plan_apply2 o r1 r2 free K
       | Fcall ft fp args => plan_call ft fp args K
@@ -7468,7 +7827,7 @@ Section with_mem.
               Astore ity false idxp (Vint (Z.of_N i))
                 (Finitialize tu ρ ety (trg .[ erase_qualifiers ety ! Z.of_N i ]) init,
                  KFarrloop tu ρ ety trg init idxp ixs free ::
-                   parts_start tu (trg .[ erase_qualifiers ety ! Z.of_N i ], ety) free K)
+                   parts_start tu true (trg .[ erase_qualifiers ety ! Z.of_N i ], ety) free K)
           end
       | Fstatic_set nm st f => Astatic_set nm st (f, K)
       (* The parameter of a defaulted copy or move operation is a

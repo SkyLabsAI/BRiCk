@@ -10,6 +10,7 @@
 Require Import skylabs.lang.cpp.model.inductive_pointers.
 Require Import skylabs.lang.cpp.model.opsem.exec.prim.
 Require Import skylabs.lang.cpp.model.opsem.exec.mem.
+Require Import skylabs.lang.cpp.model.opsem.exec.step.
 Require Import skylabs.lang.cpp.model.opsem.exec.run.
 
 Require Extraction.
@@ -37,4 +38,4 @@ Extract Constant values.VALUES_INTF_AXIOM.raw_byte => "Hooks.raw_byte".
 Extract Constant values.VALUES_INTF_AXIOM.raw_byte_eq_dec =>
   "(fun a b -> !Hooks.raw_byte_eq a b)".
 
-Extraction "runner_x.ml" run_unit xbyte_eq_dec x_align_of anon_addr.
+Extraction "runner_x.ml" startup run_entry ch_seed ch_along rs_set_ch xbyte_eq_dec x_align_of anon_addr.

@@ -2234,6 +2234,18 @@ Module Type EXPR_RULES
     Axiom wp_init_implicit : forall ty e p Q,
         wp_init ty p e Q |-- wp_init ty p (Eimplicit e) Q.
 
+    (** [Echoice (e :: es)] is one of the expressions [e :: es], and the
+        program does not know which one: a proof covers each of them. There is
+        no rule for [Echoice nil]. *)
+    Axiom wp_lval_choice : forall e es Q,
+        ([∧ list] e' ∈ e :: es, wp_lval e' Q) |-- wp_lval (Echoice (e :: es)) Q.
+    Axiom wp_xval_choice : forall e es Q,
+        ([∧ list] e' ∈ e :: es, wp_xval e' Q) |-- wp_xval (Echoice (e :: es)) Q.
+    Axiom wp_operand_choice : forall e es Q,
+        ([∧ list] e' ∈ e :: es, wp_operand e' Q) |-- wp_operand (Echoice (e :: es)) Q.
+    Axiom wp_init_choice : forall ty e es p Q,
+        ([∧ list] e' ∈ e :: es, wp_init ty p e' Q) |-- wp_init ty p (Echoice (e :: es)) Q.
+
     (** `sizeof(ty)`
         https://eel.is/c++draft/expr.sizeof#1 and https://eel.is/c++draft/expr.sizeof#2
         When applied to a reference type, the size of the referenced type is used.

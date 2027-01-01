@@ -141,8 +141,20 @@ Variant xva : Type :=
 | XVargs (va : list (type * ptr))
 | XVlist (l : option xva_list).
 
+(** The numbers of the new blocks. The addresses of two objects have no
+    order that C++ gives. So a new block gets the next number above the
+    blocks at the bottom, or the next number below the blocks at the top
+    ([xn_down]): each order of two objects is possible. The numbers from
+    [blk_limit] are those of the global objects ([opsem_runner.ml]). *)
+Record xnext : Type := XNext
+{ xn_up : N
+; xn_low : N
+; xn_down : bool }.
+
+Definition blk_limit : N := 1073741824. (* 2^30 *)
+
 Record xmem : Type := XMem
-{ xm_next : N
+{ xm_next : xnext
   (* ^^ the number of the next block *)
 ; xm_blocks : PM.t (N * xkind)
   (* ^^ the live blocks: the size and the kind, by block number *)
@@ -175,10 +187,10 @@ Record xmem : Type := XMem
      address *) }.
 
 Definition xmem_empty : xmem :=
-  XMem 1 (PM.empty _) (PM.empty _) (PM.empty _) (PM.empty _) (PM.empty _) (PM.empty _)
+  XMem (XNext 1 (blk_limit - 1) false) (PM.empty _) (PM.empty _) (PM.empty _) (PM.empty _) (PM.empty _) (PM.empty _)
     (PM.empty _) (PM.empty _) (PM.empty _) (PM.empty _).
 
-Definition set_next (f : N -> N) (m : xmem) : xmem :=
+Definition set_next (f : xnext -> xnext) (m : xmem) : xmem :=
   XMem (f m.(xm_next)) m.(xm_blocks) m.(xm_cells) m.(xm_arrays) m.(xm_objs) m.(xm_vt) m.(xm_code) m.(xm_new) m.(xm_zero) m.(xm_vb) m.(xm_va).
 Definition set_blocks (f : PM.t (N * xkind) -> PM.t (N * xkind)) (m : xmem) : xmem :=
   XMem m.(xm_next) (f m.(xm_blocks)) m.(xm_cells) m.(xm_arrays) m.(xm_objs) m.(xm_vt) m.(xm_code) m.(xm_new) m.(xm_zero) m.(xm_vb) m.(xm_va).
@@ -221,6 +233,13 @@ Definition xkey (a : N) : positive := N.succ_pos a.
 
 (** The base address of the block [n], and the block of an address. *)
 Definition blk_base (n : N) : N := N.shiftl n 32.
+(** The run made the block [n]. The block can be dead. *)
+Definition blk_issued (m : xmem) (n : N) : bool :=
+  let '(XNext up low _) := m.(xm_next) in
+  bool_decide (n < up) || bool_decide (low < n) && bool_decide (n < blk_limit).
+(** The order of the next blocks: see [xnext]. *)
+Definition set_down (b : bool) : xmem -> xmem :=
+  set_next (fun nx => XNext nx.(xn_up) nx.(xn_low) b).
 Definition blk_of (a : N) : N := N.shiftr a 32.
 
 (** An entry for a class in a list of entries at one address. *)
@@ -327,7 +346,7 @@ Section mem.
           then XUnsup "an access to storage without a scalar object of the machine at that address"
           else XUb "an access outside the bounds of the storage ([expr.add]/4)"
       | None =>
-          if bool_decide (blk_of a < m.(xm_next))
+          if blk_issued m (blk_of a)
           then XUb "an access to an object after the end of its storage ([basic.stc.general]/4)"
           else XUnsup "an access to an object without storage in this translation unit"
       end.
@@ -494,6 +513,12 @@ Section mem.
         | None => XUnsup "a pointer from bytes that are not an address of live storage"
         end
     | Tfloat_ ft => XOk (Vfloat ft (float_value.of_bits ft (Z.of_N n)))
+    | Tenum nm =>
+        match drop_qualifiers <$> underlying_type (genv_tu σ) nm with
+        | Some (Tnum _ Unsigned) => XOk (Vint (Z.of_N n))
+        | Some (Tnum sz Signed) => XOk (Vint (to_signed (int_rank.bitsize (genv_abi σ) sz) (Z.of_N n)))
+        | _ => XUnsup "a value of this enumeration type from its bytes"
+        end
     | _ => XUnsup "a value of this type from its bytes"
     end.
 
@@ -552,7 +577,7 @@ Section mem.
           if bool_decide (a + n <= hi) then XOk tt
           else XUb "an access to bytes outside the bounds of the storage ([cstring.syn], C17 7.24.1/2)"
       | None =>
-          if bool_decide (blk_of a < m.(xm_next)) then
+          if blk_issued m (blk_of a) then
             XUb "an access to bytes of storage that ended ([basic.stc.general]/4)"
           else XUnsup "an access to bytes of storage that is not in this translation unit"
       end.
@@ -681,6 +706,29 @@ Section mem.
     | None => false
     end.
 
+  (** The bytes of an object of type [ty] at [p], if <<malloc>> gave the
+      storage and each byte is an object of type <<unsigned char>>, for
+      example after a <<memcpy>> ([x_put_bytes]), or has no object yet.
+      <<malloc>> implicitly creates an object of type [ty] there
+      ([intro.object]). *)
+  Definition x_heap_bytes (m : xmem) (ty : type) (p : ptr) : option (N * list xbyte) :=
+    match xaddr p with
+    | Some a =>
+        let byte i :=
+          match PM.find (xkey (a + i)) m.(xm_cells) with
+          | Some c =>
+              if bool_decide (c.(xc_ty) = Tuchar) && negb c.(xc_const)
+              then match x_cell_bytes c with XOk [b] => Some b | _ => None end
+              else None
+          | None => if x_cover m (a + i) is None then Some XBundef else None
+          end in
+        if x_scalar_ty ty && x_heap_range m a (x_size ty) &&
+           bool_decide (a `mod` default 1 (x_align_of σ ty) = 0)
+        then (fun bs => (a, bs)) <$> mapM byte (seqN 0 (x_size ty))
+        else None
+    | None => None
+    end.
+
   Definition x_load (m : xmem) (ty : type) (p : ptr) : xres val :=
     xmap (x_give ty)
     match x_cell m p with
@@ -693,12 +741,21 @@ Section mem.
         then x_load_byte m ty p else
         match x_view c.(xc_ty) ty c.(xc_val) with
         | XOk v => XOk v
-        | e => if x_byte_type ty then x_load_byte m ty p else e
+        | e =>
+            if x_byte_type ty then x_load_byte m ty p else
+            match x_heap_bytes m ty p with
+            | Some (_, bs) =>
+                if forallb (fun b => if b is XBundef then false else true) bs
+                then x_of_bytes m (erase_qualifiers ty) bs else XOk Vundef
+            | None => e
+            end
         end
     | XUb w => XUb w
     | XUnsup w =>
         if x_fresh m ty p then XOk (match xaddr p with Some a => x_new_val m a ty | None => Vundef end)
-        else if x_byte_type ty then x_load_byte m ty p else XUnsup w
+        else if x_byte_type ty then x_load_byte m ty p else
+        (* some bytes have an object, and the first one has none *)
+        if x_heap_bytes m ty p is Some _ then XOk Vundef else XUnsup w
     end.
 
   Definition x_store_byte (m : xmem) (ty : type) (p : ptr) (v : val) : xres xmem :=
@@ -712,6 +769,12 @@ Section mem.
         end
     end.
 
+  (** The store of an object of type [ty] at [a] over the objects of its
+      bytes ([x_heap_bytes]). *)
+  Definition x_store_heap (m : xmem) (ty : type) (cst : bool) (a : N) (v : val) : xres xmem :=
+    let cells := foldN (fun cs i => PM.remove (xkey (a + i)) cs) (x_size ty) m.(xm_cells) in
+    XOk (set_cells (fun _ => PM.add (xkey a) (XCell (erase_qualifiers ty) v cst) cells) m).
+
   Definition x_store (m : xmem) (ty : type) (cst : bool) (p : ptr) (v : val) : xres xmem :=
     let v := x_keep v in
     match x_cell m p with
@@ -721,7 +784,12 @@ Section mem.
         if x_byte_type ty && negb (bool_decide (x_size c.(xc_ty) = 1)) then x_store_byte m ty p v else
         match x_view ty c.(xc_ty) v with
         | XOk v' => XOk (set_cells (PM.add (xkey a) (XCell c.(xc_ty) v' cst)) m)
-        | e => if x_byte_type ty then x_store_byte m ty p v else (_ ← e;;; XOk m)
+        | e =>
+            if x_byte_type ty then x_store_byte m ty p v else
+            match x_heap_bytes m ty p with
+            | Some _ => x_store_heap m ty cst a v
+            | None => _ ← e;;; XOk m
+            end
         end
     | XUb w => XUb w
     | XUnsup w =>
@@ -729,14 +797,17 @@ Section mem.
         | Some a =>
             if x_fresh m ty p
             then XOk (set_cells (PM.add (xkey a) (XCell (erase_qualifiers ty) v cst)) m)
-            else if x_byte_type ty then x_store_byte m ty p v else XUnsup w
+            else if x_byte_type ty then x_store_byte m ty p v else
+            if x_heap_bytes m ty p is Some _ then x_store_heap m ty cst a v else XUnsup w
         | None => XUnsup w
         end
     end.
 
   Definition x_new_block (m : xmem) (sz : N) (k : xkind) : N * xmem :=
-    let n := m.(xm_next) in
-    (blk_base n, set_next N.succ (set_blocks (PM.add (xkey n) (sz, k)) m)).
+    let '(XNext up low down) := m.(xm_next) in
+    let '(n, nx) := if down then (low, XNext up (N.pred low) down)
+                    else (up, XNext (N.succ up) low down) in
+    (blk_base n, set_next (fun _ => nx) (set_blocks (PM.add (xkey n) (sz, k)) m)).
 
   Definition x_alloc (m : xmem) (ty : type) : xres (ptr * xmem) :=
     let '(a, m) := x_new_block m (x_size ty) XKscalar in
@@ -1129,7 +1200,7 @@ Section mem.
         | Some _ =>
             XUb "a deallocation of storage that is not from an allocation function ([basic.stc.dynamic.deallocation]/3)"
         | None =>
-            if bool_decide (blk_of a < m.(xm_next)) then
+            if blk_issued m (blk_of a) then
               XUb "a deallocation of storage that ended (a second deallocation, [basic.stc.dynamic.deallocation]/3)"
             else XUnsup "a deallocation of storage that is not in this translation unit"
         end
@@ -1241,7 +1312,7 @@ Section mem.
                   end
               end
         | None =>
-            if bool_decide (blk_of a < m.(xm_next)) then
+            if blk_issued m (blk_of a) then
               XUb "a new object in storage that ended ([basic.stc.general]/4)"
             else XUnsup "a new object in storage that this translation unit does not define"
         end
@@ -1791,7 +1862,7 @@ Section mem.
               match PM.find (xkey a) m.(xm_code) with
               | Some _ => XOk tt
               | None =>
-                  if bool_decide (blk_of a < m.(xm_next)) then
+                  if blk_issued m (blk_of a) then
                     XUb "a reference to an object after the end of its storage ([basic.stc.general]/4)"
                   else XUnsup "a reference to an object without storage in this translation unit"
               end
@@ -1852,6 +1923,115 @@ Section mem.
         | _ , _ => XUnsup "a comparison of pointers without addresses"
         end
     | _ , _ , _ , _ , _ => XUnsup "this operator on pointers"
+    end.
+
+  (** The comparisons of pointers whose result C++ leaves open. For a
+      relational operator, the pointers point into different live blocks
+      ([expr.rel]/4). For [==] and [!=], one pointer points past the end of a
+      block, and the other one to the start of another block
+      ([expr.eq]/3.1). The storage of a dead block can be that of a newer block
+      in the compiled program, and the runner does not use an address again: each
+      comparison with such a pointer is open. *)
+  Definition x_cmp_open (m : xmem) (o : BinOp) (v1 v2 : val) : bool :=
+    match v1 , v2 with
+    | Vptr p , Vptr q =>
+        match xaddr p , xaddr q with
+        | Some a , Some b =>
+            if bool_decide (blk_of a = blk_of b) then false
+            else
+              match PM.find (xkey (blk_of a)) m.(xm_blocks) ,
+                    PM.find (xkey (blk_of b)) m.(xm_blocks) with
+              | Some (sa, _) , Some (sb, _) =>
+                  match o with
+                  | Blt | Bgt | Ble | Bge => true
+                  | Beq | Bneq =>
+                      bool_decide (0 < sa) && bool_decide (a = blk_base (blk_of a) + sa) && bool_decide (b = blk_base (blk_of b)) ||
+                      bool_decide (0 < sb) && bool_decide (b = blk_base (blk_of b) + sb) && bool_decide (a = blk_base (blk_of a))
+                  | _ => false
+                  end
+              | _ , _ =>
+                  let dead n := blk_issued m n &&
+                    (if PM.find (xkey n) m.(xm_blocks) is None then true else false) in
+                  bool_decide (blk_base 1 <= a) && bool_decide (blk_base 1 <= b) &&
+                  (dead (blk_of a) || dead (blk_of b)) &&
+                  match o with Blt | Bgt | Ble | Bge | Beq | Bneq => true | _ => false end
+              end
+        | _ , _ => false
+        end
+    | _ , _ => false
+    end.
+
+  (** ** Operations that show an address
+
+      The address of an object is one of many choices ([xnext]), and it is
+      visible when the bytes of a pointer become a number. *)
+
+  (** The byte at the address [a] is a byte of a pointer. *)
+  Definition x_ptr_byte (m : xmem) (a : N) : bool :=
+    match x_cover m a with
+    | Some (a0, c) =>
+        match x_cell_bytes c with
+        | XOk bs => if bs !! N.to_nat (a - a0) is Some (XBptr _ _) then true else false
+        | _ => false
+        end
+    | None => false
+    end.
+
+  (** An object of this type keeps the bytes of a pointer as they are. *)
+  Definition x_keeps_ptr (ty : type) : bool :=
+    match drop_qualifiers ty with
+    | Tptr _ | Tref _ | Trv_ref _ | Tnum int_rank.Ichar Unsigned => true
+    | _ => false
+    end.
+
+  (** A load at the type [ty] from [p]. *)
+  Definition x_shows_load (m : xmem) (ty : type) (p : ptr) : bool :=
+    if x_keeps_ptr ty then false else
+    match xaddr p with
+    | Some a =>
+        if (if PM.find (xkey a) m.(xm_cells) is Some c
+            then bool_decide (erase_qualifiers c.(xc_ty) = erase_qualifiers ty) else false) then false
+        else existsb (fun i => x_ptr_byte m (a + i)) (seqN 0 (x_size ty))
+    | None => false
+    end.
+
+  (** A store of the value [v] to [p]: one byte of a pointer into an object
+      that does not keep it. *)
+  Definition x_shows_store (m : xmem) (p : ptr) (v : val) : bool :=
+    match v , xaddr p with
+    | Vraw r , Some a =>
+        match raw_to r , x_cover m a with
+        | XBptr _ _ , Some (_, c) => negb (x_keeps_ptr c.(xc_ty))
+        | _ , _ => false
+        end
+    | _ , _ => false
+    end.
+
+  (** A call of the function [f] of the C library: a copy of bytes of a
+      pointer into an object that does not keep them, or a search or a
+      comparison of such bytes. The number of bytes can be larger than the
+      storage: then the call has undefined behavior. *)
+  Definition x_shows_fn (m : xmem) (f : mem_fn) (vs : list val) : bool :=
+    let any (p : ptr) (n : N) :=
+      if xaddr p is Some a
+      then foldN (fun r i => r || x_ptr_byte m (a + i)) (N.min n (x_rest m a)) false
+      else false in
+    match f , vs with
+    | (MFmemcpy | MFmemmove) , [Vptr d; Vptr s; Vint n] =>
+        match xaddr d , xaddr s with
+        | Some d , Some s =>
+            foldN (fun r i =>
+              r || (x_ptr_byte m (s + i) &&
+                    (if x_cover m (d + i) is Some (_, c) then negb (x_keeps_ptr c.(xc_ty)) else false)))
+              (N.min (Z.to_N n) (N.min (x_rest m d) (x_rest m s))) false
+        | _ , _ => false
+        end
+    | MFmemchr , [Vptr p; _; Vint n] => any p (Z.to_N n)
+    | MFstrlen , [Vptr p] => any p (if xaddr p is Some a then x_rest m a else 0)
+    | (MFmemcmp | MFstrncmp) , [Vptr p; Vptr q; Vint n] => any p (Z.to_N n) || any q (Z.to_N n)
+    | MFstrcmp , [Vptr p; Vptr q] =>
+        let all p := any p (if xaddr p is Some a then x_rest m a else 0) in all p || all q
+    | _ , _ => false
     end.
 
   (** [m_binop]: the operator on pointers if an operand has a pointer type,
@@ -2023,12 +2203,18 @@ Definition runtime_body (n : obj_name) : option FunctionBody :=
                end
       | nil => None
       end
-  (* The functions of the C library on the bytes of objects. *)
-  | Nglobal (Nfunction _ nm _) | Nglobal (Nid nm) =>
+  (* The functions of the C library on the bytes of objects. They have C
+     language linkage: a C++ function with the same name is another function. *)
+  | Nglobal (Nid nm) =>
       match builtin_decode nm with
       | Some (BOmem _) => Some (Builtin nm)
       | _ => None
       end
+  (* The header <<cstring>> of glibc declares two C++ overloads of
+     <<memchr>>. *)
+  | Nglobal (Nfunction _ nm [Tptr t; Tnum int_rank.Iint Signed; Tnum int_rank.Ilong Unsigned]) =>
+      if bool_decide (nm = "memchr") && bool_decide (drop_qualifiers t = Tvoid)
+      then Some (Builtin nm) else None
   | _ => None
   end.
 
@@ -2050,7 +2236,10 @@ Definition sym_code (n : obj_name) (o : ObjValue) : option ObjValue :=
 
 (** ** The instance of [MachineMem]
 
-    Each relation is the graph of its function. The operations that the
+    Each relation is the graph of its function, but for [mem_binop]: it also
+    has both results of a comparison that C++ leaves open ([x_cmp_open]). [xstep]
+    has more results: the addresses of new objects ([set_down]), and the results
+    of <<memcmp>>. The operations that the
     functions do not compute have no result. [mem_type_info] does not have
     the first use of a type, which adds the object to the memory. The code is that of the
     symbols of the translation unit: the runner puts it in the memory at the
@@ -2062,7 +2251,9 @@ Definition sym_code (n : obj_name) (o : ObjValue) : option ObjValue :=
  ; mem_alloc σ m ty p m' := x_alloc σ m ty = XOk (p, m')
  ; mem_free σ m ty p m' := x_free σ m ty p = XOk m'
  ; mem_retag σ m ty b b' p m' := x_retag σ m ty b b' p = XOk m'
- ; mem_binop σ m tu o t1 t2 t v1 v2 v' := x_binop_mem σ m tu o t1 t2 t v1 v2 = XOk v'
+ ; mem_binop σ m tu o t1 t2 t v1 v2 v' :=
+    x_binop_mem σ m tu o t1 t2 t v1 v2 = XOk v' \/
+    (x_cmp_open σ m o v1 v2 = true /\ exists b, v' = Vbool b)
  ; mem_code σ p o :=
      exists n o0, (genv_tu σ).(symbols) !! n = Some o0 /\ sym_code n o0 = Some o /\
        xaddr σ (_global (resolve:=σ) n) = xaddr σ p /\ xaddr σ p <> None
