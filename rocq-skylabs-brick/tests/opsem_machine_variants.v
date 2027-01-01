@@ -126,6 +126,20 @@ Section variants.
     Atau (Fexec tu ρ s2, KFhandler tu Tint p false :: K).
   Proof. reflexivity. Qed.
 
+  (** A delete-expression calls the deallocation function also if the
+      destructor threw. *)
+  Example unwind_delete op t sz q p s :
+    let K := KFtry tu ρ false [Hcatch_all s] :: K in
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFthen (Fdealloc op t sz q Rdone) :: K) =
+    Atau (Fdealloc op t sz q Rdone, KFunwind tu Tint p false FreeTemps.id :: K).
+  Proof. reflexivity. Qed.
+
+  Example unwind_va_arg p s :
+    let K := KFtry tu ρ false [Hcatch_all s] :: K in
+    plan_c (Funwind tu Tint p false FreeTemps.id, KFva_arg false Tint :: K) =
+    Atau (Funwind tu Tint p false FreeTemps.id, K).
+  Proof. reflexivity. Qed.
+
   (** Without such a handler, the machine calls <<std::terminate>> and does not
       destroy the variables. *)
   Example unwind_noexcept p free x e s :
@@ -162,6 +176,53 @@ Section variants.
   Proof. reflexivity. Qed.
 
   Example terminate_complete : plan_c (Fterminate, K) = Aunsupported.
+  Proof. reflexivity. Qed.
+
+  (** An explicit cast to a reference, if one of the types has the alignment
+      of a typedef: only the complete machine has a step that checks the
+      alignment of the object at the cast ([KFthis], [mem_ref]). *)
+  Example align_cast_complete x st t' :
+    let e := Ecast (Cnoop (Tref (Tconst (Trealigned 64 Tint)))) (Evar x Tint) in
+    align_frames (CF:=complete_machine) e K = KFthis (Trealigned 64 Tint) :: K /\
+    (type_of e = t' ->
+     plan_c (Feval VCl tu ρ (Eexplicit_cast st t' e), K) =
+     Atau (Feval VCl tu ρ e, KFthis (Trealigned 64 Tint) :: K)).
+  Proof. split; [reflexivity|]. move=> <-. reflexivity. Qed.
+
+  Example align_cast_incomplete e : align_frames (CF:=incomplete_machine) e K = K.
+  Proof. reflexivity. Qed.
+
+  Example align_cast_natural x :
+    let e := Evar x (Trealigned 1 Tint) in
+    align_frames (CF:=complete_machine)
+      (Ecast (Cnoop (Tref Tint)) (Ecast (Cnoop (Tref (Tconst Tint))) e)) K = KFthis Tint :: K.
+  Proof. reflexivity. Qed.
+
+  (** The read of an indeterminate value of an enumeration type. *)
+  Example read_enum :
+    read_checked (CF:=complete_machine) (Tenum "E") = true /\
+    read_checked (CF:=complete_machine) (Tenum "std::byte") = false /\
+    read_checked (CF:=incomplete_machine) (Tenum "E") = false.
+  Proof. split_and!; reflexivity. Qed.
+
+  (** The same cast without an [Eexplicit_cast]: the program binds a reference
+      later, or only reads the object. *)
+  Example align_cast_implicit x :
+    let e := Evar x (Trealigned 1 Tint) in
+    plan_c (Feval VCl tu ρ (Ecast (Cnoop (Tref Tint)) e), K) = Atau (Feval VCl tu ρ e, K).
+  Proof. reflexivity. Qed.
+
+  (** A cast between values whose types differ only in such an alignment. *)
+  Example align_cast_value x :
+    let e := Ecast (Cnoop (Tptr (Tptr Tint)))
+               (Ecast Cl2r (Evar x (Tptr (Tptr (Trealigned 64 Tint))))) in
+    plan_c (Feval VCo tu ρ e, K) =
+    Atau (Feval VCo tu ρ (Ecast Cl2r (Evar x (Tptr (Tptr (Trealigned 64 Tint))))), K).
+  Proof. reflexivity. Qed.
+
+  Example const_cast_no_check x :
+    let e := Ecast (Cnoop (Tref (Tconst Tint))) (Evar x Tint) in
+    plan_c (Feval VCl tu ρ e, K) = Atau (Feval VCl tu ρ (Evar x Tint), K).
   Proof. reflexivity. Qed.
 
   (** *** <<goto>>
@@ -551,8 +612,8 @@ Section variants.
   Example alloc_storage_loop n k c m : run_c (Aalloc_storage AKnew n k) c m c m.
   Proof. by right. Qed.
 
-  Example delete_null_complete ty free :
-    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu ty :: K) =
+  Example delete_null_complete global fn ty free :
+    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu global fn ty :: K) =
     Atau (Fret (Rval Vundef free), K).
   Proof. by rewrite /plan /= bool_decide_true. Qed.
 
@@ -560,8 +621,71 @@ Section variants.
     plan_i (Feval VCo tu ρ (Edelete false false fn e ty), K) = Aloop.
   Proof. reflexivity. Qed.
 
-  Example end_new_complete ty p f :
-    plan_c (Fend_new ty p f, K) = Aend_new ty p (f, K).
+  (** The deletion of an object: the pointer for the deallocation function is
+      the storage [ps] of the new-expression, not the object [p]. *)
+  Example delete_storage op ty ety sz p r :
+    exists k, plan_c (Fdelete op ty ety sz 0 p r, K) = Aend_new ENdelete ty p k /\
+      forall ps, k ps = (Ffree (genv_tu σ) (FreeTemps.delete None ty p),
+                       KFthen (Fdealloc op ety sz ps r) :: K).
+  Proof. eexists. split; first reflexivity. done. Qed.
+
+  (** The deallocation function: a call, also for a function of the C++
+      runtime ([mem_code] gives its code). *)
+  Example dealloc_call fn f ty al sz p r :
+    (genv_tu σ).(symbols) !! fn = Some (Ofunction f) ->
+    align_of (σ:=σ) ty = Some al ->
+    plan_c (Fdealloc (fn, delete_operator.default) ty sz p r, K) =
+    Atau (Fdiscard (genv_tu σ) (Rbind (localname.opaque 0) p (Remp None None Tvoid))
+            (Ecall (Ecast Cfun2ptr (Eglobal fn (type_of_value (Ofunction f))))
+               [Ecast (Cbitcast (Tptr Tvoid)) (Eaddrof (Eopaque_ref 0 (Tref Tuchar)))]),
+          KFdealloc (genv_tu σ) r :: K).
+  Proof. move=> Hf Ha. by rewrite /plan /= /plan_dealloc /= Hf Ha. Qed.
+
+  (** The default sized deallocation function calls the function without the
+      size that the program defines ([new.delete.single]). *)
+  Example dealloc_forward f body p sz :
+    (genv_tu σ).(symbols) !! "operator delete(void* )"%cpp_name = Some (Ofunction f) ->
+    f.(f_body) = Some (Impl body) ->
+    replaced_new σ false false = false ->
+    runtime_forward (CF:=complete_machine) σ (BOdealloc AKnew true) [Tptr Tvoid; Tulong] [p; sz] =
+    Some (Fforward AKnew p sz
+            (Fcall (type_of_value (Ofunction f)) (_global "operator delete(void* )"%cpp_name) [p])).
+  Proof. move=> Hf Hb Hn. by rewrite /runtime_forward /= Hn /replaced_call Hf Hb. Qed.
+
+  (** The nothrow function for aligned storage: the alignment stays, not the
+      tag ([new.delete.single]). *)
+  Example dealloc_forward_aligned f body p al tag nt :
+    (genv_tu σ).(symbols) !! "operator delete(void*, enum std::align_val_t)"%cpp_name =
+      Some (Ofunction f) ->
+    f.(f_body) = Some (Impl body) ->
+    runtime_forward (CF:=complete_machine) σ (BOdealloc AKnew false)
+      [Tptr Tvoid; Talign_val_t; Tref (Tnamed nt)] [p; al; tag] =
+    Some (Fcall (type_of_value (Ofunction f))
+            (_global "operator delete(void*, enum std::align_val_t)"%cpp_name) [p; al]).
+  Proof. move=> Hf Hb. by rewrite /runtime_forward /= /replaced_call Hf Hb. Qed.
+
+  (** The program replaces the allocation function for arrays: the storage
+      can be that of <<operator new>>. *)
+  Example dealloc_replaced_new ts :
+    replaced_new σ true (bool_decide (Talign_val_t ∈ ts)) = true ->
+    runtime_op σ (BOdealloc AKnew_array true) ts = BOdealloc AKnew false.
+  Proof. move=> H. by rewrite /runtime_op H. Qed.
+
+  (** An array in storage that a placement <<new>> did not allocate: no
+      delete-expression can delete it. *)
+  Example placement_array arr e free0 free ps :
+    ps <> nullptr ->
+    exists k, plan_c (Fret (Rval (Vptr ps) free), KFnew_arr tu ρ arr 0 false (Some e) free0 :: K) =
+      Anew arr ps k /\
+      forall pobj, (k pobj).1 = Fend_new ENplaced arr pobj (Finitialize tu ρ arr pobj e).
+  Proof. move=> ?. rewrite /plan /= bool_decide_false //. eexists. split; first reflexivity. done. Qed.
+
+  Example dealloc_incomplete op ty sz p r :
+    plan_i (Fdealloc op ty sz p r, K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example end_new_complete md ty p f :
+    plan_c (Fend_new md ty p f, K) = Aend_new md ty p (fun _ => (f, K)).
   Proof. reflexivity. Qed.
 
   (** A new-expression for an array: the bound first ([KFnew_bound]). A
@@ -585,8 +709,8 @@ Section variants.
     Aunsupported.
   Proof. reflexivity. Qed.
 
-  Example delete_array_null_complete ety free :
-    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete_arr tu ety :: K) =
+  Example delete_array_null_complete global fn ety free :
+    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete_arr tu global fn ety :: K) =
     Atau (Fret (Rval Vundef free), K).
   Proof. by rewrite /plan /= bool_decide_true. Qed.
 
@@ -697,6 +821,55 @@ Section variants.
 
   Example arrayloop_incomplete ty p oname src level n init aty :
     plan_i (Finit tu ρ ty p (Earrayloop_init oname src level n init aty), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  (** A member of reference type: the initializer gives the location that the
+      reference refers to. The incomplete machine loops. *)
+  Example init_ref_member_complete p x :
+    plan_c (Finitialize tu ρ (Tref Tint) p (Evar x Tint), K) =
+    Atau (Feval VCl tu ρ (Evar x Tint), KFinit_ref Tint p :: K).
+  Proof. reflexivity. Qed.
+
+  Example init_ref_member_incomplete p e :
+    plan_i (Finitialize tu ρ (Tref Tint) p e, K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  (** <<va_arg>>. *)
+  Example va_arg_complete e ty :
+    let e := Ecast Carray2ptr e in
+    plan_c (Feval VCo tu ρ (Eva_arg e ty), K) = Atau (Feval VCo tu ρ e, KFva_arg false ty :: K).
+  Proof. reflexivity. Qed.
+
+  (** The operand is a parameter of type <<va_list>>, thus a pointer. *)
+  Example va_arg_param x t ty :
+    let e := Ecast Cl2r (Evar x (Tptr t)) in
+    plan_c (Feval VCo tu ρ (Eva_arg e ty), K) = Atau (Feval VCo tu ρ e, KFva_arg true ty :: K).
+  Proof. reflexivity. Qed.
+
+  (** A reference to such a parameter: the footnote of C17 7.16/3. *)
+  Example va_arg_reference x t ty :
+    let e := Ecast Cl2r (Evar x (Tref (Tptr t))) in
+    plan_c (Feval VCo tu ρ (Eva_arg e ty), K) = Atau (Feval VCo tu ρ e, KFva_arg false ty :: K).
+  Proof. reflexivity. Qed.
+
+  (** A statement expression is not a function. *)
+  Example call_depth_stmt_expr t vc c f1 f2 :
+    call_depth (KFcall t c :: KFcall_ret tu vc t f1 f2 :: KFstmt_expr :: K) = call_depth K.
+  Proof. reflexivity. Qed.
+
+  (** The type of the last parameter for <<va_start>> before C++26. *)
+  Example va_promoted_ref x : va_promoted (Evar x (Tref Tint)) = Some true.
+  Proof. reflexivity. Qed.
+  Example va_promoted_int x : va_promoted (Evar x Tint) = Some false.
+  Proof. reflexivity. Qed.
+  Example va_promoted_enum x n : va_promoted (Evar x (Tenum n)) = None.
+  Proof. reflexivity. Qed.
+
+  (** A destructor is a running function. *)
+  Example call_depth_dtor cls p : call_depth [KFdtor cls p; KFcall Tint nil] = 2.
+  Proof. reflexivity. Qed.
+
+  Example va_arg_incomplete e ty : plan_i (Feval VCo tu ρ (Eva_arg e ty), K) = Aloop.
   Proof. reflexivity. Qed.
 
   Example ptr2int_complete e ty1 :
