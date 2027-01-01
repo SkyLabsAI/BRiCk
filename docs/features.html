@@ -216,8 +216,9 @@ handlers: the logic assumes that the try-block does not throw.
 </tr>
 <tr class="row-odd"><td><p>Lifetime-extended temporaries, e.g. <code class="code highlight cpp docutils literal highlight-cpp"><span class="k">const</span><span class="w"> </span><span class="n">T</span><span class="o">&amp;</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">f</span><span class="p">();</span></code> or
 <code class="code highlight cpp docutils literal highlight-cpp"><span class="n">std</span><span class="o">::</span><span class="n">initializer_list</span><span class="o">&lt;</span><span class="kt">int</span><span class="o">&gt;</span><span class="w"> </span><span class="n">il</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">};</span></code></p></td>
-<td><p>Unsupported syntax</p></td>
-<td><p>These require scope-extruded temporaries.
+<td><p>No semantics</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cpp2v</span></code> emits <code class="docutils literal notranslate"><span class="pre">Eextended_temp</span></code>. A rule needs scope-extruded
+temporaries.
 <a class="reference external" href="https://github.com/SkyLabsAI/BRiCk/issues/272">BRiCk#272</a></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="code highlight cpp docutils literal highlight-cpp"><span class="kt">long</span><span class="w"> </span><span class="kt">double</span></code> (x87 extended precision), vector types
