@@ -16,6 +16,11 @@ exists from clang 22; before, the check is vacuous.
   $ sh named.sh
   named loops: ok
 
+Assembly blocks with a string that depends on a template parameter are
+[Sunsupported] ([asm_dependent.sh]). The syntax exists from clang 21.
+  $ sh asm_dependent.sh
+  dependent asm strings: ok
+
 The support report does not look into pointee types, so the [__unaligned]
 qualifier is checked in the generated AST.
   $ grep -q 'Tunsupported "[^"]*__unaligned' ms_cpp.v && echo '__unaligned: Tunsupported'

@@ -83,6 +83,7 @@ add_llvm_library(tocoq
   src/PrePrint.cpp
   src/ToCoq.cpp
   src/FromClang.cpp
+  src/AsmAnalysis.cpp
 )
 
 add_llvm_executable(cpp2v

@@ -34,6 +34,15 @@ declares `pm` at `Tmember_pointer "B" Tint`. Before, with Clang 21 and later, it
 `Tmember_pointer "S" Tint`. Before, the class had the qualifier `const`.
 In a template, a class that depends on a template parameter stays as written.
 
+2026.12.31: Print more of what the meaning of an assembly block depends on.
+Before, blocks with a different meaning had the same `Sasm`. `cpp2v` now adds to
+the constraint of an operand its symbolic name and the register of a register
+variable: `[a] "r"(x)` gives `"[a] r"`, and `"r"(x)` gives `"{r10} r"` if `x` is
+declared as `register long x asm("r10")`. For basic `asm`, it escapes the
+characters `%{|}` in the code. An output that is the name `x` of a structured
+binding is now `*&x`. A block with a string that depends on a template parameter
+is now `Sunsupported`. Before, `cpp2v` crashed.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and
