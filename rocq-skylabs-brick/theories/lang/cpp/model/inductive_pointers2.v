@@ -24,6 +24,7 @@ Require Import skylabs.prelude.numbers.
 Require Import skylabs.prelude.axioms.funext.
 
 Require Import skylabs.lang.cpp.syntax.
+Require Import skylabs.lang.cpp.syntax.countable.
 Require Import skylabs.lang.cpp.semantics.sub_module.
 Require Import skylabs.lang.cpp.semantics.values.
 Require Import skylabs.lang.cpp.model.simple_pointers_utils.
@@ -45,7 +46,8 @@ Module PTRS_IMPL <: PTRS_INTF.
   | o_derived_ (base derived : globname).
   #[local] Instance raw_offset_seg_eq_dec : EqDecision raw_offset_seg.
   Proof. solve_decision. Defined.
-  #[global] Declare Instance raw_offset_seg_countable : Countable raw_offset_seg.
+  #[global] Instance raw_offset_seg_countable : Countable raw_offset_seg.
+  Proof. codec.solve_countable. Qed.
 
   Definition raw_offset := list raw_offset_seg.
   #[local] Instance raw_offset_eq_dec : EqDecision raw_offset := _.
@@ -1031,26 +1033,8 @@ Module PTRS_IMPL <: PTRS_INTF.
   #[local] Instance root_ptr_eq_dec : EqDecision root_ptr.
   Proof. solve_decision. Defined.
 
-  (** Reuse the first model's existing component assumption rather than adding
-      another axiom for the same root representation. Constructor tags and
-      canonical translation-unit data are preserved in both directions. *)
   #[local] Instance root_ptr_countable : Countable root_ptr.
-  Proof.
-    apply (inj_countable
-      (fun root : root_ptr => match root with
-         | nullptr_ => inductive_pointers.PTRS_IMPL.nullptr_
-         | global_ptr_ tu name => inductive_pointers.PTRS_IMPL.global_ptr_ tu name
-         | fun_ptr_ tu name => inductive_pointers.PTRS_IMPL.fun_ptr_ tu name
-         | alloc_ptr_ aid va => inductive_pointers.PTRS_IMPL.alloc_ptr_ aid va
-         end)
-      (fun encoded => Some (match encoded with
-         | inductive_pointers.PTRS_IMPL.nullptr_ => nullptr_
-         | inductive_pointers.PTRS_IMPL.global_ptr_ tu name => global_ptr_ tu name
-         | inductive_pointers.PTRS_IMPL.fun_ptr_ tu name => fun_ptr_ tu name
-         | inductive_pointers.PTRS_IMPL.alloc_ptr_ aid va => alloc_ptr_ aid va
-         end))).
-    by intros [|tu name|tu name|aid va].
-  Qed.
+  Proof. codec.solve_countable. Qed.
 
   Variant ptr_ : Set :=
   | invalid_ptr_
