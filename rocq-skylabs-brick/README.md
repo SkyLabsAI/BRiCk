@@ -54,9 +54,15 @@ The words MUST, SHOULD and CAN show the strength of each requirement.
 
 - **Adequacy.** Proofs must be adequate: a property that a proof shows must
   hold when the compiled program runs. The logic MUST NOT contradict the
-  behavior of compilers. The
+  behavior of compilers. A witness that passes the
   [unsoundness gate](https://github.com/SkyLabsAI/auto/blob/main/rocq-skylabs-auto-cpp/tests/unsound/gate-rocq.md)
-  defines such a contradiction. A compiler bug is a possible exception.
+  shows such a contradiction, but it is not the definition. A compiler bug is a
+  possible exception.
+- **Behaviors of compilers.** The semantics MUST have each behavior that a
+  compiler can give to a program. It CAN have more behaviors. If it has fewer,
+  the adequacy theorem does not extend to compiled code. This applies to the
+  rules of the logic and to the abstract machine in
+  [model/opsem](theories/lang/cpp/model/opsem).
 - **Language extensions.** The logic CAN support language extensions.
 - **Future compilers.** Proofs must stay adequate with future compilers. As a
   means to this end, the logic SHOULD NOT accept behavior that the C++
@@ -74,6 +80,20 @@ The words MUST, SHOULD and CAN show the strength of each requirement.
     these (for example
     [P1839R7](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p1839r7.html)),
     but not all of them.
+
+### Label for adequacy defects
+
+Give an issue or a pull request the labels `bug` and
+[`unsound/inadequate`](https://github.com/SkyLabsAI/BRiCk/issues?q=is%3Aopen+label%3Aunsound%2Finadequate)
+if it shows or fixes one of these defects on current `main`:
+
+- A proof can show a property that a compiled program does not have. A proof of
+  `False` is one witness, not the definition.
+- The semantics has fewer behaviors than a compiler, also when no wrong proof
+  is known.
+
+A change to how adequacy is ensured, with no such defect, gets the label
+`enhancement`. SkyLabsAI/auto and SkyLabsAI/brick-lean use the same labels.
 
 ## Build & Dependencies
 

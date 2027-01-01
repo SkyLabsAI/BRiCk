@@ -32,6 +32,8 @@ the logic.
   documentation for humans. This includes [CHANGES.md](CHANGES.md). If agents
   need the description for proof repair, put it in SkyLabsAI/auto, as the
   `AGENTS.md` of that repository says.
+- Before you label an issue or a pull request, read
+  [Label for adequacy defects](rocq-skylabs-brick/README.md#label-for-adequacy-defects).
 - If the logic accepts behavior that the C++ standard does not define, but no
   compiler shows a problem, report it as a conditional finding. Report such an
   issue when you notice it, or when it is relevant to a new feature. Do not

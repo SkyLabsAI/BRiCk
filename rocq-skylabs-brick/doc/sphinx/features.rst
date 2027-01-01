@@ -267,8 +267,8 @@ The following are known ways in which a proof can be weaker than it appears.
   Clang. A different compiler may generate different, still correct, code
   that invalidates your proof.
 
-Other known soundness bugs, and the pull requests that fix them, carry the
-`soundness label <https://github.com/SkyLabsAI/BRiCk/issues?q=is%3Aopen+label%3Asoundness>`_.
+Other known adequacy bugs, and the pull requests that fix them, carry the
+`unsound/inadequate label <https://github.com/SkyLabsAI/BRiCk/issues?q=is%3Aopen+label%3Aunsound%2Finadequate>`_.
 
 Trusted Base
 ------------
