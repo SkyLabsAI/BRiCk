@@ -61,19 +61,139 @@ Section variants.
     plan_c (Fexec tu ρ (Sasm a v i o c), K) = Aunsupported.
   Proof. reflexivity. Qed.
 
-  (** A temporary whose lifetime a declaration extends: no variant has a step
-      for it yet, as an lvalue or as an xvalue. *)
+  (** A temporary whose lifetime a declaration extends: only the complete
+      machine has steps. The temporary is made as for [Ematerialize_temp].
+      At the end of its initialization, its destruction goes to the frame
+      of the declaration, after the destruction of the variable. *)
 
   Example extended_temp_incomplete e o :
     plan_i (Feval VCl tu ρ (Eextended_temp e Lvalue o), K) = Aloop.
   Proof. reflexivity. Qed.
 
-  Example extended_temp_complete_lval e o :
-    plan_c (Feval VCl tu ρ (Eextended_temp e Lvalue o), K) = Aunsupported.
+  Example extended_temp_member e :
+    plan_c (Feval VCl tu ρ (Eextended_temp e Lvalue temp_owner.Member), K) = Aunsupported.
   Proof. reflexivity. Qed.
 
-  Example extended_temp_complete_xval e o :
-    plan_c (Feval VCx tu ρ (Eextended_temp e Xvalue o), K) = Aunsupported.
+  Example extended_temp_attach p free f :
+    plan_c (Fret (Rtemps f),
+            KFext Tint p temp_owner.Automatic :: KFclean tu :: KFdecl tu ρ free :: K) =
+    Atau (Fret (Rloc p (ext_mark Tint p >*> f)),
+          KFclean tu :: KFdecl_ext tu ρ free (FreeTemps.delete None Tint p) :: K).
+  Proof. reflexivity. Qed.
+
+  (** A member of reference type of an aggregate. *)
+  Example extended_temp_aggregate p f its q ty :
+    plan_c (Fret (Rtemps f),
+            KFext Tint p temp_owner.Automatic :: KFinit_ref Tint q :: KFeach tu ρ its f ::
+              KFno_unwind :: KFinit_clean tu :: KFdecl tu ρ (FreeTemps.delete None ty q) :: K) =
+    Atau (Fret (Rloc p (ext_mark Tint p >*> f)),
+          KFinit_ref Tint q :: KFeach tu ρ its f :: KFno_unwind :: KFinit_clean tu ::
+            KFdecl_ext tu ρ (FreeTemps.delete None ty q) (FreeTemps.delete None Tint p) :: K).
+  Proof. reflexivity. Qed.
+
+  (** The mark of the temporary among the usual temporaries has no effect at the
+      end of the full-expression. In the unwinding, the temporary is destroyed
+      there, or never (Clang). In both cases, the frame of the declaration does
+      not have it after that. *)
+  Example extended_temp_mark_normal p d ext :
+    plan_c (Ffree tu (ext_mark Tint p), KFret (Renv ρ d) :: KFdecl_ext tu ρ d ext :: K) =
+    Atau (Fret Rdone, KFret (Renv ρ d) :: KFdecl_ext tu ρ d ext :: K).
+  Proof. reflexivity. Qed.
+
+  Example extended_temp_mark_unwind x p d :
+    let del := FreeTemps.delete None Tint p in
+    let K' ext := KFthen (Ffree tu d) :: KFunwind tu Tint x false FreeTemps.id ::
+                    KFdecl_ext tu ρ d ext :: K in
+    plan_c (Ffree tu (ext_mark Tint p), K' del) =
+    Achoice (Ffree tu del, K' FreeTemps.id) (Fret Rdone, K' FreeTemps.id).
+  Proof. cbn. by rewrite bool_decide_true. Qed.
+
+  (** The unwinding of an array with the temporaries [f] between two elements: in
+      the reverse order, as C++ says, or the temporaries first (Clang, GCC). For
+      an aggregate, only in the reverse order. *)
+  Example array_unwind_order x q t ty2 cur :
+    let o i := PTobj (q .[ ty2 ! i ]) ty2 in
+    let f := PTfree (FreeTemps.delete None Tint t) in
+    let K' := KFunwind tu Tint x false FreeTemps.id :: K in
+    plan_unwind σ tu Tint x false (KFparts tu true [o 1%Z; f; o 0%Z] cur) K =
+    Achoice (Fparts tu [o 1%Z; f; o 0%Z], K') (Fparts tu [f; o 1%Z; o 0%Z], K') /\
+    plan_unwind σ tu Tint x false (KFparts tu false [o 1%Z; f; o 0%Z] cur) K =
+    Atau (Fparts tu [o 1%Z; f; o 0%Z], K').
+  Proof. split; destruct cur; reflexivity. Qed.
+
+  (** The destructor of a usual temporary throws after the variable is complete:
+      the temporary at [p1] has no mark in the remaining list [g], so it is
+      destroyed with the variable. That at [p2] is destroyed at its mark. Or both
+      are destroyed with the variable (GCC). *)
+  Example extended_temp_late_unwind x p1 p2 d :
+    p1 <> p2 ->
+    let del p := FreeTemps.delete None Tint p in
+    let g := KFthen (Ffree tu (ext_mark Tint p2)) in
+    let u := Funwind tu Tint x true FreeTemps.id in
+    plan_complete_obj σ tu Tint x [g]
+      (KFret (Rtemps FreeTemps.id) :: KFdecl_ext tu ρ d (del p1 >*> del p2) :: nil) =
+    Some (Achoice
+      (u, [KFdecl_ext tu ρ d (del p1 >*> FreeTemps.id); g; KFaddfree FreeTemps.id;
+           KFdecl_ext tu ρ FreeTemps.id (FreeTemps.id >*> del p2)])
+      (u, [KFdecl_ext tu ρ d (del p1 >*> del p2); g; KFaddfree FreeTemps.id])).
+  Proof.
+    intros Hne. cbn. rewrite (bool_decide_true (p2 ∈ [p2])); [|by apply list_elem_of_here].
+    rewrite (bool_decide_false (p1 ∈ [p2])); [reflexivity|]. by rewrite list_elem_of_singleton.
+  Qed.
+
+  Example extended_temp_decl_end free ext frees :
+    plan_c (Fret (Rtemps frees), KFdecl_ext tu ρ free ext :: K) =
+    Atau (Ffree tu frees, KFret (Renv ρ (ext_free free ext)) :: K).
+  Proof. reflexivity. Qed.
+
+  Example extended_temp_static p f nm q :
+    let K0 := KFinit_ref Tint q :: KFstatic nm ρ :: K in
+    plan_c (Fret (Rtemps f), KFext Tint p temp_owner.Static :: K0) = Atau (Fret (Rloc p f), K0).
+  Proof. reflexivity. Qed.
+
+  (** GCC destroys some of these temporaries at the end of the
+      full-expression. The machine can do both for a member of an object that
+      an explicit cast gives ([static_cast<const T &>(T{1}).id]), and in a branch
+      of a conditional expression of class type. It cannot do so if the
+      reference binds to the result of the cast. *)
+  Example extended_temp_early p f free nm m ty :
+    let K0 := KFdecl tu ρ free :: K in
+    let K1 := KFcast_ref :: KFmember nm m ty :: KFinit_ref Tint p :: K0 in
+    let del := FreeTemps.delete None Tint p in
+    plan_c (Fret (Rtemps f), KFext Tint p temp_owner.Automatic :: K1) =
+    Achoice (Fret (Rloc p (ext_mark Tint p >*> f)),
+             KFcast_ref :: KFmember nm m ty :: KFinit_ref Tint p :: KFdecl_ext tu ρ free del :: K)
+            (Fret (Rloc p (del >*> f)), K1).
+  Proof. reflexivity. Qed.
+
+  Example ext_early_shapes p f free nm m ty :
+    let K0 := KFdecl tu ρ free :: K in
+    ext_early false (KFcast_ref :: KFinit_ref ty p :: K0) = false /\
+    ext_early false (KFmember nm m ty :: KFinit_ref ty p :: K0) = false /\
+    ext_early false (KFcast_ref :: KFaddfree f :: KFinit_ref ty p :: K0) = false /\
+    ext_early false (KFinit_ref ty p :: KFinit_addfree f :: K0) = true.
+  Proof. repeat split; reflexivity. Qed.
+
+  (** The order of the variable and the temporaries: both if the variable is
+      an object. *)
+  Example extended_temp_order p f t t0 x :
+    ext_free (FreeTemps.delete x (Tref t) p) f = FreeTemps.seq (FreeTemps.delete x (Tref t) p) f /\
+    ext_free (FreeTemps.delete x (Tnamed t0) p) f =
+      FreeTemps.par (FreeTemps.delete x (Tnamed t0) p) f.
+  Proof. split; reflexivity. Qed.
+
+  (** In the filler of an array, or not in the initializer of a
+      declaration: no step. *)
+  Example extended_temp_filler p f free ety q es i f' :
+    plan_c (Fret (Rtemps f),
+            KFext Tint p temp_owner.Automatic :: KFinit_clean tu ::
+              KFinitlist tu ρ ety q es i f' :: KFdecl tu ρ free :: K) =
+    Aunsupported.
+  Proof. reflexivity. Qed.
+
+  Example extended_temp_no_decl p f s :
+    plan_c (Fret (Rtemps f), KFext Tint p temp_owner.Automatic :: KFseq tu ρ s :: K) =
+    Aunsupported.
   Proof. reflexivity. Qed.
 
   (** Exceptions: only the complete machine throws. The incomplete machine
@@ -198,10 +318,10 @@ Section variants.
       alignment of the object at the cast ([KFthis], [mem_ref]). *)
   Example align_cast_complete x st t' :
     let e := Ecast (Cnoop (Tref (Tconst (Trealigned 64 Tint)))) (Evar x Tint) in
-    align_frames (CF:=complete_machine) e K = KFthis (Trealigned 64 Tint) :: K /\
+    align_frames (CF:=complete_machine) e K = KFthis (Trealigned 64 Tint) :: KFcast_ref :: K /\
     (type_of e = t' ->
      plan_c (Feval VCl tu ρ (Eexplicit_cast st t' e), K) =
-     Atau (Feval VCl tu ρ e, KFthis (Trealigned 64 Tint) :: K)).
+     Atau (Feval VCl tu ρ e, KFthis (Trealigned 64 Tint) :: KFcast_ref :: K)).
   Proof. split; [reflexivity|]. move=> <-. reflexivity. Qed.
 
   Example align_cast_incomplete e : align_frames (CF:=incomplete_machine) e K = K.
@@ -210,13 +330,15 @@ Section variants.
   Example align_cast_natural x :
     let e := Evar x (Trealigned 1 Tint) in
     align_frames (CF:=complete_machine)
-      (Ecast (Cnoop (Tref Tint)) (Ecast (Cnoop (Tref (Tconst Tint))) e)) K = KFthis Tint :: K.
+      (Ecast (Cnoop (Tref Tint)) (Ecast (Cnoop (Tref (Tconst Tint))) e)) K =
+    KFthis Tint :: KFcast_ref :: K.
   Proof. reflexivity. Qed.
 
   (** The read of an indeterminate value of an enumeration type. *)
   Example read_enum :
     read_checked (CF:=complete_machine) (Tenum "E") = true /\
     read_checked (CF:=complete_machine) (Tenum "std::byte") = false /\
+    read_checked (CF:=complete_machine) (Tenum "std::__1::byte") = false /\
     read_checked (CF:=incomplete_machine) (Tenum "E") = false.
   Proof. split_and!; reflexivity. Qed.
 
@@ -641,10 +763,18 @@ Section variants.
   Example alloc_storage_loop n k c m : run_c (Aalloc_storage AKnew n k) c m c m.
   Proof. by right. Qed.
 
-  Example delete_null_complete global fn ty free :
+  (** A null pointer: nothing, or the call of the deallocation function. *)
+  Example delete_null_complete global fn ty free c :
+    null_dealloc σ global fn ty (Rval Vundef free) K = Some c ->
     plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu global fn ty :: K) =
+    Achoice (Fret (Rval Vundef free), K) c.
+  Proof. intros H. by rewrite /plan /= bool_decide_true // H. Qed.
+
+  Example delete_null_virtual global fn cls st free :
+    (genv_tu σ).(types) !! cls = Some (Gstruct st) -> has_virtual_dtor st = true ->
+    plan_c (Fret (Rval (Vptr nullptr) free), KFdelete tu global fn (Tnamed cls) :: K) =
     Atau (Fret (Rval Vundef free), K).
-  Proof. by rewrite /plan /= bool_decide_true. Qed.
+  Proof. intros H1 H2. by rewrite /plan /= bool_decide_true // /null_dealloc /= H1 H2. Qed.
 
   Example delete_incomplete fn e ty :
     plan_i (Feval VCo tu ρ (Edelete false false fn e ty), K) = Aloop.
@@ -901,6 +1031,12 @@ Section variants.
   Example va_arg_incomplete e ty : plan_i (Feval VCo tu ρ (Eva_arg e ty), K) = Aloop.
   Proof. reflexivity. Qed.
 
+  (** The machine does not model an object of class or array type with a lower
+      alignment than its type. *)
+  Example init_realigned_complete ty p n t e :
+    plan_c (Finit tu ρ ty p (Ecast (Cnoop (Trealigned n t)) e), K) = Aunsupported.
+  Proof. reflexivity. Qed.
+
   Example ptr2int_complete e ty1 :
     type_of e = Tptr ty1 ->
     plan_c (Feval VCo tu ρ (Ecast (Cptr2int Tulong) e), K) =
@@ -1124,6 +1260,26 @@ Section variants.
     plan_c (u FreeTemps.id, KFinit_cond2_br Tbool tu ρ ity addr th el free1 :: K) =
       Atau (u free1, K).
   Proof. split; reflexivity. Qed.
+
+  (** ** Const arrays and const members
+
+      [Tqualified QC (Tarray Tint 2)] is the type of a <<constexpr>> array. The complete
+      machine treats it as [Tarray (Tqualified QC Tint) 2]. *)
+  Example const_array_type :
+    arr_norm (CF:=complete_machine) (Tqualified QC (Tarray Tint 2)) = Tarray (Tqualified QC Tint) 2 /\
+    arr_norm (CF:=complete_machine) (Tqualified QC (Tarray (Tarray Tint 3) 2)) =
+      Tarray (Tarray (Tqualified QC Tint) 3) 2 /\
+    arr_norm (CF:=complete_machine) (Tarray (Tqualified QC Tint) 2) = Tarray (Tqualified QC Tint) 2 /\
+    arr_norm (CF:=incomplete_machine) (Tqualified QC (Tarray Tint 2)) = Tqualified QC (Tarray Tint 2).
+  Proof. repeat split; reflexivity. Qed.
+
+  (** A <<const>> member of class type is a class member: its destructor runs. *)
+  Example const_class_member c o :
+    fld_ok_c (Tqualified QC (Tnamed c)) = true /\
+    fld_ok_c (Tqualified QC (Tarray (Tnamed c) 2)) = true /\
+    fld_ok_c (Tqualified QV (Tnamed c)) = false /\
+    dtor_subs σ o (Tqualified QC (Tnamed c)) = DImut o c :: dtor_subs σ o (Tnamed c).
+  Proof. repeat split; reflexivity. Qed.
 
   (** ** A state that the machine does not expect
 
