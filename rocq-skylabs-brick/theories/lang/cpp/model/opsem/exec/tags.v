@@ -334,6 +334,9 @@ Proof.
      exact "KFinit_store" |
      exact "KFinit_ref" |
      exact "KFtemp" |
+     exact "KFext" |
+     exact "KFdecl_ext" |
+     exact "KFcast_ref" |
      exact "KFinitlist" |
      exact "KFincdec" |
      exact "KFarith" |
