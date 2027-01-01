@@ -29,6 +29,23 @@
    (BUILD_TYPE Debug)
    (BUILD_ARGS ""))))
 
+; Build a local Linux image for running cpp2v through Docker.
+(rule
+ (target cpp2v-local-image.id)
+ (enabled_if (= %{env:CPP2V_LOCAL_IMAGE=n} y))
+ (deps
+  (universe)
+  (:builder local-image/build.sh)
+  (:dockerfile local-image/Dockerfile)
+  CMakeLists.txt
+  (source_tree include)
+  (source_tree llvm-include)
+  (source_tree src))
+ (action
+  (with-stdout-to %{target}
+   (run bash %{builder} . %{dockerfile}
+    %{env:CPP2V_DOCKER_IMAGE=skylabsai/fm-releases:fm-release-nightly}))))
+
 (subdir build-dune
  ; Compute path of the LLVM library. The output looks like one of:
  ; ```
