@@ -300,6 +300,13 @@ Module SIMPLE_PTRS_IMPL <: PTRS_INTF.
       eval_offset σ (o_field σ f) = offset_of σ cls n.
     Proof. by move=>-> _ _. Qed.
 
+    Lemma eval_o_field_is_Some f n cls st :
+      f = Field cls n ->
+      glob_def σ cls = Some (Gstruct st) ->
+      is_Some (offset_of σ cls n) ->
+      is_Some (eval_offset σ (o_field σ f)).
+    Proof. by move=>-> _. Qed.
+
     Lemma eval_o_base (cls base : globname) st :
       glob_def σ cls = Some (Gstruct st) ->
       st.(s_layout) = POD \/ st.(s_layout) = Standard ->
