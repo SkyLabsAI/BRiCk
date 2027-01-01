@@ -166,6 +166,9 @@ Section with_cpp.
     2: { iApply (mwp_call _ _ _ (Ofunction f)); [done|by rewrite /= Hbody|].
          iSplit; first by iIntros (m) "Hm"; iApply (mem_interp_code_at with "Hm C"); rewrite Hbody.
          iIntros "!> _". iApply mwp_loop. by rewrite /enter_code Hbody. }
+    (* The machine runs this lambda, and [wp_func] refuses it. *)
+    destruct (attr.gcc_misreads_captures (f_attrs f));
+      first by iDestruct (UNSUPPORTED_elim with "W") as "[]".
     iApply (mwp_call _ _ _ (Ofunction f)); [done|by rewrite /= Hbody|].
     iSplit; first by iIntros (m) "Hm"; iApply (mem_interp_code_at with "Hm C"); rewrite Hbody.
     rewrite /enter_code Hbody.

@@ -1142,6 +1142,9 @@ Definition attr_compare (a b : attr.t) : comparison :=
   match a , b with
   | attr.Other k p , attr.Other k' p' =>
       compare_lex (PrimString.compare k k') $ fun _ => PrimString.compare p p'
+  | attr.Gcc_misreads_captures , attr.Gcc_misreads_captures => Eq
+  | attr.Other _ _ , attr.Gcc_misreads_captures => Lt
+  | attr.Gcc_misreads_captures , attr.Other _ _ => Gt
   end.
 
 Module type.

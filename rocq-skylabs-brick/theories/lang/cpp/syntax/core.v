@@ -219,11 +219,30 @@ Module attr.
   [supported] reports every [Other] attribute. The program logic does not
   interpret them yet: it is up
   to the attributes that get a model to add a constructor here.
+
+  [Gcc_misreads_captures] is not in the program. cpp2v adds it to the call
+  operator of a lambda that GCC 14 and 15 compile to wrong code
+  (SkyLabsAI/BRiCk#861). The lambda has a capture and an explicit object
+  parameter (C++23) that is not a reference, and GCC can pass this parameter
+  by invisible reference, because the class has a copy constructor, a move
+  constructor or a destructor that is not trivial. An example is
+  <<[s, k](this auto self) { return k; }>> for a <<std::string s>>. The body
+  then reads the captures at the wrong address. [wp_func] has no meaning for
+  such a function. [supported] reports it.
   *)
   Variant t : Set :=
-  | Other (kind : PrimString.string) (pretty : PrimString.string).
+  | Other (kind : PrimString.string) (pretty : PrimString.string)
+  | Gcc_misreads_captures.
   #[global] Instance t_eq_dec : EqDecision t.
   Proof. solve_decision. Defined.
+
+  (** Whether [attrs] has [Gcc_misreads_captures]. *)
+  Fixpoint gcc_misreads_captures (attrs : list t) : bool :=
+    match attrs with
+    | nil => false
+    | Gcc_misreads_captures :: _ => true
+    | Other _ _ :: attrs => gcc_misreads_captures attrs
+    end.
 
 End attr.
 

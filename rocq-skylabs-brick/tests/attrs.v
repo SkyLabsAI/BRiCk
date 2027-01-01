@@ -48,7 +48,11 @@ Definition attrs_of (n : name) : option (list attr.t) :=
 
 (* The attribute kinds that [supported] reports: all recorded ones. *)
 Definition reported (n : name) : option (list PrimString.string) :=
-  (fun attrs : list attr.t => (fun a => match a with attr.Other kind _ => kind end) <$> attrs)
+  (fun attrs : list attr.t =>
+     (fun a => match a with
+               | attr.Other kind _ => kind
+               | attr.Gcc_misreads_captures => "Gcc_misreads_captures"%pstring
+               end) <$> attrs)
   <$> attrs_of n.
 
 (* No-op attributes ([nodiscard], [always_inline], [cold], [visibility],
