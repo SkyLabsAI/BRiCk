@@ -382,8 +382,9 @@ includes `new T[n]()` and the initializer `T()` of a base class. For
 `struct Z { int x; };`, `Z()` is now `Einitlist [Eimplicit_init "int"] None "Z"`,
 the same as for `Z z{};`. The rules now give the members the value zero. A proof that
 used the specification of the trivial constructor at such an expression uses the
-rules for initializer lists instead. The other forms still call the constructor
-(see `zeroInitPrintable` in `PrintExpr.cpp`).
+rules for initializer lists instead. The other forms still call the constructor,
+also for some of these aggregates, for example one with a `volatile` member (see
+`zeroInitPrintable` in `PrintExpr.cpp`).
 
 2026.12.16: `wp_union_copy` (`logic/func.v`), the meaning of a union's
 defaulted copy/move operations, gives the bytes of the copied member the
