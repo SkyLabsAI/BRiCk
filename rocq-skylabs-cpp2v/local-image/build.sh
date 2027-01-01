@@ -9,7 +9,7 @@ inputs=(CMakeLists.txt include llvm-include src)
 
 # The target tracks Docker state as well as file inputs. An image removed
 # by Docker pruning must be rebuilt even when its sources haven't changed.
-if ! docker image inspect "$base_image" >/dev/null 2>&1; then
+if ! docker image inspect --platform "$platform" "$base_image" >/dev/null 2>&1; then
     docker pull --platform "$platform" "$base_image" >&2
 fi
 base_id=$(docker image inspect --platform "$platform" --format '{{.Id}}' "$base_image")
