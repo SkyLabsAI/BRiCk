@@ -624,6 +624,10 @@ Variant dtor_item : Type :=
   (* ^^ the destruction of the base subobject of the class [c] with virtual
      bases at the offset [o]: the non-virtual part only
      ([wp_base_destructor]). Only the complete machine makes this item. *)
+| DImut (o : offset) (c : globname)
+  (* ^^ the <<const>> subobject of the class [c] at the offset [o] becomes
+     mutable: <<const>> has no effect during the destruction
+     ([class.dtor]/5). Only the complete machine makes this item. *)
 | DIend.
   (* ^^ the end of the items without the end of the object: the constructor
      of the object did not finish. Only the complete machine makes this
@@ -2046,6 +2050,33 @@ Section with_mem.
     | _ => None
     end.
 
+  (** An array type with qualifiers has the same meaning as the array type
+      with these qualifiers on its elements ([basic.type.qualifier]/3): for
+      example, [Qconst (Tarray Tint 2)], which cpp2v prints for a <<constexpr>>
+      array or a <<const>> typedef of an array. [arr_norm] gives the second form.
+      Only the complete machine uses it: the incomplete machine loops on the
+      first form. *)
+  Fixpoint arr_push (cv : type_qualifiers) (ty : type) : type :=
+    match ty with
+    | Tqualified q t => arr_push (merge_tq q cv) t
+    | Tarray ety n => Tarray (arr_push cv ety) n
+    | _ => tqualified cv ty
+    end.
+  Definition arr_norm (ty : type) : type :=
+    if complete then
+      match decompose_type ty with
+      | (_, Tarray _ _) => arr_push QM ty
+      | _ => ty
+      end
+    else ty.
+  Definition arr_norm_decl (d : VarDecl) : VarDecl :=
+    if complete then
+      match d with
+      | Dvar x ty init => Dvar x (arr_norm ty) init
+      | _ => d
+      end
+    else d.
+
   (** The local arrays that the machine supports: the type [Tarray ety sz]
       (without qualifiers) with [0 < sz] and scalar elements. The result is
       the type at which the machine stores the elements ([scalar_type]),
@@ -2053,6 +2084,14 @@ Section with_mem.
       are not supported. *)
   Definition array_scalar (qty : type) : option (type * bool * N) :=
     match qty with
+  (** The type of the initializer list [aty] of an array of type [ty]. The
+      object decides if its elements are <<const>>: for example, the list of the
+      temporary in <<const A2 &a = A2{1, 2};>> has a type without <<const>>. *)
+  Definition arr_init_type (ty aty : type) : type :=
+    if complete then
+      if bool_decide (erase_qualifiers ty = erase_qualifiers aty) then arr_norm ty
+      else arr_norm aty
+    else aty.
     | Tarray ety sz =>
         match scalar_type ety with
         | Some (ty, c) => if bool_decide (0 < sz)%N then Some (ty, c, sz) else None
@@ -2099,12 +2138,15 @@ Section with_mem.
     mjoin ((fun b => [DIsettle b.1; DIsub (o_base σ cls b.1) (FKclass b.1)]) <$> rev st.(s_bases)).
 
   (** The classes that only the complete machine supports: [struct_fields],
-      and fields of array type or of reference type. An array field has a
-      positive length and elements of a type of [fld_ok_c]. *)
+      and fields of array type, of reference type, or of <<const>> class or
+      array type. An array field has a positive length and elements of a type of
+      [fld_ok_c]. *)
   Fixpoint fld_ok_c (ty : type) : bool :=
     match ty with
     | Tarray ety n => bool_decide (0 < n)%N && fld_ok_c ety
     | Tnamed _ | Tref _ | Trv_ref _ => true
+    | Tqualified q t =>
+        if scalar_type ty is Some _ then true else negb (q_volatile q) && fld_ok_c t
     | _ => if scalar_type ty is Some _ then true else false
     end.
 
@@ -2116,13 +2158,15 @@ Section with_mem.
 
   (** The class subobjects of an object of type [ty] at the offset [o], the
       last one first: the destructor of each one runs at the end of the
-      object that contains them. *)
-  Fixpoint dtor_subs (σ : genv) (o : offset) (ty : type) : list dtor_item :=
+      object that contains them. [c]: the subobjects are <<const>>. *)
+  Fixpoint dtor_subs_cv (σ : genv) (c : bool) (o : offset) (ty : type) : list dtor_item :=
     match ty with
-    | Tnamed c => [DIsub o (FKclass c)]
+    | Tnamed cls => (if c then [DImut o cls] else nil) ++ [DIsub o (FKclass cls)]
     | Tarray ety n =>
-        flat_map (fun i => dtor_subs σ (o ,, o_sub σ (erase_qualifiers ety) (Z.of_N i)) ety)
+        flat_map
+          (fun i => dtor_subs_cv σ c (o ,, o_sub σ (erase_qualifiers ety) (Z.of_N i)) ety)
           (rev (seqN 0 n))
+    | Tqualified q t => dtor_subs_cv σ (c || q_const q) o t
     | _ => nil
     end.
 
@@ -2140,6 +2184,7 @@ Section with_mem.
     match List.filter (fun i => match i.(init_path) with
                                 | InitField x
                                 | InitIndirect ((x,_) :: _) _ => bool_decide (m.(mem_name) = x)
+  Definition dtor_subs (σ : genv) : offset -> type -> list dtor_item := dtor_subs_cv σ false.
                                 | _ => false
                                 end) inits with
     | nil => Some None
@@ -4494,7 +4539,7 @@ Section with_mem.
         (e : Expr) (K : list frame) : action :=
       match e with
       | Einitlist es fill aty =>
-          match array_elem aty with
+          match array_elem (arr_init_type ty aty) with
           | Some ety =>
               match erase_qualifiers ty with
               | Tarray ety0 sz =>
@@ -4595,7 +4640,7 @@ Section with_mem.
              BRiCk does not give [has_type] for the null pointer at each
              pointer type. The complete machine has the same steps as for the
              other scalar types. *)
-          match array_elem aty with
+          match array_elem (arr_init_type ty aty) with
           | Some ety =>
               match erase_qualifiers ty with
               | Tarray ety0 sz =>
@@ -4720,7 +4765,7 @@ Section with_mem.
       | Erethrow => Adiff (plan_rethrow K)
       | Earrayloop_init oname src level _ init aty =>
           Adiff
-            (match erase_qualifiers ty , array_elem aty , glval_cat src with
+            (match erase_qualifiers ty , array_elem (arr_init_type ty aty) , glval_cat src with
              | Tarray _ sz , Some ety , Some vc =>
                  Atau (Feval vc tu ρ src, KFarrloop_src tu ρ oname level ety p sz init :: K)
              | _ , _ , _ => Agap
@@ -5008,7 +5053,7 @@ Section with_mem.
           match scalar_type qty with
           | Some (ty, _) => Afree ty p (Fret Rdone, K)
           | None =>
-              match qty with
+              match arr_norm qty with
               | Tarray ety sz =>
                   if scalar_type ety is Some _ then Atau (Ffree tu (arr_frees ety sz p), K)
                   else
@@ -6499,6 +6544,9 @@ Section with_mem.
                            | Defaulted => Sseq nil
                            end)
                       else Fgap),
+      | DImut o c :: flds =>
+          Atau (Fconst (cQp.const 1) (cQp.mut 1) (p ,, o) (Tnamed c),
+                KFthen (Fdmembers cls p flds) :: K)
                    if complete then
                      KFdtor d.(d_class) thisp ::
                        match b with
@@ -7320,7 +7368,7 @@ Section with_mem.
           else Agap
       | Fdiscard tu ρ e => plan_discard tu ρ e K
       | Fbf tu ρ e => plan_bf σ tu ρ e K
-      | Finitialize tu ρ qty p e => plan_initialize tu ρ qty p e K
+      | Finitialize tu ρ qty p e => plan_initialize tu ρ (arr_norm qty) p e K
       | Finit tu ρ ty p e => plan_init tu ρ ty p e K
       | Finitlist tu ρ ety p es idx free => plan_initlist tu ρ ety p es idx free K
       | Ffill ty c p v ixs => plan_fill ty c p v ixs K
@@ -7332,7 +7380,7 @@ Section with_mem.
           | nil => Atau (Fret (Renv ρ acc), K)
           | d :: ds => Atau (Fdecl tu ρ d, KFdecls tu ds acc :: K)
           end
-      | Fdecl tu ρ d => plan_decl tu ρ d K
+      | Fdecl tu ρ d => plan_decl tu ρ (arr_norm_decl d) K
       | Ffree tu free => plan_free tu free K
       | Fapply2 o r1 r2 free => plan_apply2 o r1 r2 free K
       | Fcall ft fp args => plan_call ft fp args K

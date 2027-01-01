@@ -1125,6 +1125,26 @@ Section variants.
       Atau (u free1, K).
   Proof. split; reflexivity. Qed.
 
+  (** ** Const arrays and const members
+
+      [Tqualified QC (Tarray Tint 2)] is the type of a <<constexpr>> array. The complete
+      machine treats it as [Tarray (Tqualified QC Tint) 2]. *)
+  Example const_array_type :
+    arr_norm (CF:=complete_machine) (Tqualified QC (Tarray Tint 2)) = Tarray (Tqualified QC Tint) 2 /\
+    arr_norm (CF:=complete_machine) (Tqualified QC (Tarray (Tarray Tint 3) 2)) =
+      Tarray (Tarray (Tqualified QC Tint) 3) 2 /\
+    arr_norm (CF:=complete_machine) (Tarray (Tqualified QC Tint) 2) = Tarray (Tqualified QC Tint) 2 /\
+    arr_norm (CF:=incomplete_machine) (Tqualified QC (Tarray Tint 2)) = Tqualified QC (Tarray Tint 2).
+  Proof. repeat split; reflexivity. Qed.
+
+  (** A <<const>> member of class type is a class member: its destructor runs. *)
+  Example const_class_member c o :
+    fld_ok_c (Tqualified QC (Tnamed c)) = true /\
+    fld_ok_c (Tqualified QC (Tarray (Tnamed c) 2)) = true /\
+    fld_ok_c (Tqualified QV (Tnamed c)) = false /\
+    dtor_subs σ o (Tqualified QC (Tnamed c)) = DImut o c :: dtor_subs σ o (Tnamed c).
+  Proof. repeat split; reflexivity. Qed.
+
   (** ** A state that the machine does not expect
 
       The numbers of parameters and of arguments differ. *)
