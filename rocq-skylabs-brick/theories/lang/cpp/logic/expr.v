@@ -1202,9 +1202,10 @@ Module Type EXPR_RULES
           Q (Vbool b) FreeTemps.id
       |-- wp_operand (Ebool b) Q.
 
-    (* floating-point literals are prvalues *)
+    (** Floating-point literals are prvalues. The compiler can use a literal
+        that is not rounded to its type ([Vfloat_literal]). *)
     Axiom wp_operand_float : forall f (v : float_type.car f) Q,
-          Q (Vfloat f v) FreeTemps.id
+          Q (Vfloat_literal (genv_abi resolve) f v) FreeTemps.id
       |-- wp_operand (Efloat f v) Q.
 
     (** * String Literals

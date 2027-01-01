@@ -48,6 +48,10 @@ Module Type RAW_BYTES.
 
   Axiom raw_int_byte : N -> raw_byte.
 
+  (** A byte of the value [Vfloat_open]. A program can copy it, but no rule
+      gives a fact about its value: two reads can give different values. *)
+  Parameter raw_open_byte : raw_byte.
+
   (* TODO: refine our treatment of `raw_bytes` s.t. we respect
       the size constraints imposed by the physical hardware.
 
@@ -88,6 +92,24 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
      *)
   | Vfloat (ft : float_type.t) (_ : float_type.car ft)
     (* ^ floating point values, indexed by their C++ floating-point format. *)
+  | Vfloat_open (ft : float_type.t)
+    (* ^ a floating-point value that is initialized, but that is not known,
+       and that can be different for each use.
+
+       It is the result of an operation that the compiler can round in more
+       than one way ([abi.fp_arith]). One evaluation of <<x * x - c>> can give
+       two results: Clang 22.1 with its default options stores [n = 0] and
+       returns [n = 1] for
+       <<
+       n = x * x - 1.21f > 0; *stored = n; return x == 1.1f ? n : 0;
+       >>
+       (SkyLabsAI/BRiCk#856). Thus, it is not sound to say that there is one
+       unknown result, and it is not sound to verify the two branches of an
+       <<if>> on such a result.
+
+       A program can load, store, copy, pass and return this value, and use it
+       in arithmetic, which gives [Vfloat_open] again. There is no rule for
+       comparisons, branches and conversions to [bool] or to integers. *)
   | Vptr (_ : ptr)
   | Vraw (_ : raw_byte)
   | Vundef
@@ -128,6 +150,7 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
       end
     | Vptr p, Vptr p' => cast_if (decide (p = p'))
     | Vraw r, Vraw r' => cast_if (decide (r = r'))
+    | Vfloat_open f, Vfloat_open f' => cast_if (decide (f = f'))
     | Vundef, Vundef => left _
     | Vmember_ptr nm anm, Vmember_ptr nm' anm' =>
       cast_if_and (decide (nm = nm')) (decide (anm = anm'))
@@ -219,9 +242,9 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
         <<*a = x - x; if (x == INFINITY) return *a;>>, Clang 22.1 at -O1 returns
         a NaN whose sign is not the one of the NaN in <<*a>>.
 
-      The rules for NaNs are also wrong for programs that are compiled with
-      -ffast-math: with this flag, Clang 22.1 at -O2 gives 0 for <<x != x>> if
-      <<x>> is a NaN. cpp2v does not check this flag. *)
+      With -ffast-math ([abi.Fp_relaxed]), a compiler can assume that there are
+      no NaNs: Clang 22.1 at -O2 gives 0 for <<x != x>> if <<x>> is a NaN. There
+      are no rules for arithmetic and comparisons then ([abi.fp_compares]). *)
   Definition float_result (v_computed v_returned : val) : Prop :=
     v_returned = v_computed \/
     exists ft (f_computed f_returned : float_type.car ft),
@@ -265,13 +288,26 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
     - intros (f' & Hf' & ->). right. by exists ft, f, f'.
   Qed.
 
+  (** The value of a floating-point literal, or of a conversion to [ft] whose
+      rounded result is [f]. The compiler can use a result that is not rounded
+      if [abi.fp_excess] is [true]. *)
+  Definition Vfloat_literal (info : abi.t) (ft : float_type.t) (f : float_type.car ft) : val :=
+    if abi.fp_excess info ft then Vfloat_open ft else Vfloat ft f.
+
+  (** The conversion of the integer [z] to [ft]. An exact result is the same
+      with more precision. *)
+  Definition Vfloat_of_int (info : abi.t) (ft : float_type.t) (z : Z) : val :=
+    let f := float_value.of_int ft z in
+    if abi.fp_excess info ft && negb (bool_decide (float_value.to_int f = Some z))
+    then Vfloat_open ft else Vfloat ft f.
+
   Definition is_true (v : val) : option bool :=
     match v with
     | Vint v => Some (bool_decide (v <> 0))
     | Vfloat f v => Some (float_value.is_true v)
     | Vptr p => Some (bool_decide (p <> nullptr))
     | Vchar n => Some (bool_decide (n <> 0%N))
-    | Vundef | Vraw _ => None
+    | Vundef | Vraw _ | Vfloat_open _ => None
     | Vmember_ptr _ p => Some (bool_decide (p <> None))
     end.
   #[global] Arguments is_true !_.
@@ -359,6 +395,13 @@ Module Type RAW_BYTES_VAL
       float_type.supported ft = true ->
       raw_bytes_of_val σ (Tfloat_ ft) (Vfloat ft f) rs <->
       rs = float_raw_bytes σ f.
+
+  (** The bytes of [Vfloat_open] are not known, and they are not bytes of an
+      object without a value ([Vundef]). *)
+  Axiom raw_bytes_of_val_float_open : forall {σ ft} rs,
+      float_type.supported ft = true ->
+      raw_bytes_of_val σ (Tfloat_ ft) (Vfloat_open ft) rs <->
+      rs = replicate (N.to_nat (float_type.bytesN ft)) raw_open_byte.
 
   #[global] Declare Instance float_raw_bytes_inj : forall {σ ft},
       Inj (=) (=) (float_raw_bytes σ (ft := ft)).
@@ -709,7 +752,8 @@ Module Type HAS_TYPE (Import P : PTRS) (Import R : RAW_BYTES) (Import V : VAL_MI
         has_type_prop v Tbool <-> exists b, v = Vbool b.
 
     Axiom has_type_prop_float : forall f v,
-        has_type_prop v (Tfloat_ f) <-> exists z : float_type.car f, v = Vfloat f z.
+        has_type_prop v (Tfloat_ f) <->
+        (exists z : float_type.car f, v = Vfloat f z) \/ v = Vfloat_open f.
 
     (* NOTE: even if an enumeration's underlying type is <<unsigned char>> (which contains
        raw values), raw values are not well typed at the enumeration type. *)
@@ -782,6 +826,22 @@ Module Type HAS_TYPE_MIXIN (Import P : PTRS) (Import R : RAW_BYTES) (Import V : 
     Lemma has_float_type f z :
       has_type_prop (Vfloat f z) (Tfloat_ f).
     Proof. rewrite has_type_prop_float; eauto. Qed.
+
+    Lemma has_float_open_type f :
+      has_type_prop (Vfloat_open f) (Tfloat_ f).
+    Proof. rewrite has_type_prop_float; eauto. Qed.
+
+    Lemma has_float_literal_type info f z :
+      has_type_prop (Vfloat_literal info f z) (Tfloat_ f).
+    Proof.
+      rewrite /Vfloat_literal. case_match; [apply has_float_open_type|apply has_float_type].
+    Qed.
+
+    Lemma has_float_of_int_type info f z :
+      has_type_prop (Vfloat_of_int info f z) (Tfloat_ f).
+    Proof.
+      rewrite /Vfloat_of_int. case_match; [apply has_float_open_type|apply has_float_type].
+    Qed.
 
     Lemma has_type_prop_drop_qualifiers :
       forall v ty, has_type_prop v ty <-> has_type_prop v (drop_qualifiers ty).

@@ -68,7 +68,7 @@ Section val_related.
       | by move=> /has_type_prop_char [? [? ?]]
       | by move=> /has_type_prop_bool [? ?]
       | by move=> /has_type_prop_nullptr
-      | by move=> /has_type_prop_float [? ?] ].
+      | by move=> /has_type_prop_float [[? ?]|?] ].
   Qed.
 
   Lemma val_related_drop ty v w :

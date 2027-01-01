@@ -429,7 +429,7 @@ Eval vm_compute in body_of cleanup_attribute "f()".
 
 (** ** The ABI record
 
-Its last three fields are [exceptions], [unwind] and [exn_alignment]. With
+The fields [exceptions], [unwind] and [exn_alignment] are about exceptions. With
 <<-fno-exceptions>>, [exceptions] and [unwind] are [false], and a
 new-expression has no deallocation function. *)
 cpp.prog no_exceptions flags "-std=c++20 --target=x86_64-linux-gnu -fno-exceptions" prog cpp:{{

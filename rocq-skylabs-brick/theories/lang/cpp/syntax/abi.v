@@ -70,17 +70,61 @@ NES.Begin abi.
     in
     integral_type.mk bits (signedness_of_char info ct).
 
+  (** *** Floating-point arithmetic *)
+
+  (** What the program logic knows about the result of an operation on
+      operands with known values. *)
+  Variant fp_result : Set :=
+  | Fp_rounded
+    (* ^ the exact result, rounded once to the type *)
+  | Fp_open
+    (* ^ nothing: the result is [Vfloat_open] ([semantics/values.v]) *)
+  | Fp_no_rule.
+    (* ^ the program logic has no rule for the operation *)
+
+  (** The compiler can use more precision than the type [ft] has. This is also
+      true for literals and conversions: for GCC, the literal <<2049.0f16>>
+      in <<x == 2049.0f16>> is not rounded to <<_Float16>>. *)
+  Definition fp_excess (info : t) (ft : float_type.t) : bool :=
+    match ft with
+    | float_type.Ffloat16 => info.(float16_excess)
+    | _ => false
+    end.
+
+  (** The result of the arithmetic operation [bo] at the type [ft]. A product
+      and a quotient have a rule with [Fp_contract]: a contraction always ends
+      with an addition or a subtraction. *)
+  Definition fp_arith (info : t) (bo : BinOp) (ft : float_type.t) : fp_result :=
+    match info.(fp_mode), bo with
+    | Fp_relaxed, _ => Fp_no_rule
+    | Fp_contract, (Badd | Bsub) => Fp_open
+    | _, _ => if fp_excess info ft then Fp_open else Fp_rounded
+    end.
+
+  (** Whether comparisons and unary minus have a rule. With
+      <<-ffinite-math-only>>, a compiler can assume that no operand is a NaN or
+      an infinity, and with <<-fno-signed-zeros>> the sign of a zero is not
+      known. *)
+  Definition fp_compares (info : t) : bool :=
+    match info.(fp_mode) with
+    | Fp_relaxed => false
+    | _ => true
+    end.
+
   (** Common Linux ABIs. Just for testing. *)
 
   Definition x64_linux : t :=
     mkT Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
-      Signed Signed Little lang_version.Cpp17 true true 16 true true 16.
+      Signed Signed Little lang_version.Cpp17 true true 16 true true 16
+      Fp_contract true.
   Definition armle64_linux : t :=
     mkT Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
-      Unsigned Unsigned Little lang_version.Cpp17 true true 16 true true 16.
+      Unsigned Unsigned Little lang_version.Cpp17 true true 16 true true 16
+      Fp_contract true.
   Definition arm32_linux : t :=
     mkT Long32 int_rank.Iint int_rank.Iint int_rank.Iint
-      Unsigned Unsigned Little lang_version.Cpp17 true true 8 true true 8.
+      Unsigned Unsigned Little lang_version.Cpp17 true true 8 true true 8
+      Fp_contract true.
 
   Definition abi_default : t := x64_linux.
 NES.End abi.

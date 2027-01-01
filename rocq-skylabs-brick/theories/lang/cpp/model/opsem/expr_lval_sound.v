@@ -342,7 +342,7 @@ Section with_cpp.
     iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
     wp_tau. iApply ("HK" with "[] H"); last done.
     iApply has_type_prop_has_type_noptr; first done.
-    iPureIntro. exact: has_float_type.
+    iPureIntro. exact: has_float_literal_type.
   Qed.
 
   (** ** Enumeration constants *)

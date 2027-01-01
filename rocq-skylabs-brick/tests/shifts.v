@@ -11,7 +11,7 @@ Set Default Proof Using "Type*".
 
 Definition shift_tu (ver : lang_version.t) : translation_unit :=
   empty_tu (abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
-    Signed Signed Little ver true true 16 true true 16).
+    Signed Signed Little ver true true 16 true true 16 abi.Fp_contract true).
 
 Section with_genv.
   Context {σ : genv}.

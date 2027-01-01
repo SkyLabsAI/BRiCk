@@ -263,7 +263,7 @@ Example has_type_prop_rejects_mismatched_float {σ : genv} :
 Proof.
   intros Hty.
   rewrite has_type_prop_float in Hty.
-  destruct Hty as [f Hf]. discriminate Hf.
+  by destruct Hty as [[f Hf]|Hf].
 Qed.
 
 Example float_to_of_bits_roundtrips bits :
@@ -415,7 +415,7 @@ Proof. move=> /float_result_Vfloat /= /(inj (Vfloat _)). done. Qed.
 
 Definition little_float_test_genv : genv :=
   {| genv_tu := empty_tu (abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
-                            Signed Signed Little lang_version.Cpp20 true true 16 true true 16)
+                            Signed Signed Little lang_version.Cpp20 true true 16 true true 16 abi.Fp_contract true)
    ; member_pointer_bitsize := bitsize.W64 |}.
 
 Example char32_to_float_uses_full_unsigned_range :
@@ -475,3 +475,35 @@ Proof.
   apply (float_to_bits_has_type_unsigned int_rank.Iint).
   split; reflexivity.
 Qed.
+
+(** ** Results that are not known ([Vfloat_open]) *)
+Example open_float_has_type {σ : genv} : has_type_prop (Vfloat_open float_type.Ffloat) Tfloat.
+Proof. apply has_float_open_type. Qed.
+
+(** An open value is not an object without a value, and a branch cannot use it. *)
+Example open_float_is_true : is_true (Vfloat_open float_type.Ffloat) = None.
+Proof. reflexivity. Qed.
+
+Example open_float_no_int {σ : genv} (tu : translation_unit) v :
+  ~ conv_float tu Tfloat Tint (Vfloat_open float_type.Ffloat) v.
+Proof. by rewrite /conv_float /=; intros []. Qed.
+
+(** The results of the operations in each mode. *)
+#[local] Definition test_abi (m : abi.fp_mode_t) (excess : bool) : abi.t :=
+  abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong
+    Signed Signed Little lang_version.Cpp20 true true 16 true true 16 m excess.
+
+Goal abi.fp_arith (test_abi abi.Fp_strict true) Badd float_type.Ffloat = abi.Fp_rounded /\
+     abi.fp_arith (test_abi abi.Fp_contract true) Badd float_type.Ffloat = abi.Fp_open /\
+     abi.fp_arith (test_abi abi.Fp_contract true) Bmul float_type.Ffloat = abi.Fp_rounded /\
+     abi.fp_arith (test_abi abi.Fp_relaxed false) Bmul float_type.Ffloat = abi.Fp_no_rule /\
+     abi.fp_arith (test_abi abi.Fp_strict true) Bmul float_type.Ffloat16 = abi.Fp_open /\
+     abi.fp_arith (test_abi abi.Fp_strict false) Bmul float_type.Ffloat16 = abi.Fp_rounded.
+Proof. vm_compute. done. Qed.
+
+(** 2048 is a [_Float16] value, and 2049 is not. *)
+Goal Vfloat_of_int (test_abi abi.Fp_strict true) float_type.Ffloat16 2048 =
+     Vfloat float_type.Ffloat16 (float_value.of_int float_type.Ffloat16 2048) /\
+     Vfloat_of_int (test_abi abi.Fp_strict true) float_type.Ffloat16 2049 =
+     Vfloat_open float_type.Ffloat16.
+Proof. vm_compute. done. Qed.

@@ -316,6 +316,10 @@ End conv_int.
     truncated integer value, such as NaN or infinity; destination
     representability is checked by the [has_type_prop] side condition below.
 
+    The conversion of [Vfloat_open] to a floating-point type gives
+    [Vfloat_open]. It has no conversion to [bool], an integer or a character
+    type.
+
     The conversion of a NaN to a floating-point type gives a NaN whose bits are
     not specified. [conv_float] gives one such NaN; the rules that use it
     ([wp_operand_cast_float], [wp_lval_bop_assign]) add the other ones with
@@ -331,13 +335,13 @@ Definition conv_float {σ : genv} (tu : translation_unit) (from to : type) (v v'
       end
   | Tnum _ _ , Tfloat_ f =>
       match v with
-      | Vint z => v' = Vfloat f (float_value.of_int f z)
+      | Vint z => v' = Vfloat_of_int (genv_abi σ) f z
       | _ => False
       end
   | Tchar_ ct , Tfloat_ f =>
       match v with
       | Vchar n =>
-          v' = Vfloat f (float_value.of_int f (char_to_Z_for_float σ ct n))
+          v' = Vfloat_of_int (genv_abi σ) f (char_to_Z_for_float σ ct n)
       | _ => False
       end
   | Tfloat_ _ , Tbool =>
@@ -370,6 +374,7 @@ Definition conv_float {σ : genv} (tu : translation_unit) (from to : type) (v v'
           | Some z' => v' = Vfloat f z'
           | None => False
           end
+      | Vfloat_open _ => v' = Vfloat_open f
       | _ => False
       end
   | _ , _ => False
@@ -399,6 +404,8 @@ Section conv_float.
             eapply has_type_prop_representation_type_not_raw => /=; try congruence; try rewrite H
         end; subst; eauto.
     all: try solve [eapply has_float_type].
+    all: try solve [eapply has_float_open_type].
+    all: try solve [eapply has_float_of_int_type].
     all: try solve [eapply float_to_char_has_type; eassumption].
     all: try solve [eapply has_bool_type; case_match; lia].
     all: try solve [
@@ -413,6 +420,7 @@ Section conv_float.
       | |- (0 <= to_char ?from ?sgn ?bits ?z < 2 ^ ?bits)%N =>
           generalize (to_char_bounded from sgn bits z); lia
       end].
+    all: rewrite /Vfloat_of_int; by case_match.
   Qed.
 
   Lemma conv_float_unique from to v :
@@ -457,10 +465,14 @@ Section conv_float.
     by rewrite Hcast.
   Qed.
 
+  Lemma conv_float_open from to :
+      conv_float tu (Tfloat_ from) (Tfloat_ to) (Vfloat_open from) (Vfloat_open to).
+  Proof using Hmod. rewrite /conv_float /=. split; [apply has_float_open_type|done]. Qed.
+
   Lemma conv_float_int_to_float ty sz sgn ft z :
       representation_type tu ty = Tnum sz sgn ->
       has_type_prop (Vint z) ty ->
-      conv_float tu ty (Tfloat_ ft) (Vint z) (Vfloat ft (float_value.of_int ft z)).
+      conv_float tu ty (Tfloat_ ft) (Vint z) (Vfloat_of_int (genv_abi σ) ft z).
   Proof using Hmod.
     intros Hrepr Hty. rewrite /conv_float Hrepr /=. by split.
   Qed.
@@ -477,7 +489,7 @@ Section conv_float.
   Lemma conv_float_char_to_float ct ft n :
       has_type_prop (Vchar n) (Tchar_ ct) ->
       conv_float tu (Tchar_ ct) (Tfloat_ ft) (Vchar n)
-        (Vfloat ft (float_value.of_int ft (char_to_Z_for_float σ ct n))).
+        (Vfloat_of_int (genv_abi σ) ft (char_to_Z_for_float σ ct n)).
   Proof using Hmod.
     intros Hty. rewrite /conv_float /=. by split.
   Qed.
@@ -504,7 +516,7 @@ Section conv_float.
       representation_type tu (Tenum nm) = Tnum sz sgn ->
       has_type_prop (Vint z) (Tenum nm) ->
       conv_float tu (Tenum nm) (Tfloat_ ft) (Vint z)
-        (Vfloat ft (float_value.of_int ft z)).
+        (Vfloat_of_int (genv_abi σ) ft z).
   Proof using Hmod.
     intros Hrepr Hty. rewrite /conv_float Hrepr /=. by split.
   Qed.

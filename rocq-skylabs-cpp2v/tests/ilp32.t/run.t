@@ -11,8 +11,8 @@ The ABI record names the 32-bit <<long>>, and size_t, ptrdiff_t and uintptr
 are <<unsigned int>> and <<int>>.
 
   $ grep -h -o 'abi.mkT.*' arm.v x64.v
-  abi.mkT abi.Long32 int_rank.Iint int_rank.Iint int_rank.Iint Unsigned Unsigned Little lang_version.Cpp17 true true 8 true true 8)
-  abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong Signed Signed Little lang_version.Cpp17 true true 16 true true 16)
+  abi.mkT abi.Long32 int_rank.Iint int_rank.Iint int_rank.Iint Unsigned Unsigned Little lang_version.Cpp17 true true 8 true true 8 abi.Fp_contract true)
+  abi.mkT abi.Long64 int_rank.Ilong int_rank.Ilong int_rank.Ilong Signed Signed Little lang_version.Cpp17 true true 16 true true 16 abi.Fp_contract true)
 
 The fields of S are at the bit offsets 0, 32 and 64. S has size 16 and
 alignment 8.

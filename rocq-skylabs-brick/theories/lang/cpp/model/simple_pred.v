@@ -302,6 +302,8 @@ Module SimpleCPP_BASE <: CPP_LOGIC_CLASS.
     (* ^ undefined value, semantically, it means "any value" *)
   | Rval (_ : byte)
     (* ^ machine level byte *)
+  | Rfloat_open
+    (* ^ a byte of [Vfloat_open]. It is not [Rundef]: a program can load it. *)
   | Rpointer_chunk (_ : ptr) (index : nat).
     (* ^ you need the same pointer and consecutive integers to "have" a pointer.
      *)
@@ -1231,6 +1233,8 @@ Module SimpleCPP.
               ft = ft' /\
               in_Z_to_bytes_bounds (float_type.bitsize ft') Unsigned (float_value.to_bits f) /\
               vs = Z_to_bytes (float_type.bitsize ft') Unsigned (float_value.to_bits f)
+          | Vfloat_open ft' =>
+              ft = ft' /\ vs = repeat Rfloat_open (bitsize.bytesNat (float_type.bitsize ft))
           | Vundef => pure_encodes_undef (float_type.bitsize ft) vs
           | _ => False
           end
@@ -1303,6 +1307,7 @@ Module SimpleCPP.
         all: try by destruct f.
         all: try (erewrite length_pure_encodes_undef; eauto; by destruct sz).
         all: try (erewrite length_pure_encodes_undef; eauto; by destruct f).
+        all: try by rewrite repeat_length.
         - rewrite length_Z_to_bytes. by rewrite int_rank.bytesNat_ok.
         - erewrite length_pure_encodes_undef; last eassumption. by rewrite int_rank.bytesNat_ok.
         - rewrite length_Z_to_bytes. by destruct t0.
@@ -1342,7 +1347,23 @@ Module SimpleCPP.
         by edestruct Z_to_bytes_cons as (? & ? & ->).
       Qed.
 
-      #[local] Hint Resolve pure_encodes_undef_aptr pure_encodes_undef_Z_to_bytes : core.
+      Lemma pure_encodes_undef_float_open bitsz bitsz' :
+        pure_encodes_undef bitsz (repeat Rfloat_open (bitsize.bytesNat bitsz')) ->
+        False.
+      Proof.
+        by rewrite /pure_encodes_undef (bytesNat_nnonnull' bitsz) (bytesNat_nnonnull' bitsz').
+      Qed.
+
+      Lemma Z_to_bytes_float_open bitsz bitsz' sgn z :
+        Z_to_bytes bitsz sgn z = repeat Rfloat_open (bitsize.bytesNat bitsz') ->
+        False.
+      Proof.
+        rewrite (bytesNat_nnonnull' bitsz').
+        by edestruct Z_to_bytes_cons as (? & ? & ->).
+      Qed.
+
+      #[local] Hint Resolve pure_encodes_undef_aptr pure_encodes_undef_Z_to_bytes
+        pure_encodes_undef_float_open Z_to_bytes_float_open : core.
 
       #[global] Instance encodes_agree t v1 v2 vs :
         Observe2 [| v1 = v2 |] (encodes t v1 vs) (encodes t v2 vs).
@@ -1354,6 +1375,8 @@ Module SimpleCPP.
         by [
           edestruct cptr_ne_aptr | edestruct pure_encodes_undef_aptr |
           edestruct pure_encodes_undef_Z_to_bytes |
+          edestruct pure_encodes_undef_float_open |
+          edestruct Z_to_bytes_float_open |
           f_equal; apply N2Z.inj; exact: Z_to_bytes_inj |
           f_equal; apply float_value.to_bits_inj; exact: Z_to_bytes_inj |
           f_equiv; exact: Z_to_bytes_inj ].

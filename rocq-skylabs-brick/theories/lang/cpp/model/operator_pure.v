@@ -299,9 +299,14 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
       end ->
       has_type_prop (Vint c) ty ->
       unop_ok Uminus ty ty (Vint a) (Vint c)
+  | uo_plus_float_open f :
+      unop_ok Uplus (Tfloat_ f) (Tfloat_ f) (Vfloat_open f) (Vfloat_open f)
   | uo_minus_float f (a : float_type.car f) :
+      abi.fp_compares (genv_abi σ) = true ->
       unop_ok Uminus (Tfloat_ f) (Tfloat_ f)
-        (Vfloat f a) (Vfloat f (float_value.opp a)).
+        (Vfloat f a) (Vfloat f (float_value.opp a))
+  | uo_minus_float_open f :
+      unop_ok Uminus (Tfloat_ f) (Tfloat_ f) (Vfloat_open f) (Vfloat_open f).
 
   (** The relation does not depend on the translation unit. *)
   Definition eval_unop {σ : genv} (_ : translation_unit) (o : UnOp)
@@ -313,6 +318,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
   Proof.
     destruct 1; split; try assumption;
       first [ apply has_float_type
+            | apply has_float_open_type
             | apply has_type_prop_bool; by eexists ].
   Qed.
 
@@ -339,8 +345,19 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
       (o : forall f, float_type.car f -> float_type.car f -> float_type.car f)
       f (a b : float_type.car f) :
       float_arith_op bo = Some o ->
+      abi.fp_arith (genv_abi σ) bo f = abi.Fp_rounded ->
       binop_ok lv bo (Tfloat_ f) (Tfloat_ f) (Tfloat_ f)
         (Vfloat f a) (Vfloat f b) (Vfloat f (o f a b))
+  | bo_farith_open bo f (v1 v2 : val) :
+      match bo with Badd | Bsub | Bmul | Bdiv => True | _ => False end ->
+      has_type_prop v1 (Tfloat_ f) ->
+      has_type_prop v2 (Tfloat_ f) ->
+      match abi.fp_arith (genv_abi σ) bo f with
+      | abi.Fp_open => True
+      | abi.Fp_rounded => v1 = Vfloat_open f \/ v2 = Vfloat_open f
+      | abi.Fp_no_rule => False
+      end ->
+      binop_ok lv bo (Tfloat_ f) (Tfloat_ f) (Tfloat_ f) v1 v2 (Vfloat_open f)
   | bo_div ty (a b : Z) :
       supports_arith ty ->
       b <> 0 ->
@@ -405,6 +422,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
   | bo_frel bo (o : forall f, float_type.car f -> float_type.car f -> bool)
       f ty' (av bv : float_type.car f) :
       float_rel_op bo = Some o ->
+      abi.fp_compares (genv_abi σ) = true ->
       relop_ok ty' ->
       binop_ok lv bo (Tfloat_ f) (Tfloat_ f) ty'
         (Vfloat f av) (Vfloat f bv) (Vbool (o f av bv))
@@ -436,6 +454,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
   Proof.
     destruct 1; split_and!; try assumption;
       first [ apply has_float_type
+            | apply has_float_open_type
             | by apply relop_ok_has_type
             | by apply has_type_prop_nullptr ].
   Qed.
@@ -465,6 +484,7 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
            end;
     repeat (case_match; simplify_eq/=); try done; try contradiction;
     try (f_equal; apply bool_decide_ext; done);
+    try naive_solver;
     try (repeat match goal with x : bool |- _ => destruct x end;
          simplify_eq/=; done).
 
@@ -494,6 +514,9 @@ Module OPERATOR_PURE_MODEL <: OPERATOR_INTF_FUNCTOR PTRS_INTF_AXIOM VALUES_INTF_
     intros Hfst. destruct Hfst;
       repeat match goal with bo : BinOp |- _ => destruct bo end;
       simplify_eq/=; intros Hsnd; inversion Hsnd; simplify_eq/=; det_tac.
+  (* An operator on integers has no operand of a floating-point type. *)
+  all: match goal with H : supports_arith (Tfloat_ _) |- _ =>
+         destruct H as [H]; by destruct H end.
   Qed.
 
   Lemma binop_ok_nonptr {σ : genv} lv bo t1 t2 t3 v1 v2 v3 t' :
@@ -573,9 +596,21 @@ Lemma eval_minus_int_abi {info} {HA : GenvAbi σ info} : forall ty a c,
     eval_unop Uminus ty ty (Vint a) (Vint c).
 Proof. destruct HA as [<-]. exact: eval_minus_int. Qed.
 Lemma eval_minus_float : forall f a,
+    abi.fp_compares (genv_abi σ) = true ->
     eval_unop Uminus (Tfloat_ f) (Tfloat_ f)
       (Vfloat f a) (Vfloat f (float_value.opp a)).
-Proof. intros. apply uo_minus_float. Qed.
+Proof. intros. by apply uo_minus_float. Qed.
+Lemma eval_minus_float_abi {info} {HA : GenvAbi σ info} : forall f a,
+    abi.fp_compares info = true ->
+    eval_unop Uminus (Tfloat_ f) (Tfloat_ f)
+      (Vfloat f a) (Vfloat f (float_value.opp a)).
+Proof. destruct HA as [<-]. exact: eval_minus_float. Qed.
+Lemma eval_plus_float_open : forall f,
+    eval_unop Uplus (Tfloat_ f) (Tfloat_ f) (Vfloat_open f) (Vfloat_open f).
+Proof. intros. apply uo_plus_float_open. Qed.
+Lemma eval_minus_float_open : forall f,
+    eval_unop Uminus (Tfloat_ f) (Tfloat_ f) (Vfloat_open f) (Vfloat_open f).
+Proof. intros. apply uo_minus_float_open. Qed.
 
 (** * Binary Operators *)
 
@@ -610,25 +645,47 @@ Proof. destruct HA as [<-]. exact: eval_sub. Qed.
 Lemma eval_mul_abi {info} {HA : GenvAbi σ info} : Hnf (eval_int_op info Bmul Z.mul).
 Proof. destruct HA as [<-]. exact: eval_mul. Qed.
 
-Let eval_float_op (bo : BinOp)
+Let eval_float_op (info : abi.t) (bo : BinOp)
     (o : forall f, float_type.car f -> float_type.car f -> float_type.car f) : Prop :=
   forall f (a b : float_type.car f),
     let c := o f a b in
+    abi.fp_arith info bo f = abi.Fp_rounded ->
     eval_binop_pure bo (Tfloat_ f) (Tfloat_ f) (Tfloat_ f)
       (Vfloat f a) (Vfloat f b) (Vfloat f c).
 
 #[local] Ltac float_op_tac op :=
-  cbv zeta; intros f a b; apply bp_intro;
+  cbv zeta; intros f a b Hr; apply bp_intro;
   by eapply bo_farith with (o := op).
 
-Lemma eval_float_add : Hnf (eval_float_op Badd (@float_value.add)).
+Lemma eval_float_add : Hnf (eval_float_op (genv_abi σ) Badd (@float_value.add)).
 Proof. float_op_tac (@float_value.add). Qed.
-Lemma eval_float_sub : Hnf (eval_float_op Bsub (@float_value.sub)).
+Lemma eval_float_sub : Hnf (eval_float_op (genv_abi σ) Bsub (@float_value.sub)).
 Proof. float_op_tac (@float_value.sub). Qed.
-Lemma eval_float_mul : Hnf (eval_float_op Bmul (@float_value.mul)).
+Lemma eval_float_mul : Hnf (eval_float_op (genv_abi σ) Bmul (@float_value.mul)).
 Proof. float_op_tac (@float_value.mul). Qed.
-Lemma eval_float_div : Hnf (eval_float_op Bdiv (@float_value.div)).
+Lemma eval_float_div : Hnf (eval_float_op (genv_abi σ) Bdiv (@float_value.div)).
 Proof. float_op_tac (@float_value.div). Qed.
+
+Lemma eval_float_add_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_op info Badd (@float_value.add)).
+Proof. destruct HA as [<-]. exact: eval_float_add. Qed.
+Lemma eval_float_sub_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_op info Bsub (@float_value.sub)).
+Proof. destruct HA as [<-]. exact: eval_float_sub. Qed.
+Lemma eval_float_mul_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_op info Bmul (@float_value.mul)).
+Proof. destruct HA as [<-]. exact: eval_float_mul. Qed.
+Lemma eval_float_div_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_op info Bdiv (@float_value.div)).
+Proof. destruct HA as [<-]. exact: eval_float_div. Qed.
+
+Lemma eval_float_open : forall bo f v1 v2,
+    match bo with Badd | Bsub | Bmul | Bdiv => True | _ => False end ->
+    has_type_prop v1 (Tfloat_ f) ->
+    has_type_prop v2 (Tfloat_ f) ->
+    match abi.fp_arith (genv_abi σ) bo f with
+    | abi.Fp_open => True
+    | abi.Fp_rounded => v1 = Vfloat_open f \/ v2 = Vfloat_open f
+    | abi.Fp_no_rule => False
+    end ->
+    eval_binop_pure bo (Tfloat_ f) (Tfloat_ f) (Tfloat_ f) v1 v2 (Vfloat_open f).
+Proof. intros. apply bp_intro. by apply bo_farith_open. Qed.
 
 Lemma eval_div : forall `{supports_arith ty} (a b : Z),
     b <> 0%Z ->
@@ -849,30 +906,43 @@ Arguments eval_le _ {_}.
 Arguments eval_gt _ {_}.
 Arguments eval_ge _ {_}.
 
-#[local] Definition eval_float_rel_op
+#[local] Definition eval_float_rel_op (info : abi.t)
     (o : forall f, float_type.car f -> float_type.car f -> bool) (bo : BinOp) : Prop :=
   forall f ty' (av bv : float_type.car f),
+    abi.fp_compares info = true ->
     relop_result_type ty' ->
     eval_binop_pure bo (Tfloat_ f) (Tfloat_ f) ty'
       (Vfloat f av) (Vfloat f bv) (Vbool (o f av bv)).
 
 #[local] Ltac float_rel_tac op :=
-  intros f ty' av bv Hr; apply bp_intro;
+  intros f ty' av bv Hc Hr; apply bp_intro;
   eapply bo_frel with (o := op);
-  [ done | rewrite (relop_ok_erase ty' Hr); exact Hr ].
+  [ done | done | rewrite (relop_ok_erase ty' Hr); exact Hr ].
 
-Lemma eval_float_eq  : Hnf (eval_float_rel_op (@float_value.eqb) Beq).
+Lemma eval_float_eq  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.eqb) Beq).
 Proof. float_rel_tac (@float_value.eqb). Qed.
-Lemma eval_float_neq : Hnf (eval_float_rel_op (@float_value.neqb) Bneq).
+Lemma eval_float_neq : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.neqb) Bneq).
 Proof. float_rel_tac (@float_value.neqb). Qed.
-Lemma eval_float_lt  : Hnf (eval_float_rel_op (@float_value.ltb) Blt).
+Lemma eval_float_lt  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.ltb) Blt).
 Proof. float_rel_tac (@float_value.ltb). Qed.
-Lemma eval_float_gt  : Hnf (eval_float_rel_op (@float_value.gtb) Bgt).
+Lemma eval_float_gt  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.gtb) Bgt).
 Proof. float_rel_tac (@float_value.gtb). Qed.
-Lemma eval_float_le  : Hnf (eval_float_rel_op (@float_value.leb) Ble).
+Lemma eval_float_le  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.leb) Ble).
 Proof. float_rel_tac (@float_value.leb). Qed.
-Lemma eval_float_ge  : Hnf (eval_float_rel_op (@float_value.geb) Bge).
+Lemma eval_float_ge  : Hnf (eval_float_rel_op (genv_abi σ) (@float_value.geb) Bge).
 Proof. float_rel_tac (@float_value.geb). Qed.
+Lemma eval_float_eq_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.eqb) Beq).
+Proof. destruct HA as [<-]. exact: eval_float_eq. Qed.
+Lemma eval_float_neq_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.neqb) Bneq).
+Proof. destruct HA as [<-]. exact: eval_float_neq. Qed.
+Lemma eval_float_lt_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.ltb) Blt).
+Proof. destruct HA as [<-]. exact: eval_float_lt. Qed.
+Lemma eval_float_gt_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.gtb) Bgt).
+Proof. destruct HA as [<-]. exact: eval_float_gt. Qed.
+Lemma eval_float_le_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.leb) Ble).
+Proof. destruct HA as [<-]. exact: eval_float_le. Qed.
+Lemma eval_float_ge_abi {info} {HA : GenvAbi σ info} : Hnf (eval_float_rel_op info (@float_value.geb) Bge).
+Proof. destruct HA as [<-]. exact: eval_float_ge. Qed.
 
 Lemma eval_eq_nullptr :
   forall rty,

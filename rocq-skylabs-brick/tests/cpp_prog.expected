@@ -50,7 +50,9 @@ module =
       abi.new_alignment := 16;
       abi.exceptions := true;
       abi.unwind := true;
-      abi.exn_alignment := 16
+      abi.exn_alignment := 16;
+      abi.fp_mode := abi.Fp_contract;
+      abi.float16_excess := true
     |};
   msymbols :=
     {|

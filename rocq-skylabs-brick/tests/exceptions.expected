@@ -245,7 +245,9 @@
           abi.new_alignment := 16;
           abi.exceptions := true;
           abi.unwind := true;
-          abi.exn_alignment := 16
+          abi.exn_alignment := 16;
+          abi.fp_mode := abi.Fp_contract;
+          abi.float16_excess := true
         |},
         {|
           abi.long_size := abi.Long64;
@@ -261,7 +263,9 @@
           abi.new_alignment := 16;
           abi.exceptions := false;
           abi.unwind := false;
-          abi.exn_alignment := 16
+          abi.exn_alignment := 16;
+          abi.fp_mode := abi.Fp_contract;
+          abi.float16_excess := true
         |})
      : abi.t * abi.t
      = Some
