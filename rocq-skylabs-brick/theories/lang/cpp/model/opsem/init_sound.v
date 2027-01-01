@@ -84,8 +84,7 @@ Section with_cpp.
   Lemma wp_init_arrayloop_init_abi : RULE (@E_rules.wp_init_arrayloop_init_abi).
   Proof. intros tu info HA. destruct HA as [<-]. exact: wp_init_arrayloop_init. Qed.
 
-  Lemma wp_init_condition2 : RULE (@E_rules.wp_init_condition2).
-  Proof. init_loop. Qed.
+  (* [wp_init_condition2] is in [expr_misc_sound.v]. *)
 
   Lemma wp_init_initlist_std_scalar : RULE (@E_rules.wp_init_initlist_std_scalar).
   Proof. init_loop. Qed.

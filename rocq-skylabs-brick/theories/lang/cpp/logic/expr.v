@@ -1090,19 +1090,58 @@ Module Type EXPR_DEFS
                                  loop_index |-> primR (abi.size_t_type tu.(abi)) 1$c idx **
                                  rest (N.succ idx))) sz idx.
 
+    (** ** The GNU operator <<common ?: el>> ([Eif2])
+
+        Clang evaluates the common operand one time and gives the result to an
+        <<OpaqueValueExpr>>, which cpp2v prints as [Eopaque_ref n]. This node has
+        the type and the value category of the common operand. The test and the
+        result of <<common ?: el>> refer to it.
+
+        [wp_cond2_common tu ρ common Q] evaluates the common operand. [Q] gets
+        the pointer that the rules bind to [localname.opaque n]:
+
+        - A glvalue operand (<<i ?: j>>, <<f() ?: j>> with <<int &f()>>) is the
+          object itself. There is no copy and no temporary: <<(i ?: j) = 1>>
+          writes to <<i>>. [wp_init_arrayloop_init] does the same.
+        - A prvalue operand of value type (<<i ?: 3>>, where Clang puts a [Cl2r]
+          around <<i>>) goes into a temporary, as for [Ematerialize_temp]. The
+          temporary has the type of the operand, which can differ from the type
+          of the result (<<int f(); f() ?: 2.5>>). [FreeTemps] destroys it at the
+          type of the operand. The program cannot observe the address of the
+          temporary, because each prvalue [Eopaque_ref] only reads its value
+          ([wp_operand_opaque_ref]).
+        - A prvalue operand of class type has no rule. Clang materializes such an
+          operand first, thus the common operand is an xvalue
+          ([Ematerialize_temp]).
+
+        The operator is an extension, and Clang and GCC do not always agree about
+        its type and value category. cpp2v prints [Eif2] only where they agree
+        (<<compilersDisagree>> in <<PrintExpr.cpp>>).
+
+        The rule that initializes an object ([wp_init_condition2]) has a second
+        pointer, for that object. *)
+    Definition wp_cond2_common (tu : translation_unit) (ρ : region) (common : Expr)
+        (Q : ptr -> FreeTemps -> mpred) : mpred :=
+      match valcat_of common with
+      | Prvalue =>
+          if is_value_type (type_of common)
+          then wp_xval tu ρ (Ematerialize_temp common Xvalue) Q
+          else ERROR ("Eif2: prvalue common operand without a value type", common)
+      | _ => wp_glval tu ρ common Q
+      end.
+
     (* This is here, rather than being next to [Eif] because the evaluation
-       requires extending the region (for the temporary)
+       requires extending the region (for the common operand)
        NOTE that the clang documentation states that the 'else' branch is defined in
        terms of the opaque value, but, it does not seem possible for the opaque value to
        be used in this expression.
      *)
     Definition wp_cond2 {T} (wp : translation_unit -> region -> Expr -> (T -> FreeTemps.t -> epred) -> mpred) : Prop :=
       forall tu ρ n ty common tst th el (Q : T -> FreeTemps -> mpred),
-        Forall p,
-           wp_initialize tu ρ (type_of common) p common (fun free =>
-           let ρ' := Rbind (localname.anon n) p ρ in
+        wp_cond2_common tu ρ common (fun p free =>
+           let ρ' := Rbind (localname.opaque n) p ρ in
            wp_test tu ρ' tst (fun c free'' =>
-             let free := (free'' >*> FreeTemps.delete None ty p >*> free)%free in
+             let free := (free'' >*> free)%free in
              if c
              then wp tu ρ' th (fun v free' => Q v (free' >*> free))
              else wp tu ρ' el (fun v free' => Q v (free' >*> free))))
@@ -2836,6 +2875,20 @@ Module Type EXPR_RULES
           wp_lval tu ρ (Evar (localname.opaque n) ty) Q
       |-- wp_xval tu ρ (Eopaque_ref n (Trv_ref ty)) Q.
 
+    (** A prvalue [Eopaque_ref] is the value of the common operand of [Eif2],
+        which [wp_cond2_common] puts in a temporary. Its value is the result of
+        the lvalue-to-rvalue conversion of this temporary. Thus
+        [wp_operand_cast_l2r] gives the premise about memory: the temporary holds
+        an initialized value of type [ty], and the proof keeps its ownership. This
+        is important, because the test and the result both read the temporary.
+
+        [is_value_type ty] excludes class types and reference types. For a
+        reference type, [Evar] would read a reference variable. *)
+    Axiom wp_operand_opaque_ref : forall n ρ ty Q,
+          is_value_type ty ->
+          wp_operand tu ρ (Ecast Cl2r (Evar (localname.opaque n) ty)) Q
+      |-- wp_operand tu ρ (Eopaque_ref n ty) Q.
+
     (* Maybe do something similar to what was suggested for `wp_lval_opaque_ref` above. *)
     Axiom wp_operand_arrayloop_index : forall ρ level ty Q,
           Exists v,
@@ -2879,31 +2932,27 @@ Module Type EXPR_RULES
     Axiom wp_xval_condition2 : Reduce (wp_cond2 wp_xval).
     Axiom wp_operand_condition2 : Reduce (wp_cond2 wp_operand).
 
-    (* Note: This one is more subtle because the [free] from the [wp_initialize]
-       could (in theory) be the [free] for the then branch. This happens if the
-       [then] branch is just a reference to the opaque value.
-       This would only be possible if, for example,
-       ```
-       C x = C(1) ?: C();
-       ```
-       could be compiled *without* materializing a temporary. This would require:
-       1. constructing `C(1)` into the memory for `x`
-       2. if `(bool)(C(1))` is false, then calling (effectively) `x.~C()` and then
-          constructing `C()` into `x`.
-       Generally, this violates the rule that temporaries are destroyed at the
-       end of the full expression because (in this trace), `C(1)` would be
-       constructing a temporary.
-     *)
-    Axiom wp_init_condition2 : forall tu ρ n ty common tst th el p Q,
-        Forall p,
-           wp_initialize tu ρ (type_of common) p common (fun free =>
+    (** The rule has two pointers: [p] is the common operand, and [addr] is the
+        object that the conditional initializes. In
+        <<
+          C x = C(1) ?: C();
+        >>
+        <<C(1)>> is a temporary, which lives until the end of the
+        full-expression, and the constructor call in the result moves it to
+        <<x>>. With one pointer for both, a proof can own the common operand and
+        the fields of <<x>> at the same address, which is a contradiction.
+
+        As in [wp_init_condition], the type [ity] of the object can differ from
+        the type [ty] of the expression, for example in qualifiers. *)
+    Axiom wp_init_condition2 : forall tu ρ n ity ty addr common tst th el Q,
+        wp_cond2_common tu ρ common (fun p free =>
            let ρ' := Rbind (localname.opaque n) p ρ in
            wp_test tu ρ' tst (fun c free'' =>
-             let free := (free'' >*> FreeTemps.delete None ty p >*> free)%free in
+             let free := (free'' >*> free)%free in
              if c
-             then wp_init tu ρ' ty p th (fun free' => Q (free' >*> free))
-             else wp_init tu ρ' ty p el (fun free' => Q (free' >*> free))))
-        |-- wp_init tu ρ ty p (Eif2 n common tst th el ty) Q.
+             then wp_init tu ρ' ity addr th (fun free' => Q (free' >*> free))
+             else wp_init tu ρ' ity addr el (fun free' => Q (free' >*> free))))
+        |-- wp_init tu ρ ity addr (Eif2 n common tst th el ty) Q.
 
     (** ** Backing arrays of scalars
 
@@ -2976,6 +3025,18 @@ Module Type Expr
 Declare Module E : Expr WPE const destroy initializers call.
 
 Export E.
+
+(** ** The common operand of <<?:>> ([Eif2]) *)
+
+Lemma wp_cond2_common_frame `{Σ : cpp_logic} {σ : genv} tu ρ common Q Q' :
+  Forall p free, Q p free -* Q' p free |--
+  wp_cond2_common tu ρ common Q -* wp_cond2_common tu ρ common Q'.
+Proof.
+  iIntros "K". rewrite /wp_cond2_common. case: (valcat_of common) => /=.
+  2: case: is_value_type; last by iIntros "H"; iDestruct (ERROR_elim with "H") as "[]".
+  1,3: by iApply wp_glval_frame.
+  by iApply wp_xval_frame.
+Qed.
 
 (** ** Rules derived from [EXPR_RULES] for constructor calls *)
 Section derived_ctor_rules.

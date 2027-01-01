@@ -126,6 +126,18 @@ last case, `wp_decl` gave the object the alignment of its type before.
   expression the type of its second operand. `cpp2v` refuses such an initializer
   also where the object has the natural alignment, as in `c ? b : a`.
 
+2026.12.29: `cpp2v` prints the GNU operator `a ?: b` as `Eunsupported` where Clang
+and GCC can give it a different type, value category or object. Examples are
+`b ?: false` with `bool b` (`int` in Clang, `bool` in GCC), `const int &r = i ?: c`
+with `int i = 1` and `const int c` (a temporary in Clang, `i` in GCC), and `*p ?: x`
+with a class type, because GCC evaluates `*p` again after the conversion to `bool`.
+For operands of class type, Clang can also copy a result that GCC moves, for example
+`D() ?: d` with `const D d`. So `a ?: b` is unsupported for two classes if neither is
+derived from the other.
+The expression is unsupported too if `a` is `volatile` or if an operand is a
+bit-field, and so are `sizeof`, `alignof`, `typeid` and `noexcept` of an unsupported
+`a ?: b`.
+
 2026.12.28: The logic no longer fixes the bits of a NaN that a floating-point
 operation gives. If the result of `+`, `-`, `*` or `/`, of unary `+` or `-`, of a
 conversion between floating-point types, or of a compound assignment is a NaN,
@@ -224,6 +236,31 @@ definitions directly:
 
 The proofs of `model/opsem` cover these rules. The incomplete machine
 (`machine.v`) now runs `goto` as the complete machine does; before, it looped.
+
+2026.12.28: `cpp2v` gives the right number to each `Eopaque_ref` when it prints
+one expression more than one time, for example the default argument `f() ?: 3` in
+`g() + g()`. Before, the second copy referred to the number of the first copy,
+which can be the number of an enclosing `Eif2`. The operands of `,`, `&&` and
+`||` do not start again with the number 0.
+
+2026.12.28: The rules for the GNU operator `common ?: el` (`Eif2`,
+`logic/expr.v`) follow the AST that `cpp2v` prints. They evaluate `common` with
+the new definition `wp_cond2_common`, and bind the result to
+`localname.opaque n`, which `Eopaque_ref n` reads. A glvalue `common` is the
+object itself, without a copy. A prvalue `common` of value type goes into a
+temporary, which `FreeTemps` destroys at the type of `common`. Before, the rules
+always initialized a temporary and destroyed it at the type of the result. The
+rules for glvalues and operands also bound it to `localname.anon n`, so no proof
+could read it.
+The former `wp_init_condition2` was unsound. Its conclusion initializes an object
+at `p`, but its premise started with `Forall p`, which binds a different `p`. The
+premise initialized the common operand at this new `p`, and then the result at the
+same `p`, not at the address of the object. If the common operand was a call that
+returns `D &`, a proof owned both the returned reference and the fields of the
+result at `p`, which is a contradiction. The rule now has the arguments `ity` (the type of the
+object, as in `wp_init_condition`) and `addr`.
+The new rule `wp_operand_opaque_ref` gives the value of an `Eopaque_ref` that is
+a prvalue: it is the lvalue-to-rvalue conversion of the temporary.
 
 2026.12.26: `cpp2v` names the closure field that holds a capture of `this` or
 of `*this` `field_name.CaptureThis` (`Nid ".this"`), the name that

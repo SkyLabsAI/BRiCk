@@ -11,8 +11,8 @@ Each lemma of this file has the statement of an axiom of [logic/expr.v]
 ([WpModel]). This file has the rules for explicit casts of glvalues, the
 initializer lists of scalars ([int{}] and [int{5}]), the pseudo destructors
 of scalars, and the initializations by the comma operator, the conditional
-operator and explicit casts, the opaque references, and the binary
-conditional operator ([Eif2]) for glvalues and operands. *)
+operators and explicit casts, the opaque references, and the binary
+conditional operator ([Eif2]). *)
 
 Require Import skylabs.iris.extra.proofmode.proofmode.
 Require Import skylabs.iris.extra.bi.errors.
@@ -94,34 +94,44 @@ Section with_cpp.
     iApply ("HK" with "[R] Q"). by iApply (reference_to_ty_eq with "R").
   Qed.
 
+  (** The machine reads the variable [localname.opaque n] with an
+      lvalue-to-rvalue conversion. *)
+  Lemma wp_operand_opaque_ref : RULE (@E_rules.wp_operand_opaque_ref).
+  Proof.
+    intros tu n ρ t Q Hval. rewrite wp_operand_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (K Φ) "HK".
+    destruct (static_ok VCo (Eopaque_ref n t)) eqn:Hok;
+      last by iApply mwp_loop; rewrite /= Hok.
+    have Hty : ty_eq (type_of (Eopaque_ref n t))
+      (type_of (Ecast Cl2r (Evar (localname.opaque n) t))) by apply Is_true_true.
+    iApply mwp_tau; first by rewrite /= Hok (Is_true_true_1 _ Hval). iNext.
+    iApply ("H" $! tu' with "[//] M"). iIntros (v free) "T Q". iIntros (w Hw).
+    iApply ("HK" with "[T] Q").
+    - by iApply (has_type_ty_eq with "T").
+    - iPureIntro. apply: val_related_ty_eq Hw. exact: ty_eq_sym.
+  Qed.
+
   (** ** The binary conditional operator ([Eif2]) *)
 
-  (** The machine puts the common operand in a new temporary [p], then
-      evaluates the test ([plan_cond2]). *)
-  Lemma cond2_init_sound vc tu tu' ρ n common tst th el ty c K
-      (P : ptr -> FreeTemps.t -> epred) Φ :
-    sub_module tu tu' -> plan σ c = plan_cond2 vc tu' ρ n common tst th el ty K ->
-    denoteModule tu' -∗
-    (Forall p : ptr, wp_initialize tu ρ (type_of common) p common (P p)) -∗
-    (∀ p free, P p free -∗
-       WPm (Feval VCo tu' (Rbind (localname.anon n) p ρ) tst,
-            KFcond2_br vc (type_of tst) tu' (Rbind (localname.anon n) p ρ) th el ty p free
-            :: K) Φ) -∗
+  (** The machine evaluates the common operand to the location that
+      [localname.opaque n] denotes ([plan_cond2_common]), then gives it to the
+      frame [k]. *)
+  Lemma cond2_common_sound tu tu' ρ common c k K (P : ptr -> FreeTemps.t -> epred) Φ :
+    sub_module tu tu' -> plan σ c = plan_cond2_common tu' ρ common k K ->
+    denoteModule tu' -∗ wp_cond2_common tu ρ common P -∗
+    (∀ p free, P p free -∗ WPm (Fret (Rloc p free), k :: K) Φ) -∗
     WPm c Φ.
   Proof.
-    iIntros (Hsub Hp) "#M H HK". rewrite /plan_cond2 in Hp.
-    destruct (scalar_type (type_of common)) as [[sty c']|] eqn:Hs.
-    2:{ (* A temporary of class type. *)
-      destruct (decompose_type (type_of common)) as [cv t] eqn:Hd.
-      destruct t; try by iApply mwp_loop.
-      iApply mwp_alloc_obj; first exact: Hp. iIntros "!>" (p). iSpecialize ("H" $! p).
-      iApply (initialize_class_sound with "M H"); [done|exact: Hd|].
-      iIntros (free) "_ Q". wp_tau. by iApply ("HK" with "Q"). }
-    iApply mwp_alloc; first exact: Hp. iIntros "!>" (p) "Hp".
-    iSpecialize ("H" $! p).
-    iApply (initialize_sound with "M H [Hp]"); first done.
-    { iIntros (ty' c'' Hs'). rewrite Hs in Hs'. by case: Hs' => <- _. }
-    iIntros (free) "Q". wp_tau. by iApply ("HK" with "Q").
+    iIntros (Hsub Hp) "#M H HK".
+    rewrite /wp_cond2_common /wp_glval. rewrite /plan_cond2_common /glval_cat in Hp.
+    destruct (valcat_of common).
+    2:{ destruct (is_value_type (type_of common));
+          last by iDestruct (ERROR_elim with "H") as "[]".
+        rewrite wp_xval_unseal. iApply mwp_tau; first exact: Hp. iNext.
+        iApply ("H" $! tu' with "[//] M"). iIntros (p free) "_ Q". by iApply "HK". }
+    1: rewrite wp_lval_unseal. 2: rewrite wp_xval_unseal.
+    all: iApply mwp_tau; first exact: Hp; iNext.
+    all: iApply ("H" $! tu' with "[//] M"); iIntros (p free) "_ Q"; by iApply "HK".
   Qed.
 
   Lemma wp_lval_condition2 : RULE (@E_rules.wp_lval_condition2).
@@ -131,8 +141,8 @@ Section with_cpp.
     destruct (static_ok VCl (Eif2 n common tst th el ty)) eqn:Hok;
       last by iApply mwp_loop; rewrite /= Hok.
     move: (Hok); rewrite /static_ok => /andb_true_iff [/Is_true_true Hth /Is_true_true Hel].
-    iApply (cond2_init_sound with "M H"); [done|by rewrite /= Hok|].
-    iIntros (p free) "H". rewrite /wp_test wp_operand_unseal.
+    iApply (cond2_common_sound with "M H"); [done|by rewrite /= Hok|].
+    iIntros (p free) "H". wp_tau. rewrite /wp_test wp_operand_unseal.
     iApply ("H" $! tu' with "[//] M"). iIntros (v free'') "_ H". iIntros (w Hw).
     destruct (is_true v) as [b|] eqn:Hb; last by iDestruct (ERROR_elim with "H") as "[]".
     iApply (truth_sound _ v w b); [done|done|done|]. iNext.
@@ -148,8 +158,8 @@ Section with_cpp.
     destruct (static_ok VCx (Eif2 n common tst th el ty)) eqn:Hok;
       last by iApply mwp_loop; rewrite /= Hok.
     move: (Hok); rewrite /static_ok => /andb_true_iff [/Is_true_true Hth /Is_true_true Hel].
-    iApply (cond2_init_sound with "M H"); [done|by rewrite /= Hok|].
-    iIntros (p free) "H". rewrite /wp_test wp_operand_unseal.
+    iApply (cond2_common_sound with "M H"); [done|by rewrite /= Hok|].
+    iIntros (p free) "H". wp_tau. rewrite /wp_test wp_operand_unseal.
     iApply ("H" $! tu' with "[//] M"). iIntros (v free'') "_ H". iIntros (w Hw).
     destruct (is_true v) as [b|] eqn:Hb; last by iDestruct (ERROR_elim with "H") as "[]".
     iApply (truth_sound _ v w b); [done|done|done|]. iNext.
@@ -165,8 +175,8 @@ Section with_cpp.
     destruct (static_ok VCo (Eif2 n common tst th el ty)) eqn:Hok;
       last by iApply mwp_loop; rewrite /= Hok.
     move: (Hok); rewrite /static_ok => /andb_true_iff [/Is_true_true Hth /Is_true_true Hel].
-    iApply (cond2_init_sound with "M H"); [done|by rewrite /= Hok|].
-    iIntros (p free) "H". rewrite /wp_test wp_operand_unseal.
+    iApply (cond2_common_sound with "M H"); [done|by rewrite /= Hok|].
+    iIntros (p free) "H". wp_tau. rewrite /wp_test wp_operand_unseal.
     iApply ("H" $! tu' with "[//] M"). iIntros (v free'') "_ H". iIntros (w Hw).
     destruct (is_true v) as [b|] eqn:Hb; last by iDestruct (ERROR_elim with "H") as "[]".
     iApply (truth_sound _ v w b); [done|done|done|]. iNext.
@@ -292,6 +302,20 @@ Section with_cpp.
     intros. rewrite wp_init_unseal wp_operand_unseal.
     iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
     wp_tau. iApply ("H" $! tu' with "[//] M"). iIntros (v free) "_ H". iIntros (w Hw).
+    destruct (is_true v) as [b|] eqn:Hb; last by iDestruct (ERROR_elim with "H") as "[]".
+    iApply (truth_sound _ v w b); [done|done|done|]. iNext.
+    destruct b.
+    all: iApply ("H" $! tu' with "[//] M [//]"); iIntros (free') "T Q".
+    all: wp_tau; iApply ("HK" with "T Q").
+  Qed.
+
+  Lemma wp_init_condition2 : RULE (@E_rules.wp_init_condition2).
+  Proof.
+    intros. rewrite wp_init_unseal.
+    iIntros "H" (tu' Hsub) "#M". iIntros (ty' Hty K Φ) "HK".
+    iApply (cond2_common_sound with "M H"); [done|done|].
+    iIntros (p free) "H". wp_tau. rewrite /wp_test wp_operand_unseal.
+    iApply ("H" $! tu' with "[//] M"). iIntros (v free'') "_ H". iIntros (w Hw).
     destruct (is_true v) as [b|] eqn:Hb; last by iDestruct (ERROR_elim with "H") as "[]".
     iApply (truth_sound _ v w b); [done|done|done|]. iNext.
     destruct b.

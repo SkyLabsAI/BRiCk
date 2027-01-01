@@ -759,6 +759,69 @@ Section variants.
     exists pobj, mem_new_obj σ m ty ps pobj m' /\ c' = k pobj.
   Proof. reflexivity. Qed.
 
+  (** ** The GNU operator <<common ?: el>> as an initializer
+
+      The two variants have the same steps. A glvalue common operand is the
+      object itself. A prvalue common operand of value type goes into a
+      temporary. The conditional initializes the object of type [ity] at
+      [addr], which is not the location [p] of the common operand. These examples
+      check only the next step of each configuration, not a complete run. *)
+
+  Example gnu_conditional_glvalue n x tst th el ity ty addr :
+    let c := (Finit tu ρ ity addr (Eif2 n (Evar x Tint) tst th el ty), K) in
+    let a := Atau (Feval VCl tu ρ (Evar x Tint), KFinit_cond2 tu ρ n ity addr tst th el :: K) in
+    plan_i c = a /\ plan_c c = a.
+  Proof. split; reflexivity. Qed.
+
+  Example gnu_conditional_prvalue n z tst th el ity ty addr :
+    let c := (Finit tu ρ ity addr (Eif2 n (Eint z Tint) tst th el ty), K) in
+    let a := Atau (Feval VCx tu ρ (Ematerialize_temp (Eint z Tint) Xvalue),
+                   KFinit_cond2 tu ρ n ity addr tst th el :: K) in
+    plan_i c = a /\ plan_c c = a.
+  Proof. split; reflexivity. Qed.
+
+  Example gnu_conditional_test n ity addr tst th el p free1 :
+    let c := (Fret (Rloc p free1), KFinit_cond2 tu ρ n ity addr tst th el :: K) in
+    let ρ' := Rbind (localname.opaque n) p ρ in
+    let a := Atau (Feval VCo tu ρ' tst,
+                   KFinit_cond2_br (type_of tst) tu ρ' ity addr th el free1 :: K) in
+    plan_i c = a /\ plan_c c = a.
+  Proof. split; reflexivity. Qed.
+
+  (** The branch initializes the object at [addr]. The step then adds the
+      temporaries of the test before those of the common operand. *)
+  Example gnu_conditional_branch ity addr th el w free1 free2 :
+    let c := (Fret (Rval w free2), KFinit_cond2_br Tbool tu ρ ity addr th el free1 :: K) in
+    let a := truth σ Tbool w (fun b =>
+      (Finit tu ρ ity addr (if b then th else el),
+       KFinit_addfree (free2 >*> free1)%free :: K)) in
+    plan_i c = a /\ plan_c c = a.
+  Proof. split; reflexivity. Qed.
+
+  (** Only the complete machine accepts a throw-expression as the last operand. *)
+  Example gnu_conditional_throw n z :
+    let common := Eint z Tint in
+    let tst := Ecast Cint2bool (Eopaque_ref n Tint) in
+    let th := Eopaque_ref n Tint in
+    let el := Ethrow Tint None (Eint 1 Tint) in
+    let c := (Feval VCo tu ρ (Eif2 n common tst th el Tint), K) in
+    plan_i c = Aloop /\
+    plan_c c = Atau (Feval VCx tu ρ (Ematerialize_temp common Xvalue),
+                     KFcond2 VCo tu ρ n tst th el :: K).
+  Proof. split; reflexivity. Qed.
+
+  (** An exception in the test destroys the temporaries of the common operand.
+      An exception in the common operand finds no object in the frame. The
+      machine unwinds only if there is a handler. *)
+  Example gnu_conditional_unwind n ity addr tst th el p free1 s :
+    let K := KFtry tu ρ false [Hcatch_all s] :: K in
+    let u free := (Funwind tu Tint p false free : focus) in
+    plan_c (u FreeTemps.id, KFinit_cond2 tu ρ n ity addr tst th el :: K) =
+      Atau (u FreeTemps.id, K) /\
+    plan_c (u FreeTemps.id, KFinit_cond2_br Tbool tu ρ ity addr th el free1 :: K) =
+      Atau (u free1, K).
+  Proof. split; reflexivity. Qed.
+
   (** ** A state that the machine does not expect
 
       The numbers of parameters and of arguments differ. *)

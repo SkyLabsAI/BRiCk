@@ -1,0 +1,190 @@
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Eif2 0 (Evar "a" "int&")
+                     (Ecast Cint2bool (Ecast Cl2r (Eopaque_ref 0 "int&")))
+                     (Eopaque_ref 0 "int&") (Evar "b" "int&") "int&"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Eif2 0 (Ecast Cl2r (Evar "a" "int"))
+                     (Ecast Cint2bool (Eopaque_ref 0 "int"))
+                     (Eopaque_ref 0 "int") (Eint 3 "int") "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Ecast Cl2r
+                     (Eif2 0
+                        (Eif2 1 (Evar "a" "int&")
+                           (Ecast Cint2bool
+                              (Ecast Cl2r (Eopaque_ref 1 "int&")))
+                           (Eopaque_ref 1 "int&") 
+                           (Evar "b" "int&") "int&")
+                        (Ecast Cint2bool (Ecast Cl2r (Eopaque_ref 0 "int&")))
+                        (Eopaque_ref 0 "int&") (Evar "c" "int&") "int&")))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Ebinop Badd
+                     (Ecall (Ecast Cfun2ptr (Eglobal "g(int)" "int(int)"))
+                        [Eimplicit
+                           (Eif2 0
+                              (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                 [])
+                              (Ecast Cint2bool (Eopaque_ref 0 "int"))
+                              (Eopaque_ref 0 "int") 
+                              (Eint 3 "int") "int")])
+                     (Ecall (Ecast Cfun2ptr (Eglobal "g(int)" "int(int)"))
+                        [Eimplicit
+                           (Eif2 1
+                              (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                 [])
+                              (Ecast Cint2bool (Eopaque_ref 1 "int"))
+                              (Eopaque_ref 1 "int") 
+                              (Eint 3 "int") "int")])
+                     "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Eif2 0 (Ecast Cl2r (Evar "a" "int"))
+                     (Ecast Cint2bool (Eopaque_ref 0 "int"))
+                     (Eopaque_ref 0 "int")
+                     (Ecomma
+                        (Ecall (Ecast Cfun2ptr (Eglobal "g(int)" "int(int)"))
+                           [Eimplicit
+                              (Eif2 1
+                                 (Ecall
+                                    (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                    [])
+                                 (Ecast Cint2bool (Eopaque_ref 1 "int"))
+                                 (Eopaque_ref 1 "int") 
+                                 (Eint 3 "int") "int")])
+                        (Ebinop Badd
+                           (Ecall
+                              (Ecast Cfun2ptr (Eglobal "g(int)" "int(int)"))
+                              [Eimplicit
+                                 (Eif2 2
+                                    (Ecall
+                                       (Ecast Cfun2ptr
+                                          (Eglobal "f()" "int()"))
+                                       [])
+                                    (Ecast Cint2bool (Eopaque_ref 2 "int"))
+                                    (Eopaque_ref 2 "int") 
+                                    (Eint 3 "int") "int")])
+                           (Ecall
+                              (Ecast Cfun2ptr (Eglobal "g(int)" "int(int)"))
+                              [Eimplicit
+                                 (Eif2 3
+                                    (Ecall
+                                       (Ecast Cfun2ptr
+                                          (Eglobal "f()" "int()"))
+                                       [])
+                                    (Ecast Cint2bool (Eopaque_ref 3 "int"))
+                                    (Eopaque_ref 3 "int") 
+                                    (Eint 3 "int") "int")])
+                           "int"))
+                     "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sreturn
+               (Some
+                  (Eif2 0 (Ecast Cl2r (Evar "a" "int"))
+                     (Ecast Cint2bool (Eopaque_ref 0 "int"))
+                     (Eopaque_ref 0 "int")
+                     (Ecast (Cintegral "int")
+                        (Eseqor
+                           (Eseqand
+                              (Ecast Cint2bool
+                                 (Ecall
+                                    (Ecast Cfun2ptr
+                                       (Eglobal "g(int)" "int(int)"))
+                                    [Eimplicit
+                                       (Eif2 1
+                                          (Ecall
+                                             (Ecast Cfun2ptr
+                                                (Eglobal "f()" "int()"))
+                                             [])
+                                          (Ecast Cint2bool
+                                             (Eopaque_ref 1 "int"))
+                                          (Eopaque_ref 1 "int")
+                                          (Eint 3 "int") "int")]))
+                              (Ecast Cint2bool
+                                 (Ecall
+                                    (Ecast Cfun2ptr
+                                       (Eglobal "g(int)" "int(int)"))
+                                    [Eimplicit
+                                       (Eif2 2
+                                          (Ecall
+                                             (Ecast Cfun2ptr
+                                                (Eglobal "f()" "int()"))
+                                             [])
+                                          (Ecast Cint2bool
+                                             (Eopaque_ref 2 "int"))
+                                          (Eopaque_ref 2 "int")
+                                          (Eint 3 "int") "int")])))
+                           (Ecast Cint2bool
+                              (Ecall
+                                 (Ecast Cfun2ptr
+                                    (Eglobal "g(int)" "int(int)"))
+                                 [Eimplicit
+                                    (Eif2 3
+                                       (Ecall
+                                          (Ecast Cfun2ptr
+                                             (Eglobal "f()" "int()"))
+                                          [])
+                                       (Ecast Cint2bool (Eopaque_ref 3 "int"))
+                                       (Eopaque_ref 3 "int") 
+                                       (Eint 3 "int") "int")]))))
+                     "int"))])
+     : option Stmt
+     = Some
+         (Sseq
+            [Sdecl
+               [Dvar "s" "S[2]"
+                  (Some
+                     (Einitlist
+                        [Einitlist
+                           [Eif2 0
+                              (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                 [])
+                              (Ecast Cint2bool (Eopaque_ref 0 "int"))
+                              (Eopaque_ref 0 "int") 
+                              (Eint 4 "int") "int"]
+                           None "S";
+                         Einitlist
+                           [Eif2 1
+                              (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                 [])
+                              (Ecast Cint2bool (Eopaque_ref 1 "int"))
+                              (Eopaque_ref 1 "int") 
+                              (Eint 4 "int") "int"]
+                           None "S"]
+                        None "S[2]"))]])
+     : option Stmt
+     = Some
+         (Sseq
+            [Stry false
+               (Sseq
+                  [Sreturn
+                     (Some
+                        (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()")) []))])
+               [Hcatch None "int"%cpp_type None
+                  (Sseq
+                     [Sreturn
+                        (Some
+                           (Eif2 0
+                              (Ecall (Ecast Cfun2ptr (Eglobal "f()" "int()"))
+                                 [])
+                              (Ecast Cint2bool (Eopaque_ref 0 "int"))
+                              (Eopaque_ref 0 "int") Erethrow "int"))])]])
+     : option Stmt
