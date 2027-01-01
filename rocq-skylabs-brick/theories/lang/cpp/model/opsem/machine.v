@@ -5436,6 +5436,8 @@ Section with_mem.
                   end
               end
           end
+      (* The compilers do not agree on register variables. *)
+      | Dregister _ _ _ _ => Agap
       (* The complete machine: a structured binding declaration
          ([wp_decl]): the declaration of the object with the name [x], which
          the program cannot write, then the bindings ([KFbindings]). *)

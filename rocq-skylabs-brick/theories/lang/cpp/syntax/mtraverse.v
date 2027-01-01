@@ -325,6 +325,10 @@ Module WithAlignment.
           let k := hE.(handle_unresolved_init) t (fun _ => traverseT t) $ (fun e => (e, fun _ => traverseE e)) <$> oe in
           (fun '(t,oe) => Dvar n t oe) <$> k
 
+      | Dregister n t r oe =>
+          let k := hE.(handle_unresolved_init) t (fun _ => traverseT t) $ (fun e => (e, fun _ => traverseE e)) <$> oe in
+          (fun '(t,oe) => Dregister n t r oe) <$> k
+
       | Dinit ts on t oe =>
           let k := hE.(handle_unresolved_init) t (fun _ => traverseT t) $ (fun e => (e, fun _ => traverseE e)) <$> oe in
           (fun n '(t,oe) => Dinit ts n t oe) <$> traverseN on <*> k

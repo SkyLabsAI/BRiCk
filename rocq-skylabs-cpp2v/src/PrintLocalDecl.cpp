@@ -3,6 +3,7 @@
  * This software is distributed under the terms of the BedRock Open-Source
  * License. See the LICENSE-BedRock file in the repository root for details.
  */
+#include "AsmAnalysis.hpp"
 #include "ClangPrinter.hpp"
 #include "CoqPrinter.hpp"
 #include "DeclVisitorWithArgs.h"
@@ -71,6 +72,7 @@ public:
     }
 
     bool VisitVarDecl(const VarDecl *decl) {
+        auto reg = asm_analysis::registerOf(*decl);
         // TODO: The following seems to be unsupported by parser.v
         if (decl->hasExternalStorage()) {
             return false;
@@ -83,12 +85,15 @@ public:
             cprint.printName(print, *decl);
             print.output() << fmt::nbsp;
         } else {
-            print.ctor("Dvar");
+            print.ctor(reg.empty() ? "Dvar" : "Dregister");
             print.str(decl->getNameAsString()) << fmt::nbsp;
         }
 
         printVarType(*decl, vla_bounds_printed);
         print.output() << fmt::nbsp;
+
+        if (!reg.empty())
+            print.str(reg) << fmt::nbsp;
 
         if (auto init = decl->getInit()) {
             print.some();

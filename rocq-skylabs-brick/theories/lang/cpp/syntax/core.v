@@ -666,7 +666,7 @@ with Stmt : Set :=
        meaning to a number (<<"38">>). The string is only <<"r">> if [x] is
        [const], a reference, or a variable that a lambda captures, or if the
        operand is a cast of [x]: the operand can be in [r10], but GCC can also
-       use another register (<https://github.com/SkyLabsAI/BRiCk/issues/785>).
+       use another register. The declaration of [x] has no rule, see [Dregister].
      - <<"0"(x)>>, for the same [x], gives <<"{r10} 0">>. The compilers do not
        agree on this operand, unless output 0 is also in [r10]: GCC can use the
        register of the output, and clang uses [r10] and ignores the <<0>>
@@ -724,6 +724,20 @@ with VarDecl : Set :=
      array bounds that the declaration evaluates: it evaluates them in
      order and binds no name, and each bound must be greater than zero
      (C11 6.7.6.2p5). *)
+| Dregister (name : localname) (_ : type) (register : PrimString.string) (init : option Expr)
+  (* ^^ a local register variable (GNU), such as
+     <<register long x asm("r10") = init;>>. [register] is the name in the source.
+     No rule applies, because the compilers do not agree
+     (<https://github.com/SkyLabsAI/BRiCk/issues/785>):
+     - Clang treats it as an ordinary variable, and copies it to the register only
+       for an assembly block that has it as an operand.
+     - GCC keeps it in the register, and does not save the register around a
+       function call or a library call. So the call changes the variable. This also
+       occurs if the source has no call between the declaration and the last use:
+       GCC can move there a call of a function without side effects, or a division
+       of 128-bit integers, from before the declaration, from after the last use,
+       or from the caller after inlining. *)
+
 with BindingDecl : Set :=
 | Bvar (name : localname) (_ : type) (init : Expr)
 | Bbind (name : localname) (_ : type) (init : Expr)
@@ -1332,7 +1346,7 @@ with is_dependentE (e : Expr) : bool :=
 
 with is_dependentVD (vd : VarDecl) : bool :=
   match vd with
-  | Dvar _ t oe => is_dependentT t || option.existsb is_dependentE oe
+  | Dvar _ t oe | Dregister _ t _ oe => is_dependentT t || option.existsb is_dependentE oe
   | Ddecompose e _ lvd => is_dependentE e || List.existsb is_dependentBD lvd
   | Dinit _ n t oe => is_dependentN n || is_dependentT t || option.existsb is_dependentE oe
   | Dvla_bounds es => List.existsb is_dependentE es
@@ -1535,7 +1549,7 @@ with has_unsupportedE (e : Expr) : bool :=
 
 with has_unsupportedVD (vd : VarDecl) : bool :=
   match vd with
-  | Dvar _ t oe => has_unsupportedT t || option.existsb has_unsupportedE oe
+  | Dvar _ t oe | Dregister _ t _ oe => has_unsupportedT t || option.existsb has_unsupportedE oe
   | Ddecompose e _ lvd => has_unsupportedE e || List.existsb has_unsupportedBD lvd
   | Dinit _ n t oe => has_unsupportedN n || has_unsupportedT t || option.existsb has_unsupportedE oe
   | Dvla_bounds es => List.existsb has_unsupportedE es

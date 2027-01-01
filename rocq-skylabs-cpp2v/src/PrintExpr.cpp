@@ -1966,6 +1966,17 @@ public:
             print.ctor("Eunsupported", false);
             print.str("thread_local variable") << fmt::nbsp;
             done(expr, Done::DT);
+        } else if (auto vd = dyn_cast<VarDecl>(var_decl);
+                   vd && !vd->isLocalVarDecl() &&
+                   vd->getStorageClass() == SC_Register) {
+            // For example `register unsigned long sp asm("rsp")` at namespace
+            // scope. It has no object in memory: all code of the program can
+            // change it, also the code for something else.
+            cprint.error_prefix(logging::unsupported(), loc::of(expr))
+                << "warning: unsupported global register variable\n";
+            print.ctor("Eunsupported", false);
+            print.str("global register variable") << fmt::nbsp;
+            done(expr, Done::DT);
         } else if (auto bd = dyn_cast<BindingDecl>(var_decl);
                    bd && !hasNamedObject(*bd)) {
             // The declaration has static or thread storage duration.

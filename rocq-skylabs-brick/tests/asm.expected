@@ -30,7 +30,8 @@
         ("pure(int*, int)", "partial", [],
          ["inline assembly: needs an assumed specification of the block"]);
         ("outputs_ok(long*, long, unsigned long)", "unsupported",
-         ["static local variable"],
+         ["static local variable";
+          "register variable: GCC can change its value"],
          ["inline assembly: needs an assumed specification of the block"]);
         ("outputs_bad(long*, long, long&, T)", "unsupported",
          ["inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory";

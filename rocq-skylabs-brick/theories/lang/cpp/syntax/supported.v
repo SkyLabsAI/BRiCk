@@ -623,6 +623,8 @@ Section with_monad.
     | Dvar _ t oe =>
         (if q_volatile (decompose_type t).1 then FAIL "volatile object" else OK)
         <+> dtor_of t <+> type t <+> opt expr oe
+    | Dregister _ t _ oe =>
+        FAIL "register variable: GCC can change its value" <+> type t <+> opt expr oe
     | Ddecompose e _ bds => expr e <+> lst binding_decl bds
     | Dinit _ n t oe => FAIL "static local variable" <+> name n <+> type t <+> opt expr oe
     | Dvla_bounds es => lst expr es

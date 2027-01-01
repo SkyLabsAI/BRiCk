@@ -53,6 +53,12 @@ Both rules for blocks refuse operands with a side effect (`asm_operands_pure` in
 the block must have no other output and no clobber `"memory"`
 (`asm_outputs_stable`).
 
+2026.12.31: Local register variables, for example `register long x asm("r10") = a;`,
+are now `Dregister` and not `Dvar`, and have no rule. GCC keeps the variable in the
+register, and a function call or a library call can change it.
+Clang does not do this. Global register variables are `Eunsupported`. Before, both had
+the rules of ordinary variables, and false specifications had proofs.
+
 2026.12.31: Print more of what the meaning of an assembly block depends on.
 Before, blocks with a different meaning had the same `Sasm`. `cpp2v` now adds to
 the constraint of an operand its symbolic name and the register of a register
