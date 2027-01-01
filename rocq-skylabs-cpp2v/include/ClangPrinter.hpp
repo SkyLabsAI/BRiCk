@@ -202,6 +202,32 @@ public:
     // the object is naturally aligned, as Clang assumes.
     const clang::Expr *realignedAccess{nullptr};
     const clang::Expr *discardedExpr{nullptr};
+    // Whether [e] is a prvalue that initializes an object of class type. In the
+    // pattern of a template, the operand of <<return x;>> can be [x] itself,
+    // without an initialization.
+    static bool initializesClass(const clang::Expr *e);
+
+    // The variable [x], if [init] is the initialization of a returned object
+    // by <<return x;>>, or of an exception object by <<throw x;>>, that can be
+    // omitted because [x] is constructed directly in that object
+    // ([class.copy.elision]/1.1 and /1.2); [nullptr] otherwise. For <<throw>>,
+    // the caller must also check the scope of [x].
+    //
+    // The operand must be the name of a non-volatile automatic variable of the
+    // same class type (ignoring cv-qualification) that is not a function
+    // parameter or the variable of a handler. Clang holds the operand converted
+    // to the class. This function removes the conversion, which can use any
+    // constructor and also conversion functions:
+    // - A copy or move constructor.
+    // - An instance of a constructor template. This is not a copy or move
+    //   constructor ([class.copy.ctor]).
+    // - For a class with only the copy constructor [C(C &)], as
+    //   [std::auto_ptr], a constructor from another class [D], and the
+    //   conversion from [x] to [D].
+    // The operands [{x}] and [C(x)] are not names: their initialization is
+    // never omitted.
+    const clang::VarDecl *elidableVariable(const clang::Expr *init) const;
+
     // The try-block of the innermost <<try>> statement that encloses the
     // statement or expression being printed, in the function being printed
     // (see [PrintExpr::elidable_thrown]).

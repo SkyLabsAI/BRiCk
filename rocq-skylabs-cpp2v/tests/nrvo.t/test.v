@@ -45,4 +45,5 @@ Definition nrvo_function_exprs (fns : list name) (tu : translation_unit) : list 
 
 Eval vm_compute in nrvo_function_exprs
   [ "make(int*)"; "const_local(int*)"; "const_rvalue_ref()"; "copy_only()";
-    "defaulted_move()"; "trivial()"; "templ()" ]%cpp_name test_cpp.source.
+    "defaulted_move()"; "trivial()"; "templ()"; "ctor_template()";
+    "through_constructor()"; "through_conversion()" ]%cpp_name test_cpp.source.
