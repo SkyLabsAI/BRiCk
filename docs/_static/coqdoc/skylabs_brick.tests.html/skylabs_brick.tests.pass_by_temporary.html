@@ -1,0 +1,313 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.pass_by_temporary</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.prelude.base</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab82"></a><h1 class="section">The constructor that copies a class through a temporary</h1>
+
+
+<div class="paragraph"> </div>
+
+<span class="inlinecode"><span class="id" title="projection">s_pass_by_temporary</span></span> names an eligible trivial constructor
+(<span class="inlinecode"><span class="id" title="var">class.temporary</span></span>/3), and the translation unit declares that constructor. For
+some other classes that GCC copies, it names a constructor without a body. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">source</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu -Wno-defaulted-function-deleted" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">constraint</span> <span class="id" title="keyword">of</span> <span class="id" title="var">the</span> <span class="id" title="tactic">move</span> <span class="id" title="tactic">constructor</span> <span class="id" title="var">does</span> <span class="id" title="var">not</span> <span class="id" title="var">hold</span> <span class="id" title="keyword">for</span> [<span class="id" title="var">false</span>].<br/>
+<span class="id" title="var">template</span>&lt;<span class="id" title="var">bool</span> <span class="id" title="var">Enabled</span>&gt;<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Constrained</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Constrained</span>() : <span class="id" title="var">n</span>(1) {}<br/>
+&nbsp;&nbsp;<span class="id" title="var">Constrained</span>(<span class="id" title="var">Constrained</span> &amp;&amp;) <span class="id" title="var">requires</span> <span class="id" title="var">Enabled</span> = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Constrained</span>(<span class="id" title="var">const</span> <span class="id" title="var">Constrained</span> &amp;) = <span class="id" title="var">default</span>;<br/>
+};<br/>
+<span class="id" title="var">Constrained</span>&lt;<span class="id" title="var">false</span>&gt; <span class="id" title="var">make_copy</span>() { <span class="id" title="keyword">return</span> {}; }<br/>
+<span class="id" title="var">Constrained</span>&lt;<span class="id" title="var">true</span>&gt; <span class="id" title="var">make_move</span>() { <span class="id" title="keyword">return</span> {}; }<br/>
+<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">implicit</span> <span class="id" title="var">copy</span> <span class="id" title="tactic">constructor</span> <span class="id" title="keyword">is</span> <span class="id" title="var">deprecated</span>, <span class="id" title="var">but</span> <span class="id" title="var">valid</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Assign</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Assign</span> &amp;<span class="id" title="var">operator</span>=(<span class="id" title="var">const</span> <span class="id" title="var">Assign</span> &amp;) = <span class="id" title="var">default</span>;<br/>
+};<br/>
+<span class="id" title="var">Assign</span> <span class="id" title="var">make_assign</span>() { <span class="id" title="keyword">return</span> {1}; }<br/>
+<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">name</span> <span class="id" title="keyword">of</span> <span class="id" title="var">a</span> <span class="id" title="tactic">constructor</span> <span class="id" title="var">does</span> <span class="id" title="var">not</span> <span class="id" title="var">have</span> <span class="id" title="var">the</span> <span class="id" title="var">alignment</span> <span class="id" title="keyword">of</span> <span class="id" title="var">a</span> <span class="id" title="var">typedef</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Over</span>;<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">Over</span> <span class="id" title="var">OverAlias</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(8)));<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Over</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Over</span>() = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Over</span>(<span class="id" title="var">const</span> <span class="id" title="var">OverAlias</span> &amp;) = <span class="id" title="var">default</span>;<br/>
+};<br/>
+<span class="id" title="var">Over</span> <span class="id" title="var">make_over</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">Over</span>{}; }<br/>
+<br/>
+// <span class="id" title="var">cpp2v</span> <span class="id" title="var">does</span> <span class="id" title="var">not</span> <span class="id" title="var">support</span> <span class="id" title="var">a</span> <span class="id" title="var">reference</span> <span class="id" title="var">to</span> <span class="id" title="var">an</span> <span class="id" title="var">under</span>-<span class="id" title="var">aligned</span> <span class="id" title="keyword">type</span> <span class="id" title="keyword">as</span> <span class="id" title="var">a</span> <span class="id" title="var">parameter</span>,<br/>
+// <span class="id" title="var">so</span> <span class="id" title="var">the</span> <span class="id" title="var">translation</span> <span class="id" title="var">unit</span> <span class="id" title="var">does</span> <span class="id" title="var">not</span> <span class="id" title="var">have</span> <span class="id" title="var">the</span> <span class="id" title="tactic">constructor</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Under</span>;<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">Under</span> <span class="id" title="var">UnderAlias</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(1)));<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Under</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Under</span>() = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Under</span>(<span class="id" title="var">const</span> <span class="id" title="var">UnderAlias</span> &amp;) = <span class="id" title="var">default</span>;<br/>
+};<br/>
+<span class="id" title="var">Under</span> <span class="id" title="var">make_under</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">Under</span>{}; }<br/>
+<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">DeletedDtor</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; ~<span class="id" title="var">DeletedDtor</span>() = <span class="id" title="var">delete</span>; };<br/>
+<br/>
+// <span class="id" title="var">cpp2v</span> <span class="id" title="var">does</span> <span class="id" title="var">not</span> <span class="id" title="var">support</span> <span class="id" title="var">the</span> <span class="id" title="var">copy</span> <span class="id" title="keyword">of</span> <span class="id" title="var">this</span> <span class="id" title="var">union</span>, <span class="id" title="var">so</span> <span class="id" title="var">the</span> <span class="id" title="tactic">constructor</span> <span class="id" title="var">has</span> <span class="id" title="keyword">no</span><br/>
+// <span class="id" title="var">body</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Const</span> { <span class="id" title="var">const</span> <span class="id" title="var">int</span> <span class="id" title="var">n</span>; };<br/>
+<span class="id" title="var">union</span> <span class="id" title="var">ConstUnion</span> { <span class="id" title="var">Const</span> <span class="id" title="var">m</span>; };<br/>
+<span class="id" title="var">ConstUnion</span> <span class="id" title="var">make_const_union</span>() { <span class="id" title="keyword">return</span> {{1}}; }<br/>
+<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">two</span> <span class="id" title="var">copy</span> <span class="id" title="var">constructors</span> <span class="id" title="var">have</span> <span class="id" title="var">the</span> <span class="id" title="var">same</span> <span class="id" title="var">BRiCk</span> <span class="id" title="var">name</span>, <span class="id" title="var">so</span> <span class="id" title="var">cpp2v</span> <span class="id" title="var">prints</span> <span class="id" title="keyword">no</span> <span class="id" title="var">body</span>.<br/>
+// [<span class="id" title="var">std</span>::<span class="id" title="var">expected</span>] <span class="id" title="keyword">of</span> <span class="id" title="var">libstdc</span>++ <span class="id" title="var">has</span> <span class="id" title="var">this</span> <span class="id" title="var">shape</span>.<br/>
+<span class="id" title="var">template</span>&lt;<span class="id" title="var">bool</span> <span class="id" title="var">Enabled</span>&gt;<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Twin</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Twin</span>() : <span class="id" title="var">n</span>(1) {}<br/>
+&nbsp;&nbsp;<span class="id" title="var">Twin</span>(<span class="id" title="var">const</span> <span class="id" title="var">Twin</span> &amp;) = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Twin</span>(<span class="id" title="var">const</span> <span class="id" title="var">Twin</span> &amp;) <span class="id" title="var">requires</span> <span class="id" title="var">Enabled</span> {}<br/>
+};<br/>
+<span class="id" title="var">Twin</span>&lt;<span class="id" title="var">false</span>&gt; <span class="id" title="var">make_twin</span>() { <span class="id" title="keyword">return</span> {}; }<br/>
+<br/>
+// <span class="id" title="var">GCC</span> <span class="id" title="var">copies</span> <span class="id" title="var">the</span> <span class="id" title="var">classes</span> <span class="id" title="var">from</span> <span class="id" title="var">here</span> <span class="id" title="var">to</span> [<span class="id" title="var">CopyTemplate</span>] (<span class="id" title="var">SkyLabsAI</span>/<span class="id" title="var">BRiCk</span>#822).<br/>
+// <span class="id" title="var">No</span> <span class="id" title="var">copy</span> <span class="id" title="var">or</span> <span class="id" title="tactic">move</span> <span class="id" title="tactic">constructor</span> <span class="id" title="keyword">is</span> <span class="id" title="var">eligible</span>.<br/>
+<span class="id" title="var">template</span>&lt;<span class="id" title="var">bool</span> <span class="id" title="var">Enabled</span>&gt;<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Ineligible</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">Ineligible</span>() : <span class="id" title="var">n</span>(1) {}<br/>
+&nbsp;&nbsp;<span class="id" title="var">Ineligible</span>(<span class="id" title="var">const</span> <span class="id" title="var">Ineligible</span> &amp;) <span class="id" title="var">requires</span> <span class="id" title="var">Enabled</span>;<br/>
+};<br/>
+<span class="id" title="var">Ineligible</span>&lt;<span class="id" title="var">false</span>&gt; <span class="id" title="var">make_ineligible</span>() { <span class="id" title="keyword">return</span> {}; }<br/>
+<span class="id" title="var">template</span>&lt;<span class="id" title="var">bool</span> <span class="id" title="var">Enabled</span>&gt;<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">IneligibleDefault</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">IneligibleDefault</span>() : <span class="id" title="var">n</span>(1) {}<br/>
+&nbsp;&nbsp;<span class="id" title="var">IneligibleDefault</span>(<span class="id" title="var">const</span> <span class="id" title="var">IneligibleDefault</span> &amp;) <span class="id" title="var">requires</span> <span class="id" title="var">Enabled</span> = <span class="id" title="var">default</span>;<br/>
+};<br/>
+<span class="id" title="var">IneligibleDefault</span>&lt;<span class="id" title="var">false</span>&gt; <span class="id" title="var">make_ineligible_default</span>() { <span class="id" title="keyword">return</span> {}; }<br/>
+<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">implicit</span> <span class="id" title="var">copy</span> <span class="id" title="var">and</span> <span class="id" title="tactic">move</span> <span class="id" title="var">constructors</span> <span class="id" title="var">are</span> <span class="id" title="var">deleted</span>, <span class="id" title="var">because</span> <span class="id" title="keyword">of</span> <span class="id" title="var">a</span> <span class="id" title="var">base</span> <span class="id" title="var">or</span> <span class="id" title="var">a</span><br/>
+// <span class="id" title="var">member</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">NC</span> { <span class="id" title="var">NC</span>() {} <span class="id" title="var">NC</span>(<span class="id" title="var">const</span> <span class="id" title="var">NC</span> &amp;) = <span class="id" title="var">delete</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">BaseNC</span> : <span class="id" title="var">NC</span> { };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">MemberNC</span> { <span class="id" title="var">NC</span> <span class="id" title="var">m</span>[2]; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Nested</span> { <span class="id" title="var">BaseNC</span> <span class="id" title="var">m</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Dtor0</span> : <span class="id" title="var">NC</span> { ~<span class="id" title="var">Dtor0</span>() = <span class="id" title="var">default</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">MoveAssign</span> { <span class="id" title="var">MoveAssign</span>() {} <span class="id" title="var">MoveAssign</span> &amp;<span class="id" title="var">operator</span>=(<span class="id" title="var">MoveAssign</span> &amp;&amp;) = <span class="id" title="var">default</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">BaseMoveAssign</span> : <span class="id" title="var">MoveAssign</span> { };<br/>
+<span class="id" title="var">class</span> <span class="id" title="var">Private</span> { <span class="id" title="var">Private</span>(<span class="id" title="var">const</span> <span class="id" title="var">Private</span> &amp;) = <span class="id" title="var">default</span>; <span class="id" title="var">public</span>: <span class="id" title="var">Private</span>() {} };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">MemberPrivate</span> { <span class="id" title="var">Private</span> <span class="id" title="var">m</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">BaseIneligible</span> : <span class="id" title="var">Ineligible</span>&lt;<span class="id" title="var">false</span>&gt; { };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">AnonUnion</span> { <span class="id" title="var">union</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; <span class="id" title="var">NC</span> <span class="id" title="var">m</span>; }; <span class="id" title="var">AnonUnion</span>() : <span class="id" title="var">n</span>(0) {} };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Int</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Volatile</span> { <span class="id" title="var">volatile</span> <span class="id" title="var">Int</span> <span class="id" title="var">m</span>; };<br/>
+<span class="id" title="var">BaseNC</span> <span class="id" title="var">make_base_nc</span>() { <span class="id" title="keyword">return</span> {}; }<br/>
+<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">implicit</span> <span class="id" title="tactic">move</span> <span class="id" title="tactic">constructor</span> <span class="id" title="keyword">is</span> <span class="id" title="var">not</span> <span class="id" title="tactic">trivial</span>, <span class="id" title="var">because</span> <span class="id" title="var">it</span> <span class="id" title="var">calls</span> <span class="id" title="var">the</span> <span class="id" title="var">template</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">MoveTemplate</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">n</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">MoveTemplate</span>() : <span class="id" title="var">n</span>(1) {}<br/>
+&nbsp;&nbsp;<span class="id" title="var">MoveTemplate</span>(<span class="id" title="var">const</span> <span class="id" title="var">MoveTemplate</span> &amp;) = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span>&lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">MoveTemplate</span>(<span class="id" title="var">T</span> &amp;&amp;) : <span class="id" title="var">n</span>(2) {}<br/>
+};<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">MemberTemplate</span> { <span class="id" title="var">MoveTemplate</span> <span class="id" title="var">m</span>; };<br/>
+<span class="id" title="var">MemberTemplate</span> <span class="id" title="var">make_member_template</span>() { <span class="id" title="keyword">return</span> {}; }<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">implicit</span> <span class="id" title="var">copy</span> <span class="id" title="var">and</span> <span class="id" title="tactic">move</span> <span class="id" title="var">constructors</span> <span class="id" title="var">call</span> <span class="id" title="var">the</span> <span class="id" title="var">template</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">CopyTemplate</span> { <span class="id" title="var">volatile</span> <span class="id" title="var">MoveTemplate</span> <span class="id" title="var">m</span>; };<br/>
+<br/>
+// <span class="id" title="var">No</span> <span class="id" title="var">temporary</span> <span class="id" title="var">copy</span>.<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">NoCopy</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; <span class="id" title="var">NoCopy</span>(<span class="id" title="var">NoCopy</span> &amp;&amp;) = <span class="id" title="var">delete</span>; };<br/>
+<span class="id" title="var">template</span>&lt;<span class="id" title="var">bool</span> <span class="id" title="var">Enabled</span>&gt;<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">IneligibleVirtual</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">IneligibleVirtual</span>() {}<br/>
+&nbsp;&nbsp;<span class="id" title="var">IneligibleVirtual</span>(<span class="id" title="var">const</span> <span class="id" title="var">IneligibleVirtual</span> &amp;) <span class="id" title="var">requires</span> <span class="id" title="var">Enabled</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">virtual</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>() {}<br/>
+};<br/>
+<span class="id" title="var">IneligibleVirtual</span>&lt;<span class="id" title="var">false</span>&gt; <span class="id" title="var">make_ineligible_virtual</span>() { <span class="id" title="keyword">return</span> {}; }<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">DefaultedNC</span> : <span class="id" title="var">NC</span> { <span class="id" title="var">DefaultedNC</span>(<span class="id" title="var">const</span> <span class="id" title="var">DefaultedNC</span> &amp;) = <span class="id" title="var">default</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">DeletedNC</span> : <span class="id" title="var">NC</span> { <span class="id" title="var">DeletedNC</span>(<span class="id" title="var">DeletedNC</span> &amp;&amp;) = <span class="id" title="var">delete</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">VirtualNC</span> : <span class="id" title="var">NC</span> { <span class="id" title="var">virtual</span> <span class="id" title="var">void</span> <span class="id" title="var">f</span>() {} };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">DtorNC</span> : <span class="id" title="var">NC</span> { ~<span class="id" title="var">DtorNC</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">NonTrivial</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; <span class="id" title="var">NonTrivial</span>(<span class="id" title="var">const</span> <span class="id" title="var">NonTrivial</span> &amp;); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Member</span> { <span class="id" title="var">NonTrivial</span> <span class="id" title="var">m</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Dtor</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; ~<span class="id" title="var">Dtor</span>(); };<br/>
+<br/>
+// <span class="id" title="var">Clang</span> <span class="id" title="var">passes</span> <span class="id" title="var">these</span> <span class="id" title="var">classes</span> <span class="id" title="tactic">in</span> <span class="id" title="var">registers</span>, <span class="id" title="var">although</span> <span class="id" title="var">their</span> <span class="id" title="var">destructors</span> <span class="id" title="var">are</span> <span class="id" title="var">not</span><br/>
+// <span class="id" title="tactic">trivial</span>.<br/>
+<span class="id" title="keyword">struct</span> [[<span class="id" title="var">clang</span>::<span class="id" title="var">trivial_abi</span>]] <span class="id" title="var">A</span> { <span class="id" title="var">int</span> <span class="id" title="var">n</span>; ~<span class="id" title="var">A</span>(); };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">HasA</span> { <span class="id" title="var">A</span> <span class="id" title="var">a</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">DerivedA</span> : <span class="id" title="var">A</span> { };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">HasABits</span> { <span class="id" title="var">A</span> <span class="id" title="var">a</span>; <span class="id" title="var">unsigned</span> <span class="id" title="var">b</span> : 1; };<br/>
+}}.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The constructor, and its status in the translation unit. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Variant</span> <a id="status" class="idref" href="#status"><span class="id" title="inductive">status</span></a> : <span class="id" title="keyword">Set</span> := <a id="Missing" class="idref" href="#Missing"><span class="id" title="constructor">Missing</span></a> | <a id="NoBody" class="idref" href="#NoBody"><span class="id" title="constructor">NoBody</span></a> | <a id="HasBody" class="idref" href="#HasBody"><span class="id" title="constructor">HasBody</span></a>.<br/>
+<span class="id" title="keyword">Definition</span> <a id="copy_ctor" class="idref" href="#copy_ctor"><span class="id" title="definition">copy_ctor</span></a> (<a id="cls:3" class="idref" href="#cls:3"><span class="id" title="binder">cls</span></a> : <span class="id" title="inductive">name</span>) : <span class="id" title="inductive">temp_copy</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#11c698c8685bb8ab1cf725545c085ac4"><span class="id" title="notation">*</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#status"><span class="id" title="inductive">status</span></a> :=<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">let</span> <a id="c:4" class="idref" href="#c:4"><span class="id" title="binder">c</span></a> := <span class="id" title="definition">temp_copy_ctor</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#source"><span class="id" title="definition">source</span></a> (<span class="id" title="constructor">Tnamed</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#cls:3"><span class="id" title="variable">cls</span></a>) <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#c:4"><span class="id" title="variable">c</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <span class="id" title="keyword">if</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#c:4"><span class="id" title="variable">c</span></a> <span class="id" title="keyword">is</span> <span class="id" title="constructor">TempCopy</span> <span class="id" title="var">ctor</span> <span class="id" title="keyword">then</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">match</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">symbols</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <span class="id" title="var">ctor</span> <span class="id" title="keyword">with</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Oconstructor</span> <span class="id" title="var">f</span>) =&gt; <span class="id" title="keyword">if</span> <span class="id" title="var">f</span>.(<span class="id" title="projection">c_body</span>) <span class="id" title="keyword">is</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> <span class="id" title="var">_</span> <span class="id" title="keyword">then</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#HasBody"><span class="id" title="constructor">HasBody</span></a> <span class="id" title="keyword">else</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#NoBody"><span class="id" title="constructor">NoBody</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| <span class="id" title="var">_</span> =&gt; <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#Missing"><span class="id" title="constructor">Missing</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">end</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="keyword">else</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#Missing"><span class="id" title="constructor">Missing</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+
+<br/>
+<span class="id" title="keyword">Definition</span> <a id="inst" class="idref" href="#inst"><span class="id" title="definition">inst</span></a> (<a id="n:6" class="idref" href="#n:6"><span class="id" title="binder">n</span></a> : <span class="id" title="inductive">name</span>) (<a id="b:7" class="idref" href="#b:7"><span class="id" title="binder">b</span></a> : <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Numbers.BinNums.html#Z"><span class="id" title="inductive">Z</span></a>) : <span class="id" title="inductive">name</span> := <span class="id" title="constructor">Ninst</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#n:6"><span class="id" title="variable">n</span></a> <span class="id" title="notation">[</span><span class="id" title="constructor">Avalue</span> (<span class="id" title="constructor">Eint</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#b:7"><span class="id" title="variable">b</span></a> <span class="id" title="constructor">Tbool</span>)<span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Definition</span> <a id="copy_of" class="idref" href="#copy_of"><span class="id" title="definition">copy_of</span></a> (<a id="cls:8" class="idref" href="#cls:8"><span class="id" title="binder">cls</span></a> : <span class="id" title="inductive">name</span>) : <span class="id" title="inductive">temp_copy</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="constructor">TempCopy</span> (<span class="id" title="constructor">Nscoped</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#cls:8"><span class="id" title="variable">cls</span></a> (<span class="id" title="definition">Nctor</span> <span class="id" title="notation">[</span><span class="id" title="constructor">Tref</span> (<span class="id" title="abbreviation">Tconst</span> (<span class="id" title="constructor">Tnamed</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#cls:8"><span class="id" title="variable">cls</span></a>))<span class="id" title="notation">]</span>)).<br/>
+<span class="id" title="keyword">Definition</span> <a id="move_of" class="idref" href="#move_of"><span class="id" title="definition">move_of</span></a> (<a id="cls:9" class="idref" href="#cls:9"><span class="id" title="binder">cls</span></a> : <span class="id" title="inductive">name</span>) : <span class="id" title="inductive">temp_copy</span> :=<br/>
+&nbsp;&nbsp;<span class="id" title="constructor">TempCopy</span> (<span class="id" title="constructor">Nscoped</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#cls:9"><span class="id" title="variable">cls</span></a> (<span class="id" title="definition">Nctor</span> <span class="id" title="notation">[</span><span class="id" title="constructor">Trv_ref</span> (<span class="id" title="constructor">Tnamed</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#cls:9"><span class="id" title="variable">cls</span></a>)<span class="id" title="notation">]</span>)).<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="constrained_ctors" class="idref" href="#constrained_ctors"><span class="id" title="definition">constrained_ctors</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_ctor"><span class="id" title="definition">copy_ctor</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "Constrained" 0<span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "Constrained" 1<span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">[</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> (<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "Constrained" 0)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#HasBody"><span class="id" title="constructor">HasBody</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#move_of"><span class="id" title="definition">move_of</span></a> (<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "Constrained" 1)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#HasBody"><span class="id" title="constructor">HasBody</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a> <span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="eligible_ctors" class="idref" href="#eligible_ctors"><span class="id" title="definition">eligible_ctors</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_ctor"><span class="id" title="definition">copy_ctor</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <span class="id" title="notation">[</span>"Assign"<span class="id" title="notation">;</span> "Over"<span class="id" title="notation">;</span> "DeletedDtor"<span class="id" title="notation">;</span> "ConstUnion"<span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "Twin" 0<span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">[</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> "Assign"<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#HasBody"><span class="id" title="constructor">HasBody</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> "Over"<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#HasBody"><span class="id" title="constructor">HasBody</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> "DeletedDtor"<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#HasBody"><span class="id" title="constructor">HasBody</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#move_of"><span class="id" title="definition">move_of</span></a> "ConstUnion"<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#NoBody"><span class="id" title="constructor">NoBody</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> (<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "Twin" 0)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#NoBody"><span class="id" title="constructor">NoBody</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a> <span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+The translation unit has no body for the constructors of the next three tests,
+so a proof cannot copy the classes. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="refused_ctor" class="idref" href="#refused_ctor"><span class="id" title="definition">refused_ctor</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_ctor"><span class="id" title="definition">copy_ctor</span></a> "Under" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> "Under"<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#Missing"><span class="id" title="constructor">Missing</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="ineligible_ctors" class="idref" href="#ineligible_ctors"><span class="id" title="definition">ineligible_ctors</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_ctor"><span class="id" title="definition">copy_ctor</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "Ineligible" 0<span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "IneligibleDefault" 0<span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">[</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> (<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "Ineligible" 0)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#Missing"><span class="id" title="constructor">Missing</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="notation">;</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> (<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "IneligibleDefault" 0)<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#Missing"><span class="id" title="constructor">Missing</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a> <span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="deleted_ctors" class="idref" href="#deleted_ctors"><span class="id" title="definition">deleted_ctors</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">let</span> <a id="classes:10" class="idref" href="#classes:10"><span class="id" title="binder">classes</span></a> := <span class="id" title="notation">[</span>"BaseNC"<span class="id" title="notation">;</span> "MemberNC"<span class="id" title="notation">;</span> "Nested"<span class="id" title="notation">;</span> "Dtor0"<span class="id" title="notation">;</span> "BaseMoveAssign"<span class="id" title="notation">;</span> "MemberPrivate"<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"BaseIneligible"<span class="id" title="notation">;</span> "AnonUnion"<span class="id" title="notation">;</span> "Volatile"<span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span> <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_ctor"><span class="id" title="definition">copy_ctor</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#classes:10"><span class="id" title="variable">classes</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">(</span></a><span class="id" title="keyword">fun</span> <a id="n:11" class="idref" href="#n:11"><span class="id" title="binder">n</span></a> =&gt; <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#n:11"><span class="id" title="variable">n</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#Missing"><span class="id" title="constructor">Missing</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">)</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#classes:10"><span class="id" title="variable">classes</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+GCC copies the bytes, as the trivial copy constructor does. 
+</div>
+<div class="code">
+<span class="id" title="keyword">Example</span> <a id="move_not_trivial" class="idref" href="#move_not_trivial"><span class="id" title="definition">move_not_trivial</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_ctor"><span class="id" title="definition">copy_ctor</span></a> "MemberTemplate" <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">(</span></a><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#copy_of"><span class="id" title="definition">copy_of</span></a> "MemberTemplate"<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">,</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#HasBody"><span class="id" title="constructor">HasBody</span></a><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#e6756e10c36f149b18b4a8741ed83079"><span class="id" title="notation">)</span></a>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="copy_not_trivial_unsupported" class="idref" href="#copy_not_trivial_unsupported"><span class="id" title="definition">copy_not_trivial_unsupported</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> "CopyTemplate"%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Gunsupported</span> "classes that GCC copies without a trivial constructor are not supported").<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="no_temporary" class="idref" href="#no_temporary"><span class="id" title="definition">no_temporary</span></a> :<br/>
+&nbsp;&nbsp;<span class="id" title="definition">temp_copy_ctor</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#source"><span class="id" title="definition">source</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">(</span></a><span class="id" title="constructor">Tnamed</span> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <span class="id" title="notation">[</span>"NoCopy"<span class="id" title="notation">;</span> "NonTrivial"<span class="id" title="notation">;</span> "Member"<span class="id" title="notation">;</span> "Dtor"<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"DefaultedNC"<span class="id" title="notation">;</span> "DeletedNC"<span class="id" title="notation">;</span> "VirtualNC"<span class="id" title="notation">;</span> "DtorNC"<span class="id" title="notation">;</span><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#inst"><span class="id" title="definition">inst</span></a> "IneligibleVirtual" 0<span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">)</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;<a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.list_basics.html#list.replicate"><span class="id" title="definition">replicate</span></a> 9 <span class="id" title="constructor">NoTempCopy</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+
+<br/>
+<span class="id" title="keyword">Example</span> <a id="trivial_abi_subobject_unsupported" class="idref" href="#trivial_abi_subobject_unsupported"><span class="id" title="definition">trivial_abi_subobject_unsupported</span></a> :<br/>
+&nbsp;&nbsp;<a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">(</span></a><span class="id" title="keyword">fun</span> <a id="n:12" class="idref" href="#n:12"><span class="id" title="binder">n</span></a> =&gt; <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#source"><span class="id" title="definition">source</span></a>.(<span class="id" title="projection">types</span>) <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#4fa0a1d38759705f0ddcbbfc0f886b59"><span class="id" title="notation">!!</span></a> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#n:12"><span class="id" title="variable">n</span></a><a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">)</span></a> <a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.base.html#2eea06883886179dcc86cdc5a1870594"><span class="id" title="notation">&lt;$&gt;</span></a> <span class="id" title="notation">[</span>"HasA"<span class="id" title="notation">;</span> "DerivedA"<span class="id" title="notation">;</span> "HasABits"<span class="id" title="notation">]</span>%<span class="id" title="var">cpp_name</span> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a><br/>
+&nbsp;&nbsp;<span class="id" title="keyword">let</span> <a id="u:13" class="idref" href="#u:13"><span class="id" title="binder">u</span></a> := <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a> (<span class="id" title="constructor">Gunsupported</span> "classes with a trivial_abi subobject are not supported") <span class="id" title="tactic">in</span><br/>
+&nbsp;&nbsp;<span class="id" title="notation">[</span><a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#u:13"><span class="id" title="variable">u</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#u:13"><span class="id" title="variable">u</span></a><span class="id" title="notation">;</span> <a class="idref" href="skylabs_brick.tests.pass_by_temporary.html#u:13"><span class="id" title="variable">u</span></a><span class="id" title="notation">]</span>.<br/>
+<span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
+</div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

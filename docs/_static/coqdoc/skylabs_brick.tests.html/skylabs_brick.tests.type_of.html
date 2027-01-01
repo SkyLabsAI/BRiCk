@@ -53,7 +53,7 @@
 </div>
 
 <div class="doc">
-<a id="lab96"></a><h1 class="section">The cv-qualifiers in <span class="inlinecode"><span class="id" title="abbreviation">normalize_type</span></span> and <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_of.html#type_of"><span class="id" title="section">type_of</span></a></span></h1>
+<a id="lab98"></a><h1 class="section">The cv-qualifiers in <span class="inlinecode"><span class="id" title="abbreviation">normalize_type</span></span> and <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_of.html#type_of"><span class="id" title="section">type_of</span></a></span></h1>
 
 </div>
 <div class="code">
@@ -79,7 +79,7 @@
 </div>
 
 <div class="doc">
-<a id="lab97"></a><h2 class="section"><span class="inlinecode"><span class="id" title="abbreviation">normalize_type</span></span> on pointers to members</h2>
+<a id="lab99"></a><h2 class="section"><span class="inlinecode"><span class="id" title="abbreviation">normalize_type</span></span> on pointers to members</h2>
 
 
 <div class="paragraph"> </div>
@@ -119,7 +119,7 @@ The type of a function does not have the top-level cv-qualifiers of a
 </div>
 
 <div class="doc">
-<a id="lab98"></a><h3 class="section">Overloads</h3>
+<a id="lab100"></a><h3 class="section">Overloads</h3>
 
 
 <div class="paragraph"> </div>
@@ -134,11 +134,11 @@ The type of a function does not have the top-level cv-qualifiers of a
 <span class="id" title="keyword">using</span> <span class="id" title="var">M</span> = <span class="id" title="var">int</span> <span class="id" title="var">S</span>::*;<br/>
 <span class="id" title="keyword">using</span> <span class="id" title="var">MF</span> = <span class="id" title="var">int</span> (<span class="id" title="var">S</span>::*)(<span class="id" title="var">int</span>);<br/>
 <span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">M</span> <span class="id" title="var">const</span> **) { <span class="id" title="keyword">return</span> 0; }<br/>
-<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">M</span> **) { <span class="id" title="keyword">return</span> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">1;</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">}</span></a><br/>
-<a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">int</span></a> <span class="id" title="var">k</span>(<span class="id" title="var">void</span> ( *)(<span class="id" title="var">M</span> <span class="id" title="var">const</span> *<a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">))</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">return</span></a> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">h</span>(<span class="id" title="var">M</span> **) { <span class="id" title="keyword">return</span> 1; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">k</span>(<span class="id" title="var">void</span> ( *)(<span class="id" title="var">M</span> <span class="id" title="var">const</span> *)) { <span class="id" title="keyword">return</span> 0; }<br/>
 <span class="id" title="var">int</span> <span class="id" title="var">k</span>(<span class="id" title="var">void</span> ( *)(<span class="id" title="var">M</span> *)) { <span class="id" title="keyword">return</span> 1; }<br/>
-<span class="id" title="var">int</span> <span class="id" title="var">l</span>(<span class="id" title="var">const</span> <span class="id" title="var">MF</span> &amp;) { <span class="id" title="keyword">return</span> 0; }<br/>
-<span class="id" title="var">int</span> <span class="id" title="var">l</span>(<span class="id" title="var">volatile</span> <span class="id" title="var">MF</span> &amp;) { <span class="id" title="keyword">return</span> 1; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l</span>(<span class="id" title="var">const</span> <span class="id" title="var">MF</span> &amp;) { <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">return</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">0;</span></a> }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l</span>(<span class="id" title="var">volatile</span> <span class="id" title="var">MF</span> &amp;) <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.type_of.html#__cpp_prog"><span class="id" title="section">return</span></a> 1; }<br/>
 <span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; };<br/>
 <span class="id" title="var">template</span> &lt;&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">X</span>&lt;<span class="id" title="var">void</span>(<span class="id" title="var">M</span> <span class="id" title="var">const</span> *)&gt; { <span class="id" title="var">char</span> <span class="id" title="var">c</span>[2]; };<br/>
 <span class="id" title="var">X</span>&lt;<span class="id" title="var">void</span>(<span class="id" title="var">M</span> <span class="id" title="var">const</span> *)&gt; <span class="id" title="var">x</span>;<br/>
@@ -211,7 +211,7 @@ The same overloads in two translation units.
 </div>
 
 <div class="doc">
-<a id="lab99"></a><h3 class="section">The type checker</h3>
+<a id="lab101"></a><h3 class="section">The type checker</h3>
 
 
 <div class="paragraph"> </div>
@@ -248,7 +248,7 @@ The same overloads in two translation units.
 </div>
 
 <div class="doc">
-<a id="lab100"></a><h2 class="section"><span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_of.html#type_of"><span class="id" title="section">type_of</span></a></span> on prvalues with cv-qualifiers</h2>
+<a id="lab102"></a><h2 class="section"><span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_of.html#type_of"><span class="id" title="section">type_of</span></a></span> on prvalues with cv-qualifiers</h2>
 
 
 <div class="paragraph"> </div>

@@ -394,13 +394,15 @@ It is also the style taken by <a class="reference external" href="https://www.cl
 <p>C++ leaves the lifetime of <em>trivially destructible</em> function arguments unspecified, as it is <em>generally</em> not visible to client programs.
 BRiCk follows the Itanium ABI as is documented in <a class="reference external" href="_static/coqdoc/skylabs.lang.cpp.html/skylabs.lang.cpp.logic.call.html">skylabs.lang.cpp.logic.call</a>.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Destruction of function arguments is left implementation defined
-in C++. See &lt;https://eel.is/c++draft/expr.call#6&gt; which states:
+in C++. See &lt;https://eel.is/c++draft/expr.call#7&gt; which states:
 
-&gt; It is implementation-defined whether the lifetime of a parameter
-&gt; ends when the function in which it is defined returns or at the
-&gt; end of the enclosing full-expression. The initialization and
-&gt; destruction of each parameter occurs within the context of the
-&gt; calling function.
+&gt; It is implementation-defined whether a parameter is destroyed when
+&gt; the function in which it is defined exits ([stmt.return],
+&gt; [except.ctor], [expr.await]) or at the end of the enclosing
+&gt; full-expression; parameters are always destroyed in the reverse
+&gt; order of their construction. The initialization and destruction of
+&gt; each parameter occurs within the context of the full-expression
+&gt; ([intro.execution]) where the function call appears.
 
 In the BRiCk semantics, we follow the Itanium ABI which destroys
 trivially destructible objects immediately and otherwise destroys

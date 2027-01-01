@@ -1,0 +1,260 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<link href="../../css/coqdocjs/coqdoc.css" rel="stylesheet" type="text/css" />
+<link href="../../css/coqdocjs/coqdocjs.css" rel="stylesheet" type="text/css"/>
+<script type="text/javascript" src="../../js/coqdocjs/config.js"></script>
+<script type="text/javascript" src="../../js/coqdocjs/coqdocjs.js"></script>
+</head>
+
+<body onload="document.getElementById('content').focus()">
+  <div id="header">
+    <span class="left">
+      <span class="modulename"> <script> document.write(document.title) </script> </span>
+    </span>
+
+    <span class="button" id="toggle-proofs"></span>
+
+    <!-- NOTE: These are displayed right to left on the page -->
+    <span class="right">
+      <a href="./indexpage.html"> Index for the theory </a>
+      <a href="./toc.html"> Table of contents for the theory </a>
+      <a href="../../../index.html"> Toplevel </a>
+    </span>
+</div>
+    <div id="content" tabindex="-1" onblur="document.getElementById('content').focus()">
+    <div id="main">
+<h1 class="libtitle">skylabs_brick.tests.under_aligned_structured_binding</h1>
+
+<div class="code">
+<span class="comment">(*<br/>
+&nbsp;*&nbsp;Copyright&nbsp;(c)&nbsp;2026&nbsp;SkyLabs&nbsp;AI,&nbsp;Inc.<br/>
+&nbsp;*&nbsp;This&nbsp;software&nbsp;is&nbsp;distributed&nbsp;under&nbsp;the&nbsp;terms&nbsp;of&nbsp;the&nbsp;BedRock&nbsp;Open-Source&nbsp;License.<br/>
+&nbsp;*&nbsp;See&nbsp;the&nbsp;LICENSE-BedRock&nbsp;file&nbsp;in&nbsp;the&nbsp;repository&nbsp;root&nbsp;for&nbsp;details.<br/>
+&nbsp;*)</span><br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.prelude.base</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.syntax</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser</span>.<br/>
+<span class="id" title="keyword">Require</span> <span class="id" title="keyword">Import</span> <span class="id" title="library">skylabs.lang.cpp.parser.plugin.cpp2v</span>.<br/>
+
+<br/>
+</div>
+
+<div class="doc">
+<a id="lab108"></a><h1 class="section">Structured bindings with less alignment than their type</h1>
+
+
+<div class="paragraph"> </div>
+
+A GNU attribute can lower the alignment of the object of a structured binding
+declaration. With <span class="inlinecode"><span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(1)))</span>, Clang can put the object of
+<span class="inlinecode"><span class="id" title="var">l_value</span></span> below at an address that is not a multiple of 4. <span class="inlinecode"><span class="id" title="constructor">Ddecompose</span></span> gives
+the object the alignment of the type of its initializer, here 4, so it cannot
+stand for such a declaration.
+
+<div class="paragraph"> </div>
+
+If the types of the arms of a conditional expression differ only in typedefs, GCC
+gives it the type of its second operand, and Clang a common type. In <span class="inlinecode"><span class="id" title="var">l_cond</span></span>
+below, the elements of <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.type_conflict_sub_module.html#a"><span class="id" title="definition">a</span></a></span> have the typedef <span class="inlinecode"><span class="id" title="var">I1</span></span>, with the alignment 1. The type of
+the initializer is <span class="inlinecode"><span class="id" title="var">int</span>[2]</span> in Clang. GCC allocates the object at the alignment 1.
+GCC also ignores the cast in <span class="inlinecode"><span class="id" title="var">l_reinterpret</span></span>. In <span class="inlinecode"><span class="id" title="var">l_redecl</span></span>, it uses the typedef that
+only the friend declaration has, and in <span class="inlinecode"><span class="id" title="var">l_member</span></span>, that of the definition of the
+template. Thus cpp2v refuses a copy of an array if the
+initializer uses an array type with a lower alignment anywhere. In <span class="inlinecode"><span class="id" title="var">l_raised</span></span>, GCC
+ignores the typedef that raises the alignment to 8.
+
+<div class="paragraph"> </div>
+
+cpp2v prints the initializer of such a declaration as <span class="inlinecode"><span class="id" title="constructor">Eunsupported</span></span>, so that
+no rule runs the declaration. An ordinary variable of a class type with this
+attribute has the type <span class="inlinecode"><span class="id" title="constructor">Tunsupported</span></span> <span class="inlinecode">&quot;<span class="id" title="var">under</span>-<span class="id" title="var">aligned</span></span> <span class="inlinecode"><a class="idref" href="skylabs_brick.tests.aligned_typedef_initializers.html#variable"><span class="id" title="definition">variable</span></a>&quot;</span>. 
+</div>
+<div class="code">
+
+<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">source</span> <span class="id" title="var">flags</span> "-std=c++20 --target=x86_64-linux-gnu" <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+#<span class="id" title="var">define</span> <span class="id" title="var">LOW</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(1)))<br/>
+<span class="id" title="var">namespace</span> <span class="id" title="var">std</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">tuple_size</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">unsigned</span> <span class="id" title="var">long</span> <span class="id" title="var">I</span>, <span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">tuple_element</span>;<br/>
+}<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Pair</span> { <span class="id" title="var">int</span> <span class="id" title="var">a</span>; <span class="id" title="var">int</span> <span class="id" title="var">b</span>; };<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Tup</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">int</span> <span class="id" title="var">a</span>; <span class="id" title="var">int</span> <span class="id" title="var">b</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">unsigned</span> <span class="id" title="var">long</span> <span class="id" title="var">I</span>&gt; <span class="id" title="var">int</span> &amp;<span class="id" title="var">get</span>() { <span class="id" title="keyword">return</span> <span class="id" title="var">I</span> == 0 ? <span class="id" title="var">a</span> : <span class="id" title="var">b</span>; }<br/>
+};<br/>
+<span class="id" title="var">namespace</span> <span class="id" title="var">std</span> {<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">tuple_size</span>&lt;<span class="id" title="var">Tup</span>&gt; { <span class="id" title="var">static</span> <span class="id" title="var">const</span> <span class="id" title="var">unsigned</span> <span class="id" title="var">long</span> <span class="id" title="var">value</span> = 2; };<br/>
+&nbsp;&nbsp;<span class="id" title="var">template</span> &lt;<span class="id" title="var">unsigned</span> <span class="id" title="var">long</span> <span class="id" title="var">I</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">tuple_element</span>&lt;<span class="id" title="var">I</span>, <span class="id" title="var">Tup</span>&gt; { <span class="id" title="keyword">using</span> <span class="id" title="keyword">type</span> = <span class="id" title="var">int</span>; };<br/>
+}<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">I1</span> <span class="id" title="var">LOW</span>;<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">J1</span> <span class="id" title="var">LOW</span>;<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">Pair</span> <span class="id" title="var">Pair1</span> <span class="id" title="var">LOW</span>;<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">Pair</span> <span class="id" title="var">Pair8</span> <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(8)));<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">int</span> <span class="id" title="var">Row8</span>[2] <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(8)));<br/>
+<span class="id" title="var">typedef</span> <span class="id" title="var">Row8</span> <span class="id" title="var">Rows4</span>[1] <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(4)));<br/>
+<span class="id" title="var">int</span> (&amp;<span class="id" title="var">row</span>())[2];<br/>
+<span class="id" title="keyword">struct</span> <span class="id" title="var">Friend</span> { <span class="id" title="var">friend</span> <span class="id" title="var">I1</span> (&amp;<span class="id" title="var">row</span>())[2]; };<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="keyword">struct</span> <span class="id" title="var">Rows</span> { <span class="id" title="var">int</span> (&amp;<span class="id" title="var">row</span>())[2]; <span class="id" title="var">T</span> (&amp;<span class="id" title="var">col</span>())[2]; };<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">I1</span> (&amp;<span class="id" title="var">Rows</span>&lt;<span class="id" title="var">T</span>&gt;::<span class="id" title="var">row</span>())[2] { <span class="id" title="keyword">return</span> ::<span class="id" title="var">row</span>(); }<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">T</span> (&amp;<span class="id" title="var">Rows</span>&lt;<span class="id" title="var">T</span>&gt;::<span class="id" title="var">col</span>())[2] { <span class="id" title="keyword">return</span> ::<span class="id" title="var">row</span>(); }<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">constexpr</span> <span class="id" title="var">bool</span> <span class="id" title="var">is_int</span> = <span class="id" title="var">false</span>;<br/>
+<span class="id" title="var">template</span> &lt;&gt; <span class="id" title="var">constexpr</span> <span class="id" title="var">bool</span> <span class="id" title="var">is_int</span>&lt;<span class="id" title="var">int</span>&gt; = <span class="id" title="var">true</span>;<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">constexpr</span> <span class="id" title="var">int</span> <span class="id" title="var">zero</span> = 0;<br/>
+<span class="id" title="var">extern</span> <span class="id" title="var">int</span> <span class="id" title="var">low</span>[2] <span class="id" title="var">LOW</span>;<br/>
+<span class="id" title="var">Pair</span> <span class="id" title="var">make</span>();<br/>
+<span class="id" title="var">Pair1</span> <span class="id" title="var">make1</span>();<br/>
+<br/>
+// <span class="id" title="var">Less</span> <span class="id" title="var">alignment</span> <span class="id" title="var">than</span> <span class="id" title="var">the</span> <span class="id" title="keyword">type</span>: <span class="id" title="var">unsupported</span>.<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_value</span>() { <span class="id" title="var">LOW</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{1, 2}; <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_call</span>() { <span class="id" title="var">LOW</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">make</span>(); <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_copy</span>(<span class="id" title="var">Pair</span> &amp;<span class="id" title="var">p</span>) { <span class="id" title="var">LOW</span> <span class="id" title="var">const</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">p</span>; <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_two</span>() { <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(2))) <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{1, 2}; <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_array</span>(<span class="id" title="var">int</span> (&amp;<span class="id" title="var">a</span>)[2]) { <span class="id" title="var">LOW</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">a</span>; <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_tuple</span>(<span class="id" title="var">Tup</span> &amp;<span class="id" title="var">t</span>) { <span class="id" title="var">LOW</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">t</span>; <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_if</span>() { <span class="id" title="keyword">if</span> (<span class="id" title="var">LOW</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{1, 2}; <span class="id" title="var">x</span> &lt; <span class="id" title="var">y</span>) <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; <span class="id" title="keyword">return</span> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_for</span>() { <span class="id" title="var">int</span> <span class="id" title="var">r</span> = 0; <span class="id" title="keyword">for</span> (<span class="id" title="var">LOW</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{1, 2}; <span class="id" title="var">x</span> &lt; <span class="id" title="var">y</span>; ++<span class="id" title="var">x</span>) ++<span class="id" title="var">r</span>; <span class="id" title="keyword">return</span> <span class="id" title="var">r</span>; }<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">class</span> <span class="id" title="var">T</span>&gt; <span class="id" title="var">int</span> <span class="id" title="var">l_template</span>(<span class="id" title="var">T</span> <span class="id" title="var">t</span>) { <span class="id" title="var">LOW</span> <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">t</span>; <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>; }<br/>
+<span class="id" title="var">template</span> <span class="id" title="var">int</span> <span class="id" title="var">l_template</span>&lt;<span class="id" title="var">Pair</span>&gt;(<span class="id" title="var">Pair</span>);<br/>
+<span class="id" title="var">template</span> &lt;<span class="id" title="var">int</span> <span class="id" title="var">A</span>&gt; <span class="id" title="var">int</span> <span class="id" title="var">l_template_align</span>() {<br/>
+&nbsp;&nbsp;<span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(<span class="id" title="var">A</span>))) <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">Pair</span>{1, 2}; <span class="id" title="keyword">return</span> <span class="id" title="var">x</span>;<br/>
+}<br/>
+<span class="id" title="var">template</span> <span class="id" title="var">int</span> <span class="id" title="var">l_template_align</span>&lt;1&gt;();<br/>
+<span class="id" title="var">template</span> <span class="id" title="var">int</span> <span class="id" title="var">l_template_align</span>&lt;8&gt;(); // <span class="id" title="var">supported</span><br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_typedef</span>() { <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">make1</span>(); <span class="id" title="keyword">return</span> 0; }<br/>
+// <span class="id" title="var">The</span> <span class="id" title="keyword">type</span> <span class="id" title="keyword">of</span> <span class="id" title="var">the</span> <span class="id" title="var">elements</span> <span class="id" title="var">has</span> <span class="id" title="var">the</span> <span class="id" title="var">alignment</span> 8.<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_array8</span>(<span class="id" title="var">Pair8</span> (&amp;<span class="id" title="var">a</span>)[2]) { <span class="id" title="var">__attribute__</span>((<span class="id" title="var">aligned</span>(4))) <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">a</span>; <span class="id" title="keyword">return</span> 0; }<br/>
+<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_rows</span>(<span class="id" title="var">Rows4</span> &amp;<span class="id" title="var">a</span>) { <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>] = <span class="id" title="var">a</span>; <span class="id" title="keyword">return</span> 0; }<br/>
+// <span class="id" title="var">GCC</span> <span class="id" title="var">ignores</span> <span class="id" title="var">the</span> <span class="id" title="var">typedef</span> <span class="id" title="tactic">in</span> [<span class="id" title="var">l_raised</span>], <span class="id" title="var">but</span> <span class="id" title="var">not</span> <span class="id" title="tactic">in</span> [<span class="id" title="var">l_rows8</span>].<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_raised</span>(<span class="id" title="var">Pair8</span> &amp;<span class="id" title="var">p</span>) { <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>, <span class="id" title="var">y</span>] = <span class="id" title="var">p</span>; <span class="id" title="keyword">return</span> 0; }<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_rows8</span>(<span class="id" title="var">Row8</span> (&amp;<span class="id" title="var">a</span>)[1]) { <span class="id" title="tactic">auto</span> [<span class="id" title="var">x</span>] = <span class="id" title="var">a</span>; <span class="id" title="keyword">return</span> 0; }<br/>
+// <span class="id" title="var">A</span> <span class="id" title="var">conditional</span> <span class="id" title="var">expression</span> <span class="id" title="keyword">with</span> <span class="id" title="var">an</span> <span class="id" title="var">arm</span> <span class="id" title="var">that</span> <span class="id" title="var">has</span> <span class="id" title="var">a</span> <span class="id" title="var">lower</span> <span class="id" title="var">alignment</span>.<br/>
+// <span class="id" title="var">The</span> <span class="id" title="var">parameters</span> <span class="id" title="var">are</span> <span class="id" title="var">pointers</span>: <span class="id" title="var">cpp2v</span> <span class="id" title="var">refuses</span> <span class="id" title="var">a</span> <span class="id" title="var">parameter</span> [<span class="id" title="var">I1</span> (&amp;)[2] ].<br/>
+<span class="id" title="var">int</span> <span class="id" title="var">l_cond</span>(<span class="id" title="var">bool</span> <span class="id" title="var">c</span>, <span class="id" title="var">I1</span> <span class="comment">(*a)<span class="inlinecode">2</span>,&nbsp;int&nbsp;(&amp;b)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;c&nbsp;?&nbsp;*a&nbsp;:&nbsp;b;&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;l_cond_ptr(bool&nbsp;c,&nbsp;I1&nbsp;<span class="comment">(*a)<span class="inlinecode">2</span>,&nbsp;int&nbsp;<span class="comment">(*b)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;*(c&nbsp;?&nbsp;a&nbsp;:&nbsp;b);&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;l_cond_two(bool&nbsp;c,&nbsp;I1&nbsp;<span class="comment">(*a)<span class="inlinecode">2</span>,&nbsp;J1&nbsp;<span class="comment">(*b)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;c&nbsp;?&nbsp;*a&nbsp;:&nbsp;*b;&nbsp;return&nbsp;x;&nbsp;}<br/>
+//&nbsp;Clang&nbsp;converts&nbsp;the&nbsp;arm&nbsp;to&nbsp;the&nbsp;common&nbsp;type,&nbsp;<span class="inlinecode"><span class="id" title="var">int</span></span> <span class="inlinecode">const&nbsp;*)</span>[2]</span>.<br/>
+int&nbsp;l_cond_quals(bool&nbsp;c,&nbsp;I1&nbsp;<span class="comment">(**a)<span class="inlinecode">2</span>,&nbsp;int&nbsp;<span class="comment">(*const&nbsp;*b)<span class="inlinecode">2</span>)&nbsp;{<br/>
+&nbsp;&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;**(c&nbsp;?&nbsp;a&nbsp;:&nbsp;b);&nbsp;return&nbsp;x;<br/>
+}<br/>
+int&nbsp;l_reinterpret(I1&nbsp;<span class="comment">(*a)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;*reinterpret_cast&lt;int&nbsp;<span class="comment">(*)<span class="inlinecode">2</span>&gt;(a);&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;l_redecl()&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;row();&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;l_member(Rows&lt;int&gt;&nbsp;&amp;r)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;r.row();&nbsp;return&nbsp;x;&nbsp;}<br/>
+//&nbsp;The&nbsp;attribute&nbsp;is&nbsp;one&nbsp;of&nbsp;<span class="inlinecode"><span class="id" title="var">q</span></span>&nbsp;in&nbsp;Clang,&nbsp;and&nbsp;one&nbsp;of&nbsp;the&nbsp;array&nbsp;type&nbsp;in&nbsp;GCC.<br/>
+int&nbsp;l_declarator(int&nbsp;(&amp;a)<span class="inlinecode">2</span>)&nbsp;{&nbsp;int&nbsp;(LOW&nbsp;&amp;q)<span class="inlinecode">2</span>&nbsp;=&nbsp;a;&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;q;&nbsp;return&nbsp;x;&nbsp;}<br/>
+//&nbsp;Here,&nbsp;the&nbsp;object&nbsp;has&nbsp;the&nbsp;alignment&nbsp;4&nbsp;in&nbsp;GCC&nbsp;too.<br/>
+int&nbsp;l_attribute()&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;low;&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;l_static_cast(I1&nbsp;<span class="comment">(*a)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;static_cast&lt;int&nbsp;(&amp;)<span class="inlinecode">2</span>&gt;<span class="comment">(*a);&nbsp;return&nbsp;x;&nbsp;}<br/>
+<br/>
+//&nbsp;At&nbsp;least&nbsp;the&nbsp;alignment&nbsp;of&nbsp;the&nbsp;type:&nbsp;supported.<br/>
+int&nbsp;s_plain()&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;Pair{1,&nbsp;2};&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;s_same()&nbsp;{&nbsp;__attribute__((aligned(4)))&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;Pair{1,&nbsp;2};&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;s_more()&nbsp;{&nbsp;__attribute__((aligned(64)))&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;Pair{1,&nbsp;2};&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;s_array(int&nbsp;(&amp;a)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;a;&nbsp;return&nbsp;x;&nbsp;}<br/>
+//&nbsp;The&nbsp;declaration&nbsp;allocates&nbsp;no&nbsp;object&nbsp;of&nbsp;type&nbsp;<span class="inlinecode"><span class="id" title="var">Pair</span></span>.<br/>
+int&nbsp;s_ref(Pair&nbsp;&amp;p)&nbsp;{&nbsp;LOW&nbsp;auto&nbsp;&amp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;p;&nbsp;return&nbsp;x;&nbsp;}<br/>
+//&nbsp;The&nbsp;type&nbsp;of&nbsp;the&nbsp;elements&nbsp;has&nbsp;the&nbsp;alignment&nbsp;1&nbsp;in&nbsp;BRiCk&nbsp;too,&nbsp;<span class="inlinecode"><span class="id" title="var">Trealigned</span></span> <span class="inlinecode">1</span> <span class="inlinecode"><span class="id" title="var">Tint</span></span>.<br/>
+int&nbsp;s_array1(I1&nbsp;<span class="comment">(*a)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;*a;&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;s_cond(bool&nbsp;c,&nbsp;int&nbsp;(&amp;a)<span class="inlinecode">2</span>,&nbsp;int&nbsp;(&amp;b)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;c&nbsp;?&nbsp;a&nbsp;:&nbsp;b;&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;s_cond1(bool&nbsp;c,&nbsp;I1&nbsp;<span class="comment">(*a)<span class="inlinecode">2</span>,&nbsp;I1&nbsp;<span class="comment">(*b)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;c&nbsp;?&nbsp;*a&nbsp;:&nbsp;*b;&nbsp;return&nbsp;x;&nbsp;}<br/>
+//&nbsp;An&nbsp;arm&nbsp;with&nbsp;a&nbsp;higher&nbsp;alignment,&nbsp;8.<br/>
+int&nbsp;s_cond8(bool&nbsp;c,&nbsp;int&nbsp;(&amp;a)<span class="inlinecode">1</span><span class="inlinecode">2</span>,&nbsp;Row8&nbsp;(&amp;b)<span class="inlinecode">1</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span></span>&nbsp;=&nbsp;c&nbsp;?&nbsp;a&nbsp;:&nbsp;b;&nbsp;return&nbsp;0;&nbsp;}<br/>
+//&nbsp;The&nbsp;index&nbsp;does&nbsp;not&nbsp;give&nbsp;the&nbsp;array&nbsp;its&nbsp;type.<br/>
+int&nbsp;s_index(int&nbsp;(&amp;a)<span class="inlinecode">3</span><span class="inlinecode">2</span>,&nbsp;I1&nbsp;*i)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;a<span class="inlinecode">*<span class="id" title="var">i</span></span>;&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;s_member(Rows&lt;int&gt;&nbsp;&amp;r)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;r.col();&nbsp;return&nbsp;x;&nbsp;}<br/>
+int&nbsp;s_vartemplate(int&nbsp;(&amp;a)<span class="inlinecode">2</span><span class="inlinecode">2</span>,&nbsp;int&nbsp;(&amp;b)<span class="inlinecode">2</span>)&nbsp;{<br/>
+&nbsp;&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;is_int&lt;int&gt;&nbsp;?&nbsp;a<span class="inlinecode"><span class="id" title="var">zero</span>&lt;<span class="id" title="var">int</span>&gt;</span>&nbsp;:&nbsp;b;&nbsp;return&nbsp;x;<br/>
+}<br/>
+int&nbsp;s_throw(bool&nbsp;c,&nbsp;int&nbsp;(&amp;a)<span class="inlinecode">2</span>)&nbsp;{&nbsp;auto&nbsp;<span class="inlinecode"><span class="id" title="var">x</span>,</span> <span class="inlinecode"><span class="id" title="var">y</span></span>&nbsp;=&nbsp;c&nbsp;?&nbsp;a&nbsp;:&nbsp;throw&nbsp;0;&nbsp;return&nbsp;x;&nbsp;}<br/>
+}}.<br/>
+<br/>
+Definition&nbsp;body_of&nbsp;(n&nbsp;:&nbsp;name)&nbsp;:&nbsp;option&nbsp;Stmt&nbsp;:=<br/>
+&nbsp;&nbsp;match&nbsp;source.(symbols)&nbsp;!!&nbsp;n&nbsp;with<br/>
+&nbsp;&nbsp;|&nbsp;Some&nbsp;(Ofunction&nbsp;f)&nbsp;=&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;match&nbsp;f.(f_body)&nbsp;with<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;Some&nbsp;(Impl&nbsp;s)&nbsp;=&gt;&nbsp;Some&nbsp;s<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;_&nbsp;=&gt;&nbsp;None<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;end<br/>
+&nbsp;&nbsp;|&nbsp;_&nbsp;=&gt;&nbsp;None<br/>
+&nbsp;&nbsp;end.<br/>
+<br/>
+<span class="comment">(**&nbsp;The&nbsp;structured&nbsp;binding&nbsp;declarations&nbsp;of&nbsp;a&nbsp;statement.&nbsp;*)</span><br/>
+Fixpoint&nbsp;decomposed&nbsp;(s&nbsp;:&nbsp;Stmt)&nbsp;:&nbsp;list&nbsp;VarDecl&nbsp;:=<br/>
+&nbsp;&nbsp;match&nbsp;s&nbsp;with<br/>
+&nbsp;&nbsp;|&nbsp;Sseq&nbsp;ss&nbsp;=&gt;&nbsp;flat_map&nbsp;decomposed&nbsp;ss<br/>
+&nbsp;&nbsp;|&nbsp;Sdecl&nbsp;ds&nbsp;=&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;flat_map&nbsp;(fun&nbsp;d&nbsp;=&gt;&nbsp;if&nbsp;d&nbsp;is&nbsp;Ddecompose&nbsp;_&nbsp;_&nbsp;_&nbsp;then&nbsp;<span class="inlinecode"><span class="id" title="var">d</span></span>&nbsp;else&nbsp;<span class="inlinecode"></span>)&nbsp;ds<br/>
+&nbsp;&nbsp;|&nbsp;Sfor&nbsp;(Some&nbsp;init)&nbsp;_&nbsp;_&nbsp;_&nbsp;_&nbsp;|&nbsp;Sif&nbsp;(Some&nbsp;init)&nbsp;_&nbsp;_&nbsp;_&nbsp;_&nbsp;=&gt;&nbsp;decomposed&nbsp;init<br/>
+&nbsp;&nbsp;|&nbsp;_&nbsp;=&gt;&nbsp;<span class="inlinecode"></span><br/>
+&nbsp;&nbsp;end.<br/>
+<br/>
+Definition&nbsp;decls&nbsp;(n&nbsp;:&nbsp;name)&nbsp;:&nbsp;list&nbsp;VarDecl&nbsp;:=<br/>
+&nbsp;&nbsp;if&nbsp;body_of&nbsp;n&nbsp;is&nbsp;Some&nbsp;s&nbsp;then&nbsp;decomposed&nbsp;s&nbsp;else&nbsp;<span class="inlinecode"></span>.<br/>
+<br/>
+<span class="comment">(**&nbsp;Their&nbsp;initializers.&nbsp;*)</span><br/>
+Definition&nbsp;inits&nbsp;(n&nbsp;:&nbsp;name)&nbsp;:&nbsp;list&nbsp;Expr&nbsp;:=<br/>
+&nbsp;&nbsp;flat_map&nbsp;(fun&nbsp;d&nbsp;=&gt;&nbsp;if&nbsp;d&nbsp;is&nbsp;Ddecompose&nbsp;e&nbsp;_&nbsp;_&nbsp;then&nbsp;<span class="inlinecode"><span class="id" title="var">e</span></span>&nbsp;else&nbsp;<span class="inlinecode"></span>)&nbsp;(decls&nbsp;n).<br/>
+<br/>
+Definition&nbsp;refused&nbsp;(ty&nbsp;:&nbsp;type)&nbsp;:&nbsp;list&nbsp;Expr&nbsp;:=<br/>
+&nbsp;&nbsp;<span class="inlinecode"><span class="id" title="var">Eunsupported</span></span> <span class="inlinecode">&quot;<span class="id" title="var">under</span>-<span class="id" title="var">aligned</span></span> <span class="inlinecode"><span class="id" title="var">structured</span></span> <span class="inlinecode"><span class="id" title="var">binding</span></span> <span class="inlinecode"><span class="id" title="var">declaration</span>&quot;</span> <span class="inlinecode"><span class="id" title="var">ty</span></span>.<br/>
+<br/>
+<span class="comment">(**&nbsp;Less&nbsp;alignment&nbsp;than&nbsp;the&nbsp;type:&nbsp;the&nbsp;initializer&nbsp;is&nbsp;unsupported.&nbsp;*)</span><br/>
+Goal&nbsp;inits&nbsp;&lt;*)</span><span class="inlinecode">2</span>,&nbsp;int(&amp;)<span class="inlinecode">2</span>)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"l_cond_ptr(bool,&nbsp;int<span class="comment">(*)<span class="inlinecode">2</span>,&nbsp;int<span class="comment">(*)<span class="inlinecode">2</span>)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"l_cond_two(bool,&nbsp;int<span class="comment">(*)<span class="inlinecode">2</span>,&nbsp;int<span class="comment">(*)<span class="inlinecode">2</span>)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"l_cond_quals(bool,&nbsp;int<span class="comment">(**)</span><span class="inlinecode">2</span>,&nbsp;int<span class="comment">(*const*)</span><span class="inlinecode">2</span>)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"l_reinterpret(int<span class="comment">(*)<span class="inlinecode">2</span>)";&nbsp;"l_redecl()";&nbsp;"l_member(Rows&lt;int&gt;&amp;)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"l_declarator(int(&amp;)<span class="inlinecode">2</span>)";&nbsp;"l_static_cast(int<span class="comment">(*)<span class="inlinecode">2</span>)";&nbsp;"l_attribute()";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"l_raised(Pair&amp;)";&nbsp;"l_rows8(int(&amp;)<span class="inlinecode">1</span><span class="inlinecode">2</span>)"]cpp_type.<br/>
+Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+<span class="comment">(**&nbsp;At&nbsp;least&nbsp;the&nbsp;alignment&nbsp;of&nbsp;the&nbsp;type:&nbsp;the&nbsp;initializer&nbsp;is&nbsp;printed,&nbsp;with&nbsp;the&nbsp;type&nbsp;of&nbsp;the&nbsp;object.&nbsp;*)</span><br/>
+Goal&nbsp;(fun&nbsp;n&nbsp;=&gt;&nbsp;decltype_of_expr&nbsp;&lt;&gt;&nbsp;<span class="inlinecode">&quot;<span class="id" title="var">s_plain</span>()&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">s_same</span>()&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">s_more</span>()&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">s_array</span>(<span class="id" title="var">int</span>(&amp;)[2])&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">s_ref</span>(<span class="id" title="var">Pair</span>&amp;)&quot;;</span>
+            <span class="inlinecode">&quot;<span class="id" title="var">s_array1</span>(<span class="id" title="var">int</span>)<span class="inlinecode">2</span>)";&nbsp;"s_cond(bool,&nbsp;int(&amp;)<span class="inlinecode">2</span>,&nbsp;int(&amp;)<span class="inlinecode">2</span>)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"s_cond1(bool,&nbsp;int<span class="comment">(*)<span class="inlinecode">2</span>,&nbsp;int<span class="comment">(*)<span class="inlinecode">2</span>)";&nbsp;"s_throw(bool,&nbsp;int(&amp;)<span class="inlinecode">2</span>)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"l_template_align&lt;8&gt;()";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"s_cond8(bool,&nbsp;int(&amp;)<span class="inlinecode">1</span><span class="inlinecode">2</span>,&nbsp;int(&amp;)<span class="inlinecode">1</span><span class="inlinecode">2</span>)";&nbsp;"s_index(int(&amp;)<span class="inlinecode">3</span><span class="inlinecode">2</span>,&nbsp;int*)</span>";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"s_member(Rows&lt;int&gt;&amp;)";&nbsp;"s_vartemplate(int(&amp;)<span class="inlinecode">2</span><span class="inlinecode">2</span>,&nbsp;int(&amp;)<span class="inlinecode">2</span>)"]cpp_type.<br/>
+Proof.&nbsp;vm_compute.&nbsp;reflexivity.&nbsp;Qed.<br/>
+<br/>
+<span class="comment">(**&nbsp;The&nbsp;initializers&nbsp;have&nbsp;no&nbsp;unsupported&nbsp;part.&nbsp;*)</span><br/>
+Definition&nbsp;unsupported&nbsp;(n&nbsp;:&nbsp;name)&nbsp;:&nbsp;option&nbsp;bool&nbsp;:=&nbsp;has_unsupportedS&nbsp;&lt;&gt;&nbsp;<span class="inlinecode">&quot;<span class="id" title="var">s_plain</span>()&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">s_same</span>()&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">s_more</span>()&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">s_array</span>(<span class="id" title="var">int</span>(&amp;)[2])&quot;;</span>
+                      <span class="inlinecode">&quot;<span class="id" title="var">s_ref</span>(<span class="id" title="var">Pair</span>&amp;)&quot;;</span> <span class="inlinecode">&quot;<span class="id" title="var">s_array1</span>(<span class="id" title="var">int</span>)<span class="inlinecode">2</span>)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"s_cond(bool,&nbsp;int(&amp;)<span class="inlinecode">2</span>,&nbsp;int(&amp;)<span class="inlinecode">2</span>)";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"s_cond1(bool,&nbsp;int<span class="comment">(*)<span class="inlinecode">2</span>,&nbsp;int<span class="comment">(*)<span class="inlinecode">2</span>)";&nbsp;"l_template_align&lt;8&gt;()";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"s_cond8(bool,&nbsp;int(&amp;)<span class="inlinecode">1</span><span class="inlinecode">2</span>,&nbsp;int(&amp;)<span class="inlinecode">1</span><span class="inlinecode">2</span>)";&nbsp;"s_index(int(&amp;)<span class="inlinecode">3</span><span class="inlinecode">2</span>,&nbsp;int*)</span>";<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"s_member(Rows&lt;int&gt;&amp;)";&nbsp;"s_vartemplate(int(&amp;)<span class="inlinecode">2</span><span class="inlinecode">2</span>,&nbsp;int(&amp;)<span class="inlinecode">2</span>)"]*)</span><br/>
+Goal&nbsp;unsupported&nbsp;&lt;*)</span><br/>
+<span class="id" title="keyword">Goal</span></span> <span class="inlinecode"><span class="id" title="var">decls</span></span> <span class="inlinecode">&quot;<span class="id" title="var">s_same</span>()&quot;</span> <span class="inlinecode">=</span> <span class="inlinecode"><span class="id" title="var">decls</span></span> <span class="inlinecode">&quot;<span class="id" title="var">s_plain</span>()&quot;</span> <span class="inlinecode">/\</span> <span class="inlinecode"><span class="id" title="var">decls</span></span> <span class="inlinecode">&quot;<span class="id" title="var">s_more</span>()&quot;</span> <span class="inlinecode">=</span> <span class="inlinecode"><span class="id" title="var">decls</span></span> <span class="inlinecode">&quot;<span class="id" title="var">s_plain</span>()&quot;.</span>
+<span class="inlinecode"><span class="id" title="keyword">Proof</span>.</span> <span class="inlinecode"><span class="id" title="keyword">vm_compute</span>.</span> <span class="inlinecode"><span class="id" title="tactic">auto</span>.</span> <span class="inlinecode"><span class="id" title="keyword">Qed</span>.</span>
+<span class="inlinecode"></span></span></div>
+<!--
+-- Copyright (c) 2020 BlueRock Security, Inc.
+-- This software is distributed under the terms of the BedRock Open-Source License.
+-- See the LICENSE-BedRock file in the repository root for details.
+-->
+
+<!--
+-- SPDX-LIcense-Identifier:BSD-2-Clause
+-->
+</div>
+<div id="footer">
+  Generated by <a href="http://coq.inria.fr/">coqdoc</a> and improved with <a href="https://github.com/tebbi/coqdocjs">CoqdocJS</a>
+</div>
+</div>
+</body>
+
+</html>

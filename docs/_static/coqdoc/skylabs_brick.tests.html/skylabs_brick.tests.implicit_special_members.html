@@ -121,7 +121,7 @@ clang declares an implicit special member only once something uses it, and
 
 <br/>
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
-<span class="id" title="var">cpp.prog</span> <span class="id" title="var">all_header</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">all_header</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">prog</span></a> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">S</span> { <span class="id" title="var">int</span> <span class="id" title="var">x</span>; };<br/>
 }}.<br/>
 
@@ -236,7 +236,7 @@ clang declares an implicit special member only once something uses it, and
 <br/>
 <span class="comment">(*&nbsp;both&nbsp;of&nbsp;N's&nbsp;copy&nbsp;members&nbsp;user-declared:&nbsp;both&nbsp;of&nbsp;T's&nbsp;declared&nbsp;eagerly&nbsp;*)</span><br/>
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
-<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">cpp.prog</span></a> <span class="id" title="var">const_header</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">const_header</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">N</span> {<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>() = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>(<span class="id" title="var">const</span> <span class="id" title="var">N</span>&amp;) = <span class="id" title="var">default</span>;<br/>
@@ -246,17 +246,17 @@ clang declares an implicit special member only once something uses it, and
 }}.<br/>
 
 <br/>
-#[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
-<span class="id" title="var">cpp.prog</span> <span class="id" title="var">const_use</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
-&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">N</span> {<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>() = <span class="id" title="var">default</span>;<br/>
+#[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span><a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">)]</span></a><br/>
+<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">cpp.prog</span></a> <span class="id" title="var">const_use</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">struct</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">N</span></a> {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">N</span></a><a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">()</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">=</span></a> <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>(<span class="id" title="var">const</span> <span class="id" title="var">N</span>&amp;) = <span class="id" title="var">default</span>;<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>&amp; <span class="id" title="var">operator</span><a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">=(</span></a><a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">const</span></a> <span class="id" title="var">N</span>&amp;) = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>&amp; <span class="id" title="var">operator</span>=(<span class="id" title="var">const</span> <span class="id" title="var">N</span>&amp;) = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;};<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">T</span> { <span class="id" title="var">N</span> <span class="id" title="var">n</span>; };<br/>
 &nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">test</span>() {<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">T</span> <span class="id" title="var">a</span>;<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">T</span> <span class="id" title="var">b</span>(<span class="id" title="var">a</span>);                       // <span class="id" title="var">copy</span> <span class="id" title="tactic">constructor</span> <span class="id" title="var">T</span>(<span class="id" title="var">const</span> <span class="id" title="var">T</span>&amp;)<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">T</span> <span class="id" title="var">b</span>(<span class="id" title="var">a</span>);                       <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">//</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">copy</span></a> <span class="id" title="tactic">constructor</span> <span class="id" title="var">T</span>(<span class="id" title="var">const</span> <span class="id" title="var">T</span>&amp;)<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">a</span> = <span class="id" title="var">b</span>;                        // <span class="id" title="var">copy</span> <span class="id" title="var">assignment</span> <span class="id" title="var">T</span>&amp; <span class="id" title="var">operator</span>=(<span class="id" title="var">const</span> <span class="id" title="var">T</span>&amp;)<br/>
 &nbsp;&nbsp;}<br/>
 }}.<br/>
@@ -287,8 +287,8 @@ clang declares an implicit special member only once something uses it, and
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">const_copy_ctor_use</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">N</span> {<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>() = <span class="id" title="var">default</span><a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">;</span></a><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">N</span></a><a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">(</span></a><a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">const</span></a> <span class="id" title="var">N</span>&amp;) = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>() = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>(<span class="id" title="var">const</span> <span class="id" title="var">N</span>&amp;) = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;};<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">T</span> { <span class="id" title="var">N</span> <span class="id" title="var">n</span>; };<br/>
 &nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">test</span>() {<br/>
@@ -336,15 +336,15 @@ clang declares an implicit special member only once something uses it, and
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">N</span> {<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>() = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>&amp; <span class="id" title="var">operator</span>=(<span class="id" title="var">const</span> <span class="id" title="var">N</span>&amp;) = <span class="id" title="var">default</span>;<br/>
-&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">};</span></a><br/>
-&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">struct</span></a> <span class="id" title="var">T</span> { <span class="id" title="var">N</span> <span class="id" title="var">n</span>; };<br/>
+&nbsp;&nbsp;};<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">T</span> { <span class="id" title="var">N</span> <span class="id" title="var">n</span>; };<br/>
 }}.<br/>
 
 <br/>
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
 <span class="id" title="var">cpp.prog</span> <span class="id" title="var">const_copy_assignment_use</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
-&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">N</span> {<br/>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>() = <span class="id" title="var">default</span>;<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">N</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">{</span></a><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">N</span></a>() = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">N</span>&amp; <span class="id" title="var">operator</span>=(<span class="id" title="var">const</span> <span class="id" title="var">N</span>&amp;) = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;};<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">T</span> { <span class="id" title="var">N</span> <span class="id" title="var">n</span>; };<br/>
@@ -359,11 +359,11 @@ clang declares an implicit special member only once something uses it, and
 <span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#get"><span class="id" title="definition">get</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_header"><span class="id" title="definition">const_copy_assignment_header</span></a> "N::N(const N&amp;)".<br/>
 <span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#get"><span class="id" title="definition">get</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_header"><span class="id" title="definition">const_copy_assignment_header</span></a> "N::operator=(const N&amp;)".<br/>
 <span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#get"><span class="id" title="definition">get</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_header"><span class="id" title="definition">const_copy_assignment_header</span></a> "T::T(const T&amp;)".<br/>
-<span class="id" title="keyword">Eval</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">vm_compute</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">in</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">get</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_header"><span class="id" title="definition">const_copy_assignment_header</span></a> "T::operator=(const T&amp;)".<br/>
+<span class="id" title="keyword">Eval</span> <span class="id" title="keyword">vm_compute</span> <span class="id" title="tactic">in</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#get"><span class="id" title="definition">get</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_header"><span class="id" title="definition">const_copy_assignment_header</span></a> "T::operator=(const T&amp;)".<br/>
 
 <br/>
 <span class="id" title="keyword">Example</span> <a id="const_copy_assignment_header_sub_module_const_copy_assignment_use" class="idref" href="#const_copy_assignment_header_sub_module_const_copy_assignment_use"><span class="id" title="definition">const_copy_assignment_header_sub_module_const_copy_assignment_use</span></a> :<br/>
-&nbsp;&nbsp;<a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.decidable.html#bool_decide"><span class="id" title="definition">bool_decide</span></a> (<span class="id" title="record">sub_module</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_header"><span class="id" title="definition">const_copy_assignment_header</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_use"><span class="id" title="definition">const_copy_assignment_use</span></a>) <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Logic.html#6cd0f7b28b6092304087c7049437bb1a"><span class="id" title="notation">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a>.<br/>
+&nbsp;&nbsp;<a class="idref" href="https://plv.mpi-sws.org/coqdoc/stdpp//stdpp.decidable.html#bool_decide"><span class="id" title="definition">bool_decide</span></a> (<span class="id" title="record">sub_module</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_header"><span class="id" title="definition">const_copy_assignment_header</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#const_copy_assignment_use"><span class="id" title="definition">const_copy_assignment_use</span></a><a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">)</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">=</span></a> <a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#true"><span class="id" title="constructor">true</span></a>.<br/>
 <span class="id" title="keyword">Proof</span>. <span class="id" title="keyword">vm_compute</span>. <span class="id" title="tactic">reflexivity</span>. <span class="id" title="keyword">Qed</span>.<br/>
 
 <br/>
@@ -416,14 +416,14 @@ clang declares an implicit special member only once something uses it, and
 
 <br/>
 #[<span class="id" title="var">duplicates</span>(<span class="id" title="var">error</span>)]<br/>
-<span class="id" title="var">cpp.prog</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">base_header</span></a> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
+<span class="id" title="var">cpp.prog</span> <span class="id" title="var">base_header</span> <span class="id" title="var">prog</span> <span class="id" title="var">cpp</span>:{{<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">B</span> {<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">B</span>() = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">B</span>(<span class="id" title="var">B</span>&amp;) = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">B</span>&amp; <span class="id" title="var">operator</span>=(<span class="id" title="var">B</span>&amp;) = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;};<br/>
-&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">C</span> : <span class="id" title="var">B</span> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">{</span></a> <a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">};</span></a><br/>
-&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">struct</span></a> <span class="id" title="var">D</span> : <span class="id" title="var">C</span> { };<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">C</span> : <span class="id" title="var">B</span> { };<br/>
+&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">D</span> : <span class="id" title="var">C</span> { };<br/>
 }}.<br/>
 
 <br/>
@@ -434,7 +434,7 @@ clang declares an implicit special member only once something uses it, and
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">B</span>(<span class="id" title="var">B</span>&amp;) = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">B</span>&amp; <span class="id" title="var">operator</span>=(<span class="id" title="var">B</span>&amp;) = <span class="id" title="var">default</span>;<br/>
 &nbsp;&nbsp;};<br/>
-&nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">C</span> : <span class="id" title="var">B</span> { };<br/>
+&nbsp;&nbsp;<a class="idref" href="skylabs_brick.tests.implicit_special_members.html#__cpp_prog"><span class="id" title="section">struct</span></a> <span class="id" title="var">C</span> : <span class="id" title="var">B</span> { };<br/>
 &nbsp;&nbsp;<span class="id" title="keyword">struct</span> <span class="id" title="var">D</span> : <span class="id" title="var">C</span> { };<br/>
 &nbsp;&nbsp;<span class="id" title="var">void</span> <span class="id" title="var">test</span>() {<br/>
 &nbsp;&nbsp;&nbsp;&nbsp;<span class="id" title="var">D</span> <span class="id" title="var">a</span>;<br/>
