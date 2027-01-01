@@ -68,6 +68,12 @@ characters `%{|}` in the code. An output that is the name `x` of a structured
 binding is now `*&x`. A block with a string that depends on a template parameter
 is now `Sunsupported`. Before, `cpp2v` crashed.
 
+2026.12.31: `cpp2v` refuses a program if GCC and Clang can evaluate the bound of a
+variable-length array differently, for example in `sizeof(sizeof(int[n++]))`. Each
+bound must be in the type of a variable or parameter, or in a `typedef`, or must be the
+name of a local variable. Before, false specifications had proofs. `cpp2v` also refuses
+modules and the option `-include-pch`, because it does not see all types in such files.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and

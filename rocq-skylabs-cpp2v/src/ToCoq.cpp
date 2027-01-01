@@ -37,6 +37,7 @@
 // Declares clang::SyntaxOnlyAction.
 #include "SpecCollector.hpp"
 #include "ToCoq.hpp"
+#include "VlaChecks.hpp"
 #include "clang/Frontend/FrontendActions.h"
 
 using namespace clang;
@@ -112,11 +113,12 @@ void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
         if (auto reader = compiler_->getASTReader();
             reader && reader->getModuleManager().size() != 0) {
             // The context does not have all types of these files, which the
-            // check below needs.
+            // checks below need.
             logging::fatal() << "error: cpp2v does not support precompiled "
                                 "headers and modules\n";
             logging::die();
         }
+        checkVlaBounds(Context);
         if (!assume_movable_asm_)
             asm_analysis::refuseNonVolatileBlocks(
                 Context, compiler_->getHeaderSearchOpts().ResourceDir);
