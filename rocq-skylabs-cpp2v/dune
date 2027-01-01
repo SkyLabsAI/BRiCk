@@ -44,7 +44,7 @@
  (action
   (with-stdout-to %{target}
    (run bash %{builder} . %{dockerfile}
-    %{env:CPP2V_DOCKER_IMAGE=skylabsai/fm-releases:fm-release-nightly}))))
+    %{env:CPP2V_LOCAL_BASE_IMAGE=ubuntu:26.04}))))
 
 (subdir build-dune
  ; Compute path of the LLVM library. The output looks like one of:
