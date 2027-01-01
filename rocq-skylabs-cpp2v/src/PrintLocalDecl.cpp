@@ -135,7 +135,11 @@ public:
         // such a declaration, so its initializer is unsupported and no rule
         // runs it. The uses of its bindings are unsupported too (see
         // [VisitDeclRefExpr]).
-        if (decl->hasLocalStorage()) {
+        //
+        // [Ddecompose] also gives the object the alignment of its type, and
+        // the compilers can give it less, for example with
+        // <<__attribute__((aligned(1))) auto [x, y] = e;>>.
+        if (decl->hasLocalStorage() && !cprint.underAlignedBinding(*decl)) {
             cprint.printExpr(print, decl->getInit(), names);
         } else {
             cprint.printUnsupportedBindingInit(print, *decl);
@@ -177,8 +181,10 @@ public:
 fmt::Formatter &
 ClangPrinter::printUnsupportedBindingInit(CoqPrinter &print,
                                           const VarDecl &decl) {
-    static constexpr const char *why =
-        "structured binding declaration with static or thread storage duration";
+    const char *why = decl.hasLocalStorage()
+                          ? "under-aligned structured binding declaration"
+                          : "structured binding declaration with static or "
+                            "thread storage duration";
     error_prefix(logging::unsupported(), loc::of(decl))
         << "warning: unsupported " << why << "\n";
     guard::ctor _(print, "Eunsupported", false);

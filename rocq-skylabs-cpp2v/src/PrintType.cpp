@@ -1142,6 +1142,167 @@ fmt::Formatter &ClangPrinter::printVarType(CoqPrinter &print,
     return printQualType(print, ty, loc::of(decl));
 }
 
+// Whether [d] has an <<aligned>> attribute with an alignment lower than [align],
+// or one that depends on a template parameter.
+static bool hasLowerAttr(const Decl *d, uint64_t align) {
+    auto attrs = d->specific_attrs<AlignedAttr>();
+    if (attrs.empty())
+        return false;
+    return llvm::any_of(attrs,
+                        [](auto *attr) {
+                            return attr->isAlignmentDependent();
+                        }) ||
+           d->getMaxAlignment() < align;
+}
+
+// Whether a typedef at the head of [t] satisfies [hasLowerAttr].
+static bool hasLowerTypedefHead(const ASTContext &ctxt, QualType t,
+                                uint64_t align) {
+    while (true) {
+        if (auto *tt = dyn_cast<TypedefType>(t.getTypePtr());
+            tt && hasLowerAttr(tt->getDecl(), align))
+            return true;
+        auto next = t.getSingleStepDesugaredType(ctxt);
+        if (next == t)
+            return false;
+        t = next;
+    }
+}
+
+// Whether [t] names an array with elements of the type [elem] and an alignment
+// lower than [align]: [t] is such an array, or gives access to one (through
+// pointers, references, arrays, or the return type of a function). An array type
+// that depends on a template parameter can have elements of each type.
+static bool namesLowerArray(const ASTContext &ctxt, QualType t, QualType elem,
+                            uint64_t align) {
+    while (!t.isNull()) {
+        if (auto *array = ctxt.getAsArrayType(t)) {
+            if (t->isDependentType()
+                    ? hasLowerTypedefHead(ctxt, t, align) ||
+                          hasLowerTypedefHead(ctxt, array->getElementType(),
+                                              align)
+                    : ctxt.hasSameUnqualifiedType(
+                          ctxt.getBaseElementType(array), elem) &&
+                          ctxt.getTypeAlign(t) < align)
+                return true;
+            t = array->getElementType();
+        } else if (auto *ft = t->getAs<FunctionType>()) {
+            t = ft->getReturnType();
+        } else {
+            // Null for a type without a pointee.
+            t = t->getPointeeType();
+        }
+    }
+    return false;
+}
+
+// The declaration of the template that [d] is an instance of, or null.
+static const ValueDecl *templatePattern(const ValueDecl *d) {
+    const ValueDecl *pattern = nullptr;
+    if (auto *fd = dyn_cast<FunctionDecl>(d))
+        pattern = fd->getTemplateInstantiationPattern(/*ForDefinition=*/false);
+    else if (auto *vd = dyn_cast<VarDecl>(d))
+        pattern = vd->getTemplateInstantiationPattern();
+    // The pattern of the variable of a variable template is that variable itself.
+    if (pattern && pattern->getCanonicalDecl() == d->getCanonicalDecl())
+        return nullptr;
+    return pattern;
+}
+
+// Whether an expression in [s], or a declaration of a name that it uses, has a
+// type that satisfies [namesLowerArray].
+static bool usesLowerArray(const ASTContext &ctxt, const Stmt *s, QualType elem,
+                           uint64_t align) {
+    if (!s)
+        return false;
+    // The array that the loop copies is under an [OpaqueValueExpr], which has no
+    // children.
+    if (auto *loop = dyn_cast<ArrayInitLoopExpr>(s))
+        return usesLowerArray(ctxt, loop->getCommonExpr()->getSourceExpr(),
+                              elem, align);
+    if (auto *e = dyn_cast<Expr>(s);
+        e && namesLowerArray(ctxt, e->getType(), elem, align))
+        return true;
+    const ValueDecl *used = nullptr;
+    if (auto *ref = dyn_cast<DeclRefExpr>(s))
+        used = ref->getDecl();
+    else if (auto *member = dyn_cast<MemberExpr>(s))
+        used = member->getMemberDecl();
+    // The declarations of the entity, and those of its template: the type of an
+    // instance is that of one of them.
+    for (; used; used = templatePattern(used))
+        for (const auto *d : used->redecls()) {
+            const auto *vd = dyn_cast<ValueDecl>(d);
+            if (!vd)
+                continue;
+            if (namesLowerArray(ctxt, vd->getType(), elem, align))
+                return true;
+            // An attribute in the declarator, as in
+            // <<int (__attribute__((aligned(1))) *q)[1];>>, is an attribute of
+            // [q] in Clang, and of the array type in GCC.
+            if (hasLowerAttr(vd, align) &&
+                namesLowerArray(ctxt, vd->getType(), elem, UINT64_MAX))
+                return true;
+        }
+    return llvm::any_of(s->children(), [&](const Stmt *child) {
+        return usesLowerArray(ctxt, child, elem, align);
+    });
+}
+
+bool ClangPrinter::underAlignedBinding(const DecompositionDecl &decl) {
+    const auto &ctxt = getContext();
+    const auto ty = decl.getType();
+    const auto *init = decl.getInit();
+    // As in [printVarType]. A reference does not allocate an object here.
+    if (ty->isDependentType() || ty->isReferenceType() || !init)
+        return false;
+    // In a template, the alignment can depend on a parameter. cpp2v also prints
+    // the instances, where it does not.
+    if (llvm::any_of(decl.specific_attrs<AlignedAttr>(), [](auto *attr) {
+            return attr->isAlignmentDependent();
+        }))
+        return false;
+    // The highest alignment that the AST gives the object. [Ddecompose] has no
+    // type: its rule uses that of the initializer, which can name another typedef
+    // than the type of [decl]. The first element of an array has the address of the array.
+    // A typedef can raise the alignment of the elements, below a typedef of the
+    // array that lowers it.
+    uint64_t model = 0;
+    for (auto t : {ty, init->getType()}) {
+        while (!t->isDependentType() && !t->isIncompleteType()) {
+            model = std::max({model, modelTypeAlign(ctxt, t),
+                              printedTypeAlign(ctxt, t)});
+            const auto *array = ctxt.getAsArrayType(t);
+            if (!array)
+                break;
+            t = array->getElementType();
+        }
+    }
+    // The alignment as for [__alignof__]: without it, [getDeclAlign] raises the
+    // alignment of an array of 16 bytes or more, which GCC does not always do. A
+    // structured binding declaration cannot be redeclared.
+    if (ctxt.toBits(ctxt.getDeclAlign(&decl, /*ForAlignof=*/true)) < model)
+        return true;
+    // GCC can ignore a typedef that raises the alignment: it deduces a class type
+    // without the alignment of a typedef. This is a precaution: the rules do not
+    // use the bindings of such an object.
+    if (ctxt.getTypeAlign(ty.getCanonicalType()) < model)
+        return true;
+    // For an array, GCC can deduce a type with a typedef that is not in the type
+    // of the initializer in Clang. For example, GCC gives a conditional
+    // expression the type of its second operand, and Clang a common type, without
+    // a typedef that only one arm has. With
+    // <<typedef int I1 __attribute__((aligned(1)));>> and
+    // <<I1 a[3]; int b[3];>>, GCC allocates the object of
+    // <<auto [x, y, z] = c ? a : b;>> at the alignment 1. GCC also ignores a
+    // <<reinterpret_cast>> between two such types, and uses a typedef that is
+    // only in another declaration of a function or of its template. Thus, refuse an initializer that
+    // uses an array type of this kind anywhere.
+    const auto *array = ctxt.getAsArrayType(ty);
+    return array &&
+           usesLowerArray(ctxt, init, ctxt.getBaseElementType(array), model);
+}
+
 fmt::Formatter &ClangPrinter::printRealignedQualType(CoqPrinter &print,
                                                      const QualType &qt,
                                                      uint64_t align,
