@@ -26,6 +26,14 @@ The alignment of these temporaries is checked as for `Ematerialize_temp`. `cpp2v
 also accepts some references to over-aligned class types that it printed as
 unsupported before, for example through a default member initializer.
 
+2027.01.01: `cpp2v` prints the class of a pointer to member as the class that the
+type has in C++, not as the program wrote it. For a member `x` of a base class `B`
+of `D`, the type of `&D::x` is `int B::*` ([expr.unary.op]/3), thus `auto pm = &D::x;`
+declares `pm` at `Tmember_pointer "B" Tint`. Before, with Clang 21 and later, it was
+`Tmember_pointer "D" Tint`. After `typedef const S CS;`, the type `int CS::*` is
+`Tmember_pointer "S" Tint`. Before, the class had the qualifier `const`.
+In a template, a class that depends on a template parameter stays as written.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and
