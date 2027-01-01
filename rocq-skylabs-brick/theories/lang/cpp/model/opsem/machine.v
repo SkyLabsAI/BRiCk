@@ -2641,13 +2641,18 @@ Section with_mem.
     | _ => None
     end.
 
-  (** The operands of <<.*>> and <<->*>>: the object [e], then the pointer to
-      member [pm]. The order is defined since C++17 ([expr.mptr.oper]/4). As
-      for a member call, the object must be a valid reference ([CIobj]). *)
+  (** The operands of <<.*>> and <<->*>>: the object [e] and the pointer to
+      member [pm]. As for a member call, the object must be a valid reference
+      ([CIobj]).
+
+      Since C++17, the object comes first ([expr.mptr.oper]/4). Clang obeys
+      this, but GCC does not (SkyLabsAI/BRiCk#894), so the machine permits
+      both orders. The first choice is the order of C++17. GCC can also
+      evaluate one operand between two parts of the other one. The machine
+      does not permit that ([plan2], SkyLabsAI/BRiCk#765). *)
   Definition plan_mptr (tu : translation_unit) (ρ : region) (arrow : bool) (e pm : Expr)
       (o : op2) (K : list frame) : action :=
-    plan2 (evaluation_order.order_of (language_version tu) OOArrowStar)
-      (Farg tu ρ (CIobj arrow e)) (Feval VCo tu ρ pm) o K.
+    plan2 evaluation_order.nd (Farg tu ρ (CIobj arrow e)) (Feval VCo tu ρ pm) o K.
 
   (** The glvalue <<e.*pm>> or <<e->*pm>> of type [ty], for a pointer to data
       member [pm]. *)
