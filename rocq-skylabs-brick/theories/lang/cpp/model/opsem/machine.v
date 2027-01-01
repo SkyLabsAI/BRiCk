@@ -85,6 +85,9 @@ The complete machine models these gaps of the incomplete machine (search
   [Fvdestroy]), the conversion to a virtual base ([KFvbcast]), and the
   virtual calls that the dispatch through a virtual base gives
   ([Fvimpl]); the functions of the C library on the bytes of objects;
+- pointers to members ([Vmember_ptr]): the creation, the null value, the
+  comparison ([mptr_eq]), <<.*>>, <<->*>> and the calls through them
+  ([plan_mptr], [plan_mptr_call]);
 - exceptions: <<throw>>, <<try>> and the handlers, function-try-blocks, the
   unwinding of scopes, calls, constructors, destructors, arrays, aggregates
   and new-expressions, and <<noexcept>> ([plan_unwind], [plan_handlers]).
@@ -99,9 +102,11 @@ function ([has_fn_type]), exceptions with compiler flags that turn them off
 destructors in delete-expressions of classes with virtual bases, an
 assignment that changes the active member of a union, <<volatile>> objects,
 under-aligned objects ([Trealigned]), defaulted bodies of constructors and
-methods of classes that are not unions, delegating constructors, pointers to
-members, the conversions between pointers and integers, and the start and the
-end of the program.
+methods of classes that are not unions, delegating constructors, the
+conversions of pointers to members (to <<bool>>, to a derived class, to a base
+class), pointers to specializations of member function templates and to
+members of anonymous unions, the conversions between pointers and integers,
+and the start and the end of the program.
 
 The function [plan] gives the next [action] of each configuration. The step
 relation [mstep] is the interpretation of that action. Thus, [plan] is total
@@ -507,16 +512,30 @@ Variant op2 : Type :=
 | Osubscript (side : bool) (ity t : type)
   (* ^^ an array subscript with elements of type [t] and an index of type
      [ity]. [side]: the left result is the base, else the index. *)
-| Obf_assign (ty : type).
+| Obf_assign (ty : type)
   (* ^^ an assignment to a glvalue that can be a bit-field ([Ebf_assign]) *)
+| Omptr_eq (neg : bool)
+  (* ^^ the comparison of two pointers to members: <<==>>, or <<!=>> if [neg]
+     ([mptr_eq]). Only the complete machine makes this operation and the next
+     two. *)
+| Omptr_field (cls : globname) (ty : type)
+  (* ^^ the member of type [ty] of an object of the class [cls] that a pointer
+     to data member gives: <<o.*pm>>, <<p->*pm>> *)
+| Omptr_fun (cls : globname).
+  (* ^^ the member function that a pointer to member function gives for a call
+     on an object of the class [cls]: <<(o.*pf)(..)>>, <<(p->*pf)(..)>> *)
 
 (** An item of the evaluation of a function call ([wp_args]): the function
     operand, or an argument with the type of its parameter. *)
 Variant call_item : Type :=
 | CIfun (e : Expr)
 | CIarg (ty : type) (e : Expr)
-| CIobj (arrow : bool) (e : Expr).
+| CIobj (arrow : bool) (e : Expr)
   (* ^^ the object of a member call ([read_arrow]) *)
+| CImptr (arrow : bool) (e pf : Expr).
+  (* ^^ the function operand <<e.*pf>> or <<e->*pf>> ([arrow]) of a call: the
+     item gives the object, and the value of [pf] gives the end of the call
+     ([mptr_fin]). Only the complete machine makes this item. *)
 
 (** The data for the end of a function call: the mode of the call, the type
     of the function, the type of the call expression, and the parameter
@@ -553,11 +572,18 @@ Inductive call_fin : Type :=
   (* ^^ [CallMFin], [CallVFin], [CallSFin] and [CallGFin] for a call that
      initializes the object at [p] ([wp_init_member_call],
      [wp_init_operator_call]): the end of the call is [KFinit_ret] *)
-| CallVbFin (fty : type) (cnd : obj_name) (this : ptr) (ts : list type) (cls : globname).
+| CallVbFin (fty : type) (cnd : obj_name) (this : ptr) (ts : list type) (cls : globname)
   (* ^^ the construction of a complete object of the class [cls] with
      virtual bases at [this] by the constructor [cnd]
      ([wp_init_complete_vstruct]): each item is an argument. Only the
      complete machine makes this call. *)
+| CallPFin (vc : vcat) (fty : type) (rty : type) (ts : list type)
+| CallPIFin (fty : type) (p : ptr) (ts : list type).
+  (* ^^ a call through a pointer to member function: the first item is
+     [CImptr]. The end of this item replaces [CallPFin] with [CallMFin] or
+     [CallVFin], and [CallPIFin], for a call that initializes the object at
+     [p], with [CallMIFin] or [CallVIFin] ([mptr_fin]). Only the complete
+     machine makes these calls. *)
 
 (** The finished items of a function call, the last one first: the position
     of the item in the result list ([nd_seqs']), its pointer, and its
@@ -1727,7 +1753,11 @@ Section with_mem.
         | Tref rty | Trv_ref rty => ty_eq (type_of e) rty
         | _ => ty_eq (type_of e) ty
         end
-    | VCl , Eglobal _ ty =>
+    | VCl , Eglobal x ty =>
+        (* cpp2v can give one name to different objects if a part of the name
+           is not supported ([has_unsupportedN]), for example to the members
+           of anonymous unions. *)
+        (if complete then negb (has_unsupportedN x) else true) &&
         match drop_qualifiers ty with
         | Tref rty | Trv_ref rty => ty_eq (type_of e) rty
         | _ => ty_eq (type_of e) ty
@@ -2524,6 +2554,115 @@ Section with_mem.
     | None => None
     end.
 
+  (** *** Pointers to members
+
+      Only the complete machine evaluates them: the logic has no rules for
+      <<.*>>, <<->*>> and the calls through them, and it has no typing rule for
+      the values [Vmember_ptr]. *)
+
+  (** The static class of the object operand [e] of <<.*>> or of <<->*>>
+      ([arrow]). *)
+  Definition mptr_class (arrow : bool) (e : Expr) : option globname :=
+    let t := drop_qualifiers (type_of e) in
+    match (if arrow then drop_qualifiers <$> unptr t else Some t) with
+    | Some (Tnamed cls) => Some cls
+    | _ => None
+    end.
+
+  (** The operands of <<.*>> and <<->*>>: the object [e], then the pointer to
+      member [pm]. The order is defined since C++17 ([expr.mptr.oper]/4). As
+      for a member call, the object must be a valid reference ([CIobj]). *)
+  Definition plan_mptr (tu : translation_unit) (ρ : region) (arrow : bool) (e pm : Expr)
+      (o : op2) (K : list frame) : action :=
+    plan2 (evaluation_order.order_of (language_version tu) OOArrowStar)
+      (Farg tu ρ (CIobj arrow e)) (Feval VCo tu ρ pm) o K.
+
+  (** The glvalue <<e.*pm>> or <<e->*pm>> of type [ty], for a pointer to data
+      member [pm]. *)
+  Definition plan_mptr_field (tu : translation_unit) (ρ : region) (o : BinOp) (e pm : Expr)
+      (ty : type) (K : list frame) : action :=
+    let go arrow :=
+      match mptr_class arrow e with
+      | Some cls => plan_mptr tu ρ arrow e pm (Omptr_field cls ty) K
+      | None => Agap
+      end in
+    match o with
+    | Bdotp => go false
+    | Bdotip => go true
+    | _ => Agap
+    end.
+
+  (** A call through the pointer to member function [pf], with the end [fin]
+      ([CallPFin] or [CallPIFin]) for the type of the function and the types
+      of its parameters. *)
+  Definition plan_mptr_call (tu : translation_unit) (ρ : region) (arrow : bool)
+      (obj pf : Expr) (es : list Expr) (fin : type -> list type -> call_fin)
+      (K : list frame) : action :=
+    match drop_qualifiers (type_of pf) with
+    | Tmember_pointer _ fty0 =>
+        let fty := normalize_type fty0 in
+        let eo := evaluation_order.order_of (language_version tu) OOCall in
+        match as_function fty with
+        | Some ft =>
+            match ft.(ft_arity) with
+            | Ar_Definite =>
+                if bool_decide (length ft.(ft_params) = length es) &&
+                   forallb (param_ok_c tu) ft.(ft_params)
+                then
+                  Atau (Fargs eo tu ρ
+                          (CImptr arrow obj pf ::
+                           map (fun '(t, e) => CIarg t e) (combine ft.(ft_params) es))
+                          nil (fin fty ft.(ft_params)), K)
+                else Agap
+            | Ar_Variadic =>
+                match va_call tu ft.(ft_params) es with
+                | Some (its, va) =>
+                    Atau (Fargs eo tu ρ (CImptr arrow obj pf :: its) nil
+                            (va (fin fty ft.(ft_params))), K)
+                | None => Agap
+                end
+            end
+        | None => Agap
+        end
+    | _ => Agap
+    end.
+
+  (** The null value of the type [ty] of a pointer to member: the value of
+      the zero-initialization ([dcl.init.general]/6). *)
+  Definition mptr_null (ty : type) : option val :=
+    match drop_qualifiers (unrealign_head ty) with
+    | Tmember_pointer c _ =>
+        if drop_qualifiers (unrealign_head c) is Tnamed cls
+        then Some (Vmember_ptr cls None) else None
+    | _ => None
+    end.
+
+  (** [typeid_ok] for the type of a pointer to data member. *)
+  Definition mptr_typeid_ok (ty : type) : bool :=
+    match ty with
+    | Tmember_pointer (Tnamed _ as cls) t => typeid_ok cls && typeid_ok (Tptr t)
+    | _ => false
+    end.
+
+  (** The operation for a binary operator on operands of the type [t1]. *)
+  Definition binop_op2 (tu : translation_unit) (o : BinOp) (t1 t2 t : type) : op2 :=
+    if complete then
+      match t1 , o with
+      | Tmember_pointer _ _ , Beq => Omptr_eq false
+      | Tmember_pointer _ _ , Bneq => Omptr_eq true
+      | _ , _ => Obinop tu o t1 t2 t
+      end
+    else Obinop tu o t1 t2 t.
+
+  (** The qualifiers of a member function, from its name. [None]: the name of
+      a data member. *)
+  Definition fn_quals (m : atomic_name) : option type_qualifiers :=
+    match m with
+    | Nfunction q _ _ | Nop q _ _ | Nop_conv q _ =>
+        Some (function_qualifiers.to_type_qualifiers q)
+    | _ => None
+    end.
+
   (** The function operand gives a pointer. An argument is a new object that
       the argument initializes ([wp_arg]). *)
   Definition plan_arg (tu : translation_unit) (ρ : region) (it : call_item)
@@ -2574,6 +2713,13 @@ Section with_mem.
         | Some vc => Atau (Feval vc tu ρ e, KFthis (erase_qualifiers (type_of e)) :: K)
         | None => Agap
         end
+    (* The complete machine: the object and the pointer to member function. *)
+    | CImptr arrow e pf =>
+        Adiff
+          (match mptr_class arrow e with
+           | Some cls => plan_mptr tu ρ arrow e pf (Omptr_fun cls) K
+           | None => Agap
+           end)
     end.
 
   (** The evaluation of the items in the order [eo] ([eval]), then the call.
@@ -2691,6 +2837,8 @@ Section with_mem.
             Atau (Fvctor tu cls cnd this ps,
                   KFvb_call tu cls fty cnd this ps
                     (call_ifree_v tu ts ps) (acc_free acc 1) :: K)
+        (* [mptr_fin] replaces these ends. *)
+        | CallPFin _ _ _ _ | CallPIFin _ _ _ => Agap
         end
     | it :: post =>
         match eo with
@@ -3600,7 +3748,13 @@ Section with_mem.
       | Eimplicit_init t =>
           match zero_init_val tu t with
           | Some v => Atau (Fret (Rval v 1), K)
-          | None => Agap
+          | None =>
+              (* The complete machine: a pointer to member. *)
+              Adiff
+                (match mptr_null t with
+                 | Some v => Atau (Fret (Rval v 1), K)
+                 | None => Agap
+                 end)
           end
       | Eunop o e ty =>
           Atau (Feval VCo tu ρ e,
@@ -3610,7 +3764,7 @@ Section with_mem.
           | Some oo =>
               plan2 (evaluation_order.order_of (language_version tu) oo)
                 (Feval VCo tu ρ e1) (Feval VCo tu ρ e2)
-                (Obinop tu o (drop_qualifiers (type_of e1)) (drop_qualifiers (type_of e2))
+                (binop_op2 tu o (drop_qualifiers (type_of e1)) (drop_qualifiers (type_of e2))
                    (drop_qualifiers ty)) K
           | None => Agap
           end
@@ -3681,6 +3835,23 @@ Section with_mem.
           plan_emcall VCo tu ρ arrow fn fty obj es (type_of e) K
       | Emember_call arrow (inl (fn, ct, fty)) obj es =>
           plan_emcall_vs VCo tu ρ arrow ct fn fty obj es (type_of e) K
+      (* The complete machine: pointers to members ([Vmember_ptr]). The value
+         has no template arguments, thus the machine does not model the
+         address of a specialization of a member function template ([Ninst]). *)
+      | Emember_call arrow (inr pf) obj es =>
+          Adiff (plan_mptr_call tu ρ arrow obj pf es
+                   (fun fty => CallPFin VCo fty (type_of e)) K)
+      | Eglobal_member nm _ =>
+          Adiff
+            (match nm with
+             | Nscoped cls m =>
+                 (* The class must have the data member. *)
+                 if has_unsupportedN nm ||
+                    (bool_decide (fn_quals m = None) && bool_decide (offset_of σ cls m = None))
+                 then Agap
+                 else Atau (Fret (Rval (Vmember_ptr cls (Some m)) 1), K)
+             | _ => Agap
+             end)
       | Eoperator_call oo oi es => plan_opcall VCo tu ρ oo oi es (type_of e) K
       | Ethis _ => Atau (Fret (Rval (Vptr (_this ρ)) 1), K)
       (* This follows [wp_operand_atomic]: the arguments in the order [nd],
@@ -3713,7 +3884,11 @@ Section with_mem.
               Adiff
                 (match zero_init_val tu t with
                  | Some v => Atyped (has_type_prop v (drop_qualifiers t)) (Fret (Rval v 1), K)
-                 | None => Agap
+                 | None =>
+                     match mptr_null t with
+                     | Some v => Atau (Fret (Rval v 1), K)
+                     | None => Agap
+                     end
                  end)
           end
       (* This follows [wp_operand_initlist_prim]. The rule is [False] at the
@@ -3988,6 +4163,11 @@ Section with_mem.
           plan_emcall VCl tu ρ arrow fn fty obj es (type_of e) K
       | Emember_call arrow (inl (fn, ct, fty)) obj es =>
           plan_emcall_vs VCl tu ρ arrow ct fn fty obj es (type_of e) K
+      (* The complete machine: pointers to members. *)
+      | Emember_call arrow (inr pf) obj es =>
+          Adiff (plan_mptr_call tu ρ arrow obj pf es
+                   (fun fty => CallPFin VCl fty (type_of e)) K)
+      | Ebinop o e1 e2 ty => Adiff (plan_mptr_field tu ρ o e1 e2 ty K)
       | Eoperator_call oo oi es => plan_opcall VCl tu ρ oo oi es (type_of e) K
       | Ematerialize_temp e Lvalue => plan_temp tu ρ e K
       (* The complete machine: exceptions. *)
@@ -3998,7 +4178,11 @@ Section with_mem.
       (* This follows [wp_lval_opaque_ref]. *)
       | Eopaque_ref n (Tref t) => Atau (Feval VCl tu ρ (Evar (localname.opaque n) t), K)
       (* This follows [wp_lval_typeid_type] and [wp_lval_typeid_expr]. *)
-      | Etypeid (inl ty) t => if typeid_ok ty then Atau (Ftypeinfo ty t 1, K) else Agap
+      | Etypeid (inl ty) t =>
+          if typeid_ok ty then Atau (Ftypeinfo ty t 1, K)
+          else
+            (* The complete machine: a pointer to data member. *)
+            Adiff (if mptr_typeid_ok ty then Atau (Ftypeinfo ty t 1, K) else Agap)
       | Etypeid (inr e) t =>
           match drop_qualifiers (type_of e) , glval_cat e with
           | Tnamed cls , Some vc => Atau (Feval vc tu ρ e, KFtypeid cls t :: K)
@@ -4042,6 +4226,11 @@ Section with_mem.
           plan_emcall VCx tu ρ arrow fn fty obj es (type_of e) K
       | Emember_call arrow (inl (fn, ct, fty)) obj es =>
           plan_emcall_vs VCx tu ρ arrow ct fn fty obj es (type_of e) K
+      (* The complete machine: pointers to members. *)
+      | Emember_call arrow (inr pf) obj es =>
+          Adiff (plan_mptr_call tu ρ arrow obj pf es
+                   (fun fty => CallPFin VCx fty (type_of e)) K)
+      | Ebinop o e1 e2 ty => Adiff (plan_mptr_field tu ρ o e1 e2 ty K)
       | Eoperator_call oo oi es => plan_opcall VCx tu ρ oo oi es (type_of e) K
       | Ematerialize_temp e Xvalue => plan_temp tu ρ e K
       (* The complete machine: exceptions. *)
@@ -4444,7 +4633,15 @@ Section with_mem.
                                  else Agap
                              | _ => Agap
                              end
-                         | _ , _ => Agap
+                         (* Elements that are pointers to members. *)
+                         | Some (ety1, c) , None =>
+                             match mptr_null ety with
+                             | Some v =>
+                                 if bool_decide (ety1 = ety0) then
+                                   Atau (Fclaim ety0 sz p (Ffill ety0 c p v (seqN 0 sz)), K)
+                                 else Agap
+                             | None => Agap
+                             end
                          end)
                   end
               | _ => Agap
@@ -4671,6 +4868,9 @@ Section with_mem.
               end
           | None => Agap
           end
+      (* The complete machine: a call through a pointer to member function. *)
+      | Emember_call arrow (inr pf) obj es =>
+          Adiff (plan_mptr_call tu ρ arrow obj pf es (fun fty => CallPIFin fty p) K)
       | Eoperator_call oo oi es =>
           let eo := evaluation_order.order_of (language_version tu) oo in
           match oi with
@@ -5126,6 +5326,108 @@ Section with_mem.
                              c' = (Fret (Rloc pf free), K))
       end.
 
+    (** The result of the comparison of two pointers to members
+        ([mptr_eq]): the result, each result (the standard does not specify
+        it), or a case that the machine does not model. *)
+    Variant mptr_cmp : Set := MCis (b : bool) | MCany (b : bool) | MCgap.
+
+    (** [<<&cls::m>>] is a pointer to a virtual member function. *)
+    Definition mptr_virtual (cls : globname) (m : atomic_name) : bool :=
+      match glob_def σ cls ≫= nv_struct_of with
+      | Some st => bool_decide (is_Some (list_get (Nscoped cls m) st.(s_virtuals)))
+      | None => false
+      end.
+
+    (** The comparison of two pointers to members of one class
+        ([expr.eq]/5). The comparison with a pointer to a virtual member
+        function is unspecified ([MCany]: the first result is that of the
+        Itanium C++ ABI). The machine has a gap for:
+        - two member functions of a union: by the text of the standard they
+          are equal, but Clang and GCC give different addresses;
+        - two data members of a class with the same offset (a GNU extension:
+          arrays without elements). *)
+    Definition mptr_eq (cls : globname) (o1 o2 : option atomic_name) : mptr_cmp :=
+      let is_union := if glob_def σ cls is Some (Gunion _) then true else false in
+      match o1 , o2 with
+      | None , None => MCis true
+      | None , Some _ | Some _ , None => MCis false
+      | Some m1 , Some m2 =>
+          let same := bool_decide (m1 = m2) in
+          match fn_quals m1 , fn_quals m2 with
+          | Some _ , Some _ =>
+              if mptr_virtual cls m1 || mptr_virtual cls m2 then MCany same
+              else if same then MCis true
+              else if is_union then MCgap else MCis false
+          | None , None =>
+              if same || is_union then MCis true
+              else match offset_of σ cls m1 , offset_of σ cls m2 with
+                   | Some z1 , Some z2 => if bool_decide (z1 = z2) then MCgap else MCis false
+                   | _ , _ => MCgap
+                   end
+          | _ , _ => MCgap
+          end
+      end.
+
+    (** The end [fin] of a call through a pointer to the member function [m]
+        of [cls] ([CallPFin], [CallPIFin]), when the machine has the value of
+        the pointer. A virtual function is called on the dynamic type of the
+        object ([expr.call]/2). *)
+    Fixpoint mptr_fin (cls : globname) (m : atomic_name) (fin : call_fin) : option call_fin :=
+      match fn_quals m with
+      | None => None
+      | Some tq =>
+          let fn : obj_name := Nscoped cls m in
+          let mty fty := Tmember_func (tqualified tq (Tnamed cls)) fty in
+          match fin with
+          | CallPFin vc fty rty ts =>
+              Some (if mptr_virtual cls m then CallVFin vc tq cls fn fty rty ts
+                    else CallMFin vc (mty fty) (_global (resolve:=σ) fn) rty ts)
+          | CallPIFin fty p ts =>
+              Some (if mptr_virtual cls m then CallVIFin tq cls fn fty p ts
+                    else CallMIFin (mty fty) (_global (resolve:=σ) fn) p ts)
+          | CallVa vts fin => CallVa vts <$> mptr_fin cls m fin
+          | _ => None
+          end
+      end.
+
+    (** The operations on pointers to members. The use of a null pointer is
+        undefined behavior ([expr.mptr.oper]/6). The class of the value is the
+        static class of the object, because the machine does not model the
+        conversions between pointers to members of different classes. *)
+    Definition plan_mptr_apply (o : op2) (r1 r2 : res) (free : FreeTemps.t)
+        (K : list frame) : action :=
+      match o , r1 , r2 with
+      | Omptr_eq neg , Rval (Vmember_ptr c1 o1) _ , Rval (Vmember_ptr c2 o2) _ =>
+          let res b := (Fret (Rval (Vbool (xorb neg b)) free), K) in
+          if bool_decide (c1 = c2) then
+            match mptr_eq c1 o1 o2 with
+            | MCis b => Atau (res b)
+            | MCany b => Achoice (res b) (res (negb b))
+            | MCgap => Agap
+            end
+          else Agap
+      | Omptr_field cls ty , Rloc p _ , Rval (Vmember_ptr c om) _ =>
+          if bool_decide (c = cls) then
+            match om with
+            | Some m => Atau (Fret (Rloc p free), KFmember cls m ty :: K)
+            | None => Astuck
+            end
+          else Agap
+      | Omptr_fun cls , Rloc p _ , Rval (Vmember_ptr c om) _ =>
+          if bool_decide (c = cls) then
+            match om , K with
+            | None , _ => Astuck
+            | Some m , KFargs eo tu ρ pending acc pos fin :: K =>
+                match mptr_fin cls m fin with
+                | Some fin => Atau (Fret (Rloc p free), KFargs eo tu ρ pending acc pos fin :: K)
+                | None => Agap
+                end
+            | _ , _ => Agap
+            end
+          else Agap
+      | _ , _ , _ => Agap
+      end.
+
     Definition plan_apply2 (o : op2) (r1 r2 : res) (free : FreeTemps.t)
         (K : list frame) : action :=
       match o , r1 , r2 with
@@ -5160,6 +5462,9 @@ Section with_mem.
           Atau (Fret (Rval w 1), KFbf_store p d (Rbf p (Some d) free) :: K)
       | Osubscript true ity t , rb , ri => plan_subscript ity t rb ri free K
       | Osubscript false ity t , ri , rb => plan_subscript ity t rb ri free K
+      (* The complete machine: pointers to members. *)
+      | (Omptr_eq _ | Omptr_field _ _ | Omptr_fun _) , _ , _ =>
+          Adiff (plan_mptr_apply o r1 r2 free K)
       | _ , _ , _ => Agap
       end.
 
@@ -6439,8 +6744,10 @@ Section with_mem.
       | _ => t
       end.
 
-    (** The type [t] without the alignments of typedefs ([Trealigned]). In C++,
-        such a typedef names the same type. *)
+    (** The type [t] without the alignments of typedefs ([Trealigned]), and
+        without the qualifiers of the class of a pointer to member. In C++,
+        such a typedef names the same type: after <<typedef const S CS;>>, the
+        types <<int CS::*>> and <<int S::*>> are the same ([class.name]/5). *)
     Fixpoint forget_align (t : type) : type :=
       match t with
       | Trealigned _ t => forget_align t
@@ -6450,7 +6757,7 @@ Section with_mem.
       | Trv_ref t => Trv_ref (forget_align t)
       | Tarray t n => Tarray (forget_align t) n
       | Tincomplete_array t => Tincomplete_array (forget_align t)
-      | Tmember_pointer cls t => Tmember_pointer (forget_align cls) (forget_align t)
+      | Tmember_pointer cls t => Tmember_pointer (drop_qualifiers (forget_align cls)) (forget_align t)
       | _ => t
       end.
 
@@ -6516,7 +6823,10 @@ Section with_mem.
          the exception object at the type of the handler. *)
       let same := bool_decide (normalize_type (forget_align u0) = normalize_type (forget_align ety)) in
       if same && (isref || negb (is_pointer ety)) then CMgap else
-      if bool_decide (forget_align u0 <> u0) && negb (is_pointer u0 || is_arith_head u0) then CMgap else
+      let is_mptr t := if t is Tmember_pointer _ _ then true else false in
+      if bool_decide (forget_align u0 <> u0) && negb (is_pointer u0 || is_mptr u0 || is_arith_head u0)
+      then CMgap else
+      if (if ety is Trealigned _ _ then true else false) && negb (is_arith_head ety) then CMgap else
       match ety , u0 with
       | Tnamed cls , Tnamed base =>
           if name_has_fn_type base then CMgap else
@@ -6566,7 +6876,22 @@ Section with_mem.
       | Tnullptr , Tmember_pointer _ _ =>
           if isref then (if q_const cvu then CMgap else CMno)
           else CMyes p (Ecast (Cnull2memberptr u0) (Ecast Cl2r (Eopaque_ref 0 (Tref ety))))
-      | Tfunction _ , _ | Tmember_pointer _ _ , Tmember_pointer _ _ => CMgap
+      (* A qualification conversion. The conversion to a pointer to member of
+         a derived class is not for handlers ([except.handle]/3). *)
+      | Tmember_pointer c1 t1 , Tmember_pointer c2 t2 =>
+          let cls c := drop_qualifiers (forget_align c) in
+          let t1 := normalize_type (forget_align t1) in
+          let t2 := normalize_type (forget_align t2) in
+          if bool_decide (cls c1 = cls c2) &&
+             bool_decide (forget_bounds (erase_qualifiers t1) = forget_bounds (erase_qualifiers t2)) &&
+             qual_conv true QM t1 t2
+          then
+            if isref then (if q_const cvu then CMgap else CMno)
+            (* One class with two types in the AST: [static_ok] refuses the cast. *)
+            else if bool_decide (c1 <> c2) then CMgap
+            else CMyes p (Ecast (Cnoop u0) (Ecast Cl2r (Eopaque_ref 0 (Tref ety))))
+          else CMno
+      | Tfunction _ , _ => CMgap
       | _ , _ => CMno
       end.
 

@@ -427,6 +427,20 @@ Section variants.
     catch_type σ (Tptr (m QC)) ety p = CMno.
   Proof. split; reflexivity. Qed.
 
+  (** A typedef with qualifiers names the same class: [S] in a typedef for
+      <<const S>>. The machine does not go to the next handler. *)
+  Example catch_member_pointer_class p :
+    let m c q := Tmember_pointer c (Tqualified q Tint) in
+    let ety := Tmember_pointer (Tnamed "S") Tint in
+    let cs := Tconst (Tnamed "S") in
+    catch_type σ (Tmember_pointer cs Tint) ety p = CMgap /\
+    catch_type σ (m cs QC) ety p = CMgap /\
+    catch_type σ (Tref (Tmember_pointer cs Tint)) ety p = CMgap /\
+    catch_type σ (m (Tnamed "S") QC) (Tmember_pointer cs Tint) p = CMgap /\
+    catch_type σ (m (Tconst (Tnamed "T")) QC) ety p = CMno /\
+    catch_type σ (m (Tnamed "S") QC) (Trealigned 16 ety) p = CMgap.
+  Proof. split_and!; reflexivity. Qed.
+
   Example catch_void_pointer p :
     catch_type σ (Tptr Tvoid) (Tptr (Tconst (Tmember_pointer (Tnamed "A") Tint))) p = CMno.
   Proof. reflexivity. Qed.
@@ -877,6 +891,107 @@ Section variants.
     plan_c (Feval VCo tu ρ (Ecast (Cptr2int Tulong) e), K) =
     Atau (Feval VCo tu ρ e, KFptr2int int_rank.Ilong Unsigned :: K).
   Proof. move=> He. by rewrite /plan /= He. Qed.
+
+  (** ** Pointers to members
+
+      Only the complete machine has steps for them. *)
+
+  Section member_pointers.
+    Variables (cls : globname) (m : atomic_name) (ty : type).
+
+    (** [&cls::x], for a data member [x] of [cls]. *)
+    Example member_pointer_complete c x z :
+      let cls := Nglobal (Nid c) in
+      offset_of σ cls (Nid x) = Some z ->
+      plan_c (Feval VCo tu ρ (Eglobal_member (Nscoped cls (Nid x)) ty), K) =
+      Atau (Fret (Rval (Vmember_ptr cls (Some (Nid x))) FreeTemps.id), K).
+    Proof. move=> d H. by rewrite /plan /= /Adiff /= H. Qed.
+
+    (** [&cls::f], for a member function [f]. *)
+    Example member_function_pointer_complete c f :
+      let cls := Nglobal (Nid c) in
+      let m := Nfunction function_qualifiers.N f nil in
+      plan_c (Feval VCo tu ρ (Eglobal_member (Nscoped cls m) ty), K) =
+      Atau (Fret (Rval (Vmember_ptr cls (Some m)) FreeTemps.id), K).
+    Proof. reflexivity. Qed.
+
+    Example member_pointer_incomplete nm :
+      plan_i (Feval VCo tu ρ (Eglobal_member nm ty), K) = Aloop.
+    Proof. reflexivity. Qed.
+
+    (** A specialization of a member function template: [Vmember_ptr] has no
+        template arguments. *)
+    Example member_template_complete nm args :
+      plan_c (Feval VCo tu ρ (Eglobal_member (Ninst nm args) ty), K) = Aunsupported.
+    Proof. reflexivity. Qed.
+
+    (** The null value has the class in its type. *)
+    Example mptr_null_class : mptr_null (Tmember_pointer (Tnamed cls) ty) = Some (Vmember_ptr cls None).
+    Proof. reflexivity. Qed.
+
+    (** The order of the operands of <<.*>> and <<->*>> since C++17 and before
+        ([expr.mptr.oper]/4). *)
+    Example mptr_order arrow e pm o :
+      plan_mptr tu ρ arrow e pm o K =
+      let f1 := Farg tu ρ (CIobj arrow e) in
+      let f2 := Feval VCo tu ρ pm in
+      if evaluation_order.since_cpp17 (language_version tu)
+      then Atau (f1, KF2fst true f2 o :: K)
+      else Achoice (f1, KF2fst true f2 o :: K) (f2, KF2fst false f1 o :: K).
+    Proof.
+      rewrite /plan_mptr /plan2 /evaluation_order.order_of.
+      by destruct (evaluation_order.since_cpp17 _).
+    Qed.
+
+    (** A null pointer to member: undefined behavior. *)
+    Example mptr_field_null p f1 f2 free :
+      plan_c (Fapply2 (Omptr_field cls ty) (Rloc p f1) (Rval (Vmember_ptr cls None) f2) free, K) =
+      Astuck.
+    Proof. rewrite /plan /= /Adiff /=. by rewrite bool_decide_true. Qed.
+
+    Example mptr_field_step p f1 f2 free :
+      plan_c (Fapply2 (Omptr_field cls ty) (Rloc p f1) (Rval (Vmember_ptr cls (Some m)) f2) free, K) =
+      Atau (Fret (Rloc p free), KFmember cls m ty :: K).
+    Proof. rewrite /plan /= /Adiff /=. by rewrite bool_decide_true. Qed.
+
+    Example mptr_field_incomplete r1 r2 free :
+      plan_i (Fapply2 (Omptr_field cls ty) r1 r2 free, K) = Aloop.
+    Proof. reflexivity. Qed.
+
+    (** Comparison ([expr.eq]/5). *)
+    Example mptr_eq_null : mptr_eq σ cls None None = MCis true.
+    Proof. reflexivity. Qed.
+    Example mptr_eq_not_null : mptr_eq σ cls (Some m) None = MCis false.
+    Proof. reflexivity. Qed.
+    (** Two data members of a union. *)
+    Example mptr_eq_union u x y :
+      glob_def σ cls = Some (Gunion u) ->
+      mptr_eq σ cls (Some (Nid x)) (Some (Nid y)) = MCis true.
+    Proof. move=> H. by rewrite /mptr_eq /= H orb_true_r. Qed.
+    (** A comparison with a pointer to a virtual member function is
+        unspecified. *)
+    Example mptr_eq_virtual q f ts m2 q2 :
+      mptr_virtual σ cls (Nfunction q f ts) = true ->
+      fn_quals m2 = Some q2 ->
+      exists b, mptr_eq σ cls (Some (Nfunction q f ts)) (Some m2) = MCany b.
+    Proof. move=> Hv Hm. rewrite /mptr_eq Hm Hv /=. by eexists. Qed.
+
+    (** The call through a pointer to a virtual member function is a virtual
+        call. *)
+    Example mptr_fin_virtual q f ts vc fty rty pts :
+      let m := Nfunction q f ts in
+      mptr_virtual σ cls m = true ->
+      mptr_fin σ cls m (CallPFin vc fty rty pts) =
+      Some (CallVFin vc (function_qualifiers.to_type_qualifiers q) cls (Nscoped cls m) fty rty pts).
+    Proof. move=> /= ->. reflexivity. Qed.
+  End member_pointers.
+
+  (** An object whose name cpp2v does not support: another object can have the
+      same name. *)
+  Example unsupported_name_complete msg ty :
+    plan_c (Feval VCl tu ρ (Eglobal (Nscoped (Nglobal (Nid "C")) (Nunsupported_atomic msg)) ty), K) =
+    Aunsupported.
+  Proof. reflexivity. Qed.
 
   (** ** Resource exhaustion: the same loop in the two variants *)
 
