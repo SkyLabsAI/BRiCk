@@ -1,0 +1,52 @@
+     = [("operands(int)", "partial", [],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("no_outputs(int)", "partial", [],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("jumps()", "unsupported", ["asm goto"], []);
+        ("bitfield_in(BF&)", "partial", [],
+         ["inline assembly: needs an assumed specification of the block";
+          "bit-field access: only integer bit-fields of classes are modelled";
+          "opaque record (bitfields are not supported): only its size, alignment, and destruction are modelled"]);
+        ("bitfield_out(BF&)", "unsupported",
+         ["inline assembly: bit-field output"],
+         ["inline assembly: needs an assumed specification of the block";
+          "bit-field access: only integer bit-fields of classes are modelled";
+          "opaque record (bitfields are not supported): only its size, alignment, and destruction are modelled"]);
+        ("cast_out(int)", "unsupported",
+         ["inline assembly: output that is a cast"],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("cast_in(int)", "unsupported",
+         ["inline assembly: input in memory that is a cast"],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("class_glvalue(C&)", "partial", [],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("class_prvalue()", "unsupported",
+         ["inline assembly: input that is a prvalue of class type";
+          "inline assembly: operand that can have a side effect"],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("read_write_call(int)", "unsupported",
+         ["inline assembly: operand that can have a side effect"],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("pure(int*, int)", "partial", [],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("outputs_ok(long*, long, unsigned long)", "unsupported",
+         ["static local variable"],
+         ["inline assembly: needs an assumed specification of the block"]);
+        ("outputs_bad(long*, long, long&, T)", "unsupported",
+         ["inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory";
+          "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory";
+          "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory";
+          "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory";
+          "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory";
+          "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory";
+          "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory";
+          "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory"],
+         ["inline assembly: needs an assumed specification of the block"])]
+     : list (string * string * list string * list string)
+     = [("memory(int&, const int&)", "partial", [],
+         ["inline assembly that is not volatile: needs an assumed specification that the block is a function of its operands";
+          "inline assembly: needs an assumed specification of the block"]);
+        ("class_operand(C&)", "unsupported",
+         ["inline assembly that is not volatile: operand in memory that is not a scalar"],
+         [])]
+     : list (string * string * list string * list string)

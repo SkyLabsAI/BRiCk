@@ -21,6 +21,7 @@ Require Export skylabs.lang.cpp.logic.dynamic_cast.
 Require Export skylabs.lang.cpp.logic.typeid.
 Require Export skylabs.lang.cpp.logic.expr_bitfield.
 Require Export skylabs.lang.cpp.logic.stmt.
+Require Export skylabs.lang.cpp.logic.asm.
 Require Export skylabs.lang.cpp.logic.initializers.
 Require Export skylabs.lang.cpp.logic.func.
 Require Export skylabs.lang.cpp.logic.layout.

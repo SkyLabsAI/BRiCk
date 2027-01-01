@@ -34,6 +34,25 @@ declares `pm` at `Tmember_pointer "B" Tint`. Before, with Clang 21 and later, it
 `Tmember_pointer "S" Tint`. Before, the class had the qualifier `const`.
 In a template, a class that depends on a template parameter stays as written.
 
+2026.12.31: Add rules for assembly blocks (`logic/asm.v`). No axiom describes a
+block: a proof needs an assumed specification of it.
+- `wp_asm_volatile` is for `asm volatile`, and for `asm` without output operands,
+  which is also volatile. It leaves the abstract predicate `wp_asm`, which an
+  `asm_spec` proves (`specs/asm_spec.v`).
+- `wp_asm_nonvolatile` is for the other blocks. The compiler can remove, merge and
+  move them. Thus the specification (`asm_fun_spec`) says that the block is a
+  function of its operands, without a precondition on their values.
+- `cpp2v` refuses a program with a block that is not volatile, except with the new
+  option `--assume-movable-asm`, or the attribute `#[assume_movable_asm]` for a C++
+  program in a Rocq file. GCC can execute such a block where the program does not. Who
+  uses the option must know that each of these blocks is safe at each place and for all
+  operands. Before, a proof that did not reach the block accepted the function.
+
+Both rules for blocks refuse operands with a side effect (`asm_operands_pure` in
+`syntax/asm.v`). An output that can be in a register must be a scalar variable, or
+the block must have no other output and no clobber `"memory"`
+(`asm_outputs_stable`).
+
 2026.12.31: Print more of what the meaning of an assembly block depends on.
 Before, blocks with a different meaning had the same `Sasm`. `cpp2v` now adds to
 the constraint of an operand its symbolic name and the register of a register

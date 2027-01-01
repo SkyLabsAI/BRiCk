@@ -10,7 +10,7 @@ named_cpp.v: named.cpp
 	$(Q)cpp2v -v -o $@ $< --check-types -- -std=c++23 -Xclang -fnamed-loops
 
 asm_cpp.v: asm.cpp
-	$(Q)cpp2v -v -o $@ $< --check-types -- -std=c++20
+	$(Q)cpp2v -v -o $@ $< --check-types --assume-movable-asm -- -std=c++20
 
 assume_cpp.v: assume.cpp
 	$(Q)cpp2v -v -o $@ $< --check-types -- -std=c++23

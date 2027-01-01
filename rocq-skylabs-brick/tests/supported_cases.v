@@ -34,7 +34,7 @@ int fetch_max(int *p) { return __atomic_fetch_max(p, 1, 5); }
 void generic_store(int *p, int *v) { __atomic_store(p, v, 5); }
 
 // implicit destructor calls.
-struct D { ~D() { asm("nop"); } };
+struct D { ~D() { asm goto("jmp %l0" :::: L); L: ; } };
 void dtor_local() { D d; }
 
 // a by-value class flowing as a prvalue.

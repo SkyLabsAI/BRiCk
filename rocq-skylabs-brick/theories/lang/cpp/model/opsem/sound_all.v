@@ -19,9 +19,9 @@ each file that the file uses. Thus all files and adequacy are about one
 instance [Env].
 
 The checks [<:] of [sound] are the proof that the model has the rules of
-four module types of BRiCk: [EXPR_RULES] ([logic/expr.v]), [STMT_RULES]
-([logic/stmt.v]), [COMPILE_SIG] ([compile.v]) and [Expr__typeid]
-([logic/typeid.v]). Rocq checks that each axiom of these module types has a
+five module types of BRiCk: [EXPR_RULES] ([logic/expr.v]), [STMT_RULES]
+([logic/stmt.v]), [COMPILE_SIG] ([compile.v]), [Expr__typeid]
+([logic/typeid.v]) and [ASM_SIG] ([logic/asm.v]). Rocq checks that each axiom of these module types has a
 lemma in [sound] with a convertible statement. The derived rules of
 [EXPR_RULES] and [STMT_RULES] are in [derived_sound.v]. Rocq does not check
 that a soundness proof uses no declared rule of [Env]; the command
@@ -70,6 +70,7 @@ Require Import skylabs.lang.cpp.compile.
 Require Import skylabs.lang.cpp.model.opsem.opsem_env.
 Require Import skylabs.lang.cpp.model.opsem.aux_sound.
 Require Import skylabs.lang.cpp.model.opsem.array_sound.
+Require Import skylabs.lang.cpp.model.opsem.asm_sound.
 Require Import skylabs.lang.cpp.model.opsem.expr_binop_sound.
 Require Import skylabs.lang.cpp.model.opsem.atomic_sound.
 Require Import skylabs.lang.cpp.model.opsem.expr_agg_sound.
@@ -101,9 +102,11 @@ Module OpsemModel (Mem : OPSEM_MEM).
       <: EXPR_RULES Env.WPE Env.const Env.destroy Env.initializers Env.call Env.E
       <: STMT_RULES Env.WPE Env.const Env.destroy Env.initializers Env.S
       <: COMPILE_SIG Env.WPE Env.const Env.builtins Env.destroy Env.initializers Env.func
-      <: Expr__typeid Env.WPE.
+      <: Expr__typeid Env.WPE
+      <: ASM_SIG Env.WPE Env.const Env.destroy.
     Include aux_sound_F Mem Env.
     Include array_sound_F Mem Env.
+    Include asm_sound_F Mem Env.
     Include ref_sound_F Mem Env.
     Include call_sound_F Mem Env.
     Include expr_binop_sound_F Mem Env.
