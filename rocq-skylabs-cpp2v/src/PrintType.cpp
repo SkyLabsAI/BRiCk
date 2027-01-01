@@ -86,7 +86,14 @@ public:
     }
 
     void VisitType(const Type *type, CoqPrinter &print, ClangPrinter &cprint) {
-        unsupported_type(print, cprint, type);
+        // Look through sugar that has no case here if it hides a function type,
+        // for example [__typeof__(void())]: BRiCk must see that a member is a
+        // function (see [VisitMemberPointerType]).
+        auto function = type->getAs<FunctionProtoType>();
+        if (function && function != type)
+            cprint.printType(print, function, loc::of(type));
+        else
+            unsupported_type(print, cprint, type);
     }
 
 #define IGNORE(T)                                                              \
@@ -607,6 +614,11 @@ public:
 
     void VisitMemberPointerType(const MemberPointerType *type,
                                 CoqPrinter &print, ClangPrinter &cprint) {
+        if (isUnalignedFunction(type->getPointeeType())) {
+            unsupported(print, cprint, loc::of(type),
+                        "pointer to __unaligned member function");
+            return;
+        }
         print.ctor("Tmember_pointer", false);
 #if CLANG_VERSION_MAJOR >= 22
         {
@@ -678,6 +690,11 @@ fmt::Formatter &ClangPrinter::printType(CoqPrinter &print,
         return printType(print, *type, loc);
     else
         fatal(print, *this, loc, "unexpected null type in printType");
+}
+
+bool isUnalignedFunction(QualType ty) {
+    ty = ty.getCanonicalType();
+    return ty->isFunctionType() && ty.getQualifiers().hasUnaligned();
 }
 
 fmt::Formatter &ClangPrinter::printQualType(CoqPrinter &print,

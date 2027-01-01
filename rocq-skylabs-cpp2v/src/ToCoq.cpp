@@ -213,6 +213,7 @@ static const char *toCoqLangVersion(const clang::LangOptions &lang) {
 // the alignment of integers and pointers with their size. Record
 // layouts and alignments that cpp2v takes from Clang are only consistent with
 // BRiCk on targets that agree. Examples are x86_64, aarch64 and arm32 Linux.
+// BRiCk also assumes the sizes of pointers to members of the Itanium C++ ABI.
 // Two kinds of target are not supported: i386, where [long long] has
 // alignment 4 (SkyLabsAI/BRiCk#598), and 64-bit Windows, where [wchar_t] has
 // 16 bits (SkyLabsAI/BRiCk#599).
@@ -266,6 +267,16 @@ static void checkTargetLayout(const clang::ASTContext &ctxt) {
     if (ctxt.getTypeAlign(ptr) != ctxt.getTypeSize(ptr)) {
         logging::fatal() << "cpp2v does not support this target: BRiCk "
                             "assumes that pointers are aligned to their size\n";
+        logging::die();
+    }
+    // [abi.member_pointer_bitsize] computes the sizes of pointers to members
+    // as the Itanium C++ ABI does. In the Microsoft ABI, the size depends on
+    // the inheritance of the class. With [-fc++-abi], Clang uses the given ABI
+    // for these sizes, and the ABI of the target elsewhere, so check both.
+    if (!ctxt.getTargetInfo().getCXXABI().isItaniumFamily() ||
+        !clang::TargetCXXABI(ctxt.getCXXABIKind()).isItaniumFamily()) {
+        logging::fatal() << "cpp2v does not support this target: BRiCk "
+                            "assumes the Itanium C++ ABI\n";
         logging::die();
     }
     if (ctxt.getTargetInfo().getTriple().getArch() == llvm::Triple::x86) {
@@ -575,6 +586,8 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
         };
 
     auto templates_only = [&](Formatter &fmt) {
+        // This output has no ABI record, thus [printAbi] does not do the check.
+        checkTargetLayout(*ctxt);
         Cache cache;
         fmt << "Require skylabs.lang.cpp.mparser." << fmt::line;
 

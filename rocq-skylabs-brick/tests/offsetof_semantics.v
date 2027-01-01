@@ -47,7 +47,7 @@ Definition offset_ok (σ : genv) (e : Expr) : bool :=
   end.
 
 Example offsets_ok :
-  List.map (fun a => offset_ok (Build_genv source bitsize.W64) a.(sa_condition)) source.(asserts) = replicate 10 true.
+  List.map (fun a => offset_ok (Build_genv source) a.(sa_condition)) source.(asserts) = replicate 10 true.
 Proof. vm_compute. reflexivity. Qed.
 
 Section rule.

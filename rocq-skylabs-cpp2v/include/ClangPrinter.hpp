@@ -155,6 +155,12 @@ bool hasUnderAlignedReference(const clang::ASTContext &ctxt, clang::QualType t);
 bool hasUnderAlignedReference(const clang::ASTContext &ctxt,
                               const clang::FunctionDecl &fd);
 
+// Whether [ty] is a function type with the Microsoft qualifier [__unaligned].
+// cpp2v does not print it as a function type, so a pointer to such a member is
+// not supported: BRiCk computes its size from the member type
+// ([abi.is_member_function]).
+bool isUnalignedFunction(clang::QualType ty);
+
 // The alignment, in bytes, of a field that cpp2v prints with a [Trealigned]
 // type, if [field] is one.
 std::optional<uint64_t> realignedFieldAlign(const clang::ASTContext &ctxt,

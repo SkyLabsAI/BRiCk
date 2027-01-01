@@ -19,6 +19,24 @@ this block is not in the program, and it ended the scope of `x` too early. The
 rule `wp_switch` and the support report rejected such a `switch`, and now accept
 it.
 
+2026.12.30: The size of a pointer to a member depends on the type of the member,
+as in Clang for the Itanium C++ ABI: `size_of σ (Tmember_pointer cls ty)` is the
+size of `ptrdiff_t` for a data member (8 bytes on x86_64 Linux), and two times
+this size for a member function (16 bytes). Before, all pointers to members had
+one size, and `sizeof(int C::*) == sizeof(void (C::*)())` had a proof. In a
+template, the size is `None` if BRiCk sees that `ty` can be a function type, for
+example in `T C::*`.
+
+The sizes come from the ABI record: `abi.member_pointer_bitsize info ty`. The
+field `member_pointer_bitsize` of `genv` and `member_pointer_bitsize_le` are
+removed, thus `{| genv_tu := tu |}` is a complete `genv`.
+`member_pointer_bitsize σ ty` and `member_pointer_size σ ty` take the type of the
+member and return an `option`. `size_of_member_pointer` and the `SizeOf` instance
+for `Tmember_pointer` take the ABI from `GenvAbi`. `cpp2v` refuses targets that
+do not use the Itanium C++ ABI, and with only `--templates` it now does all checks
+of the target. For a C++23 explicit object member function, `cpp2v` prints `&C::f`
+as the address of a function, not as an `Eglobal_member`.
+
 2026.12.29: `normalize_type` keeps the cv-qualifiers of a pointer to member.
 Before, `M const **` and `M **` with `using M = int S::*;` became the same type.
 `cpp2v` normalizes function types and the parameter types in names. Thus:

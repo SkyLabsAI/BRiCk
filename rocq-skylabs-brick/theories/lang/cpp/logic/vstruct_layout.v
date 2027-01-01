@@ -59,8 +59,7 @@ Definition vstruct_nv_ok (vs : VStruct) : bool :=
   bool_decide (valid_alignment vs.(vs_struct).(s_alignment) vs.(vs_nv_alignment)).
 
 (**
-[tu_size_of tu t] is the size of [t] as far as [tu] determines it
-(member pointers, whose size the [genv] fixes, are unknown). It agrees
+[tu_size_of tu t] is the size of [t] as far as [tu] determines it. It agrees
 with [size_of] under [tu ⊧ σ], and is only used to bound the data of a
 class: [None] makes the bound conservative.
 *)
@@ -71,6 +70,7 @@ Fixpoint tu_size_of (tu : translation_unit) (t : type) : option N :=
   | Tnum sz _ => Some (int_rank.bytesN tu.(abi) sz)
   | Tchar_ ct => Some (char_type.bytesN ct)
   | Tvoid | Tbool => Some 1%N
+  | Tmember_pointer _ t => bitsize.bytesN <$> abi.member_pointer_bitsize tu.(abi) t
   | Tarray t n => N.mul n <$> tu_size_of tu t
   | Tnamed nm | Tenum nm => tu.(types) !! nm ≫= GlobDecl_size_of tu.(abi)
   | Tqualified _ t => tu_size_of tu t
