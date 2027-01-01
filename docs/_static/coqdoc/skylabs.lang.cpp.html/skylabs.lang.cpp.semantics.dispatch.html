@@ -63,7 +63,7 @@ Dispatching to a virtual function contains two pieces:
 <div class="paragraph"> </div>
 
     A* a = new B();
-    a-&gt;foo(); // same as <span class="inlinecode"><span class="id" title="var">static_cast</span>&lt;<a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a>*&gt;(<span class="id" title="var">a</span>)-&gt;<a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a>::<span class="id" title="var">foo</span>()</span>
+    a-&gt;foo(); // same as <span class="inlinecode"><span class="id" title="var">static_cast</span>&lt;<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a>*&gt;(<span class="id" title="var">a</span>)-&gt;<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a>::<span class="id" title="var">foo</span>()</span>
     ```
     NOTE in order to dispatch to the overridden function
          the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span> function also introduces a cast to
@@ -165,10 +165,10 @@ Dispatching to a virtual function contains two pieces:
       struct C : public B { };
       ```
 <ul class="doclist">
-<li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span> <span class="inlinecode">[&quot;::<a class="idref" href="skylabs.lang.cpp.bi.spec.cfrac_splittable.html#cfrac_5.C"><span class="id" title="variable">C</span></a>&quot;,&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a>&quot;,&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.A"><span class="id" title="variable">A</span></a>&quot;]</span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.A"><span class="id" title="variable">A</span></a>::<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>()&quot;</span> <span class="inlinecode">=</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">(&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a>&quot;,</span> <span class="inlinecode">[&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.A"><span class="id" title="variable">A</span></a>&quot;],</span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a>::<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>()&quot;)</span>
+<li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span> <span class="inlinecode">[&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.C"><span class="id" title="variable">C</span></a>&quot;,&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a>&quot;,&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.A"><span class="id" title="variable">A</span></a>&quot;]</span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.A"><span class="id" title="variable">A</span></a>::<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>()&quot;</span> <span class="inlinecode">=</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">(&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a>&quot;,</span> <span class="inlinecode">[&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.A"><span class="id" title="variable">A</span></a>&quot;],</span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a>::<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>()&quot;)</span>
 
 </li>
-<li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span> <span class="inlinecode">[&quot;::<a class="idref" href="skylabs.lang.cpp.bi.spec.cfrac_splittable.html#cfrac_5.C"><span class="id" title="variable">C</span></a>&quot;,&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.A"><span class="id" title="variable">A</span></a>&quot;]</span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a>::<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>()&quot;</span> <span class="inlinecode">=</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">(&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a>&quot;,</span> <span class="inlinecode">[],</span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a>::<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>()&quot;)</span>
+<li> <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.semantics.dispatch.html#dispatch"><span class="id" title="definition">dispatch</span></a></span> <span class="inlinecode">[&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.C"><span class="id" title="variable">C</span></a>&quot;,&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.types.html#with_lang.as_ref'.A"><span class="id" title="variable">A</span></a>&quot;]</span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a>::<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>()&quot;</span> <span class="inlinecode">=</span> <span class="inlinecode"><a class="idref" href="http://rocq-prover.org/doc/V9.4+alpha/corelib//Corelib.Init.Datatypes.html#Some"><span class="id" title="constructor">Some</span></a></span> <span class="inlinecode">(&quot;::<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a>&quot;,</span> <span class="inlinecode">[],</span> <span class="inlinecode">&quot;<a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a>::<a class="idref" href="skylabs.lang.cpp.syntax.name_notation.parser.html#internal.with_lang.body.mfold_left.f"><span class="id" title="variable">f</span></a>()&quot;)</span>
 
 </li>
 </ul>
@@ -284,7 +284,7 @@ Dispatching to a virtual function contains two pieces:
 </div>
 
 <div class="doc">
-<a id="lab393"></a><h1 class="section">Paths through a virtual base, and dispatch through them</h1>
+<a id="lab428"></a><h1 class="section">Paths through a virtual base, and dispatch through them</h1>
 
 
 <div class="paragraph"> </div>
@@ -354,7 +354,7 @@ All the virtual bases of a class, direct or indirect.
 </div>
 
 <div class="doc">
-<a id="lab394"></a><h2 class="section">The shape of a path</h2>
+<a id="lab429"></a><h2 class="section">The shape of a path</h2>
 
 <div class="paragraph"> </div>
 
@@ -431,7 +431,7 @@ the first step goes to the virtual base <span class="inlinecode"><a class="idref
 </div>
 
 <div class="doc">
-<a id="lab395"></a><h2 class="section">The classes below a class</h2>
+<a id="lab430"></a><h2 class="section">The classes below a class</h2>
 
 </div>
 <div class="code">
@@ -483,7 +483,7 @@ More fuel, and the whole program, give the same result.
 </div>
 
 <div class="doc">
-<a id="lab396"></a><h2 class="section">The final overrider through a virtual base</h2>
+<a id="lab431"></a><h2 class="section">The final overrider through a virtual base</h2>
 
 
 <div class="paragraph"> </div>

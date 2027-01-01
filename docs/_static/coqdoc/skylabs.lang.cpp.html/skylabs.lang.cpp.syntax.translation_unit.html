@@ -147,7 +147,7 @@ An <i>opaque</i> record: a complete C++ class or union whose body BRiCk does
 </div>
 
 <div class="doc">
-<a id="lab499"></a><h2 class="section">Type Declarations</h2>
+<a id="lab540"></a><h2 class="section">Type Declarations</h2>
 
 <div class="paragraph"> </div>
 
@@ -224,7 +224,7 @@ An <i>opaque</i> record: a complete C++ class or union whose body BRiCk does
 </div>
 
 <div class="doc">
-<a id="lab500"></a><h3 class="section">The Type Table</h3>
+<a id="lab541"></a><h3 class="section">The Type Table</h3>
 
 </div>
 <div class="code">
@@ -234,7 +234,7 @@ An <i>opaque</i> record: a complete C++ class or union whose body BRiCk does
 </div>
 
 <div class="doc">
-<a id="lab501"></a><h2 class="section">Value Declarations</h2>
+<a id="lab542"></a><h2 class="section">Value Declarations</h2>
 
 </div>
 <div class="code">
@@ -352,7 +352,7 @@ TODO: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.ty
 </div>
 
 <div class="doc">
-<a id="lab502"></a><h3 class="section">The Value Declaration Table</h3>
+<a id="lab543"></a><h3 class="section">The Value Declaration Table</h3>
 
 </div>
 <div class="code">
@@ -364,7 +364,7 @@ TODO: <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.ty
 </div>
 
 <div class="doc">
-<a id="lab503"></a><h2 class="section">Initializers</h2>
+<a id="lab544"></a><h2 class="section">Initializers</h2>
 
 </div>
 <div class="code">
@@ -435,7 +435,7 @@ An initialization block is a sequence of variable initializers
 </div>
 
 <div class="doc">
-<a id="lab504"></a><h2 class="section">Static assertions</h2>
+<a id="lab545"></a><h2 class="section">Static assertions</h2>
 
 </div>
 <div class="code">
@@ -452,7 +452,7 @@ An initialization block is a sequence of variable initializers
 </div>
 
 <div class="doc">
-<a id="lab505"></a><h2 class="section">Link information</h2>
+<a id="lab546"></a><h2 class="section">Link information</h2>
 
 <div class="paragraph"> </div>
 
@@ -535,7 +535,7 @@ If true, the symbol is weak: the linker can replace a weak definition with
 </div>
 
 <div class="doc">
-<a id="lab506"></a><h2 class="section">Aliases</h2>
+<a id="lab547"></a><h2 class="section">Aliases</h2>
 
 <div class="paragraph"> </div>
 
@@ -649,7 +649,7 @@ The template AST
 </div>
 
 <div class="doc">
-<a id="lab507"></a><h2 class="section">Template Information</h2>
+<a id="lab548"></a><h2 class="section">Template Information</h2>
 
 
 <div class="paragraph"> </div>
@@ -669,7 +669,7 @@ template and its arguments.
 </div>
 
 <div class="doc">
-<a id="lab508"></a><h2 class="section">Translation units</h2>
+<a id="lab549"></a><h2 class="section">Translation units</h2>
 
 <div class="paragraph"> </div>
 
@@ -1450,7 +1450,7 @@ Goal:&nbsp;enable&nbsp;recursion&nbsp;on&nbsp;proofs&nbsp;of&nbsp;<span class="i
 </div>
 
 <div class="doc">
-<a id="lab509"></a><h2 class="section">Defaulted copy and move constructors of structs</h2>
+<a id="lab550"></a><h2 class="section">Defaulted copy and move constructors of structs</h2>
 
 
 <div class="paragraph"> </div>
@@ -1479,8 +1479,8 @@ Each subobject is initialized as follows:
 <li> An lvalue reference member is bound to the referent of <code>x.m</code>.
 
 </li>
-<li> A base <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span>, or a member of class type <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span>, is initialized by a call to a
-  constructor of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span>, with the source subobject as argument.
+<li> A base <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span>, or a member of class type <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span>, is initialized by a call to a
+  constructor of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span>, with the source subobject as argument.
 
 </li>
 <li> Other members (arrays, rvalue references, and types that BRiCk does not
@@ -1492,9 +1492,9 @@ Each subobject is initialized as follows:
 
 <div class="paragraph"> </div>
 
-Which constructor of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span> the call uses is the result of overload resolution
+Which constructor of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span> the call uses is the result of overload resolution
 (<span class="inlinecode"><span class="id" title="var">class.copy.ctor</span></span>/14, <span class="inlinecode"><span class="id" title="var">over.match.ctor</span></span>). The translation unit does not
-always declare all constructors of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span>: constructor templates, for example,
+always declare all constructors of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span>: constructor templates, for example,
 are declared only for the specializations that the translation unit uses. So
 the rule uses only one constructor, the one with the exact parameter type
 <code>cv B&amp;</code> (copy) or <code>cv B&amp;&amp;</code> (move), where <span class="inlinecode"><span class="id" title="var">cv</span></span> are the qualifiers of the
@@ -1524,9 +1524,9 @@ whenever it exists:
 
 </li>
 </ul>
-If <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span> has no such constructor, overload resolution can select another one,
-for example <code>B(const B&amp;)</code> to move a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span> that has no move constructor, or
-to copy a non-const source (<code>X(X&amp;) = default</code>) when <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span> has no
+If <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span> has no such constructor, overload resolution can select another one,
+for example <code>B(const B&amp;)</code> to move a <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span> that has no move constructor, or
+to copy a non-const source (<code>X(X&amp;) = default</code>) when <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span> has no
 <code>B(B&amp;)</code>. The rule does not use <code>B(const B&amp;)</code> in these cases: a
 constructor template that the translation unit does not declare, such as
 <code>template&lt;class T&gt; B(T&amp;)</code>, can be a better match. So
@@ -1537,7 +1537,7 @@ same reason.
 
 cpp2v declares the implicit copy and move constructors that clang has not
 declared yet (<span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.parser.html#Oimplicit_copy_ctor"><span class="id" title="definition">Oimplicit_copy_ctor</span></a></span> and <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.parser.html#Oimplicit_move_ctor"><span class="id" title="definition">Oimplicit_move_ctor</span></a></span> in
-<code>parser.v</code>), except the deleted ones, so the constructors of a class <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span>
+<code>parser.v</code>), except the deleted ones, so the constructors of a class <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span>
 with only implicit members are always available.
 
 <div class="paragraph"> </div>

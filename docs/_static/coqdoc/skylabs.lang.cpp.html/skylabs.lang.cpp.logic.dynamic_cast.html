@@ -328,8 +328,8 @@ The virtual bases of <span class="inlinecode"><span class="id" title="var">g</sp
         first. For
         <code>struct B {}; struct V : B {}; struct L : private virtual V {};
 </code>          struct D : L, virtual V {};&gt;&gt;
-        (all classes polymorphic) clang gives a hint that <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span> is not a
-        public base of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.bi.spec.cfrac_splittable.html#cfrac_5.D"><span class="id" title="variable">D</span></a></span>. Then <code>dynamic_cast&lt;D*</code>&gt; of the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.compare.html#prod.compare.B"><span class="id" title="variable">B</span></a></span> subobject of
+        (all classes polymorphic) clang gives a hint that <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span> is not a
+        public base of <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.bi.spec.cfrac_splittable.html#cfrac_5.D"><span class="id" title="variable">D</span></a></span>. Then <code>dynamic_cast&lt;D*</code>&gt; of the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.syntax.countable.html#syntax_codec.containers.B"><span class="id" title="variable">B</span></a></span> subobject of
         a complete <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.bi.spec.cfrac_splittable.html#cfrac_5.D"><span class="id" title="variable">D</span></a></span> gives a null pointer, while gcc gives the <span class="inlinecode"><a class="idref" href="skylabs.lang.cpp.bi.spec.cfrac_splittable.html#cfrac_5.D"><span class="id" title="variable">D</span></a></span> object,
         as <span class="inlinecode"><span class="id" title="var">expr.dynamic.cast</span></span>/9.1 requires.
 
