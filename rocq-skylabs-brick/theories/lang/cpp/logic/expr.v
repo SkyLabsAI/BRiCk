@@ -182,6 +182,42 @@ Definition fill_initlist (desiredsz : N) (es : list Expr) (f : Expr) : list Expr
   let actualsz := N.of_nat (length es) in
   es ++ replicateN (desiredsz - actualsz) f.
 
+(** [default_init_this cls this] is <<this>> in the default member initializers
+    of the class [cls], for the initializer list of an object at [this].
+
+    It is the object in initialization
+    (<https://eel.is/c++draft/expr.prim.this#1>). But in an anonymous struct or
+    union, GCC does not follow C++: it gives <<this>> the type of the class that
+    contains it, and adds the offset of the anonymous member two times for
+    <<this->a>> (SkyLabsAI/BRiCk#839). So there is no <<this>> there, and a proof
+    that needs it is stuck.
+
+    The name shows this: cpp2v gives an anonymous struct or union the name
+    [Nfirst_child] or [Nanon]. Some other classes without a name also have such
+    a name, for example the class of <<struct { int a; } xs[2];>>. *)
+Definition default_init_this (cls : globname) (this : ptr) : option ptr :=
+  match cls with
+  | Nglobal (Nfirst_child _ | Nanon _ | Nanonymous)
+  | Nscoped _ (Nfirst_child _ | Nanon _ | Nanonymous) => None
+  | _ => Some this
+  end.
+
+(** [elem_init ρ this e] is the region and the expression that initialize a
+    member of an object, for the element [e] of its initializer list in the
+    region [ρ]. [this] is that of [default_init_this].
+
+    In a default member initializer, the local variables and the variadic
+    arguments in [ρ] are not in scope. See [Edefault_init]. *)
+Definition elem_init (ρ : region) (this : option ptr) (e : Expr) : region * Expr :=
+  match e with
+  | Edefault_init e => (Remp this None Tvoid, e)
+  | _ => (ρ, e)
+  end.
+
+(** Whether [e] is a default member initializer in an initializer list. *)
+Definition is_default_init (e : Expr) : bool :=
+  if e is Edefault_init _ then true else false.
+
 (** [EXPR_DEFS] has the definitions of [Expr]. It has no axioms.
     A model instantiates it to state the rules that it proves. *)
 Module Type EXPR_DEFS
@@ -936,12 +972,15 @@ Module Type EXPR_DEFS
         Some $ List.map (fun '(f,e) => f e) $ combine info es
       else None.
 
-    Fixpoint wp_each (ps : list (ptr * type * Expr)) (free : FreeTemps.t)(Q : FreeTemps.t -> epred) : mpred :=
+    (** Initializes the members [ps] of an object in order. [this] is that of
+        their default member initializers ([default_init_this]). *)
+    Fixpoint wp_each (this : option ptr) (ps : list (ptr * type * Expr)) (free : FreeTemps.t) (Q : FreeTemps.t -> epred) : mpred :=
       match ps with
       | nil => Q free
       | (p, t, e) :: ps =>
-          let* free' := wp_initialize t p e in
-          wp_each ps (free' >*> free) Q
+          let '(ρ', e') := elem_init ρ this e in
+          let* free' := INITIALIZERS.wp_initialize tu ρ' t p e' in
+          wp_each this ps (free' >*> free) Q
       end.
 
     (** Like [wp_each] for the bases of [cls], each followed by
@@ -956,14 +995,22 @@ Module Type EXPR_DEFS
             (wp_each_base cls this bs (free' >*> free) Q)
       end.
 
+    (** A default member initializer can use the addresses of the object and of
+        its members, for example for <<this->a>>, as in a constructor
+        ([wp_struct_initializer_list]). Other lists do not get these facts: they
+        stay in the context of a proof, one for each element of an array of
+        structs, and can misdirect the automation for that array. *)
     Definition wp_struct_initlist (cls : globname) (s : Struct) (es : list Expr) (this : ptr)
       (Q : FreeTemps.t -> epred) : mpred :=
       (if bool_decide (length es = length s.(s_bases) + length s.(s_fields)) then
+         (if existsb is_default_init es then
+            this |-> svalid_members cls ((fun m => (m.(mem_name), m.(mem_type))) <$> s.(s_fields))
+          else emp) -*
          let* free :=
            wp_each_base cls this ((fun '(b, e) => (b.1, e)) <$> combine s.(s_bases) es) FreeTemps.id in
          let* := wp_init_identity this tu cls in
          let* free :=
-           wp_each ((fun '(m, e) => (this ., (Field cls m.(mem_name)), m.(mem_type), e)) <$> (combine s.(s_fields) $ skipn (length s.(s_bases)) es)) free in
+           wp_each (default_init_this cls this) ((fun '(m, e) => (this ., (Field cls m.(mem_name)), m.(mem_type), e)) <$> (combine s.(s_fields) $ skipn (length s.(s_bases)) es)) free in
          this |-> structR cls 1$m -* Q free
        else False)%I.
 
@@ -989,9 +1036,13 @@ Module Type EXPR_DEFS
       | None => False (* UNSUPPORTED *)
       | Some (n, m) =>
           let field_ptr : ptr := this ., (Field cls fld) in
+          (* A default member initializer can use the address of the union. *)
+          (if option.existsb is_default_init e then reference_to (Tnamed cls) this else emp) -*
           letI* free :=
             match e with
-            | Some init => wp_initialize m.(mem_type) field_ptr init
+            | Some init =>
+                let '(ρ', init') := elem_init ρ (default_init_this cls this) init in
+                INITIALIZERS.wp_initialize tu ρ' m.(mem_type) field_ptr init'
             | None => default_initialize tu m.(mem_type) field_ptr
             end
           in
@@ -2487,10 +2538,9 @@ Module Type EXPR_RULES
        - [wp_decl] destroys the temporaries of a [Ddecompose] initializer
          only after the bindings are initialized.
        - Clang keeps an [ExprWithCleanups] on each default member
-         initializer, and cpp2v prints it at each use
-         ([Edefault_init_expr] is the identity). In an aggregate
-         initialization, [Eandclean] is therefore nested in the
-         [Einitlist], without being a full-expression, and the
+         initializer, and cpp2v prints it at each use. In an aggregate
+         initialization, [Eandclean] is therefore under [Edefault_init]
+         in the [Einitlist], without being a full-expression, and the
          temporaries of one member are destroyed before the next member
          is initialized.
 

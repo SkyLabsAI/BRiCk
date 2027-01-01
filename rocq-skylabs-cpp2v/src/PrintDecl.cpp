@@ -15,6 +15,7 @@
 #include "config.hpp"
 #include "clang/AST/ASTContext.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/Support/SaveAndRestore.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/GlobalDecl.h"
 #include "clang/AST/Mangle.h"
@@ -2047,6 +2048,9 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
         fatal(cprint, loc::of(ctor), "initializer without expression");
     guard::ctor _(print, "Build_Initializer");
     printInitPath(ctor, init, print, cprint) << fmt::nbsp;
+    // See [ClangPrinter::ctorDefaultInit].
+    llvm::SaveAndRestore<const Expr *> default_init(
+        cprint.ctorDefaultInit, isa<CXXDefaultInitExpr>(e) ? e : nullptr);
     if (vla_params) {
         guard::ctor _{print, "Eunsupported"};
         print.str(vla_param_ctor_init) << fmt::nbsp;

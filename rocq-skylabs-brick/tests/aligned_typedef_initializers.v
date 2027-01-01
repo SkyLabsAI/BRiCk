@@ -113,7 +113,7 @@ Goal result "call_default_argument()"%cpp_name = Some (Eimplicit checked_pointer
 Proof. vm_compute. reflexivity. Qed.
 
 Goal variable "aggregate()"%cpp_name =
-  Some (Einitlist [checked_pointer; checked_reference] None "Aggregate"%cpp_type).
+  Some (Einitlist [Edefault_init checked_pointer; Edefault_init checked_reference] None "Aggregate"%cpp_type).
 Proof. vm_compute. reflexivity. Qed.
 Goal variable "union_member()"%cpp_name =
   Some (Einitlist_union (Nid "p"%pstring) (Some checked_pointer) "Union"%cpp_type).

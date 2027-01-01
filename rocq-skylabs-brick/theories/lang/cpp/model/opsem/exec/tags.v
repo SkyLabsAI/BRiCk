@@ -90,6 +90,7 @@ Proof.
      exact "Einitlist" |
      exact "Einitlist_union" |
      exact "Einitlist_std" |
+     exact "Edefault_init" |
      exact "Enew" |
      exact "Edelete" |
      exact "Eandclean" |

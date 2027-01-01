@@ -2000,6 +2000,7 @@ Module Expr.
       | Einitlist _ _ _ => 45
       | Einitlist_union _ _ _ => 60
       | Einitlist_std _ _ => 68
+      | Edefault_init _ => 84
       | Enew _ _ _ _ _ _ _ => 46
       | Edelete _ _ _ _ _ => 47
       | Eandclean _ => 48
@@ -2084,6 +2085,7 @@ Module Expr.
       | 66 => box_Eunresolved_sizeof_pack
       | 67 => box_Einherited_constructor
       | 68 => box_Einitlist_std
+      | 84 => Expr
       | 69 => box_Ebitfield
       | 70 | 79 => Expr
       | 71 => box_Eseqand
@@ -2165,6 +2167,7 @@ Module Expr.
       | Einitlist_std e t => Box_Einitlist_std e t
       | Enew fn es a ty sz i c => Box_Enew fn es a ty sz i c
       | Edelete a g fn e t => Box_Edelete a g fn e t
+      | Edefault_init e => e
       | Eandclean e => e
       | Ematerialize_temp e vc => Box_Ematerialize_temp e vc
       | Eextended_temp e vc owner => Box_Eextended_temp e vc owner
@@ -2245,6 +2248,7 @@ Module Expr.
       | 66 => box_Eunresolved_sizeof_pack_compare
       | 67 => box_Einherited_constructor_compare
       | 68 => box_Einitlist_std_compare
+      | 84 => compareE
       | 69 => box_Ebitfield_compare
       | 70 | 79 => compareE
       | 71 => box_Eseqand_compare
@@ -2345,6 +2349,7 @@ Module Expr.
 
       | Enew fn es a ty sz i c => COMP (Enew fn es a ty sz i c)
       | Edelete a g fn e t => COMP (Edelete a g fn e t)
+      | Edefault_init e => COMP (Edefault_init e)
       | Eandclean e => COMP (Eandclean e)
       | Ematerialize_temp e vc => COMP (Ematerialize_temp e vc)
       | Eextended_temp e vc owner => COMP (Eextended_temp e vc owner)

@@ -702,9 +702,10 @@ Inductive focus : Type :=
   (* ^^ the initialization of the members [items] of the object of class
      [cls] at [p] ([wpi_members]). [None]: the default initialization of a
      scalar member, which has no effect. *)
-| Feach (tu : translation_unit) (ρ : region) (items : list (ptr * type * Expr))
-    (free : FreeTemps.t)
-  (* ^^ the initialization of the objects [items] in order ([wp_each]); the
+| Feach (tu : translation_unit) (ρ : region) (this : option ptr)
+    (items : list (ptr * type * Expr)) (free : FreeTemps.t)
+  (* ^^ the initialization of the subobjects [items] of an object in order
+     ([wp_each]), with [this] in their default member initializers; the
      temporaries [free] stay until the end of the full expression *)
 | Fdmembers (cls : globname) (p : ptr) (flds : list dtor_item)
   (* ^^ the items [flds] of the end of the object of class [cls] at [p]: the
@@ -1086,8 +1087,8 @@ Inductive frame : Type :=
     (items : list init_item)
   (* ^^ after the initialization of one member: the destruction of the
      temporaries, then the other members *)
-| KFeach (tu : translation_unit) (ρ : region) (items : list (ptr * type * Expr))
-    (free : FreeTemps.t)
+| KFeach (tu : translation_unit) (ρ : region) (this : option ptr)
+    (items : list (ptr * type * Expr)) (free : FreeTemps.t)
   (* ^^ after the initialization of one object of [Feach]: the other objects *)
 | KFdtor (cls : globname) (p : ptr)
   (* ^^ after the body of the destructor of the object of class [cls] at
@@ -4541,7 +4542,7 @@ Section with_mem.
                              bool_decide (length es = length st.(s_bases) + length st.(s_fields))
                           then
                             Aclaim_obj (Tnamed cls) p
-                              (Fopen cls p (Feach tu ρ
+                              (Fopen cls p (Feach tu ρ (default_init_this cls p)
                                  ((fun '(m, e) => (p ,, _field (Field cls m.(mem_name)), m.(mem_type), e))
                                     <$> combine st.(s_fields) (skipn (length st.(s_bases)) es))
                                  FreeTemps.id), K)
@@ -4556,7 +4557,7 @@ Section with_mem.
                                   bool_decide (length es = length st.(s_bases) + length st.(s_fields))
                                then
                                  Aclaim_obj (Tnamed cls) p
-                                   (Fopen cls p (Feach tu ρ
+                                   (Fopen cls p (Feach tu ρ None
                                       ((fun '(b, e) => (p ,, _base cls b.1, Tnamed b.1, e))
                                          <$> combine st.(s_bases) es)
                                       FreeTemps.id),
@@ -4574,7 +4575,7 @@ Section with_mem.
                                 bool_decide (length es = length st.(s_bases) + length st.(s_fields))
                              then
                                Aclaim_obj (Tnamed cls) p
-                                 (Fopen cls p (Feach tu ρ
+                                 (Fopen cls p (Feach tu ρ None
                                     ((fun '(b, e) => (p ,, _base cls b.1, Tnamed b.1, e))
                                        <$> combine st.(s_bases) es)
                                     FreeTemps.id),
@@ -4626,7 +4627,7 @@ Section with_mem.
                              | Tarray _ _ =>
                                  if bool_decide (erase_qualifiers ety = ety0) then
                                    Aclaim_array ety0 sz p
-                                     (Feach tu ρ
+                                     (Feach tu ρ None
                                         ((fun i => (p .[ ety0 ! Z.of_N i ], ety, Eimplicit_init ety))
                                            <$> seqN 0 sz)
                                         FreeTemps.id, K)
@@ -4706,7 +4707,7 @@ Section with_mem.
                 (match decompose_type ty with
                  | (_, Tarray ety sz) =>
                      Aclaim_array (erase_qualifiers ety) sz p
-                       (Feach tu ρ
+                       (Feach tu ρ None
                           ((fun i => (p .[ erase_qualifiers ety ! Z.of_N i ], ety,
                                       Eandclean (Econstructor cnd es ety))) <$> seqN 0 sz)
                           FreeTemps.id, K)
@@ -4744,10 +4745,10 @@ Section with_mem.
                      match union_member u fld with
                      | Some (n, m) =>
                          let pf := p ,, _field (Field cls fld) in
+                         let '(ρ', e') := elem_init ρ (default_init_this cls p) (default (Eimplicit_init m.(mem_type)) oe) in
                          Aclaim_obj (Tnamed cls) p
                            (Fopen_union cls (Some n) p
-                              (Finitialize tu ρ m.(mem_type) pf
-                                 (default (Eimplicit_init m.(mem_type)) oe)), K)
+                              (Finitialize tu ρ' m.(mem_type) pf e'), K)
                      | None => Agap
                      end
                  | _ => Agap
@@ -5820,7 +5821,7 @@ Section with_mem.
           Atau (Fbind ts args ρ consts body ret, K)
       | KFmutables consts , Rdone => Atau (Fmutables consts, K)
       | KFagg_ident tu ρ cls p items , Rtemps free =>
-          Aident IOinit cls p (Feach tu ρ items free, KFno_unwind :: K)
+          Aident IOinit cls p (Feach tu ρ (default_init_this cls p) items free, KFno_unwind :: K)
       | KFthen_ret r , Rtemps _ => Atau (Fret r, K)
       | KFinit_const cls p , Rtemps free =>
           Atau (Fconst (cQp.mut 1) (cQp.const 1) p (Tnamed cls), KFret (Rtemps free) :: K)
@@ -5864,8 +5865,8 @@ Section with_mem.
           Atau (Fcbind ts args ρ consts cls p items body, K)
       | KFinits tu ρ cls p items , Rtemps free =>
           Atau (Ffree tu free, KFthen (Finits tu ρ cls p items) :: K)
-      | KFeach tu ρ items free , Rtemps free' =>
-          Atau (Feach tu ρ items (free' >*> free), parts_done free' K)
+      | KFeach tu ρ this items free , Rtemps free' =>
+          Atau (Feach tu ρ this items (free' >*> free), parts_done free' K)
       (* This follows [Kreturn_void]: the end of the object, then a new
          object of type <<void>> is the result ([KFcallee]). *)
       | KFdtor cls p , Rstmt rt =>
@@ -6246,13 +6247,15 @@ Section with_mem.
           Atau (Fbase_ctor tu ρ b (p ,, _base cls b) e, KFinits tu ρ cls p items :: K)
       end.
 
-    (** The initialization of the objects [items] in order ([wp_each]). *)
-    Definition plan_each (tu : translation_unit) (ρ : region) (items : list (ptr * type * Expr))
-        (free : FreeTemps.t) (K : list frame) : action :=
+    (** The initialization of the subobjects [items] of an object in order
+        ([wp_each]). *)
+    Definition plan_each (tu : translation_unit) (ρ : region) (this : option ptr)
+        (items : list (ptr * type * Expr)) (free : FreeTemps.t) (K : list frame) : action :=
       match items with
       | nil => Atau (Fret (Rtemps free), K)
       | (p, ty, e) :: items =>
-          Atau (Finitialize tu ρ ty p e, KFeach tu ρ items free :: parts_start tu (p, ty) free K)
+          let '(ρ', e') := elem_init ρ this e in
+          Atau (Finitialize tu ρ' ty p e', KFeach tu ρ this items free :: parts_start tu (p, ty) free K)
       end.
 
     (** The items [flds] of the end of the object of class [cls] at [p]
@@ -7096,7 +7099,7 @@ Section with_mem.
           | Some its => undo (Fdmembers cls q its) K
           | None => Some Agap
           end
-      | (KFinit_clean _ | KFinit_const _ _ | KFeach _ _ _ _
+      | (KFinit_clean _ | KFinit_const _ _ | KFeach _ _ _ _ _
         | KFinitlist _ _ _ _ _ _ _ | KFarrloop _ _ _ _ _ _ _ _) :: K =>
           complete_obj tu ty p gs f K
       | KFinit_addfree f' :: K => complete_obj tu ty p gs (f >*> f') K
@@ -7270,7 +7273,7 @@ Section with_mem.
           end
       (* subobjects *)
       (* The temporaries are in the frame [KFparts]. *)
-      | KFeach _ _ _ _ | KFinitlist _ _ _ _ _ _ _ | KFarrloop _ _ _ _ _ _ _ _ => pass
+      | KFeach _ _ _ _ _ | KFinitlist _ _ _ _ _ _ _ | KFarrloop _ _ _ _ _ _ _ _ => pass
       | KFparts tu ps cur =>
           run_in tu (Fparts tu (match done , cur with
                                 | true , Some c => PTobj c.1 c.2 :: ps
@@ -7396,7 +7399,7 @@ Section with_mem.
       | Fopen cls p f => Aopen_struct cls p (f, K)
       | Fcbind ts args ρ consts cls p items body => plan_cbind ts args ρ consts cls p items body K
       | Finits tu ρ cls p items => plan_inits tu ρ cls p items K
-      | Feach tu ρ items free => plan_each tu ρ items free K
+      | Feach tu ρ this items free => plan_each tu ρ this items free K
       | Fdmembers cls p flds => plan_dmembers cls p flds K
       | Ficall tu ρ p e => plan_imcall tu ρ p e K
       | Fret r =>

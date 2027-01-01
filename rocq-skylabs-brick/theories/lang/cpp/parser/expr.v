@@ -137,6 +137,8 @@ Module ParserExpr.
       | _ => None
       end.
 
+  (** A default member initializer in the member initializer list of a
+      constructor. In an initializer list, it is [Edefault_init]. *)
   Definition Edefault_init_expr (e : Expr) : Expr := e.
 
   Definition Eunevaluated_var (var : ident) (t : type): Expr :=

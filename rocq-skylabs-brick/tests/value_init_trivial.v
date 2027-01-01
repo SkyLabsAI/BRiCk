@@ -156,7 +156,7 @@ Section with_cpp.
     rewrite -E.wp_init_initlist_struct; last done.
     set s := (types source !! "Z"%cpp_name). vm_compute in s. subst s.
     rewrite /wp_struct_initlist /= /wp_init_identity.
-    iIntros "[$ HQ] D".
+    iIntros "[$ HQ] _ D".
     rewrite /qual_norm /=. iApply wp_initialize_unqualified_intro. cbn.
     iApply E.wp_operand_implicit_init; first done.
     iIntros "X S". iApply ("HQ" with "D X S").

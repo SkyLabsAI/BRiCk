@@ -296,6 +296,7 @@ Module WithAlignment.
       | Einitlist_union fld oe t =>
           Einitlist_union <$> atomic_name.traverse traverseT fld <*> traverse (T:=eta option) traverseE oe <*> ET (traverseT t)
       | Einitlist_std e t => Einitlist_std <$> traverseE e <*> ET (traverseT t)
+      | Edefault_init e => Edefault_init <$> traverseE e
 
       | Enew fn es pass_align t sz init cleanup => Enew <$> prod.traverse traverseN traverseT fn <*> traverse (T:=eta list) traverseE es <*> mret pass_align <*> traverseT t <*> traverse (T:=eta option) traverseE sz <*> traverse (T:=eta option) traverseE init <*> traverse (T:=eta option) (new_cleanup.traverse traverseN traverseT) cleanup
       | Edelete a g fn e t => Edelete a g <$> traverseN fn <*> traverseE e <*> traverseT t

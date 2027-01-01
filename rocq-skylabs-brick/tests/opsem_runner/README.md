@@ -130,7 +130,7 @@ The table is of 2026-12-31, for the version of SkyLabsAI/BRiCk#729, with the pul
 
 The 4 different values and the 12 reports of undefined behavior have these causes. 2 values are defects of Clang, and one value is a hole of the machine and the logic (the sibling base):
 
-- A default member initializer in an aggregate initialization uses the `this` of the enclosing function (`wp_init_initlist_struct`; `Edefault_init_expr` is the identity). 1 wrong value.
+- A default member initializer in an aggregate initialization uses the `this` of the enclosing function (`wp_init_initlist_struct`). 1 wrong value. SkyLabsAI/BRiCk#731, which is later than this table, adds the node `Edefault_init` with the correct `this`.
 - A virtual call on a sibling base during construction: a known hole, the same in brick-lean. 1 wrong value, 1 report.
 - The order of destruction after an exception, and the destruction of the result object if the destructor of a temporary throws: Clang does not follow the standard (SkyLabsAI/BRiCk#780, SkyLabsAI/BRiCk#767). 2 different values.
 - Value initialization (`T()`) of a class with virtual bases or with a constructor that is not trivial is not in the AST, thus members are indeterminate. False undefined behavior: 7 reports.

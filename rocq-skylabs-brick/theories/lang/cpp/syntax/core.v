@@ -507,6 +507,26 @@ The expression is always a prvalue of class type, so it is consumed by
 [wp_init]; see [wp_init_initlist_std] in ../logic/expr.v.
 *)
 | Einitlist_std (backing : Expr) (t : type)
+(**
+[Edefault_init e] is an element of an [Einitlist] or [Einitlist_union] that the
+program does not give: [e] is the default member initializer of the member
+(<https://eel.is/c++draft/dcl.init.aggr#6.1>). For example, <<A x{7};>> with
+<<struct A { int a; int b = a; };>> has the elements [7] and
+[Edefault_init (this->a)].
+
+The class has [e], not the function with the initializer list. So <<this>> in
+[e] is the object that the list initializes
+(<https://eel.is/c++draft/expr.prim.this#1>), and [e] has no local variable of
+the function. If the class is local, the C++ initializer can read a constant of
+the function that contains the class; [e] then has the value. If the list
+initializes an anonymous struct or union, <<this>> is that struct or union, not
+the object that contains it. GCC does not follow this, so the rules give no
+<<this>> there: see [default_init_this] in ../logic/expr.v.
+
+The member initializer list of a constructor does not have this node: there,
+<<this>> is that of the constructor.
+*)
+| Edefault_init (e : Expr)
 
 (* [cleanup] is the deallocation function that Clang selected for the case
    that the initialization exits by an exception (see [new_cleanup.t]). The
@@ -1283,6 +1303,7 @@ with is_dependentE (e : Expr) : bool :=
   | Einitlist es eo t => existsb is_dependentE es || option.existsb is_dependentE eo || is_dependentT t
   | Einitlist_union f oe t => option.existsb is_dependentE oe || is_dependentT t
   | Einitlist_std e t => is_dependentE e || is_dependentT t
+  | Edefault_init e => is_dependentE e
 
   | Enew p es _ t e1 e2 c => is_dependentN p.1 || is_dependentT p.2 || existsb is_dependentE es || is_dependentT t || option.existsb is_dependentE e1 || option.existsb is_dependentE e2 || option.existsb (new_cleanup.existsb is_dependentN is_dependentT) c
   | Edelete _ _ p e t => is_dependentN p || is_dependentE e || is_dependentT t
@@ -1486,6 +1507,7 @@ with has_unsupportedE (e : Expr) : bool :=
   | Einitlist es eo t => existsb has_unsupportedE es || option.existsb has_unsupportedE eo || has_unsupportedT t
   | Einitlist_union f oe t => option.existsb has_unsupportedE oe || has_unsupportedT t
   | Einitlist_std e t => has_unsupportedE e || has_unsupportedT t
+  | Edefault_init e => has_unsupportedE e
 
   | Enew p es _ t e1 e2 c => has_unsupportedN p.1 || has_unsupportedT p.2 || existsb has_unsupportedE es || has_unsupportedT t || option.existsb has_unsupportedE e1 || option.existsb has_unsupportedE e2 || option.existsb (new_cleanup.existsb has_unsupportedN has_unsupportedT) c
   | Edelete _ _ p e t => has_unsupportedN p || has_unsupportedE e || has_unsupportedT t
