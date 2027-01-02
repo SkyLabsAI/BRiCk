@@ -320,7 +320,8 @@ active member (if any). Copying the object representation of [src] into
 [dst] makes [src]'s active member the active member of [dst] and copies
 its bytes. The rule is stated with raw bytes ([rawsR]) because the active
 member can have any trivially copyable type; [primR_to_rawsR] converts
-primitive members to and from raw bytes.
+primitive members to and from raw bytes. A NaN has no view as raw bytes, so
+there is no rule for the copy of a union whose active member is a NaN.
 
 [wp_union_copy cls un src dst Q] requires [src] to be a [cls] object with
 active member [i] whose bytes are [rs] (any fraction), and gives [dst]

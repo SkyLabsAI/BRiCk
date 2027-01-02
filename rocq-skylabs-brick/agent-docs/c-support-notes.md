@@ -155,7 +155,8 @@ have at this time.
   member has ownership. The rule that changes the active member
   (`union_change` in `logic/layout.v`) is in a comment.
 - A C read of `u.y` when `x` is active needs three steps:
-  1. Change `primR` at `u.x` into bytes. `primR_to_rawsR` does this.
+  1. Change `primR` at `u.x` into bytes. `primR_to_rawsR` does this if the
+     value is not a NaN.
   2. Move the bytes to the pointer of `y`. `ptr_congP` can do this, but it
      needs `type_ptr Tbyte` for the member that is not active. No rule gives
      that fact.
@@ -484,8 +485,8 @@ A design that satisfies this condition without a change of the heap logic:
    specification for a destination that has the type already (`anyR ty` in,
    `primR ty` out, at the same pointer). This keeps the invariant. For
    scalar types the existing rules give it (`implicit_destruct_*`, a copy of
-   `rawsR`, `primR_to_rawsR` from right to left at the same type). This is
-   not built.
+   `rawsR`, `primR_to_rawsR` from right to left at the same type), if the
+   value is not a NaN. This is not built.
 4. Union access through the union lvalue is a rule of the C member-access
    expression (section 3.2). The two compilers permit it in the two
    languages.

@@ -106,6 +106,29 @@ Section with_cpp.
 
   (** ** Lvalue-to-rvalue conversion *)
 
+  Lemma is_float_object_type_has_type ty :
+    is_float_object_type ty = true ->
+    exists ft, forall v, has_type_prop v ty <-> exists f : float_type.car ft, v = Vfloat ft f.
+  Proof.
+    induction ty => //= Hf.
+    - eexists => v. apply has_type_prop_float.
+    - have [ft Hft] := IHty Hf. exists ft => v. by rewrite has_type_prop_realigned.
+  Qed.
+
+  Lemma is_float_object_type_has_type_noptr ty v :
+    is_float_object_type ty = true -> [| has_type_prop v ty |] ⊢ has_type v ty.
+  Proof.
+    induction ty => //= Hf.
+    - by apply has_type_prop_has_type_noptr.
+    - rewrite has_type_prop_realigned has_type_realigned. exact: IHty.
+  Qed.
+
+  Lemma val_related_Vfloat_inv ty ft (f : float_type.car ft) w :
+    val_related ty (Vfloat ft f) w -> w = Vfloat ft f.
+  Proof.
+    move Hv : (Vfloat ft f) => v Hrel. elim: Hrel Hv => //; naive_solver.
+  Qed.
+
   Lemma wp_operand_cast_l2r : RULE (@E_rules.wp_operand_cast_l2r).
   Proof.
     intros tu ρ e Q. rewrite wp_operand_unseal /wp_glval.
@@ -115,11 +138,13 @@ Section with_cpp.
     have Hty : ty_eq (type_of (Ecast Cl2r e)) (type_of e) by apply Is_true_true.
     have Hk : forall (p : ptr) (free : FreeTemps.t),
       (Exists v, (Exists q, p |-> initializedR (erase_qualifiers (type_of e)) q v ** True) //\\
-                 Q v free) ⊢
+                 load_result (erase_qualifiers (type_of e)) v (fun v' => Q v' free)) ⊢
       (∀ v free, has_type v (type_of (Ecast Cl2r e)) -∗ Q v free -∗
          ∀ w, [| val_related (type_of (Ecast Cl2r e)) v w |] -∗
          WPm (Fret (Rval w free), K) Φ) -∗
-      WPm (Fret (Rloc p free), KFl2r (erase_qualifiers (type_of e)) :: K) Φ.
+      WPm (Fret (Rloc p free), KFl2r (erase_qualifiers (type_of e)) ::
+        (if is_float_object_type (erase_qualifiers (type_of e))
+         then KFany_nan (erase_qualifiers (type_of e)) :: K else K)) Φ.
     { move=> p free. iIntros "H HK". iDestruct "H" as (v) "H".
       iApply (mwp_load _ _ _ _ v); first done.
       iSplit.
@@ -134,11 +159,20 @@ Section with_cpp.
         rewrite (_ : init_checked _ && bool_decide (w = Vundef) = false); last first.
         { destruct (init_checked _) eqn:Hi => //=. rewrite bool_decide_false //.
           apply: init_checked_not_undef Hp Hw. by rewrite Hi. }
-        iApply ("HK" with "[] Q").
-        + iApply (has_type_ty_eq _ (erase_qualifiers (type_of e))); last done.
-          exact: ty_eq_trans (ty_eq_erase_r _).
-        + iPureIntro. apply: val_related_ty_eq Hw.
-          apply ty_eq_sym. exact: ty_eq_trans (ty_eq_erase_r _). }
+        have Hty' : ty_eq (type_of (Ecast Cl2r e)) (erase_qualifiers (type_of e))
+          by exact: ty_eq_trans (ty_eq_erase_r _).
+        rewrite /load_result. destruct (is_float_object_type _) eqn:Hf.
+        + (* A floating-point type: [w] is [v], and each NaN can follow. *)
+          have [ft Hft] := is_float_object_type_has_type _ Hf.
+          have [f Hv] : exists f : float_type.car ft, v = Vfloat ft f by apply Hft.
+          have ? : w = v by subst v; exact: val_related_Vfloat_inv Hw. subst w.
+          iApply (any_nan_sound _ _ _ _ _ Hp). iIntros "!>" (v' Hn Hv').
+          iApply ("HK" with "[] [Q]"); [|by iApply "Q"|by iPureIntro; constructor].
+          iApply (has_type_ty_eq _ _ _ Hty').
+          by iApply is_float_object_type_has_type_noptr.
+        + iApply ("HK" with "[] Q").
+          * by iApply (has_type_ty_eq _ _ _ Hty').
+          * iPureIntro. apply: val_related_ty_eq Hw. exact: ty_eq_sym. }
     destruct (valcat_of e) eqn:Hvc.
     - rewrite wp_lval_unseal. iApply mwp_tau; first by rewrite /= Hok /glval_cat Hvc.
       iNext. iApply ("H" $! tu' with "[//] M"). iIntros (p free) "_ H".

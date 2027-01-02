@@ -143,10 +143,10 @@ their size. So cpp2v rejects targets that disagree: i386, where long long is
   [1]
 
 With -malign-double, i386 has the alignments of BRiCk. But its x87 registers
-change a signalling NaN to a quiet one, also for a copy.
+keep more precision than float and double.
 
   $ cpp2v -o target.v target.cpp -- -std=c++17 --target=i386-linux-gnu -malign-double 2>&1 | grep -o 'cpp2v does not support.*'
-  cpp2v does not support this target: BRiCk assumes that a copy keeps the bits of a signalling NaN
+  cpp2v does not support this target: BRiCk assumes that floating-point registers do not keep more precision than the type
   [1]
 
 Clang loads and stores through a pointer or reference to an over-aligned type

@@ -976,6 +976,25 @@ Module float_value.
     by destruct to.
   Qed.
 
+  (** Each operation gives a NaN if an operand is a NaN. *)
+  Lemma is_nan_add {ft : t} (v1 v2 : car ft) :
+    is_nan v1 || is_nan v2 = true -> is_nan (add v1 v2) = true.
+  Proof. by destruct v1, v2. Qed.
+  Lemma is_nan_sub {ft : t} (v1 v2 : car ft) :
+    is_nan v1 || is_nan v2 = true -> is_nan (sub v1 v2) = true.
+  Proof. by destruct v1, v2. Qed.
+  Lemma is_nan_mul {ft : t} (v1 v2 : car ft) :
+    is_nan v1 || is_nan v2 = true -> is_nan (mul v1 v2) = true.
+  Proof. by destruct v1, v2. Qed.
+  Lemma is_nan_div {ft : t} (v1 v2 : car ft) :
+    is_nan v1 || is_nan v2 = true -> is_nan (div v1 v2) = true.
+  Proof. by destruct v1, v2. Qed.
+
+  (** A NaN is unordered, so a comparison does not depend on its bits. *)
+  Lemma value_compare_nan {ft : t} (v1 v2 : car ft) :
+    is_nan v1 || is_nan v2 = true -> value_compare v1 v2 = None.
+  Proof. by destruct v1, v2. Qed.
+
   Lemma is_nan_signaling {ft : t} (v : car ft) :
     is_signaling_nan v = true -> is_nan v = true.
   Proof. by destruct v. Qed.

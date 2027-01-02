@@ -66,6 +66,20 @@ call a copy or move constructor. `Ethrow` names the variable of `throw x;` in th
 same cases as `Sreturn_nrvo`, but not if an enclosing try-block does not contain
 the declaration of `x`.
 
+2026.12.30: Two loads of a stored NaN can give two different NaNs, because this is
+what Clang does at `-O1` and higher (SkyLabsAI/BRiCk#802):
+- For a floating-point type, the rule `wp_operand_cast_l2r` asks for the
+  postcondition for each value that `float_result` permits (`load_result` in
+  `logic/expr.v`). For each other type, it is as before. The new lemmas
+  `float_result_add`, `float_result_compare`, etc. (`semantics/values.v`) say that
+  the operations respect `float_result`.
+- `primR_to_rawsR` (`logic/raw.v`) has the new premise `is_nan v = false`: a NaN
+  has no view as bytes. Thus a program that reads, compares or copies the bytes of
+  a NaN has no proof. If only the storage is necessary, use `primR_to_blockR`.
+  `_at_primR_ptr_congP_transport` (`logic/object_repr.v`) has the same premise.
+
+See `rocq-skylabs-brick/agent-docs/nan-bits.md`.
+
 2026.12.29: `normalize_type` keeps the cv-qualifiers of a pointer to member.
 Before, `M const **` and `M **` with `using M = int S::*;` became the same type.
 `cpp2v` normalizes function types and the parameter types in names. Thus:

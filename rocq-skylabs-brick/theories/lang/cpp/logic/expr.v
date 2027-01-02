@@ -155,6 +155,34 @@ Definition subscript_scheme (e1 e2 : Expr) : option (bool * ValCat * type) :=
   | _ , _ => None
   end.
 
+(** ** The result of a load
+
+    [load_result ty v P]: [P] holds for each value that a load of an object of the
+    (erased) type [ty] with the value [v] can give. For a floating-point type, this
+    is each value that [float_result] permits. For each other type it is [v]. *)
+Fixpoint is_float_object_type (ty : type) : bool :=
+  match ty with
+  | Tfloat_ _ => true
+  | Trealigned _ ty => is_float_object_type ty
+  | _ => false
+  end.
+
+Definition load_result {PROP : bi} (ty : type) (v : val) (P : val -> PROP) : PROP :=
+  if is_float_object_type ty then Forall v', [| float_result v v' |] -* P v' else P v.
+#[global] Arguments load_result {_} _ _ _ : simpl never.
+
+Lemma load_result_not_float {PROP : bi} ty v (P : val -> PROP) :
+  is_float_object_type ty = false -> load_result ty v P = P v.
+Proof. by rewrite /load_result => ->. Qed.
+
+Lemma load_result_frame {PROP : bi} ty v (P P' : val -> PROP) :
+  (Forall v', P v' -* P' v') |-- load_result ty v P -* load_result ty v P'.
+Proof.
+  rewrite /load_result. case_match.
+  - iIntros "H P" (v' Hv'). iApply "H". by iApply "P".
+  - iIntros "H P". by iApply "H".
+Qed.
+
 Section with_tu.
   Variable (tu : translation_unit).
 
@@ -1633,13 +1661,15 @@ Module Type EXPR_RULES
     (** [Cl2r] represents reads of locations.
     This counts as an _access_, so it must happen at one of the types listed in
     https://eel.is/c++draft/basic.lval#11.
+
+    A load of a NaN can give each NaN of the type ([load_result]).
     *)
     Axiom wp_operand_cast_l2r : forall e Q,
         (
           letI* a, free := wp_glval e in
           Exists v,
           (Exists q, a |-> initializedR (erase_qualifiers $ type_of e) q v ** True) //\\
-          Q v free
+          load_result (erase_qualifiers $ type_of e) v (fun v' => Q v' free)
         ) |-- wp_operand (Ecast Cl2r e) Q.
 
     Lemma wp_operand_cast_l2r_prim e Q :
@@ -1647,7 +1677,7 @@ Module Type EXPR_RULES
           letI* a, free := wp_glval e in
           Exists v,
           (Exists q, a |-> primR (erase_qualifiers $ type_of e) q v ** True) //\\
-          Q v free
+          load_result (erase_qualifiers $ type_of e) v (fun v' => Q v' free)
         ) |-- wp_operand (Ecast Cl2r e) Q.
     Proof.
       intros. rewrite -wp_operand_cast_l2r. iIntros "wp".
@@ -1666,7 +1696,7 @@ Module Type EXPR_RULES
     Proof.
       intros. rewrite -wp_operand_cast_l2r /=. iIntros "wp".
       iApply (wp_glval_wand with "wp"). iIntros (p f) "(%r & H)".
-      iExists (Vraw r). rewrite H.
+      iExists (Vraw r). rewrite H load_result_not_float //.
       iStopProof. f_equiv. f_equiv; intro. f_equiv.
       iIntros "X".
       iDestruct (observe (has_type _ _) with "X" ) as "#?".

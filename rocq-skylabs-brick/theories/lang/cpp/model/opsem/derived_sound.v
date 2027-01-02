@@ -46,7 +46,7 @@ Section with_resolve.
         letI* a, free := wp_glval e in
         Exists v,
         (Exists q, a |-> primR (erase_qualifiers $ type_of e) q v ** True) //\\
-        Q v free
+        load_result (erase_qualifiers $ type_of e) v (fun v' => Q v' free)
       ) |-- wp_operand (Ecast Cl2r e) Q.
   Proof.
     intros. rewrite -wp_operand_cast_l2r. iIntros "wp".
@@ -65,7 +65,7 @@ Section with_resolve.
   Proof.
     intros. rewrite -wp_operand_cast_l2r /=. iIntros "wp".
     iApply (wp_glval_wand with "wp"). iIntros (p f) "(%r & H)".
-    iExists (Vraw r). rewrite H.
+    iExists (Vraw r). rewrite H load_result_not_float //.
     iStopProof. f_equiv. f_equiv; intro. f_equiv.
     iIntros "X".
     iDestruct (observe (has_type _ _) with "X" ) as "#?".
