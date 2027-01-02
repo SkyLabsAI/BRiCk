@@ -239,6 +239,10 @@ End with_cpp.
 (**
 NOTE: The fancy updates in `wp_func` and friends are not in the right
 place to support `XX_shift` lemmas. This could be fixed.
+
+[attr.Gcc_misreads_captures]: GCC compiles this lambda to code that does not
+read its captures (SkyLabsAI/BRiCk#861), so its body does not describe the
+program.
 *)
 #[local] Definition wp_func' `{Σ : cpp_logic, σ : genv} (u : bool) (tu : translation_unit)
     (f : Func) (args : list ptr) (Q : ptr -> epred) : mpred :=
@@ -247,9 +251,13 @@ place to support `XX_shift` lemmas. This could be fixed.
   | Some body =>
     match body with
     | Impl body =>
-      let ρ vap := Remp None vap f.(f_return) in
-      letI* ρ, cleanup := bind_vars tu f.(f_arity) f.(f_params) args ρ in
-      |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn tu f.(f_return) $ fun x => |={top}=>?u |> Q x)
+      if attr.gcc_misreads_captures f.(f_attrs) then
+        UNSUPPORTED "wp_func: GCC misreads the captures of this lambda"
+      else (
+        let ρ vap := Remp None vap f.(f_return) in
+        letI* ρ, cleanup := bind_vars tu f.(f_arity) f.(f_params) args ρ in
+        |> wp tu ρ body (Kcleanup tu cleanup $ Kreturn tu f.(f_return) $ fun x => |={top}=>?u |> Q x)
+      )%I
     | Builtin builtin =>
       let ts := List.map snd f.(f_params) in
       wp_builtin_func builtin (Tfunction $ @FunctionType _ f.(f_cc) f.(f_arity) f.(f_return) ts) args Q
@@ -276,6 +284,7 @@ Section wp_func.
     intros. rewrite wp_func.unlock. iIntros "HQ".
     case_match; last by auto.
     case_match; last by iApply wp_builtin_func_frame.
+    case_match; first by auto.
     all: iApply bind_vars_frame; [done|]; iIntros (??) "wp !>"; iRevert "wp".
     all: iApply wp_frame; [done|]; iIntros (?).
     all: iApply Kcleanup_frame; [done|].

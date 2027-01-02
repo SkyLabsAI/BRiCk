@@ -965,6 +965,53 @@ static bool trivialForCallsOnly(const CXXRecordDecl &decl) {
            decl.canPassInRegisters() && !standardPassByTemporary(decl);
 }
 
+/// Whether the class or a subobject has a virtual function, a virtual base, or
+/// a copy or move constructor that is not trivial. This includes the
+/// constructors that are deleted or not eligible, because GCC can look at them.
+static bool anyNonTrivialCopy(const CXXRecordDecl &decl) {
+    if (decl.isDynamicClass())
+        return true;
+    for (auto ctor : decl.ctors())
+        if (ctor->isCopyOrMoveConstructor() && !ctor->isTrivial())
+            return true;
+    auto subobject = [](QualType type) {
+        auto rec = type->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
+        rec = rec ? rec->getDefinition() : nullptr;
+        return rec && anyNonTrivialCopy(*rec);
+    };
+    return llvm::any_of(decl.bases(),
+                        [&](auto &b) { return subobject(b.getType()); }) ||
+           llvm::any_of(decl.fields(),
+                        [&](auto f) { return subobject(f->getType()); });
+}
+
+/// Whether GCC 14 and 15 compile this function to wrong code
+/// (SkyLabsAI/BRiCk#861): it is the call operator of a lambda with captures, its
+/// explicit object parameter is not a reference, and GCC can pass this
+/// parameter by invisible reference. GCC then reads the captures from the
+/// pointer to the object, as if this pointer were the object. This function can
+/// also be true for a correct lambda, for example if the body does not use a
+/// capture.
+///
+/// `s_pass_by_temporary` in the AST does not decide this: it is set if the
+/// standard permits a temporary copy, also if GCC does not make one. An example
+/// is a closure with two captures, where one makes the copy constructor not
+/// trivial, and the other one deletes it. `anyNonTrivialCopy` includes these
+/// classes.
+static bool gccMisreadsCaptures(const CXXMethodDecl &decl) {
+    if (!decl.getParent()->isLambda() ||
+        !decl.isExplicitObjectMemberFunction() ||
+        decl.getParent()->captures().empty() || decl.isDependentContext())
+        return false;
+    auto type = decl.getParamDecl(0)->getType();
+    if (type->isReferenceType())
+        return false;
+    // The class of the object can be derived from the closure type.
+    auto rec = type->getAsCXXRecordDecl();
+    rec = rec ? rec->getDefinition() : nullptr;
+    return !rec || !passByTemporary(*rec) || anyNonTrivialCopy(*rec);
+}
+
 /// The constructor that copies a temporary: a constructor that Clang has
 /// declared, or an implicit constructor that Clang has not declared.
 struct TempCopyCtor {
@@ -1963,7 +2010,13 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    cprint.printAttrs(print, decl) << fmt::nbsp;
+    if (gccMisreadsCaptures(decl)) {
+        guard::ctor _(print, "cons", false);
+        print.output() << "attr.Gcc_misreads_captures" << fmt::nbsp;
+        cprint.printAttrs(print, decl);
+    } else
+        cprint.printAttrs(print, decl);
+    print.output() << fmt::nbsp;
     if (hasTwin(decl)) {
         return print.none();
     } else if (isDefaultedUnionCopyOrMove(decl)) {

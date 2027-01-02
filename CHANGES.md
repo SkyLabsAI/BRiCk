@@ -34,6 +34,16 @@ declares `pm` at `Tmember_pointer "B" Tint`. Before, with Clang 21 and later, it
 `Tmember_pointer "S" Tint`. Before, the class had the qualifier `const`.
 In a template, a class that depends on a template parameter stays as written.
 
+2027.01.01: The logic refuses a lambda that GCC 14 and 15 compile to wrong code
+(#861): it has a capture and an object parameter by value, and the class of the
+object has a copy constructor, a move constructor or a destructor that is not
+trivial. An example is `[s, k](this auto self) { return k; }` for a
+`std::string s`. `cpp2v` adds the new constructor `attr.Gcc_misreads_captures` to
+the `f_attrs` of its call operator. `wp_func` is then `UNSUPPORTED`, and
+`supported.v` reports it. The body stays in the AST, and the machine runs it. Use
+an object parameter that is a reference, such as `this auto const &self`. A
+`match` on `attr.t` needs a new case.
+
 2026.12.31: `cpp2v` prints a C++23 member function with an explicit object
 parameter as an ordinary function whose first parameter is the object. For
 `struct C { int f(this C &self, int x); };`, the type of `C::f` is `int(C&, int)`,

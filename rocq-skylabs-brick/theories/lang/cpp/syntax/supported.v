@@ -385,11 +385,12 @@ Section with_monad.
   (* The types in a name (parameters, template arguments) identify it; they
      are not needed. What a template instance needs comes from its own
      definition. *)
-  (** BRiCk does not interpret any attribute yet ([attr.t] only has [Other]);
-      cpp2v does not print the no-op ones. *)
+  (** BRiCk does not interpret any [attr.Other] yet; cpp2v does not print the
+      no-op ones. *)
   Definition attr (a : attr.t) : M :=
     match a with
     | attr.Other kind _ => FAIL (PrimString.cat "unsupported attribute: " kind)
+    | attr.Gcc_misreads_captures => FAIL "lambda with its object by value: GCC reads the captures at a wrong address (BRiCk#861)"
     end.
 
   Fixpoint name (n : name) : M :=
