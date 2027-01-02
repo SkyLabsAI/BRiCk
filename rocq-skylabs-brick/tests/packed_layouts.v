@@ -13,11 +13,9 @@ union __attribute__((packed)) BadUnion { int i; char c; };
 typedef int LowInt __attribute__((aligned(1)));
 struct BadTypedef { char c; LowInt i; };
 struct Base { int i; };
-typedef Base LowBase __attribute__((aligned(1)));
 #pragma pack(push, 1)
 struct BadPragma { char c; int i; };
 struct BadDerived : Base { char c; };
-struct BadDerivedTypedef : LowBase { char c; };
 #pragma pack(pop)
 #pragma pack(push, 4)
 struct BadReference { char c; int &r; };
@@ -156,9 +154,8 @@ Example overaligned_size {σ : genv} : size_of σ (Trealigned 32 Tint) = Some 4%
 Proof. reflexivity. Qed.
 
 Example reject_base_layout :
-  (fun n => source.(types) !! n) <$>
-    ["BadDerived"; "BadDerivedTypedef"]%cpp_name =
-  replicate 2 (Some (Gunsupported "under-aligned base classes are not supported")).
+  source.(types) !! "BadDerived"%cpp_name =
+  Some (Gunsupported "under-aligned base classes are not supported").
 Proof. vm_compute. reflexivity. Qed.
 
 Example supported_layouts_keep_alignment :

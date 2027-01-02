@@ -27,8 +27,8 @@ Definition mismatches (tu : translation_unit) : list (name * type * N) :=
 
 Abbreviation units := [x64.source; aarch64.source; x32.source; arm.source; mingw.source].
 
-(** The 28 classes with a pointer to a member, and [C]. *)
-Goal map (fun tu => length (one_field_classes tu)) units = repeat 29 5.
+(** The 27 classes with a pointer to a member, and [C]. *)
+Goal map (fun tu => length (one_field_classes tu)) units = repeat 28 5.
 Proof. vm_compute. reflexivity. Qed.
 
 Goal map mismatches units = repeat [] 5.

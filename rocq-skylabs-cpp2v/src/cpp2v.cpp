@@ -22,6 +22,7 @@
 // Declares clang::SyntaxOnlyAction.
 #include "clang/Frontend/FrontendActions.h"
 // Declares llvm::cl::extrahelp.
+#include "AlignedAttrs.hpp"
 #include "Logging.hpp"
 #include "ToCoq.hpp"
 #include "Trace.hpp"
@@ -163,6 +164,7 @@ public:
         if (Compiler.getDiagnostics().getNumErrors() > 0) {
             return nullptr;
         }
+        recordAlignedAttrs(Compiler.getPreprocessor());
         bool should_elaborate = true;
         if (Elaborate) {
             should_elaborate = true;

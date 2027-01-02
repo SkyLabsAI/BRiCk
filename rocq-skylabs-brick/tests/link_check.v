@@ -60,8 +60,7 @@ cpp.prog aligned_use flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
 }}.
 
 cpp.prog underaligned_def flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
-  typedef int int1 __attribute__((aligned(1)));
-  int1 z = 0;
+  int z __attribute__((aligned(1))) = 0;
 }}.
 
 Example underaligned_type :
@@ -372,8 +371,7 @@ Proof. vm_compute. tauto. Qed.
     the weak [f] of the other unit. *)
 cpp.prog unsupported_def flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   struct S { int x; };
-  typedef S US __attribute__((aligned(1)));
-  extern "C" int f(US) { return 0; }
+  extern "C" int f(S s __attribute__((aligned(1)))) { return 0; }
 }}.
 cpp.prog weak_f flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   extern "C" __attribute__((weak)) int f() { return 1; }

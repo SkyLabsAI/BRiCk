@@ -22,10 +22,6 @@ yet, so proofs that reach it are stuck, and `supported.v` reports it as
 unsupported in the body of a function. Functions that match on all
 constructors of `Expr` need a new case.
 
-The alignment of these temporaries is checked as for `Ematerialize_temp`. `cpp2v`
-also accepts some references to over-aligned class types that it printed as
-unsupported before, for example through a default member initializer.
-
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and
@@ -34,6 +30,43 @@ started with `Slabeled "L" (Sseq [Scase (Exact 0); Sdecl [Dvar "x" Tint None]])`
 this block is not in the program, and it ended the scope of `x` too early. The
 rule `wp_switch` and the support report rejected such a `switch`, and now accept
 it.
+
+2026.12.30: `cpp2v` supports only three uses of a typedef with an `aligned`
+attribute, and stops with an error at each other use. With
+`typedef int I1 __attribute__((aligned(1)));`, the supported uses are:
+- A pointer to a typedef that lowers the alignment of a scalar type, for loads and
+  stores: `*(const I1 *)p`.
+- A member of such a type: `struct S { char c; I1 m; I1 a[2]; };`.
+- A typedef that repeats the natural alignment.
+
+GCC and Clang disagree on many other uses, and `cpp2v` takes the alignments, the class
+layouts and the values of constant expressions from Clang. So false specifications had
+proofs. Examples of such uses are `I1 x;`, `const I1 &`, `auto x = *p;` for an `I1 *p`,
+`__typeof__(c ? *p : i)`, a typedef that raises the alignment, and an attribute that
+Clang ignores, as in `using A = int __attribute__((aligned(1)));`. Some uses are
+implicit: with `I1 a[2]` in `s`, `for (int x : s.a)` and `[&]() { return s.a[0]; }` deduce
+the type `I1`. Two declarations of a function or a variable whose types differ in an
+alignment, such as `int *f(); I1 *f();`, are an error too, and so is a template argument
+whose type has such a typedef, such as `&S::m` for a member `I1 m`.
+
+`cpp2v` also stops at an `aligned` attribute on an enumeration, a bit-field or an alias
+template, or inside a declarator (`int *__attribute__((aligned(64))) *p`), at two
+different alignments for one class or typedef, and at `alignof e` if the expression `e`
+names a variable or a member with an alignment attribute, also with `alignas`. In a
+concept or in the signature of a template, `alignof` is an error if the compilers can
+use different types for its operand, and the translation unit has a typedef that changes
+an alignment, also in a header: for example, `concept C = alignof(T) <= 8;` after
+`#include <immintrin.h>`. Variables, parameters and members of typedefs of vector types
+are not errors, because `cpp2v` supports no objects of these types. Precompiled headers
+and imports of modules are errors, because `cpp2v` cannot find the attributes in them
+that Clang ignores.
+
+To correct the code, put the attribute on the variable, the member or the class, copy
+the value (`int x = *p;`), or give the lambda a result type (`[&]() -> int`). A typedef
+that has one alignment and no use is not an error, and neither is the type of a function
+that has no definition and no use in the translation unit, such as
+`__pthread_register_cancel` in `<pthread.h>` with `-fno-exceptions`. Classes, variables
+and members with `alignas` or the attribute stay supported.
 
 2026.12.30: The size of a pointer to a member depends on the type of the member,
 as in Clang for the Itanium C++ ABI: `size_of σ (Tmember_pointer cls ty)` is the
@@ -88,35 +121,13 @@ type.
   `static_cast<F &&>(f)(1)`. The cast has the declaration type `Tref F`, not
   `Trv_ref F`.
 
-2026.12.29: `cpp2v` prints a class or array prvalue of a typedef that lowers the
-alignment, if it initializes an object which the program has and which has the
-natural alignment. For example, with
-`typedef S U __attribute__((aligned(1)));`, these are `S s = U{7};` and
-`return U{7};` in a function that returns an `S`. Before, each such prvalue was
-`Eunsupported`. Temporaries, discarded values, arguments, and the initializers of
-structured bindings, `[[no_unique_address]]` members and base classes stay
-`Eunsupported`. The operand of `sizeof` needs no object, and is printed.
-
-2026.12.29: `cpp2v` refuses a function with a parameter or a result that is a
-reference to a type with less than its natural alignment, such as `const I1 &`
-with `typedef int I1 __attribute__((aligned(1)));`. The function is
-`Dunsupported`. A call to it, a use of its name, and a call where the callee is
-a pointer of such a type are `Eunsupported`. Clang assumes the natural alignment
-of `int` for the reference, and GCC does not, so false specifications had
-proofs. This also refuses calls where the object has the natural alignment.
-Pointers to these typedefs, and other references to them, stay supported. To
-verify such a function, change its parameter to `const int &` or `int`.
-
 2026.12.29: `cpp2v` checks the alignment in a default member initializer, a braced
 initializer, and the initializer of a member of a union or of an anonymous
-struct. For example, with `typedef int I64 __attribute__((aligned(64)));` and an
-`int` variable `k`, the initializers in `I64 *p{&k};` and
-`struct S { I64 &r = k; };` now have the no-op cast that asks for a proof of the
-alignment, as `I64 *p = &k;` had. Before, false specifications had proofs. The
-type of a packed member `I64 *p` now keeps the alignment of the pointee,
-`Trealigned 1 (Tptr (Trealigned 64 Tint))`. If the declarations of a function
-have different alignments in its type, a use of its name other than a direct
-call can now be `Eunsupported`.
+struct. For example, with `typedef int I1 __attribute__((aligned(1)));` and an
+`I1 *` variable `q`, the initializers in `int *p{q};` and `struct S { int *p = q; };`
+now have the no-op cast that asks for a proof of the alignment, as `int *p = q;`
+had. Before, false specifications had proofs. The type of a packed member `I1 *p`
+now keeps the alignment of the pointee, `Trealigned 1 (Tptr (Trealigned 1 Tint))`.
 
 2026.12.29: The traversals in `syntax/mtraverse.v` keep the cv-qualifiers of the
 return type of a function type, and remove only the outer ones of its parameters
@@ -135,25 +146,12 @@ names.
 
 2026.12.29: `cpp2v` prints the initializer of a structured binding declaration
 with automatic storage duration as
-`Eunsupported "under-aligned structured binding declaration"` in three cases where
-a compiler can give the object less alignment than its type. In the first and the
-last case, `wp_decl` gave the object the alignment of its type before.
-
-- The declaration has less alignment than its type, or than the elements of an
-  array. An example is `__attribute__((aligned(1))) auto [x, y] = e;` for a class
-  with an `int` member. An ordinary variable of a class type with such an
-  attribute already had the type `Tunsupported "under-aligned variable"`.
-- The type of the declaration names a typedef that raises the alignment, as in
-  `auto [x, y] = p;` with `typedef S S8 __attribute__((aligned(8))); S8 p;`. GCC
-  ignores this typedef for a class. The rules did not support the bindings of such
-  an object before.
-- The declaration copies an array, and its initializer uses an array type with
-  the same type of elements and a lower alignment, or an array that is declared
-  with an attribute that lowers its alignment. An example is
-  `auto [x, y] = c ? a : b;` with
-  `typedef int I1 __attribute__((aligned(1))); I1 a[2]; int b[2];`. GCC gives this
-  expression the type of its second operand. `cpp2v` refuses such an initializer
-  also where the object has the natural alignment, as in `c ? b : a`.
+`Eunsupported "under-aligned structured binding declaration"` if an attribute gives
+the declaration less alignment than its type. An example is
+`__attribute__((aligned(1))) auto [x, y] = e;` for a class with an `int` member.
+Before, `wp_decl` gave the object the alignment of its type. An ordinary variable of
+a class type with such an attribute already had the type
+`Tunsupported "under-aligned variable"`.
 
 2026.12.29: `cpp2v` prints the GNU operator `a ?: b` as `Eunsupported` where Clang
 and GCC can give it a different type, value category or object. Examples are
@@ -222,22 +220,6 @@ of the pointer. Before, it had the type `long long`.
   forms in the AST, `Tconst (Tarray Tint 2)` and `Tarray (Tconst Tint) 2`, and
   the checker now compares them as the same type. Before, it rejected for
   example `g(B{1, 2})` with `void g(const B &);`.
-
-2026.12.28: `cpp2v` checks the alignment of a temporary that a reference to an
-over-aligned type refers to, for example `f(I64(5))` with
-`typedef int I64 __attribute__((aligned(64)));` and `void f(const I64 &)`. The
-reference gives a proof the alignment 64, but the compilers can give the
-temporary only the natural alignment, so false specifications had proofs. A
-no-op cast now asks for a proof of the alignment:
-`Ecast (Cnoop (Tref (Trealigned 64 Tint))) (Ematerialize_temp e vc)`. BRiCk
-gives a temporary only the natural alignment, so such a proof is stuck, also
-where a compiler uses the higher alignment.
-
-A scalar temporary is now `Eunsupported`, like the other under-aligned
-temporaries, if an explicit cast hides the lower alignment, as in `f((int)g())`
-where `g` returns an `int` typedef `I1` with `aligned(1)`, or if it is bound to a
-reference to such a typedef, as in `h(5)` with `void h(const I1 &)`. A temporary
-array of elements whose alignment a typedef raises is `Eunsupported` too.
 
 2026.12.28: `cpp2v` prints `if !consteval { a } else { b }` as
 `Sif_consteval b a`, which is the AST of `if consteval { b } else { a }`.

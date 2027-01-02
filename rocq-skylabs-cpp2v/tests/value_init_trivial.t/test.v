@@ -57,7 +57,6 @@ Eval vm_compute in first_init "attr_enum()".
 Eval vm_compute in first_init "attr_underlying()".
 Eval vm_compute in first_init "type_of()".
 Eval vm_compute in first_init "const_array()".
-Eval vm_compute in first_init "under_enum()".
 Eval vm_compute in first_init "under()".
 Eval vm_compute in first_init "under_array()".
 Eval vm_compute in first_init "placeholder()".

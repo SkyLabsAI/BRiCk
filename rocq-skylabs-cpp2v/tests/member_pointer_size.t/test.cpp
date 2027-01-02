@@ -11,7 +11,6 @@ struct Virtual : virtual Base {
 };
 using Fn = void();
 typedef __attribute__((noreturn)) void NoReturn();
-typedef int A32 __attribute__((aligned(32)));
 
 // Pointers to data members. Each class has one member, so that its size is the
 // size of the member.
@@ -21,7 +20,6 @@ struct DataArray { int (C::*x)[3]; };
 struct DataPointer { void (*C::*x)(); };
 struct DataNested { int C::*C::*x; };
 struct DataNestedFn { void (C::*C::*x)(); };
-struct DataAligned { A32 C::*x; };
 struct DataIncomplete { int Incomplete::*x; };
 struct DataVirtual { int Virtual::*x; };
 struct DataDecltype { decltype(&C::m) x; };

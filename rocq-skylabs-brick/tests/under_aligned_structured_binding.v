@@ -16,16 +16,6 @@ declaration. With [__attribute__((aligned(1)))], Clang can put the object of
 the object the alignment of the type of its initializer, here 4, so it cannot
 stand for such a declaration.
 
-If the types of the arms of a conditional expression differ only in typedefs, GCC
-gives it the type of its second operand, and Clang a common type. In [l_cond]
-below, the elements of [a] have the typedef [I1], with the alignment 1. The type of
-the initializer is [int[2]] in Clang. GCC allocates the object at the alignment 1.
-GCC also ignores the cast in [l_reinterpret]. In [l_redecl], it uses the typedef that
-only the friend declaration has, and in [l_member], that of the definition of the
-template. Thus cpp2v refuses a copy of an array if the
-initializer uses an array type with a lower alignment anywhere. In [l_raised], GCC
-ignores the typedef that raises the alignment to 8.
-
 cpp2v prints the initializer of such a declaration as [Eunsupported], so that
 no rule runs the declaration. An ordinary variable of a class type with this
 attribute has the type [Tunsupported "under-aligned variable"]. *)
@@ -45,23 +35,7 @@ namespace std {
   template <> struct tuple_size<Tup> { static const unsigned long value = 2; };
   template <unsigned long I> struct tuple_element<I, Tup> { using type = int; };
 }
-typedef int I1 LOW;
-typedef int J1 LOW;
-typedef Pair Pair1 LOW;
-typedef Pair Pair8 __attribute__((aligned(8)));
-typedef int Row8[2] __attribute__((aligned(8)));
-typedef Row8 Rows4[1] __attribute__((aligned(4)));
-int (&row())[2];
-struct Friend { friend I1 (&row())[2]; };
-template <class T> struct Rows { int (&row())[2]; T (&col())[2]; };
-template <class T> I1 (&Rows<T>::row())[2] { return ::row(); }
-template <class T> T (&Rows<T>::col())[2] { return ::row(); }
-template <class T> constexpr bool is_int = false;
-template <> constexpr bool is_int<int> = true;
-template <class T> constexpr int zero = 0;
-extern int low[2] LOW;
 Pair make();
-Pair1 make1();
 
 // Less alignment than the type: unsupported.
 int l_value() { LOW auto [x, y] = Pair{1, 2}; return x; }
@@ -79,31 +53,6 @@ template <int A> int l_template_align() {
 }
 template int l_template_align<1>();
 template int l_template_align<8>(); // supported
-int l_typedef() { auto [x, y] = make1(); return 0; }
-// The type of the elements has the alignment 8.
-int l_array8(Pair8 (&a)[2]) { __attribute__((aligned(4))) auto [x, y] = a; return 0; }
-
-int l_rows(Rows4 &a) { auto [x] = a; return 0; }
-// GCC ignores the typedef in [l_raised], but not in [l_rows8].
-int l_raised(Pair8 &p) { auto [x, y] = p; return 0; }
-int l_rows8(Row8 (&a)[1]) { auto [x] = a; return 0; }
-// A conditional expression with an arm that has a lower alignment.
-// The parameters are pointers: cpp2v refuses a parameter [I1 (&)[2] ].
-int l_cond(bool c, I1 (*a)[2], int (&b)[2]) { auto [x, y] = c ? *a : b; return x; }
-int l_cond_ptr(bool c, I1 (*a)[2], int (*b)[2]) { auto [x, y] = *(c ? a : b); return x; }
-int l_cond_two(bool c, I1 (*a)[2], J1 (*b)[2]) { auto [x, y] = c ? *a : *b; return x; }
-// Clang converts the arm to the common type, [int (*const *)[2]].
-int l_cond_quals(bool c, I1 (**a)[2], int (*const *b)[2]) {
-  auto [x, y] = **(c ? a : b); return x;
-}
-int l_reinterpret(I1 (*a)[2]) { auto [x, y] = *reinterpret_cast<int (*)[2]>(a); return x; }
-int l_redecl() { auto [x, y] = row(); return x; }
-int l_member(Rows<int> &r) { auto [x, y] = r.row(); return x; }
-// The attribute is one of [q] in Clang, and one of the array type in GCC.
-int l_declarator(int (&a)[2]) { int (LOW &q)[2] = a; auto [x, y] = q; return x; }
-// Here, the object has the alignment 4 in GCC too.
-int l_attribute() { auto [x, y] = low; return x; }
-int l_static_cast(I1 (*a)[2]) { auto [x, y] = static_cast<int (&)[2]>(*a); return x; }
 
 // At least the alignment of the type: supported.
 int s_plain() { auto [x, y] = Pair{1, 2}; return x; }
@@ -112,18 +61,7 @@ int s_more() { __attribute__((aligned(64))) auto [x, y] = Pair{1, 2}; return x; 
 int s_array(int (&a)[2]) { auto [x, y] = a; return x; }
 // The declaration allocates no object of type [Pair].
 int s_ref(Pair &p) { LOW auto &[x, y] = p; return x; }
-// The type of the elements has the alignment 1 in BRiCk too, [Trealigned 1 Tint].
-int s_array1(I1 (*a)[2]) { auto [x, y] = *a; return x; }
 int s_cond(bool c, int (&a)[2], int (&b)[2]) { auto [x, y] = c ? a : b; return x; }
-int s_cond1(bool c, I1 (*a)[2], I1 (*b)[2]) { auto [x, y] = c ? *a : *b; return x; }
-// An arm with a higher alignment, 8.
-int s_cond8(bool c, int (&a)[1][2], Row8 (&b)[1]) { auto [x] = c ? a : b; return 0; }
-// The index does not give the array its type.
-int s_index(int (&a)[3][2], I1 *i) { auto [x, y] = a[*i]; return x; }
-int s_member(Rows<int> &r) { auto [x, y] = r.col(); return x; }
-int s_vartemplate(int (&a)[2][2], int (&b)[2]) {
-  auto [x, y] = is_int<int> ? a[zero<int>] : b; return x;
-}
 int s_throw(bool c, int (&a)[2]) { auto [x, y] = c ? a : throw 0; return x; }
 }}.
 
@@ -160,46 +98,27 @@ Definition refused (ty : type) : list Expr :=
 (** Less alignment than the type: the initializer is unsupported. *)
 Goal inits <$> ["l_value()"; "l_call()"; "l_copy(Pair&)"; "l_two()"; "l_array(int(&)[2])";
                 "l_tuple(Tup&)"; "l_if()"; "l_for()"; "l_template<Pair>(Pair)";
-                "l_template_align<1>()"; "l_typedef()";
-                "l_array8(Pair(&)[2])"; "l_rows(int(&)[1][2])"; "l_cond(bool, int(*)[2], int(&)[2])";
-                "l_cond_ptr(bool, int(*)[2], int(*)[2])";
-                "l_cond_two(bool, int(*)[2], int(*)[2])";
-                "l_cond_quals(bool, int(**)[2], int(*const*)[2])";
-                "l_reinterpret(int(*)[2])"; "l_redecl()"; "l_member(Rows<int>&)";
-                "l_declarator(int(&)[2])"; "l_static_cast(int(*)[2])"; "l_attribute()";
-                "l_raised(Pair&)"; "l_rows8(int(&)[1][2])"]%cpp_name
+                "l_template_align<1>()"]%cpp_name
      = refused <$> ["Pair"; "Pair"; "const Pair"; "Pair"; "int[2]";
-                    "Tup"; "Pair"; "Pair"; "Pair"; "Pair"; Trealigned 1 "Pair";
-                    Tarray (Trealigned 8 "Pair") 2;
-                    Trealigned 4 (Tarray (Trealigned 8 "int[2]") 1);
-                    "int[2]"; "int[2]"; "int[2]"; "int[2]"; "int[2]"; "int[2]"; "int[2]";
-                    "int[2]"; "int[2]"; "int[2]"; Trealigned 8 "Pair"; Tarray (Trealigned 8 "int[2]") 1]%cpp_type.
+                    "Tup"; "Pair"; "Pair"; "Pair"; "Pair"]%cpp_type.
 Proof. vm_compute. reflexivity. Qed.
 
 (** At least the alignment of the type: the initializer is printed, with the type of the object. *)
 Goal (fun n => decltype_of_expr <$> inits n)
        <$> ["s_plain()"; "s_same()"; "s_more()"; "s_array(int(&)[2])"; "s_ref(Pair&)";
-            "s_array1(int(*)[2])"; "s_cond(bool, int(&)[2], int(&)[2])";
-            "s_cond1(bool, int(*)[2], int(*)[2])"; "s_throw(bool, int(&)[2])";
-            "l_template_align<8>()";
-            "s_cond8(bool, int(&)[1][2], int(&)[1][2])"; "s_index(int(&)[3][2], int*)";
-            "s_member(Rows<int>&)"; "s_vartemplate(int(&)[2][2], int(&)[2])"]%cpp_name
+            "s_cond(bool, int(&)[2], int(&)[2])"; "s_throw(bool, int(&)[2])";
+            "l_template_align<8>()"]%cpp_name
      = (fun ty => [ty])
-       <$> ["Pair"; "Pair"; "Pair"; "int[2]"; "Pair&"; Tarray (Trealigned 1 "int") 2;
-            "int[2]"; Tarray (Trealigned 1 "int") 2; "int[2]"; "Pair";
-            "int[1][2]"; "int[2]"; "int[2]"; "int[2]"]%cpp_type.
+       <$> ["Pair"; "Pair"; "Pair"; "int[2]"; "Pair&"; "int[2]"; "int[2]"; "Pair"]%cpp_type.
 Proof. vm_compute. reflexivity. Qed.
 
 (** The initializers have no unsupported part. *)
 Definition unsupported (n : name) : option bool := has_unsupportedS <$> body_of n.
 
 Goal unsupported <$> ["s_plain()"; "s_same()"; "s_more()"; "s_array(int(&)[2])";
-                      "s_ref(Pair&)"; "s_array1(int(*)[2])";
-                      "s_cond(bool, int(&)[2], int(&)[2])";
-                      "s_cond1(bool, int(*)[2], int(*)[2])"; "l_template_align<8>()";
-                      "s_cond8(bool, int(&)[1][2], int(&)[1][2])"; "s_index(int(&)[3][2], int*)";
-                      "s_member(Rows<int>&)"; "s_vartemplate(int(&)[2][2], int(&)[2])"]%cpp_name
-     = replicate 13 (Some false).
+                      "s_ref(Pair&)"; "s_cond(bool, int(&)[2], int(&)[2])";
+                      "l_template_align<8>()"]%cpp_name
+     = replicate 7 (Some false).
 Proof. vm_compute. reflexivity. Qed.
 
 (** The check for unsupported parts finds the refused declarations. *)
