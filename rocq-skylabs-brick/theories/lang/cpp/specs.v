@@ -7,3 +7,4 @@ Require Export skylabs.lang.cpp.specs.functions.
 Require Export skylabs.lang.cpp.specs.spec_notations.
 Require Export skylabs.lang.cpp.specs.cpp_specs.
 Require Export skylabs.lang.cpp.specs.elaborate.
+Require Export skylabs.lang.cpp.specs.asm_spec.

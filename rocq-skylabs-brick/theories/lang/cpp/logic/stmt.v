@@ -282,6 +282,7 @@ Module Type STMT_DEFS
     Definition wp_decl (ρ : region) (d : VarDecl) (k : region -> FreeTemps -> epred) : mpred :=
       match d with
       | Dvar x ty init => wp_decl_var ρ x ty init k
+      | Dregister _ _ r _ => UNSUPPORTED ("register variable", r)
       | Ddecompose init x ds =>
         (* NOTE: the **declaration type** of the initializer *)
         let common_type := decltype_of_expr init in
@@ -371,6 +372,7 @@ Module Type STMT_DEFS
                   | iApply default_initialize_frame ] => //;
             iIntros (?) "X Y"; iApply "F"; iApply "X"; done. } }
       { iIntros "F". iApply wp_vla_bounds_frame. iApply "F". }
+      { iIntros "_ H". by iDestruct (UNSUPPORTED_elim with "H") as "[]". }
     Qed.
 
     (* [wp_decls ρ_init ds ρ K] evalutes the declarations in [ds]

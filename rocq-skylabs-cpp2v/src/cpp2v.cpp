@@ -74,6 +74,13 @@ static cl::opt<bool> Elaborate(
              "definition is valid."),
     cl::Optional, cl::cat(Cpp2V));
 
+static cl::opt<bool> AssumeMovableAsm(
+    "assume-movable-asm",
+    cl::desc("Accept assembly blocks that are not volatile. The compiler can "
+             "execute such a block where the program does not, so each of them "
+             "must be safe at each place and for all operands."),
+    cl::Optional, cl::cat(Cpp2V));
+
 static cl::opt<bool> Version("cpp2v-version",
                              cl::desc("print version and exit"), cl::Optional,
                              cl::ValueOptional, cl::cat(Cpp2V));
@@ -174,7 +181,7 @@ public:
             &Compiler, to_opt(VFileOutput), to_opt(Templates), to_opt(NameTest),
             Trace::fromBits(TraceBits.getBits()), Comment, !NoSharing,
             CheckTypes, !NoTemplates, !NoPruning, should_elaborate, !NoAliases,
-            to_opt(Interactive), to_opt(Attributes));
+            to_opt(Interactive), to_opt(Attributes), AssumeMovableAsm);
         return std::unique_ptr<clang::ASTConsumer>(result);
     }
 

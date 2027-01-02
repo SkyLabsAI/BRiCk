@@ -3,6 +3,7 @@
  * This software is distributed under the terms of the BedRock Open-Source
  * License. See the LICENSE-BedRock file in the repository root for details.
  */
+#include "AsmAnalysis.hpp"
 #include "Assert.hpp"
 #include "ClangPrinter.hpp"
 #include "CommentScanner.hpp"
@@ -23,6 +24,7 @@
 #include "clang/Basic/Version.inc"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/FrontendAction.h"
+#include "clang/Serialization/ASTReader.h"
 #include <Formatter.hpp>
 #include <algorithm>
 #include <cerrno>
@@ -35,6 +37,7 @@
 // Declares clang::SyntaxOnlyAction.
 #include "SpecCollector.hpp"
 #include "ToCoq.hpp"
+#include "VlaChecks.hpp"
 #include "clang/Frontend/FrontendActions.h"
 
 using namespace clang;
@@ -106,6 +109,19 @@ static void test(const clang::Decl *decl, CoqPrinter &print,
 void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     if (Context.getDiagnostics().getClient()->getNumErrors() == 0) {
         defineDeferredDefaults();
+        // In C++20, there is always a reader, also if it has read no file.
+        if (auto reader = compiler_->getASTReader();
+            reader && reader->getModuleManager().size() != 0) {
+            // The context does not have all types of these files, which the
+            // checks below need.
+            logging::fatal() << "error: cpp2v does not support precompiled "
+                                "headers and modules\n";
+            logging::die();
+        }
+        checkVlaBounds(Context);
+        if (!assume_movable_asm_)
+            asm_analysis::refuseNonVolatileBlocks(
+                Context, compiler_->getHeaderSearchOpts().ResourceDir);
         toCoqModule(&Context, Context.getTranslationUnitDecl());
     }
 }

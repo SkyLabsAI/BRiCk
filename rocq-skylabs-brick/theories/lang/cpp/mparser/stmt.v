@@ -13,3 +13,7 @@ Require Import skylabs.lang.cpp.syntax.typing.
 
 Definition Dvar (name : localname) (t : Mdecltype) (init : option MExpr) : MVarDecl :=
   Dvar name t (Einitializing_type t <$> init).
+
+Definition Dregister (name : localname) (t : Mdecltype) (register : PrimString.string)
+    (init : option MExpr) : MVarDecl :=
+  Dregister name t register (Einitializing_type t <$> init).

@@ -211,7 +211,8 @@ Proof.
     [> exact "Dvar" |
      exact "Ddecompose" |
      exact "Dinit" |
-     exact "Dvla_bounds" ].
+     exact "Dvla_bounds" |
+     exact "Dregister" ].
 Defined.
 
 Definition focus_tag (x : focus) : PrimString.string.

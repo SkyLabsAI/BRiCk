@@ -1,0 +1,7 @@
+     = [("call(long, long)", "unsupported",
+         ["register variable: GCC can change its value";
+          "register variable: GCC can change its value"]);
+        ("ordinary(long)", "supported", [])]
+     : list (string * string * list string)
+     = [("eq(unsigned long)", "unsupported", ["global register variable"])]
+     : list (string * string * list string)

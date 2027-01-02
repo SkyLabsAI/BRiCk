@@ -34,6 +34,46 @@ declares `pm` at `Tmember_pointer "B" Tint`. Before, with Clang 21 and later, it
 `Tmember_pointer "S" Tint`. Before, the class had the qualifier `const`.
 In a template, a class that depends on a template parameter stays as written.
 
+2026.12.31: Add rules for assembly blocks (`logic/asm.v`). No axiom describes a
+block: a proof needs an assumed specification of it.
+- `wp_asm_volatile` is for `asm volatile`, and for `asm` without output operands,
+  which is also volatile. It leaves the abstract predicate `wp_asm`, which an
+  `asm_spec` proves (`specs/asm_spec.v`).
+- `wp_asm_nonvolatile` is for the other blocks. The compiler can remove, merge and
+  move them. Thus the specification (`asm_fun_spec`) says that the block is a
+  function of its operands, without a precondition on their values.
+- `cpp2v` refuses a program with a block that is not volatile, except with the new
+  option `--assume-movable-asm`, or the attribute `#[assume_movable_asm]` for a C++
+  program in a Rocq file. GCC can execute such a block where the program does not. Who
+  uses the option must know that each of these blocks is safe at each place and for all
+  operands. Before, a proof that did not reach the block accepted the function.
+
+Both rules for blocks refuse operands with a side effect (`asm_operands_pure` in
+`syntax/asm.v`). An output that can be in a register must be a scalar variable, or
+the block must have no other output and no clobber `"memory"`
+(`asm_outputs_stable`).
+
+2026.12.31: Local register variables, for example `register long x asm("r10") = a;`,
+are now `Dregister` and not `Dvar`, and have no rule. GCC keeps the variable in the
+register, and a function call or a library call can change it.
+Clang does not do this. Global register variables are `Eunsupported`. Before, both had
+the rules of ordinary variables, and false specifications had proofs.
+
+2026.12.31: Print more of what the meaning of an assembly block depends on.
+Before, blocks with a different meaning had the same `Sasm`. `cpp2v` now adds to
+the constraint of an operand its symbolic name and the register of a register
+variable: `[a] "r"(x)` gives `"[a] r"`, and `"r"(x)` gives `"{r10} r"` if `x` is
+declared as `register long x asm("r10")`. For basic `asm`, it escapes the
+characters `%{|}` in the code. An output that is the name `x` of a structured
+binding is now `*&x`. A block with a string that depends on a template parameter
+is now `Sunsupported`. Before, `cpp2v` crashed.
+
+2026.12.31: `cpp2v` refuses a program if GCC and Clang can evaluate the bound of a
+variable-length array differently, for example in `sizeof(sizeof(int[n++]))`. Each
+bound must be in the type of a variable or parameter, or in a `typedef`, or must be the
+name of a local variable. Before, false specifications had proofs. `cpp2v` also refuses
+modules and the option `-include-pch`, because it does not see all types in such files.
+
 2026.12.30: `cpp2v` prints a `case` or `default` label that comes after another label
 or an attribute as an item of the body of the `switch`. For example, the body of
 `switch (e) { L: case 0: int x; x = 2; }` starts with `Scase (Exact 0)` and

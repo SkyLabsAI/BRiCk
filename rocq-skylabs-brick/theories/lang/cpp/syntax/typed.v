@@ -1587,7 +1587,7 @@ Module decltype.
       Definition check_decl (d : VarDecl) : M bindings :=
         trace d
         match d with
-        | Dvar lname ty oinit =>
+        | Dvar lname ty oinit | Dregister lname ty _ oinit =>
             let* _ :=
               match oinit with
               | None => mret tt

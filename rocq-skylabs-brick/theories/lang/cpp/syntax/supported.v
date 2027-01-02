@@ -10,6 +10,7 @@ Require Import skylabs.prelude.base.
 Require Import skylabs.lang.cpp.syntax.core.
 Require Import skylabs.lang.cpp.syntax.stmt.
 Require Import skylabs.lang.cpp.syntax.goto.
+Require Import skylabs.lang.cpp.syntax.asm.
 Require Import skylabs.lang.cpp.syntax.types.
 Require Import skylabs.lang.cpp.syntax.typing.
 Require Import skylabs.lang.cpp.syntax.translation_unit.
@@ -303,6 +304,14 @@ Section with_monad.
       if drop_qualifiers (type_of e) is Tnamed n then REF n else OK
     else OK.
 
+  Definition is_class_prvalue (e : Expr) : bool :=
+    if valcat_of e is Prvalue then
+      if drop_qualifiers (type_of e) is Tnamed _ then true else false
+    else false.
+
+  Definition is_nonscalar_glvalue (e : Expr) : bool :=
+    if valcat_of e is Prvalue then false else negb (is_value_type (type_of e)).
+
   Definition receiver (ct : dispatch_type) (obj : Expr) : M :=
     (* A virtual call on an object expression that is an implicit conversion
        to a virtual base is supported only if that conversion is the last
@@ -579,8 +588,27 @@ Section with_monad.
     | Sreturn oe => opt expr oe
     | Sreturn_nrvo _ e => expr e
     | Sexpr e => expr e
-    | Sasm _ _ lpe1 lpe2 _ =>
-        FAIL "inline assembly" <+> lst (expr ∘ snd) lpe1 <+> lst (expr ∘ snd) lpe2
+    | Sasm _ volatile ins outs clobbers =>
+        (if asm_volatile volatile outs then
+           PARTIAL "inline assembly: needs an assumed specification of the block"
+         else if existsb (is_nonscalar_glvalue ∘ snd) (outs ++ ins) then
+           FAIL "inline assembly that is not volatile: operand in memory that is not a scalar"
+         else
+           PARTIAL "inline assembly that is not volatile: needs an assumed specification that the block is a function of its operands")
+        <+> (if existsb (is_bf_glvalue ∘ snd) outs
+             then FAIL "inline assembly: bit-field output" else OK)
+        <+> (if existsb (fun op => if valcat_of op.2 is Prvalue then true else false) outs
+             then FAIL "inline assembly: output that is a cast" else OK)
+        <+> (if existsb (is_class_prvalue ∘ snd) ins
+             then FAIL "inline assembly: input that is a prvalue of class type" else OK)
+        <+> (if existsb (fun op => asm_memory_only op.1 &&
+                           if valcat_of op.2 is Prvalue then true else false) ins
+             then FAIL "inline assembly: input in memory that is a cast" else OK)
+        <+> (if asm_operands_pure outs ins then OK
+             else FAIL "inline assembly: operand that can have a side effect")
+        <+> (if asm_outputs_stable outs clobbers then OK
+             else FAIL "inline assembly: register output that is not a scalar variable, with other outputs or the clobber memory")
+        <+> lst (expr ∘ snd) ins <+> lst (expr ∘ snd) outs
     | Sattr _ s => stmt s
     | Slabeled _ s => stmt s
     | Sgoto _ => OK
@@ -595,6 +623,8 @@ Section with_monad.
     | Dvar _ t oe =>
         (if q_volatile (decompose_type t).1 then FAIL "volatile object" else OK)
         <+> dtor_of t <+> type t <+> opt expr oe
+    | Dregister _ t _ oe =>
+        FAIL "register variable: GCC can change its value" <+> type t <+> opt expr oe
     | Ddecompose e _ bds => expr e <+> lst binding_decl bds
     | Dinit _ n t oe => FAIL "static local variable" <+> name n <+> type t <+> opt expr oe
     | Dvla_bounds es => lst expr es

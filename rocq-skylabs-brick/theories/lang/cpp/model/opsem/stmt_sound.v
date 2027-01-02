@@ -258,7 +258,7 @@ Section with_cpp.
     WPm (Fdecl tu' ρ d, K) Φ.
   Proof.
     iIntros (Hsub) "#M H HK".
-    destruct d as [x qty init| | |]; try by iApply mwp_loop.
+    destruct d as [x qty init| | | |]; try by iApply mwp_loop.
     rewrite /=.
     destruct (scalar_type qty) as [[ty c]|] eqn:Hst; last first.
     { (* A local array of scalars. *)
