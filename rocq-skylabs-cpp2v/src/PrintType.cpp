@@ -64,8 +64,6 @@ static bool mentionsRealigned(const ASTContext &ctxt, QualType t);
 static QualType printedSugarStep(const Type *ty);
 static std::optional<std::pair<const TypedefType *, uint64_t>>
 alignedTypedefHead(const ASTContext &ctxt, QualType t);
-static bool realignsUnderlying(const ASTContext &ctxt, const Type *head,
-                               uint64_t align);
 
 class PrintType
     : public TypeVisitor<PrintType, void, CoqPrinter &, ClangPrinter &> {
@@ -114,13 +112,7 @@ public:
     /// is `aligned`, which cpp2v accounts for itself (see `skipAttr`).
     void VisitAttributedType(const AttributedType *type, CoqPrinter &print,
                              ClangPrinter &cprint) {
-        printAttributedType(type, {}, print, cprint);
-    }
-
-    void printAttributedType(const AttributedType *type, Qualifiers quals,
-                             CoqPrinter &print, ClangPrinter &cprint) {
-        auto under =
-            cprint.getContext().getQualifiedType(type->getModifiedType(), quals);
+        auto under = type->getModifiedType();
         if (type->getAttrKind() == attr::Aligned ||
             ClangPrinter::isNoOpAttr(type->getAttrKind())) {
             cprint.printQualType(print, under, loc::of(type));
@@ -357,47 +349,35 @@ public:
         print.end_ctor();
     }
 
-    /// Emit [Trealigned] when the attribute changes the alignment of the
-    /// printed underlying type or that type is incomplete. An explicit
-    /// alignment overrides earlier typedefs at the head of an alias chain.
-    /// Keep its qualifiers outside and its nested types as written.
+    /// Print an aligned typedef: [Trealigned] of the underlying type, with its
+    /// qualifiers outside.
     void printAlignedTypedef(const TypedefType *type, QualType under,
                              uint64_t align, CoqPrinter &print,
                              ClangPrinter &cprint) {
         auto &ctxt = cprint.getContext();
-        // Clang propagates an array's qualifiers to its element type. Keep
-        // them there even when the qualifiers were written on an alias.
-        auto array = ctxt.getAsArrayType(under);
-        const Type *head = array ? array : under->getUnqualifiedDesugaredType();
-        auto canon = under.getCanonicalType();
+        // The qualifiers of an array are those of its elements.
+        const auto *array = ctxt.getAsArrayType(under);
+        const auto canon = under.getCanonicalType();
         const bool is_const = !array && canon.isConstQualified();
         const bool is_volatile = !array && canon.isVolatileQualified();
         if (is_const || is_volatile)
             print.ctor(is_const ? (is_volatile ? "Qconst_volatile" : "Qconst")
                                 : "Qvolatile",
                        false);
-        const bool realigned = realignsUnderlying(ctxt, head, align);
-        if (realigned)
-            print.ctor("Trealigned", false)
-                << ctxt.toCharUnitsFromBits(align).getQuantity() << fmt::nbsp;
-        cprint.printType(print, head, loc::of(type));
-        if (realigned)
-            print.end_ctor();
+        print.ctor("Trealigned", false)
+            << ctxt.toCharUnitsFromBits(align).getQuantity() << fmt::nbsp;
+        cprint.printType(print,
+                         array ? array : under->getUnqualifiedDesugaredType(),
+                         loc::of(type));
+        print.end_ctor();
         if (is_const || is_volatile)
             print.end_ctor();
     }
 
     void VisitTypedefType(const TypedefType *type, CoqPrinter &print,
                           ClangPrinter &cprint) {
-        printTypedefType(type, {}, print, cprint);
-    }
-
-    void printTypedefType(const TypedefType *type, Qualifiers quals,
-                          CoqPrinter &print, ClangPrinter &cprint) {
-        auto &ctxt = cprint.getContext();
         const auto *decl = type->getDecl();
-        auto under = ctxt.getQualifiedType(
-            decl->getCanonicalDecl()->getUnderlyingType(), quals);
+        auto under = decl->getCanonicalDecl()->getUnderlyingType();
         auto align =
             cprint.eraseAlignment
                 ? std::nullopt
@@ -708,24 +688,6 @@ fmt::Formatter &ClangPrinter::printQualType(CoqPrinter &print,
             unsupported(print, *this, loc, "__unaligned qualifier");
             return print.output();
         }
-        // Pass qualification on an aligned array alias through its sugar so
-        // that printAlignedTypedef can apply it to the elements.
-        if (!eraseAlignment && qt.hasLocalQualifiers() && p->isArrayType() &&
-            alignedTypedefHead(getContext(), qt)) {
-            auto quals = qt.getLocalQualifiers();
-            if (auto td = dyn_cast<TypedefType>(p)) {
-                PrintType::printer.printTypedefType(td, quals, print, *this);
-                return print.output();
-            }
-            if (auto at = dyn_cast<AttributedType>(p)) {
-                PrintType::printer.printAttributedType(at, quals, print, *this);
-                return print.output();
-            }
-            auto under = printedSugarStep(p);
-            if (!under.isNull())
-                return printQualType(
-                    print, getContext().getQualifiedType(under, quals), loc);
-        }
         if (qt.isLocalConstQualified()) {
             if (qt.isVolatileQualified()) {
                 print.ctor("Qconst_volatile", false);
@@ -751,17 +713,15 @@ fmt::Formatter &ClangPrinter::printQualType(CoqPrinter &print,
 std::optional<uint64_t> typedefAlign(const ASTContext &ctxt,
                                      const TypedefType *type) {
     auto decl = type->getDecl();
-    if (!decl || !decl->hasAttr<AlignedAttr>() || type->isDependentType())
-        return std::nullopt;
-    auto under = decl->getCanonicalDecl()->getUnderlyingType();
-    if (under.isNull() || !under->isObjectType())
+    if (!decl || !decl->hasAttr<AlignedAttr>() || !type->isObjectType() ||
+        type->isDependentType())
         return std::nullopt;
     for (const auto *attr : decl->specific_attrs<AlignedAttr>())
         if (attr->isAlignmentDependent())
             return std::nullopt;
-    // The attribute, not [getTypeAlign]: a typedef can specify an alignment
-    // before its underlying type is complete.
-    if (auto align = decl->getMaxAlignment())
+    const uint64_t align = decl->getMaxAlignment();
+    if (type->isIncompleteType() ||
+        align != ctxt.getTypeAlign(type->getCanonicalTypeInternal()))
         return align;
     return std::nullopt;
 }
@@ -873,19 +833,8 @@ static const Type *alignedTypedefUnderlying(const TypedefType *tt) {
         ->getUnqualifiedDesugaredType();
 }
 
-// Whether an aligned typedef with alignment [align], whose underlying type
-// prints as [head], prints with [Trealigned]: BRiCk has no alignment for an
-// incomplete type, so that the typedef's is always printed.
-static bool realignsUnderlying(const ASTContext &ctxt, const Type *head,
-                               uint64_t align) {
-    return head->isIncompleteType() ||
-           align != printedTypeAlign(ctxt, QualType(head, 0));
-}
-
 bool realignedTypedefHead(const ASTContext &ctxt, const QualType &qt) {
-    auto head = alignedTypedefHead(ctxt, qt);
-    return head && realignsUnderlying(
-                       ctxt, alignedTypedefUnderlying(head->first), head->second);
+    return alignedTypedefHead(ctxt, qt).has_value();
 }
 
 // The alignments that cpp2v prints below the head of [t] (with [head]) or
@@ -898,11 +847,7 @@ static void realignSignature(const ASTContext &ctxt, QualType t, bool head,
         return;
     if (!head) {
         auto h = alignedTypedefHead(ctxt, t);
-        sig.push_back(h && realignsUnderlying(
-                               ctxt, alignedTypedefUnderlying(h->first),
-                               h->second)
-                          ? h->second
-                          : 0);
+        sig.push_back(h ? h->second : 0);
     }
     if (auto rt = t->getAs<ReferenceType>())
         return realignSignature(ctxt, rt->getPointeeType(), false, sig);
@@ -973,9 +918,7 @@ fmt::Formatter &ClangPrinter::printValueQualType(CoqPrinter &print,
     return print.output();
 }
 
-// [printedTypeAlign] with [printed], and [modelTypeAlign] without.
-static uint64_t typeAlign(const ASTContext &ctxt, const QualType &qt,
-                          bool printed) {
+uint64_t modelTypeAlign(const ASTContext &ctxt, const QualType &qt) {
     // A typedef with an alignment attribute, as printed (see [typedefAlign]),
     // in the element type.
     for (QualType t = qt; !t.isNull();) {
@@ -984,9 +927,7 @@ static uint64_t typeAlign(const ASTContext &ctxt, const QualType &qt,
             continue;
         }
         if (auto tt = dyn_cast<TypedefType>(t.getTypePtr())) {
-            auto under = tt->getDecl()->getCanonicalDecl()->getUnderlyingType();
-            if (auto align = typedefAlign(ctxt, tt);
-                align && (printed || under.getCanonicalType()->isScalarType()))
+            if (auto align = typedefAlign(ctxt, tt))
                 return *align;
             t = tt->getDecl()->getCanonicalDecl()->getUnderlyingType();
             continue;
@@ -1013,81 +954,6 @@ static uint64_t typeAlign(const ASTContext &ctxt, const QualType &qt,
     if ((ty->isBuiltinType() && ty->isIntegerType()) || ty->isPointerType())
         return ctxt.getTypeSize(ty);
     return ctxt.getTypeAlign(ty);
-}
-
-uint64_t modelTypeAlign(const ASTContext &ctxt, const QualType &qt) {
-    return typeAlign(ctxt, qt, false);
-}
-
-uint64_t printedTypeAlign(const ASTContext &ctxt, const QualType &qt) {
-    return typeAlign(ctxt, qt, true);
-}
-
-// Whether [pred] holds for the type [t], as Clang sees it or as cpp2v prints
-// it, without the typedefs and the other sugar at its head. For a typedef with
-// several declarations, cpp2v prints the underlying type of the first one, and
-// Clang can use another one.
-static bool seenOrPrinted(QualType t, llvm::function_ref<bool(QualType)> pred) {
-    if (pred(t))
-        return true;
-    for (;;) {
-        auto tt = dyn_cast<TypedefType>(t.getTypePtr());
-        auto next = tt ? tt->getDecl()->getCanonicalDecl()->getUnderlyingType()
-                       : printedSugarStep(t.getTypePtr());
-        if (next.isNull())
-            return pred(t);
-        t = next;
-    }
-}
-
-// Whether [t] is a reference to a type that BRiCk or Clang aligns less than
-// Clang aligns its canonical type.
-static bool underAlignedReference(const ASTContext &ctxt, QualType t) {
-    return seenOrPrinted(t, [&](QualType t) {
-        auto rt = t->getAs<ReferenceType>();
-        if (!rt)
-            return false;
-        const auto obj = rt->getPointeeType();
-        if (obj->isDependentType() || obj->isUndeducedType() ||
-            obj->isPlaceholderType() || !obj->isObjectType())
-            return false;
-        const auto elem = ctxt.getBaseElementType(obj);
-        // The natural alignment of an incomplete type is not known here.
-        if (elem->isIncompleteType())
-            return realignedDiffer(ctxt, obj, obj.getCanonicalType(), false);
-        return std::min<uint64_t>(printedTypeAlign(ctxt, obj),
-                                  ctxt.getTypeAlign(obj)) <
-               ctxt.getTypeAlign(elem.getCanonicalType());
-    });
-}
-
-bool hasUnderAlignedReference(const ASTContext &ctxt, QualType t) {
-    if (t.isNull())
-        return false;
-    return seenOrPrinted(t, [&](QualType t) {
-        if (auto pt = t->getAs<PointerType>())
-            return hasUnderAlignedReference(ctxt, pt->getPointeeType());
-        if (auto mp = t->getAs<MemberPointerType>())
-            return hasUnderAlignedReference(ctxt, mp->getPointeeType());
-        auto ft = t->getAs<FunctionType>();
-        if (!ft)
-            return false;
-        if (underAlignedReference(ctxt, ft->getReturnType()))
-            return true;
-        auto proto = dyn_cast<FunctionProtoType>(ft);
-        return proto && llvm::any_of(proto->param_types(), [&](QualType p) {
-                   return underAlignedReference(ctxt, p);
-               });
-    });
-}
-
-bool hasUnderAlignedReference(const ASTContext &ctxt, const FunctionDecl &fd) {
-    return llvm::any_of(fd.redecls(), [&](const FunctionDecl *decl) {
-        return hasUnderAlignedReference(ctxt, decl->getType()) ||
-               llvm::any_of(decl->parameters(), [&](const ParmVarDecl *p) {
-                   return underAlignedReference(ctxt, p->getType());
-               });
-    });
 }
 
 fmt::Formatter &ClangPrinter::printVarType(CoqPrinter &print,
@@ -1142,165 +1008,22 @@ fmt::Formatter &ClangPrinter::printVarType(CoqPrinter &print,
     return printQualType(print, ty, loc::of(decl));
 }
 
-// Whether [d] has an <<aligned>> attribute with an alignment lower than [align],
-// or one that depends on a template parameter.
-static bool hasLowerAttr(const Decl *d, uint64_t align) {
-    auto attrs = d->specific_attrs<AlignedAttr>();
-    if (attrs.empty())
-        return false;
-    return llvm::any_of(attrs,
-                        [](auto *attr) {
-                            return attr->isAlignmentDependent();
-                        }) ||
-           d->getMaxAlignment() < align;
-}
-
-// Whether a typedef at the head of [t] satisfies [hasLowerAttr].
-static bool hasLowerTypedefHead(const ASTContext &ctxt, QualType t,
-                                uint64_t align) {
-    while (true) {
-        if (auto *tt = dyn_cast<TypedefType>(t.getTypePtr());
-            tt && hasLowerAttr(tt->getDecl(), align))
-            return true;
-        auto next = t.getSingleStepDesugaredType(ctxt);
-        if (next == t)
-            return false;
-        t = next;
-    }
-}
-
-// Whether [t] names an array with elements of the type [elem] and an alignment
-// lower than [align]: [t] is such an array, or gives access to one (through
-// pointers, references, arrays, or the return type of a function). An array type
-// that depends on a template parameter can have elements of each type.
-static bool namesLowerArray(const ASTContext &ctxt, QualType t, QualType elem,
-                            uint64_t align) {
-    while (!t.isNull()) {
-        if (auto *array = ctxt.getAsArrayType(t)) {
-            if (t->isDependentType()
-                    ? hasLowerTypedefHead(ctxt, t, align) ||
-                          hasLowerTypedefHead(ctxt, array->getElementType(),
-                                              align)
-                    : ctxt.hasSameUnqualifiedType(
-                          ctxt.getBaseElementType(array), elem) &&
-                          ctxt.getTypeAlign(t) < align)
-                return true;
-            t = array->getElementType();
-        } else if (auto *ft = t->getAs<FunctionType>()) {
-            t = ft->getReturnType();
-        } else {
-            // Null for a type without a pointee.
-            t = t->getPointeeType();
-        }
-    }
-    return false;
-}
-
-// The declaration of the template that [d] is an instance of, or null.
-static const ValueDecl *templatePattern(const ValueDecl *d) {
-    const ValueDecl *pattern = nullptr;
-    if (auto *fd = dyn_cast<FunctionDecl>(d))
-        pattern = fd->getTemplateInstantiationPattern(/*ForDefinition=*/false);
-    else if (auto *vd = dyn_cast<VarDecl>(d))
-        pattern = vd->getTemplateInstantiationPattern();
-    // The pattern of the variable of a variable template is that variable itself.
-    if (pattern && pattern->getCanonicalDecl() == d->getCanonicalDecl())
-        return nullptr;
-    return pattern;
-}
-
-// Whether an expression in [s], or a declaration of a name that it uses, has a
-// type that satisfies [namesLowerArray].
-static bool usesLowerArray(const ASTContext &ctxt, const Stmt *s, QualType elem,
-                           uint64_t align) {
-    if (!s)
-        return false;
-    // The array that the loop copies is under an [OpaqueValueExpr], which has no
-    // children.
-    if (auto *loop = dyn_cast<ArrayInitLoopExpr>(s))
-        return usesLowerArray(ctxt, loop->getCommonExpr()->getSourceExpr(),
-                              elem, align);
-    if (auto *e = dyn_cast<Expr>(s);
-        e && namesLowerArray(ctxt, e->getType(), elem, align))
-        return true;
-    const ValueDecl *used = nullptr;
-    if (auto *ref = dyn_cast<DeclRefExpr>(s))
-        used = ref->getDecl();
-    else if (auto *member = dyn_cast<MemberExpr>(s))
-        used = member->getMemberDecl();
-    // The declarations of the entity, and those of its template: the type of an
-    // instance is that of one of them.
-    for (; used; used = templatePattern(used))
-        for (const auto *d : used->redecls()) {
-            const auto *vd = dyn_cast<ValueDecl>(d);
-            if (!vd)
-                continue;
-            if (namesLowerArray(ctxt, vd->getType(), elem, align))
-                return true;
-            // An attribute in the declarator, as in
-            // <<int (__attribute__((aligned(1))) *q)[1];>>, is an attribute of
-            // [q] in Clang, and of the array type in GCC.
-            if (hasLowerAttr(vd, align) &&
-                namesLowerArray(ctxt, vd->getType(), elem, UINT64_MAX))
-                return true;
-        }
-    return llvm::any_of(s->children(), [&](const Stmt *child) {
-        return usesLowerArray(ctxt, child, elem, align);
-    });
-}
-
 bool ClangPrinter::underAlignedBinding(const DecompositionDecl &decl) {
     const auto &ctxt = getContext();
     const auto ty = decl.getType();
-    const auto *init = decl.getInit();
-    // As in [printVarType]. A reference does not allocate an object here.
-    if (ty->isDependentType() || ty->isReferenceType() || !init)
-        return false;
-    // In a template, the alignment can depend on a parameter. cpp2v also prints
-    // the instances, where it does not.
-    if (llvm::any_of(decl.specific_attrs<AlignedAttr>(), [](auto *attr) {
+    // As in [printVarType]. A reference does not allocate an object here. In a
+    // template, the alignment can depend on a parameter. cpp2v also prints the
+    // instances, where it does not.
+    if (ty->isDependentType() || ty->isReferenceType() || !decl.getInit() ||
+        llvm::any_of(decl.specific_attrs<AlignedAttr>(), [](auto *attr) {
             return attr->isAlignmentDependent();
         }))
         return false;
-    // The highest alignment that the AST gives the object. [Ddecompose] has no
-    // type: its rule uses that of the initializer, which can name another typedef
-    // than the type of [decl]. The first element of an array has the address of the array.
-    // A typedef can raise the alignment of the elements, below a typedef of the
-    // array that lowers it.
-    uint64_t model = 0;
-    for (auto t : {ty, init->getType()}) {
-        while (!t->isDependentType() && !t->isIncompleteType()) {
-            model = std::max({model, modelTypeAlign(ctxt, t),
-                              printedTypeAlign(ctxt, t)});
-            const auto *array = ctxt.getAsArrayType(t);
-            if (!array)
-                break;
-            t = array->getElementType();
-        }
-    }
     // The alignment as for [__alignof__]: without it, [getDeclAlign] raises the
     // alignment of an array of 16 bytes or more, which GCC does not always do. A
     // structured binding declaration cannot be redeclared.
-    if (ctxt.toBits(ctxt.getDeclAlign(&decl, /*ForAlignof=*/true)) < model)
-        return true;
-    // GCC can ignore a typedef that raises the alignment: it deduces a class type
-    // without the alignment of a typedef. This is a precaution: the rules do not
-    // use the bindings of such an object.
-    if (ctxt.getTypeAlign(ty.getCanonicalType()) < model)
-        return true;
-    // For an array, GCC can deduce a type with a typedef that is not in the type
-    // of the initializer in Clang. For example, GCC gives a conditional
-    // expression the type of its second operand, and Clang a common type, without
-    // a typedef that only one arm has. With
-    // <<typedef int I1 __attribute__((aligned(1)));>> and
-    // <<I1 a[3]; int b[3];>>, GCC allocates the object of
-    // <<auto [x, y, z] = c ? a : b;>> at the alignment 1. GCC also ignores a
-    // <<reinterpret_cast>> between two such types, and uses a typedef that is
-    // only in another declaration of a function or of its template. Thus, refuse an initializer that
-    // uses an array type of this kind anywhere.
-    const auto *array = ctxt.getAsArrayType(ty);
-    return array &&
-           usesLowerArray(ctxt, init, ctxt.getBaseElementType(array), model);
+    return ctxt.toBits(ctxt.getDeclAlign(&decl, /*ForAlignof=*/true)) <
+           modelTypeAlign(ctxt, ty);
 }
 
 fmt::Formatter &ClangPrinter::printRealignedQualType(CoqPrinter &print,

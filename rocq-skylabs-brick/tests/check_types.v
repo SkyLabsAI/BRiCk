@@ -28,7 +28,7 @@ struct S { int a; S(int); S(const S &); ~S(); };
 struct Agg { int a; int b; };
 typedef const Agg CAgg;
 enum E { e0, e1 };
-typedef int X __attribute__((aligned(16)));
+typedef int X __attribute__((aligned(1)));
 void v();
 int g(int);
 const int const_int();
@@ -61,7 +61,7 @@ decltype(nullptr) null_pointer() { return ({ nullptr; }); }
 int reference() { return ({ ref(); }); }
 int *array() { return ({ arr; }); }
 int (*function())(int) { return ({ g; }); }
-int aligned() { return ({ X x = 3; x; }); }
+int aligned(X *p) { return ({ X *x = p; *x; }); }
 
 /* A class type. */
 S class_copy() { return ({ S s(1); s; }); }
@@ -172,7 +172,6 @@ cpp.prog const_arrays flags "-std=c++20 -Wno-everything" prog cpp:{{
 typedef int B[2];
 typedef const int CB[2];
 typedef int B3[3][2];
-typedef int A16[3] __attribute__((aligned(16)));
 struct S { int a; S(); S(const S &); ~S(); };
 typedef S SB[2];
 
@@ -183,7 +182,6 @@ void bycv(const volatile B &);
 void byptr(const B *);
 void byptrptr(const B *const *);
 void byref3(const B3 &);
-void byref16(const A16 &);
 void byrefS(const SB &);
 void byvariadic(const B &, ...);
 template <typename T> void byT(const T &);
@@ -202,7 +200,6 @@ void lvalue() { byref(b); byref(cb); byref_c(b); byref_c(cb); bycv(b); bycv(cb);
 void local() { B x; const B y = {1, 2}; CB z = {1, 2}; byref(x); byref(y); byref(z); }
 void pointer() { byptr(&b); byptr(&cb); const B *p = &b; byptrptr(&p); byref(*p); }
 void two_dimensions() { byref3(b3); byref3(cb3); byref(b3[0]); byref(cb3[1]); byptr(b3); byptr(cb3); }
-void alignment() { A16 x; const A16 y = {1}; byref16(x); byref16(y); }
 void class_elements() { SB s; byrefS(s); byrefS(csb); byrefS(SB{}); }
 void variadic() { byvariadic(b, 1); byvariadic(cb); }
 void templates() { byT(b); byT(cb); byN(b); byN(cb); }
@@ -410,7 +407,6 @@ End reject.
 cpp.prog declarations flags "-std=c++20 -Wno-everything" prog cpp:{{
 struct S { int a; S(int); S(const S &); ~S(); };
 typedef char C4[4];
-typedef char A4[4] __attribute__((aligned(16)));
 
 /* A declarator can use the variables before it. */
 int declarators(int n) {
@@ -428,7 +424,7 @@ void strings() {
   const char c0[] = "abc"; volatile char c1[] = "abc"; static char c2[] = "abc"; static const char c3[10] = "abc";
   unsigned char u0[] = "abc"; signed char u1[] = "abc"; unsigned char u2[] = u8"abc"; char8_t u3[] = u8"abc";
   wchar_t w0[] = L"abc"; char16_t w1[] = u"abc"; char32_t w2[] = U"abc";
-  C4 t0 = "abc"; const C4 t1 = "a"; A4 t2 = "abc";
+  C4 t0 = "abc"; const C4 t1 = "a";
   const char (&r)[4] = "abc"; const char *p = "abc";
 }
 }}.
@@ -464,7 +460,7 @@ cpp.prog gnu_conditional flags "-std=c++20 -Wno-everything" prog cpp:{{
 struct S { int a; S(int); S(const S &); ~S(); explicit operator bool() const; };
 enum E { e0, e1 };
 struct Bits { int b : 3; int c : 3; };
-typedef int X __attribute__((aligned(16)));
+typedef int X __attribute__((aligned(1)));
 int g(int);
 const int const_int();
 const S const_class();
@@ -475,14 +471,14 @@ extern int i, j;
 extern const int ci;
 extern volatile int vol;
 extern int arr[3];
-extern X al;
+extern X *al;
 
 int rvalues() { return (i ?: 3) + (g(1) ?: j) + (const_int() ?: 3) + (i ?: const_int()) + (xvalue() ?: i); }
 /* The result is an lvalue or an xvalue. */
 int &lvalues() { return i ?: j; }
 void assign() { (i ?: j) = 3; }
-int glvalues() { return (ci ?: ci) + (vol ?: vol) + (al ?: al) + (xvalue() ?: xvalue()); }
-int qualifiers() { return (i ?: ci) + (ci ?: i) + (vol ?: i) + (al ?: 3); }
+int glvalues() { return (ci ?: ci) + (vol ?: vol) + (*al ?: *al) + (xvalue() ?: xvalue()); }
+int qualifiers() { return (i ?: ci) + (ci ?: i) + (vol ?: i) + (*al ?: 3); }
 int *pointers(int *p, int *q) { return (p ?: q) ?: p ?: nullptr; }
 const void *pointer_conversion(int *p, const void *q) { return p ?: q; }
 int *arrays(int *q) { return arr ?: q; }
@@ -510,8 +506,8 @@ cpp.prog array_copies flags "-std=c++20 -Wno-everything" prog cpp:{{
 struct S { int a; S(); S(const S &); S(S &&); ~S(); };
 struct Arrays { int a[3]; S s[2]; int m[2][3]; S ms[2][2]; const int c[2]; };
 struct Nested { Arrays a[2]; S s; };
-typedef int A16[3] __attribute__((aligned(16)));
-struct Aligned { A16 a; S s; };
+typedef int I1 __attribute__((aligned(1)));
+struct Aligned { I1 a[3]; S s; };
 extern int a[3];
 extern const int ca[3];
 extern volatile int va[3];
@@ -532,8 +528,8 @@ void bindings() {
   auto [t0, t1] = s; const auto [u0, u1] = cs; auto [v0, v1] = m; auto [w0, w1] = cm; auto [q0, q1] = ms;
 }
 void captures(const S (&r)[2], int (&&q)[3]) {
-  int x[3]; const int y[2][3] = {}; S z[2][2]; A16 w;
-  auto l = [r, q, x, y, z, w] { return r[0].a + q[0] + x[0] + y[0][0] + z[0][0].a + w[0]; };
+  int x[3]; const int y[2][3] = {}; S z[2][2];
+  auto l = [r, q, x, y, z] { return r[0].a + q[0] + x[0] + y[0][0] + z[0][0].a; };
   auto l2 = l; auto l3 = static_cast<decltype(l) &&>(l);
 }
 }}.

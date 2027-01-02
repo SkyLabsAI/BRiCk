@@ -74,8 +74,6 @@ using Int2 = int[2];
 union ConstArray { const Int2 a; int other; };
 struct AttrArray { MayAlias m[2]; };
 typedef int Under __attribute__((aligned(1)));
-enum class UnderEnum : Under { one = 1 };
-struct HasUnderEnum { UnderEnum e; };
 struct HasUnder { Under m; };
 struct HasUnderArray { Under m[2]; };
 struct Placeholder { int _; int _; int x; };
@@ -95,7 +93,6 @@ int attributed_array() { AttrArray v = AttrArray(); return 0; }
 int under() { HasUnder v = HasUnder(); return 0; }
 int under_array() { HasUnderArray v = HasUnderArray(); return 0; }
 int placeholder() { Placeholder v = Placeholder(); return v.x; }
-int under_enum() { HasUnderEnum v = HasUnderEnum(); return (int)v.e; }
 
 // ... where the class is empty, so that there is no value to give ...
 int empty() { Empty v = Empty(); return 0; }

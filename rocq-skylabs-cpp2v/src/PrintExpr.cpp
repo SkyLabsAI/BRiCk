@@ -362,8 +362,8 @@ bool is_builtin(const Decl *d) {
 }
 
 // ModuleBuilder emits the definition, or the first declaration when there is
-// no definition. Redeclarations can differ in typedef alignment, so use that
-// same prototype wherever cpp2v names the symbol or converts call arguments.
+// no definition. Use that same prototype wherever cpp2v names the symbol or
+// converts call arguments.
 static QualType emittedFunctionType(const FunctionDecl &fd) {
     if (const auto *def = fd.getDefinition())
         return def->getType();
@@ -467,24 +467,6 @@ static bool castStartsWithVirtualStep(const CastExpr &ce) {
            !ce.path_empty() && (*ce.path_begin())->isVirtual();
 }
 
-// The glvalue [e] without the nodes that print as their operand: the one that a
-// reference initialized by [e] binds to.
-static const Expr *boundGlvalue(const Expr *e) {
-    for (;;) {
-        e = e->IgnoreParens();
-        if (auto f = dyn_cast<FullExpr>(e))
-            e = f->getSubExpr();
-        else if (auto d = dyn_cast<CXXDefaultArgExpr>(e))
-            e = d->getExpr();
-        else if (auto d = dyn_cast<CXXDefaultInitExpr>(e))
-            e = d->getExpr();
-        else if (auto l = dyn_cast<InitListExpr>(e); l && l->isTransparent())
-            e = l->getInit(0);
-        else
-            return e;
-    }
-}
-
 // The type of the glvalue that the cast [ce] gives. Clang gives a braced cast to
 // a reference type, such as <<R{x}>>, the type of its operand instead, which can
 // have another alignment.
@@ -492,13 +474,6 @@ static QualType castGlvalueType(const CastExpr *ce) {
     if (auto cast = dyn_cast<ExplicitCastExpr>(ce))
         return cast->getTypeAsWritten().getNonReferenceType();
     return ce->getType();
-}
-
-// Whether [ty] is a scalar type with less than the natural alignment.
-static bool underAlignedScalar(const ASTContext &ctxt, QualType ty) {
-    return !ty->isDependentType() && ty->isScalarType() &&
-           ctxt.getTypeAlign(ty) <
-               modelTypeAlign(ctxt, ty.getCanonicalType());
 }
 
 fmt::Formatter &ClangPrinter::printDeclType(CoqPrinter &print,
@@ -540,14 +515,9 @@ fmt::Formatter &ClangPrinter::printExprAt(CoqPrinter &print, const Expr *e,
         return printExpr(print, e, names);
     guard::ctor _(print, "Ecast");
     print.ctor("Cnoop", false);
-    llvm::SaveAndRestore<const Expr *> converted(convertedTemp);
-    llvm::SaveAndRestore<const Expr *> low(underAlignedTemp);
     if (auto rt = dest->getAs<ReferenceType>()) {
         guard::ctor _r(print, e->isXValue() ? "Trv_ref" : "Tref", false);
         printQualType(print, rt->getPointeeType(), loc::of(e));
-        convertedTemp = boundGlvalue(e);
-        if (underAlignedScalar(ctxt, rt->getPointeeType()))
-            underAlignedTemp = convertedTemp;
     } else // A value of a scalar type has no qualifiers.
         printValueQualType(print, dest.getUnqualifiedType(), loc::of(e));
     print.end_ctor() << fmt::nbsp;
@@ -558,64 +528,6 @@ fmt::Formatter &ClangPrinter::printExprAt(CoqPrinter &print, const Expr *e,
                                           const QualType &dest) {
     OpaqueNames names;
     return printExprAt(print, e, dest, names);
-}
-
-// Collects the prvalues that can determine the storage of the temporary that
-// [e] initializes. For a class or array, these are the prvalues that
-// initialize the same object as [e]: [e], and the operands whose object is the
-// result of [e] (<https://eel.is/c++draft/basic.lval#5>), such as the arms of
-// a conditional. For a scalar, these are [e] and the operands with the same
-// value, under no-op casts and commas.
-static void sameObject(const Expr *e,
-                       llvm::SmallVectorImpl<const Expr *> &nodes) {
-    while (e && e->isPRValue() && !e->getType().isNull()) {
-        nodes.push_back(e);
-        const bool object =
-            e->getType()->isRecordType() || e->getType()->isArrayType();
-        if (auto p = dyn_cast<ParenExpr>(e))
-            e = p->getSubExpr();
-        else if (auto f = dyn_cast<FullExpr>(e))
-            e = f->getSubExpr();
-        else if (auto d = dyn_cast<CXXDefaultArgExpr>(e))
-            e = d->getExpr();
-        else if (auto d = dyn_cast<CXXDefaultInitExpr>(e))
-            e = d->getExpr();
-        else if (auto r = dyn_cast<CXXRewrittenBinaryOperator>(e))
-            e = r->getSemanticForm();
-        else if (auto g = dyn_cast<GenericSelectionExpr>(e);
-                 g && !g->isResultDependent())
-            e = g->getResultExpr();
-        else if (auto c = dyn_cast<ChooseExpr>(e);
-                 c && !c->isConditionDependent())
-            e = c->getChosenSubExpr();
-        else if (auto t = dyn_cast<SubstNonTypeTemplateParmExpr>(e))
-            e = t->getReplacement();
-        else if (auto u = dyn_cast<UnaryOperator>(e);
-                 u && u->getOpcode() == UnaryOperatorKind::UO_Extension)
-            e = u->getSubExpr();
-        else if (auto b = dyn_cast<BinaryOperator>(e); b && b->isCommaOp())
-            e = b->getRHS();
-        else if (auto c = dyn_cast<CastExpr>(e);
-                 c && (object || c->getCastKind() == CK_NoOp))
-            e = c->getSubExpr();
-        else if (!object)
-            return;
-        else if (auto b = dyn_cast<CXXBindTemporaryExpr>(e))
-            e = b->getSubExpr();
-        else if (auto l = dyn_cast<InitListExpr>(e); l && l->isTransparent())
-            e = l->getInit(0);
-        else if (auto c = dyn_cast<AbstractConditionalOperator>(e)) {
-            sameObject(c->getTrueExpr(), nodes);
-            e = c->getFalseExpr();
-        } else if (auto s = dyn_cast<StmtExpr>(e)) {
-            auto body = s->getSubStmt();
-            auto last = body->body_empty()
-                            ? nullptr
-                            : dyn_cast<ValueStmt>(body->body_back());
-            e = last ? last->getExprStmt() : nullptr;
-        } else
-            return;
-    }
 }
 
 // Collects the uses of default member initializers whose temporaries live as
@@ -703,51 +615,6 @@ ClangPrinter::InitializedVar::InitializedVar(ClangPrinter &cprint,
 ClangPrinter::InitializedVar::~InitializedVar() {
     cprint.initializedVar = var;
     cprint.extendedDefaultInits = inits;
-}
-
-void ClangPrinter::placePrvalue(const Expr *e, const QualType &object) {
-    auto &ctxt = getContext();
-    if (!e || object.isNull() || object->isDependentType() ||
-        object->isIncompleteType() ||
-        !(object->isRecordType() || object->isArrayType()) ||
-        ctxt.getTypeAlign(object) <
-            modelTypeAlign(ctxt, object.getCanonicalType()))
-        return;
-    llvm::SmallVector<const Expr *, 4> nodes;
-    sameObject(e, nodes);
-    placedPrvalues.insert(nodes.begin(), nodes.end());
-}
-
-fmt::Formatter &ClangPrinter::printInitAt(CoqPrinter &print, const Expr *e,
-                                          const QualType &dest,
-                                          OpaqueNames &names) {
-    auto saved = placedPrvalues;
-    placePrvalue(e, dest);
-    printExprAt(print, e, dest, names);
-    placedPrvalues = saved;
-    return print.output();
-}
-
-fmt::Formatter &ClangPrinter::printInitAt(CoqPrinter &print, const Expr *e,
-                                          const QualType &dest) {
-    OpaqueNames names;
-    return printInitAt(print, e, dest, names);
-}
-
-fmt::Formatter &ClangPrinter::printMemberInitAt(CoqPrinter &print,
-                                                const Expr *e,
-                                                const FieldDecl &field,
-                                                OpaqueNames &names) {
-    auto &ctxt = getContext();
-    const auto ty = field.getType();
-    // A template has no layout.
-    const bool layout = !field.getParent()->isDependentContext() &&
-                        !ty->isDependentType() && !ty->isIncompleteType();
-    if (field.isPotentiallyOverlapping() ||
-        (layout && ctxt.toBits(ctxt.getDeclAlign(&field)) <
-                       ctxt.getTypeAlign(ty)))
-        return printExprAt(print, e, ty, names);
-    return printInitAt(print, e, ty, names);
 }
 
 /**
@@ -881,81 +748,6 @@ public:
         return !vla.empty();
     }
 
-    // A call computes a result at the emitted function's return type.
-    // Its enclosing expression sees the return type from the declaration
-    // selected by Clang, including the alignment of a referent or pointee.
-    bool callResultNeedsCast(const Expr *expr) const {
-        auto call = dyn_cast<CallExpr>(expr);
-        if (!call || is_dependent(call))
-            return false;
-        auto fd = call->getDirectCallee();
-        if (!fd)
-            return false;
-        auto actual = emittedFunctionType(*fd)->castAs<FunctionType>()
-                          ->getReturnType().getNonReferenceType();
-        auto expected = call->getType();
-        return actual != expected && ctxt.hasSameUnqualifiedType(actual, expected) &&
-               realignedDiffer(ctxt, actual, expected, call->isPRValue());
-    }
-
-    // Whether [expr] uses the name of a function, other than to call it, where
-    // the declaration that it sees has a type with other alignments than the
-    // one that cpp2v prints (see [emittedFunctionType]).
-    bool redeclaredFunction(const Expr *expr) const {
-        const ValueDecl *decl = nullptr;
-        if (auto name = dyn_cast<DeclRefExpr>(expr))
-            decl = name->getDecl();
-        else if (auto member = dyn_cast<MemberExpr>(expr)) // a static member
-            decl = member->getMemberDecl();
-        auto fd = dyn_cast_or_null<FunctionDecl>(decl);
-        if (!fd || expr == cprint.directCallee ||
-            expr->getType()->isDependentType())
-            return false;
-        // The name of a builtin or of a non-static member has a type of its own.
-        return ctxt.hasSameType(emittedFunctionType(*fd), expr->getType()) &&
-               realignedDiffer(ctxt, emittedFunctionType(*fd), expr->getType(),
-                               false);
-    }
-
-    // Whether [expr] calls or names a function that cpp2v refuses for a reference
-    // to an under-aligned type (see [hasUnderAlignedReference]), or calls a
-    // pointer or a reference to a function of such a type.
-    bool usesUnderAlignedReference(const Expr *expr) const {
-        auto refused = [&](const Decl *decl) {
-            auto fd = dyn_cast_or_null<FunctionDecl>(decl);
-            return fd && hasUnderAlignedReference(ctxt, *fd);
-        };
-        const Decl *decl = nullptr;
-        if (auto call = dyn_cast<CallExpr>(expr)) {
-            decl = call->getDirectCallee();
-            if (!decl) {
-                auto callee = call->getCallee()->IgnoreParens();
-                if (auto bo = dyn_cast<BinaryOperator>(callee);
-                    bo && bo->isPtrMemOp())
-                    callee = bo->getRHS();
-                return hasUnderAlignedReference(ctxt, callee->getType());
-            }
-        } else if (auto ce = dyn_cast<CXXConstructExpr>(expr))
-            decl = ce->getConstructor();
-        else if (auto ce = dyn_cast<CXXInheritedCtorInitExpr>(expr))
-            decl = ce->getConstructor();
-        else if (auto ne = dyn_cast<CXXNewExpr>(expr))
-            // If the constructor throws, the program calls [operator delete].
-            return refused(ne->getOperatorNew()) ||
-                   refused(ne->getOperatorDelete());
-        else {
-            // A pointer to a member function is printed without its operand.
-            if (auto uo = dyn_cast<UnaryOperator>(expr);
-                uo && uo->getOpcode() == UnaryOperatorKind::UO_AddrOf)
-                expr = uo->getSubExpr()->IgnoreParens();
-            if (auto dre = dyn_cast<DeclRefExpr>(expr))
-                decl = dre->getDecl();
-            else if (auto me = dyn_cast<MemberExpr>(expr))
-                decl = me->getMemberDecl();
-        }
-        return refused(decl);
-    }
-
     void Visit(const Expr *expr) {
         if (expr == nullptr) [[unlikely]] {
             guard::ctor _{print, "Eunsupported"};
@@ -970,320 +762,43 @@ public:
             done(expr, Done::DT);
         } else if (refersToUndefinedWeak(*expr)) {
             unsupported_expr(expr, "reference to an undefined weak symbol");
-        } else if (auto why = overAlignedAccess(expr)) {
-            unsupported_expr(expr, *why);
+        } else if (unsafeVar(expr)) {
+            unsupported_expr(expr, "access to a variable declared more aligned "
+                                   "than its definition");
         } else if (variablyModifiedCast(expr)) {
             unsupported_expr(expr, "cast to a variably modified type");
-        } else if (usesUnderAlignedReference(expr)) {
-            unsupported_expr(expr, "use of a function with a reference to an "
-                                   "under-aligned type as a parameter or result");
-        } else if (redeclaredFunction(expr)) {
-            unsupported_expr(expr, "function with declarations of different "
-                                   "alignments");
-        } else if (expr->isPRValue() && !expr->getType().isNull() &&
-                   !expr->getType()->isScalarType() &&
-                   underAligned(expr->getType()) &&
-                   !cprint.placedPrvalues.contains(expr)) {
-            // Clang initializes a class or array prvalue of an under-aligned
-            // type in a slot allocated at that type's alignment when the
-            // context does not provide one (e.g. <<U();>> or <<make();>>,
-            // with no [MaterializeTemporaryExpr]), while BRiCk initializes
-            // an object of the erased type, naturally aligned.
-            unsupported_expr(expr, "under-aligned prvalue");
         } else {
-            const bool convert = callResultNeedsCast(expr);
-            if (convert) {
-                print.ctor("Ecast");
-                print.ctor("Cnoop", false);
-                cprint.printDeclType(print, expr);
-                print.end_ctor() << fmt::nbsp;
-            }
             ConstStmtVisitor<PrintExpr, void>::Visit(expr);
-            if (convert)
-                print.end_ctor();
         }
     }
 
-    // The alignment, in bits, that BRiCk assumes for objects of type [ty],
-    // the type cpp2v prints (see [modelTypeAlign]); a byte for types without
-    // a layout, such as incomplete types.
-    uint64_t modelAlign(QualType ty) {
-        auto elem = ctxt.getBaseElementType(ty);
-        if (elem->isIncompleteType() || elem->isDependentType() ||
-            elem->isPlaceholderType() || elem->isUndeducedType() ||
-            elem->isSizelessType() || elem->isFunctionType())
-            return ctxt.getCharWidth();
-        return modelTypeAlign(ctxt, ty);
-    }
-
-    // The alignment, in bits, that Clang's code generation assumes for an
-    // object of type [ty] accessed through a pointer or reference
-    // ([CodeGenModule::getNaturalTypeAlignment]): that of the outermost
-    // typedef carrying an alignment attribute, even for an incomplete or
-    // array type, and otherwise that of the base element type.
-    uint64_t clangNaturalAlign(QualType ty) {
-        if (auto tt = ty->getAs<TypedefType>())
-            if (auto align = tt->getDecl()->getMaxAlignment())
-                return align;
-        auto elem = ctxt.getBaseElementType(ty);
-        if (elem->isIncompleteType() || elem->isDependentType() ||
-            elem->isPlaceholderType() || elem->isUndeducedType() ||
-            elem->isSizelessType() || elem->isFunctionType())
-            return ctxt.getCharWidth();
-        return ctxt.getTypeAlign(elem);
-    }
-
-    // Whether Clang assumes objects of type [ty] are more aligned than BRiCk
-    // does, as for <<typedef int X32 __attribute__((aligned(32)))>>, which
-    // cpp2v prints as [Tint].
-    bool overAligned(QualType ty) {
-        if (ty.isNull() || ty->isDependentType())
+    // Whether [expr] names a variable, and Clang assumes an alignment from an
+    // <<aligned>> attribute that the object may not have. Clang allocates a
+    // variable with the alignment of its definition. The attribute can be on
+    // another declaration only, or the definition can be in another unit. C++
+    // requires every definition of a variable declared with an <<alignas>> to
+    // specify the same alignment ([dcl.align]/6).
+    bool unsafeVar(const Expr *expr) {
+        const ValueDecl *decl = nullptr;
+        if (auto ref = dyn_cast<DeclRefExpr>(expr))
+            decl = ref->getDecl();
+        else if (auto member = dyn_cast<MemberExpr>(expr)) // a static member
+            decl = member->getMemberDecl();
+        auto vd = dyn_cast_or_null<VarDecl>(decl);
+        if (!vd || vd->hasLocalStorage() || vd->getType()->isDependentType() ||
+            llvm::none_of(vd->specific_attrs<AlignedAttr>(), [](auto *attr) {
+                return !attr->isAlignas() && !attr->isAlignmentDependent();
+            }))
             return false;
-        return clangNaturalAlign(ty) > modelAlign(ty);
-    }
-
-    // Whether Clang may allocate an object of type [ty] less aligned than
-    // BRiCk assumes: Clang allocates temporaries at the alignment of their
-    // type, typedef sugar included ([CodeGenFunction::CreateMemTemp]), which
-    // an alignment attribute on a typedef can lower, as for
-    // <<typedef S U __attribute__((aligned(1)))>>.
-    bool underAligned(QualType ty) {
-        if (ty.isNull() || ty->isDependentType())
+        const auto need = ctxt.getDeclAlign(vd);
+        if (ctxt.toBits(need) <=
+            modelTypeAlign(ctxt, vd->getType().getCanonicalType()))
             return false;
-        auto elem = ctxt.getBaseElementType(ty);
-        if (elem->isIncompleteType() || elem->isDependentType() ||
-            elem->isPlaceholderType() || elem->isUndeducedType() ||
-            elem->isSizelessType() || elem->isFunctionType())
-            return false;
-        return ctxt.getTypeAlign(ty) < modelAlign(ty);
-    }
-
-    // Whether Clang or GCC can give the temporary [expr] less than the natural
-    // alignment of its type. The compilers do not only use the type of [expr].
-    // Clang allocates a scalar at the type of the operand under the no-op casts
-    // and the commas ([Expr::skipRValueSubobjectAdjustments]), e.g. at that of
-    // the call for <<f((int)g())>>. GCC allocates a scalar at the type of the
-    // reference that binds to it. For a class or array prvalue, both can use
-    // the type of an operand.
-    bool underAlignedTemporary(const MaterializeTemporaryExpr *expr) {
-        const auto natural = modelAlign(expr->getType().getCanonicalType());
-        auto low = [&](QualType ty) {
-            return !ty.isNull() && !ty->isDependentType() &&
-                   !ty->isIncompleteType() && ctxt.getTypeAlign(ty) < natural;
-        };
-        if (cprint.underAlignedTemp == expr)
-            return true;
-        llvm::SmallVector<const Expr *, 4> nodes{expr};
-        sameObject(expr->getSubExpr(), nodes);
-        return llvm::any_of(nodes, [&](auto e) { return low(e->getType()); });
-    }
-
-    // Clang takes the alignment of an access from the static type of the
-    // pointer or reference it goes through, typedef sugar included: through
-    // an <<X32*>> it loads and stores with alignment 32, and the optimizer
-    // relies on that. Since <<X32*>> and <<int*>> are the same type, a
-    // program can reach such an access from any <<int*>> without a cast.
-    // BRiCk only requires the alignment of [Tint], so it would accept
-    // programs that Clang miscompiles. [overAlignedAccess] finds such
-    // accesses, which are printed as unsupported.
-    //
-    // A local variable used in its own function, or a variable defined in
-    // this translation unit (strongly, not as an alias) at least as aligned
-    // as the declaration used, has the alignment Clang assumes, since Clang
-    // allocates it. (A by-value parameter or a named return value lives at
-    // the ABI's alignment instead; Clang only trusts that, not the declared
-    // one, in its own function.) So does a field, at
-    // the alignment of its record (which BRiCk takes from Clang's layout), and
-    // a temporary. An assignment, a parenthesized or conditional glvalue, a
-    // base-class subobject and a structured binding have the alignment of
-    // the glvalue they designate.
-    std::optional<StringRef> unsafeVar(const VarDecl *vd, bool captured) {
-        if (vd->getType()->isReferenceType())
-            return overAligned(vd->getType()->getPointeeType())
-                       ? std::optional<StringRef>(
-                             "access through a reference to an over-aligned "
-                             "type")
-                       : std::nullopt;
-        // C++ requires every definition of a variable declared with an
-        // <<alignas>> to specify the same alignment ([dcl.align]/6), so only
-        // the alignment from GNU attributes and typedefs needs a definition
-        // here.
-        auto untrusted = clangNaturalAlign(vd->getType());
-        // ([AlignedAttr::getAlignment] only reads the context.)
-        auto &mctxt = const_cast<ASTContext &>(ctxt);
-        for (auto *attr : vd->specific_attrs<AlignedAttr>())
-            if (!attr->isAlignas() && !attr->isAlignmentDependent())
-                untrusted =
-                    std::max<uint64_t>(untrusted, attr->getAlignment(mctxt));
-        // cpp2v prints the variable at an aligned typedef's alignment (see
-        // [typedefAlign]), so BRiCk would assume the object is that aligned:
-        // only a definition here, which Clang allocates, guarantees it.
-        if (untrusted <= modelAlign(vd->getType().getCanonicalType()))
-            return std::nullopt;
-        auto need = ctxt.toBits(ctxt.getDeclAlign(vd));
-        if (vd->hasLocalStorage())
-            return captured ? std::optional<StringRef>(
-                                  "use of a captured variable of an "
-                                  "over-aligned type")
-                            : std::nullopt;
         // An alias or a weak definition is a definition for Clang, but the
         // storage may be that of another definition.
         auto def = vd->getDefinition();
-        if (def && !def->hasAttr<AliasAttr>() && !def->isWeak() &&
-            !def->hasAttr<SelectAnyAttr>() &&
-            ctxt.toBits(ctxt.getDeclAlign(def)) >= need)
-            return std::nullopt;
-        return "access to a variable declared more aligned than its "
-               "definition";
-    }
-
-    std::optional<StringRef> unsafeGlvalue(const Expr *expr) {
-        if (expr->isTypeDependent() || expr->isValueDependent())
-            return std::nullopt;
-        expr = boundGlvalue(expr);
-        if (isa<MaterializeTemporaryExpr, CompoundLiteralExpr>(expr))
-            return std::nullopt;
-        if (auto co = dyn_cast<AbstractConditionalOperator>(expr)) {
-            if (auto why = unsafeGlvalue(co->getTrueExpr()))
-                return why;
-            return unsafeGlvalue(co->getFalseExpr());
-        }
-        if (auto bo = dyn_cast<BinaryOperator>(expr)) {
-            if (bo->isAssignmentOp())
-                return unsafeGlvalue(bo->getLHS());
-            if (bo->isCommaOp())
-                return unsafeGlvalue(bo->getRHS());
-        }
-        if (auto uo = dyn_cast<UnaryOperator>(expr);
-            uo && uo->isIncrementDecrementOp())
-            return unsafeGlvalue(uo->getSubExpr());
-        if (auto ce = dyn_cast<CastExpr>(expr)) {
-            switch (ce->getCastKind()) {
-            case CK_NoOp:
-            case CK_DerivedToBase:
-            case CK_UncheckedDerivedToBase:
-                return unsafeGlvalue(ce->getSubExpr());
-            default:
-                break;
-            }
-        }
-        if (auto dre = dyn_cast<DeclRefExpr>(expr)) {
-            if (auto vd = dyn_cast<VarDecl>(dre->getDecl()))
-                return unsafeVar(vd, dre->refersToEnclosingVariableOrCapture());
-            if (auto bd = dyn_cast<BindingDecl>(dre->getDecl()))
-                if (auto binding = bd->getBinding())
-                    return unsafeGlvalue(binding);
-        } else if (auto me = dyn_cast<MemberExpr>(expr)) {
-            auto member = me->getMemberDecl();
-            if (auto vd = dyn_cast<VarDecl>(member))
-                return unsafeVar(vd, false);
-            if (auto fd = dyn_cast<FieldDecl>(member)) {
-                if (fd->getType()->isReferenceType())
-                    return overAligned(fd->getType()->getPointeeType())
-                               ? std::optional<StringRef>(
-                                     "access through a reference to an "
-                                     "over-aligned type")
-                               : std::nullopt;
-                if (!me->isArrow())
-                    return unsafeGlvalue(me->getBase());
-                if (unsafePointer(me->getBase()))
-                    return "member access through a pointer to an "
-                           "over-aligned type";
-                return std::nullopt;
-            }
-        }
-        if (overAligned(expr->getType()))
-            return "access through an over-aligned type";
-        return std::nullopt;
-    }
-
-    // Whether Clang derives an alignment larger than BRiCk's for the object
-    // a pointer [e] points to ([CodeGenFunction::EmitPointerWithAlignment]):
-    // from the object of <<&e>>, or from the static pointee type, looking
-    // through implicit conversions such as derived-to-base ones. (An
-    // explicit cast resets the alignment to that of its type.)
-    bool unsafePointer(const Expr *e) {
-        while (e) {
-            e = e->IgnoreParens();
-            if (auto uo = dyn_cast<UnaryOperator>(e);
-                uo && uo->getOpcode() == UO_AddrOf)
-                return unsafeGlvalue(uo->getSubExpr()).has_value();
-            if (auto pt = e->getType()->getAs<PointerType>();
-                pt && overAligned(pt->getPointeeType()))
-                return true;
-            auto ice = dyn_cast<ImplicitCastExpr>(e);
-            if (!ice)
-                return false;
-            switch (ice->getCastKind()) {
-            case CK_NoOp:
-            case CK_BitCast:
-            case CK_DerivedToBase:
-            case CK_UncheckedDerivedToBase:
-                e = ice->getSubExpr();
-                break;
-            default:
-                return false;
-            }
-        }
-        return false;
-    }
-
-    std::optional<StringRef> overAlignedAccess(const Expr *expr) {
-        if (expr->isTypeDependent() || expr->isValueDependent())
-            return std::nullopt;
-        if (expr->isGLValue())
-            if (auto why = unsafeGlvalue(expr))
-                return why;
-        auto overAlignedArg = [&](auto args) {
-            return std::any_of(args.begin(), args.end(),
-                               [&](const Expr *a) { return unsafePointer(a); });
-        };
-        // A member call through a pointer: Clang takes the alignment of the
-        // object (e.g. for a virtual call's vtable load, or the copy of a
-        // trivial assignment) from the pointer.
-        if (auto me = dyn_cast<MemberExpr>(expr);
-            me && me->isArrow() && unsafePointer(me->getBase()))
-            return "member access through a pointer to an over-aligned type";
-        if (auto mce = dyn_cast<CXXMemberCallExpr>(expr))
-            if (auto me =
-                    dyn_cast<MemberExpr>(mce->getCallee()->IgnoreParens());
-                me && me->isArrow() && unsafePointer(me->getBase()))
-                return "member call through a pointer to an over-aligned type";
-        if (auto dc = dyn_cast<CXXDynamicCastExpr>(expr);
-            dc && unsafePointer(dc->getSubExpr()))
-            return "dynamic_cast of a pointer to an over-aligned type";
-        if (auto ce = dyn_cast<CallExpr>(expr);
-            ce && ce->getBuiltinCallee() && overAlignedArg(ce->arguments()))
-            return "builtin call on a pointer to an over-aligned type";
-        if (auto ae = dyn_cast<AtomicExpr>(expr);
-            ae && overAlignedArg(
-                      llvm::ArrayRef(ae->getSubExprs(), ae->getNumSubExprs())))
-            return "atomic operation on a pointer to an over-aligned type";
-        // A conversion to a virtual base loads the base's offset through the
-        // pointer.
-        if (auto ce = dyn_cast<CastExpr>(expr);
-            ce &&
-            (ce->getCastKind() == CK_DerivedToBase ||
-             ce->getCastKind() == CK_UncheckedDerivedToBase) &&
-            ce->getType()->isPointerType() &&
-            std::any_of(
-                ce->path_begin(), ce->path_end(),
-                [](const CXXBaseSpecifier *b) { return b->isVirtual(); }) &&
-            unsafePointer(ce->getSubExpr()))
-            return "conversion of a pointer to an over-aligned type to a "
-                   "virtual base";
-        // A delete expression loads the vtable of a polymorphic object, or
-        // the array cookie, at the alignment of the destroyed type.
-        if (auto de = dyn_cast<CXXDeleteExpr>(expr);
-            de && (overAligned(de->getDestroyedType()) ||
-                   unsafePointer(de->getArgument())))
-            return "delete of an over-aligned type";
-        // Clang initializes the object of a new expression, including a
-        // placement new, at the alignment of the allocated type.
-        if (auto ne = dyn_cast<CXXNewExpr>(expr);
-            ne && overAligned(ne->getAllocatedType()))
-            return "new of an over-aligned type";
-        return std::nullopt;
+        return !def || def->hasAttr<AliasAttr>() || def->isWeak() ||
+               def->hasAttr<SelectAnyAttr>() || ctxt.getDeclAlign(def) < need;
     }
 
     void VisitExpr(const Expr *expr) { unsupported_expr(expr); }
@@ -1789,10 +1304,6 @@ public:
                     if (isUndefinedWeak(decl))
                         return unsupported_expr(
                             expr, "pointer to an undefined weak member");
-                    if (redeclaredFunction(dre))
-                        return unsupported_expr(
-                            expr, "member function with declarations of "
-                                  "different alignments");
                     auto fd = dyn_cast<FunctionDecl>(decl);
                     auto type =
                         fd ? emittedFunctionType(*fd) : decl->getType();
@@ -2032,23 +1543,12 @@ public:
     // the first parameter: a member operator's object argument has none. [fd]
     // is the function, if it is known.
     template <typename Args>
-    void printArgs(Args args, const FunctionProtoType *proto,
-                   const FunctionDecl *fd = nullptr, int first = 0) {
+    void printArgs(Args args, const FunctionProtoType *proto, int first = 0) {
         int i = first;
         print.list(args, [&](auto a) {
             QualType dest;
             if (proto && i >= 0 && unsigned(i) < proto->getNumParams())
                 dest = proto->getParamType(i);
-            // GCC allocates a temporary at the type in the declaration that
-            // the call sees, and [proto] can be from another one.
-            llvm::SaveAndRestore<const Expr *> low(cprint.underAlignedTemp);
-            if (fd && i >= 0)
-                for (auto decl : fd->redecls())
-                    if (auto p = protoOf(decl->getType());
-                        p && unsigned(i) < p->getNumParams())
-                        if (auto rt = p->getParamType(i)->getAs<ReferenceType>();
-                            rt && underAlignedScalar(ctxt, rt->getPointeeType()))
-                            cprint.underAlignedTemp = boundGlvalue(a);
             ++i;
             cprint.printExprAt(print, a, dest, names);
         });
@@ -2086,16 +1586,10 @@ public:
             done(expr, Done::DT);
         } else {
             print.ctor("Ecall");
-            {
-                llvm::SaveAndRestore<const Expr *> direct(
-                    cprint.directCallee,
-                    fd ? expr->getCallee()->IgnoreParenImpCasts() : nullptr);
-                cprint.printExpr(print, expr->getCallee(), names);
-            }
+            cprint.printExpr(print, expr->getCallee(), names);
             print.output() << fmt::line;
             printArgs(expr->arguments(),
-                      protoOf(fd ? emittedFunctionType(*fd) : callee->getType()),
-                      fd);
+                      protoOf(fd ? emittedFunctionType(*fd) : callee->getType()));
             done(expr, Done::NONE);
         }
     }
@@ -2130,7 +1624,7 @@ public:
             print.output() << fmt::nbsp;
             // The arguments start with the object, also for a static operator.
             // It is a parameter only for an explicit object member function.
-            printArgs(expr->arguments(), protoOf(type), method,
+            printArgs(expr->arguments(), protoOf(type),
                       method->isExplicitObjectMemberFunction() ? 0 : -1);
         } else if (auto function = dyn_cast<FunctionDecl>(callee)) {
             guard::ctor _{print, "Eoperator_call"};
@@ -2143,7 +1637,7 @@ public:
             auto type = emittedFunctionType(*function);
             cprint.printQualType(print, type, loc::of(function));
             print.output() << fmt::nbsp;
-            printArgs(expr->arguments(), protoOf(type), function);
+            printArgs(expr->arguments(), protoOf(type));
         } else {
             print.ctor("Eunsupported");
             print.str("unsupported operator call");
@@ -2394,13 +1888,6 @@ public:
     void printCastOperand(const CastExpr *ce) {
         if (!castStartsWithVirtualStep(*ce) || ce->path_size() == 1 ||
             castTakesUnsupportedVirtualStep(*ce)) {
-            llvm::SaveAndRestore<const Expr *> temp(cprint.convertedTemp);
-            llvm::SaveAndRestore<const Expr *> low(cprint.underAlignedTemp);
-            if (ce->getCastKind() == CK_NoOp && ce->isGLValue()) {
-                cprint.convertedTemp = boundGlvalue(ce->getSubExpr());
-                if (underAlignedScalar(ctxt, castGlvalueType(ce)))
-                    cprint.underAlignedTemp = cprint.convertedTemp;
-            }
             cprint.printExpr(print, ce->getSubExpr(), names);
             return;
         }
@@ -2891,14 +2378,12 @@ public:
     }
 
     // Whether the type [ty] can have an initializer with a rule: it is not
-    // dependent and not <<volatile>>, and cpp2v prints it with no changed
-    // alignment ([Trealigned]), no attribute ([Tattributed]), and no
-    // qualifier around an array (from <<const A>> with an array alias [A]).
+    // dependent and not <<volatile>>, and cpp2v prints it with no attribute
+    // ([Tattributed]), and no qualifier around an array (from <<const A>> with an
+    // array alias [A]).
     bool plainType(QualType ty) {
         return !ty.isNull() && !ty->isDependentType() &&
-               !ty.isVolatileQualified() && !underAligned(ty) &&
-               !overAligned(ty) && !realignedTypedefHead(ctxt, ty) &&
-               cprint.printsPlainHead(ty);
+               !ty.isVolatileQualified() && cprint.printsPlainHead(ty);
     }
 
     // The member of the union [rd] that zero-initialization initializes
@@ -3056,7 +2541,7 @@ public:
         auto ctor = expr->getConstructor();
         cprint.printName(print, ctor, loc::of(expr));
         print.output() << fmt::nbsp;
-        printArgs(expr->arguments(), protoOf(emittedFunctionType(*ctor)), ctor);
+        printArgs(expr->arguments(), protoOf(emittedFunctionType(*ctor)));
         done(expr);
     }
 
@@ -3083,7 +2568,6 @@ public:
 
     void VisitCXXMemberCallExpr(const CXXMemberCallExpr *expr) {
         auto callee = expr->getCallee()->IgnoreParens();
-        auto method = expr->getMethodDecl();
         // An explicit destructor call on a class with virtual bases destroys
         // the complete object, virtual bases included: BRiCk's
         // [wp_operand_member_call_dtor_complete] covers it.
@@ -3129,7 +2613,7 @@ public:
             always_assert(false && "no method and not a binary operator");
         }
         print.output() << fmt::nbsp;
-        printArgs(expr->arguments(), proto, method);
+        printArgs(expr->arguments(), proto);
 #if 0
         print.output() << fmt::nbsp << fmt::lparen;
         for (auto i : expr->arguments()) {
@@ -3440,7 +2924,7 @@ public:
             cprint.printFieldName(print, *fld, loc::of(expr)) << fmt::nbsp;
             if (0 < expr->inits().size()) {
                 guard::some _{print};
-                cprint.printMemberInitAt(print, expr->getInit(0), *fld, names);
+                cprint.printExprAt(print, expr->getInit(0), fld->getType(), names);
             } else {
                 print.none();
             }
@@ -3462,7 +2946,6 @@ public:
             // [ClangPrinter::printExprAt]): of the bases and fields, then of
             // the elements.
             std::vector<QualType> fieldTypes;
-            std::vector<const FieldDecl *> fields; // null for a base
             QualType elemType;
             if (auto at = ctxt.getAsArrayType(expr->getType()))
                 elemType = at->getElementType();
@@ -3471,7 +2954,6 @@ public:
                     fieldAligns.resize(crd->getNumBases());
                     for (auto &b : crd->bases())
                         fieldTypes.push_back(b.getType());
-                    fields.resize(crd->getNumBases());
                 }
                 for (auto f : rd->fields())
                     if (!f->isUnnamedBitField()) {
@@ -3480,7 +2962,6 @@ public:
                                 ? realignedFieldAlign(ctxt, *f)
                                 : std::nullopt);
                         fieldTypes.push_back(f->getType());
-                        fields.push_back(f);
                     }
             }
             unsigned index = 0;
@@ -3490,20 +2971,15 @@ public:
                     align = selfAlign;
                 else if (index < fieldAligns.size())
                     align = fieldAligns[index];
-                const bool subobject = index < fieldTypes.size();
-                QualType dest = subobject ? fieldTypes[index] : elemType;
-                auto field = subobject ? fields[index] : nullptr;
+                QualType dest =
+                    index < fieldTypes.size() ? fieldTypes[index] : elemType;
                 ++index;
                 cprint.realignedInit = align ? initCore(i) : nullptr;
                 cprint.realignedInitAlign = align ? *align : 0;
                 if (align)
                     cprint.printExpr(print, i, names);
-                else if (field)
-                    cprint.printMemberInitAt(print, i, *field, names);
-                else if (subobject)
-                    cprint.printExprAt(print, i, dest, names);
                 else
-                    cprint.printInitAt(print, i, dest, names);
+                    cprint.printExprAt(print, i, dest, names);
             };
             print.list(expr->inits(), printInit) << fmt::nbsp;
 
@@ -3579,11 +3055,9 @@ public:
     }
 
     // Clang's value of [alignof(T)] or [alignof(e)] when it differs from the
-    // alignment BRiCk's [align_of] gives [T] without its alignment
-    // attributes: those on enums (and declarations, for GNU [alignof(e)]) do
-    // not survive the type translation. Such an [alignof] is printed as
-    // Clang's constant instead, as is one of an aligned typedef, whose
-    // [Trealigned] type would give the same value.
+    // alignment that BRiCk's [align_of] gives the type, for example for
+    // <<long long>> on i386 or for a member of a packed class. Such an [alignof] is
+    // printed as Clang's constant instead.
     std::optional<llvm::APSInt>
     attributedAlignOf(const UnaryExprOrTypeTraitExpr &expr) {
         if (expr.getKind() != UnaryExprOrTypeTrait::UETT_AlignOf ||
@@ -3611,7 +3085,7 @@ public:
         // for [e], which can carry a typedef's alignment that Clang does not
         // give [e] (e.g. for a field under <<#pragma pack>>).
         if (value == chars(modelTypeAlign(ctxt, ty)) &&
-            value == chars(printedTypeAlign(ctxt, printed)))
+            value == chars(modelTypeAlign(ctxt, printed)))
             return std::nullopt;
         return value;
     }
@@ -3629,11 +3103,7 @@ public:
                 print.output() << fmt::rparen;
             } else if (auto arg = expr->getArgumentExpr()) {
                 print.ctor("inr", false);
-                // The operand is not evaluated, so it needs no object.
-                auto saved = cprint.placedPrvalues;
-                cprint.placePrvalue(arg, arg->getType().getCanonicalType());
                 cprint.printExpr(print, arg, names);
-                cprint.placedPrvalues = saved;
                 print.output() << fmt::rparen;
             } else {
                 always_assert(false);
@@ -3723,32 +3193,10 @@ public:
         cprint.printExprAt(print, expr->getReplacement(), destType(expr), names);
     }
 
-    // An aligned allocation or deallocation function receives Clang's
-    // alignment of the allocated type, while BRiCk can only allocate at the
-    // alignment of [modelTypeAlign], which has the alignment attributes of
-    // scalar typedefs only. Such a call is unsupported rather than modelled
-    // with the wrong argument.
-    bool attributedAlignedAllocation(QualType ty, bool aligned) {
-        if (!aligned || ty.isNull() || ty->isDependentType() ||
-            ty->isIncompleteType())
-            return false;
-        auto &ctxt = cprint.getContext();
-        auto elem = ty;
-        if (auto array = ctxt.getAsArrayType(elem))
-            elem = ctxt.getBaseElementType(array);
-        return ctxt.getTypeAlign(elem) != modelTypeAlign(ctxt, elem);
-    }
-
     void VisitCXXNewExpr(const CXXNewExpr *expr) {
         auto new_fn = expr->getOperatorNew();
         if (not new_fn) {
             unsupported_expr(expr, "dependent call to new");
-            return;
-        }
-        if (attributedAlignedAllocation(expr->getAllocatedType(),
-                                        expr->passAlignment())) {
-            unsupported_expr(expr, "aligned new of a type with an alignment "
-                                   "attribute");
             return;
         }
         auto del = expr->getOperatorDelete();
@@ -3771,17 +3219,6 @@ public:
                                    "std::align_val_t");
             return;
         }
-        // Without an alignment argument, the storage is only aligned to
-        // <<__STDCPP_DEFAULT_NEW_ALIGNMENT__>>, and Clang omits the argument
-        // for an under-aligned typedef of an over-aligned class, while BRiCk
-        // constructs the object at the erased type, naturally aligned.
-        if (!expr->passAlignment() && underAligned(expr->getAllocatedType()) &&
-            modelAlign(expr->getAllocatedType()) >
-                cprint.getContext().getTargetInfo().getNewAlign()) {
-            unsupported_expr(expr, "new of an under-aligned type");
-            return;
-        }
-
         print.ctor("Enew");
 
         print.begin_tuple();
@@ -3793,7 +3230,7 @@ public:
 
         // The placement arguments follow the size and, if passed, the
         // alignment.
-        printArgs(expr->placement_arguments(), protoOf(new_type), new_fn,
+        printArgs(expr->placement_arguments(), protoOf(new_type),
                   expr->passAlignment() ? 2 : 1);
         print.output() << fmt::nbsp;
 
@@ -3823,7 +3260,7 @@ public:
 
         if (auto init = expr->getInitializer()) {
             guard::some _{print};
-            cprint.printInitAt(print, init, expr->getAllocatedType(), names);
+            cprint.printExprAt(print, init, expr->getAllocatedType(), names);
         } else
             print.none();
 
@@ -3868,27 +3305,6 @@ public:
     }
 
     void VisitCXXDeleteExpr(const CXXDeleteExpr *expr) {
-        if (auto op = expr->getOperatorDelete()) {
-            bool aligned = false;
-            for (auto param : op->parameters())
-                aligned |= param->getType()->isAlignValT();
-            if (attributedAlignedAllocation(expr->getDestroyedType(),
-                                            aligned)) {
-                unsupported_expr(expr, "aligned delete of a type with an "
-                                       "alignment attribute");
-                return;
-            }
-            // As for [VisitCXXNewExpr]: Clang picks a deallocation function
-            // without an alignment argument for such a type, unlike the one
-            // that allocated an object of the erased type.
-            auto ty = expr->getDestroyedType();
-            if (!aligned && underAligned(ty) &&
-                modelAlign(ty) >
-                    cprint.getContext().getTargetInfo().getNewAlign()) {
-                unsupported_expr(expr, "delete of an under-aligned type");
-                return;
-            }
-        }
         if (expr->getOperatorDelete()) {
             print.ctor("Edelete");
             print.output() << fmt::BOOL(expr->isArrayForm()) << fmt::nbsp
@@ -3972,39 +3388,6 @@ public:
     }
 
     void VisitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *expr) {
-        // BRiCk materializes the temporary at the type of its operand, which
-        // has no alignment (see [ClangPrinter::printValueQualType]), so
-        // naturally aligned.
-        if (underAlignedTemporary(expr))
-            return unsupported_expr(expr, "under-aligned temporary");
-        const auto ty = expr->getType();
-        const auto natural = modelAlign(ty.getCanonicalType());
-        // The type of an array keeps the alignment of the elements. No rule in
-        // <<logic/>> initializes elements with the alignment of a typedef.
-        if (!ty->isDependentType())
-            for (auto array = ctxt.getAsArrayType(ty); array;
-                 array = ctxt.getAsArrayType(array->getElementType()))
-                if (printedTypeAlign(ctxt, array->getElementType()) > natural)
-                    return unsupported_expr(expr, "temporary array of elements "
-                                                  "with a raised alignment");
-        // A reference trusts the alignment of the type of [expr]: binding one
-        // proves nothing (see [wp_initialize] in <<logic/initializers.v>>). If
-        // a typedef raises that alignment, a no-op cast to the type asks the
-        // prover to show it. The compilers do not always give it to the
-        // temporary: with <<typedef int I64 __attribute__((aligned(64)))>>,
-        // Clang does not for <<f(I64(5))>>. With <<typedef S O>> and the same
-        // attribute, GCC does not for a copy <<O(s)>> of a class, or if <<auto>>
-        // deduces <<O>>. So only the natural alignment is known, also where
-        // both compilers give the temporary more.
-        const bool checked = cprint.convertedTemp != expr &&
-                             !ty->isDependentType() &&
-                             printedTypeAlign(ctxt, ty) > natural;
-        if (checked) {
-            print.ctor("Ecast");
-            print.ctor("Cnoop", false);
-            cprint.printDeclType(print, expr);
-            print.end_ctor() << fmt::nbsp;
-        }
         const auto extending = expr->getExtendingDecl();
         print.ctor(extending ? "Eextended_temp" : "Ematerialize_temp");
         cprint.printExpr(print, expr->getSubExpr(), names) << fmt::nbsp;
@@ -4012,8 +3395,6 @@ public:
         if (extending)
             print.output() << fmt::nbsp << extendedTempOwner(*expr);
         print.end_ctor();
-        if (checked)
-            print.end_ctor();
     }
 
     void VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *expr) {
@@ -4289,7 +3670,7 @@ fmt::Formatter &ClangPrinter::printFieldInit(CoqPrinter &print,
         realignedInit = core;
         realignedInitAlign = *align;
     }
-    printMemberInitAt(print, e, field, names);
+    printExprAt(print, e, ty, names);
     realignedInit = saved;
     realignedInitAlign = savedAlign;
     return print.output();

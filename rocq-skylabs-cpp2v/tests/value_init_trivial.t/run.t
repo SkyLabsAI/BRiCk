@@ -193,8 +193,6 @@ Compiling the generated Coq files.
        : option Expr
        = Some (Econstructor "ConstArray::ConstArray()" [] "ConstArray")
        : option Expr
-       = Some (Econstructor "HasUnderEnum::HasUnderEnum()" [] "HasUnderEnum")
-       : option Expr
        = Some (Econstructor "HasUnder::HasUnder()" [] "HasUnder")
        : option Expr
        = Some

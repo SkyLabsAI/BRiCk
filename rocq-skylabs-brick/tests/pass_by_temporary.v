@@ -33,27 +33,6 @@ struct Assign {
 };
 Assign make_assign() { return {1}; }
 
-// The name of a constructor does not have the alignment of a typedef.
-struct Over;
-typedef Over OverAlias __attribute__((aligned(8)));
-struct Over {
-  int n;
-  Over() = default;
-  Over(const OverAlias &) = default;
-};
-Over make_over() { return Over{}; }
-
-// cpp2v does not support a reference to an under-aligned type as a parameter,
-// so the translation unit does not have the constructor.
-struct Under;
-typedef Under UnderAlias __attribute__((aligned(1)));
-struct Under {
-  int n;
-  Under() = default;
-  Under(const UnderAlias &) = default;
-};
-Under make_under() { return Under{}; }
-
 struct DeletedDtor { int n; ~DeletedDtor() = delete; };
 
 // cpp2v does not support the copy of this union, so the constructor has no
@@ -169,20 +148,15 @@ Example constrained_ctors :
 Proof. vm_compute. reflexivity. Qed.
 
 Example eligible_ctors :
-  copy_ctor <$> ["Assign"; "Over"; "DeletedDtor"; "ConstUnion"; inst "Twin" 0]%cpp_name =
+  copy_ctor <$> ["Assign"; "DeletedDtor"; "ConstUnion"; inst "Twin" 0]%cpp_name =
   [ (copy_of "Assign", HasBody)
-  ; (copy_of "Over", HasBody)
   ; (copy_of "DeletedDtor", HasBody)
   ; (move_of "ConstUnion", NoBody)
   ; (copy_of (inst "Twin" 0), NoBody) ]%cpp_name.
 Proof. vm_compute. reflexivity. Qed.
 
-(** The translation unit has no body for the constructors of the next three tests,
-so a proof cannot copy the classes. *)
-Example refused_ctor :
-  copy_ctor "Under" = (copy_of "Under", Missing).
-Proof. vm_compute. reflexivity. Qed.
-
+(** The translation unit has no body for the constructors of the next two tests, so a
+proof cannot copy the classes. *)
 Example ineligible_ctors :
   copy_ctor <$> [inst "Ineligible" 0; inst "IneligibleDefault" 0]%cpp_name =
   [ (copy_of (inst "Ineligible" 0), Missing)

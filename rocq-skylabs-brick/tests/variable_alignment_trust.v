@@ -23,8 +23,7 @@ cpp.prog tu flags "-std=c++23 --target=x86_64-linux-gnu" prog cpp:{{
   namespace N { char pad = 1; char x = 2; }
   extern "C" A _ZN1N1xE;
 
-  typedef char C64K __attribute__((aligned(65536)));
-  C64K big;
+  char big __attribute__((aligned(65536)));
 
   extern long low;
   extern long low __attribute__((aligned(1)));

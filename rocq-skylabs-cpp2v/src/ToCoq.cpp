@@ -3,6 +3,7 @@
  * This software is distributed under the terms of the BedRock Open-Source
  * License. See the LICENSE-BedRock file in the repository root for details.
  */
+#include "AlignedAttrs.hpp"
 #include "Assert.hpp"
 #include "ClangPrinter.hpp"
 #include "CommentScanner.hpp"
@@ -106,6 +107,7 @@ static void test(const clang::Decl *decl, CoqPrinter &print,
 void ToCoqConsumer::HandleTranslationUnit(clang::ASTContext &Context) {
     if (Context.getDiagnostics().getClient()->getNumErrors() == 0) {
         defineDeferredDefaults();
+        checkAlignedAttrs(Context);
         toCoqModule(&Context, Context.getTranslationUnitDecl());
     }
 }

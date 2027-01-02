@@ -63,6 +63,7 @@ add_definitions( -DGIT_VERSION="${GIT_VERSION}")
 add_llvm_library(tocoq
   STATIC
   PARTIAL_SOURCES_INTENDED
+  src/AlignedAttrs.cpp
   src/Elaborate.cpp
   src/Version.cpp
   src/PrintName.cpp

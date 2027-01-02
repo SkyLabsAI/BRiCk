@@ -98,36 +98,22 @@ struct OpaqueNames;
 
 bool is_dependent(const clang::Expr *);
 
-// The alignment, in bits, at which BRiCk can model an object of type [qt].
-// An array has the alignment of its element type, an enumeration that of its
-// underlying type, a reference is a pointer-sized cell, and integers,
-// characters and pointers are aligned to their size. An aligned typedef of a
-// scalar type has the alignment of the typedef. BRiCk has no access rules
-// for a [Trealigned] object of another type, so an aligned typedef of
-// another type has the alignment of its underlying type here: the checks
-// that compare Clang's alignment with this one then report the uses of such
-// an object that are not safe.
+// The alignment, in bits, that BRiCk gives an object of type [qt], as cpp2v
+// prints it. An array has the alignment of its element type, an enumeration that
+// of its underlying type, a reference is a pointer-sized cell, and integers,
+// characters and pointers are aligned to their size. An aligned typedef has the
+// alignment of the typedef (see [typedefAlign]).
 uint64_t modelTypeAlign(const clang::ASTContext &ctxt,
                         const clang::QualType &qt);
 
-// The alignment, in bits, that BRiCk's [align_of] gives the type cpp2v
-// prints for [qt]. It differs from [modelTypeAlign] only for an aligned
-// typedef that is not of a scalar type, which has the alignment of the
-// typedef here.
-uint64_t printedTypeAlign(const clang::ASTContext &ctxt,
-                          const clang::QualType &qt);
-
-// The alignment, in bits, that cpp2v prints for typedef [type], if any: that
-// of a typedef of a non-dependent object type with an alignment attribute.
-// The declaration of the typedef and each use of it print the same type:
-// [Trealigned] of the underlying type when the alignment differs from
-// BRiCk's for that type (see [printedTypeAlign]) or that type is incomplete,
-// and the underlying type otherwise.
+// The alignment, in bits, that cpp2v prints for the typedef [type], with
+// [Trealigned]: that of an <<aligned>> attribute, if it is not the natural
+// alignment of the type. cpp2v stops at most uses of such a typedef (see
+// <<AlignedAttrs.hpp>>), and prints its declaration.
 std::optional<uint64_t> typedefAlign(const clang::ASTContext &ctxt,
                                      const clang::TypedefType *type);
 
-// Whether cpp2v prints [qt] as [Trealigned] at its head: a typedef with an
-// alignment attribute that differs from BRiCk's for its underlying type.
+// Whether cpp2v prints [qt] as [Trealigned] at its head (see [typedefAlign]).
 bool realignedTypedefHead(const clang::ASTContext &ctxt,
                           const clang::QualType &qt);
 
@@ -135,26 +121,6 @@ bool realignedTypedefHead(const clang::ASTContext &ctxt,
 // Clang considers the same: below their heads with [head], or from them.
 bool realignedDiffer(const clang::ASTContext &ctxt, clang::QualType a,
                      clang::QualType b, bool head);
-
-// Whether the function type [t], or the type of a pointer to a function, has a
-// parameter or a result that is a reference to a type with less than its natural
-// alignment, such as <<const I1 &>> with
-// <<typedef int I1 __attribute__((aligned(1)))>>. Clang generates the code of a
-// function and of a call from the canonical function type, which has no
-// typedefs. So it assumes the natural alignment of <<int>> for the reference,
-// where BRiCk only knows the alignment of [I1]. GCC does not assume it. cpp2v
-// supports no such function and no use of one.
-//
-// A pointer to a function can lose such a type, as in <<(b ? f : g)(i)>> where
-// only [f] has it, or as an argument of a template. cpp2v supports a call through
-// it. This is sound: Clang and cpp2v then both use the natural alignment for the
-// arguments and the result of the call.
-bool hasUnderAlignedReference(const clang::ASTContext &ctxt, clang::QualType t);
-// Whether a declaration of [fd] has such a type, or such a parameter: for an
-// instance of a template, the types of the parameters can be those of the
-// definition, which can use another typedef than the type of the function.
-bool hasUnderAlignedReference(const clang::ASTContext &ctxt,
-                              const clang::FunctionDecl &fd);
 
 // Whether [ty] is a function type with the Microsoft qualifier [__unaligned].
 // cpp2v does not print it as a function type, so a pointer to such a member is
@@ -243,37 +209,6 @@ public:
     const clang::Expr *realignedInit{nullptr};
     uint64_t realignedInitAlign{0};
 
-    // A temporary under a no-op cast to a reference type, which is explicit or
-    // converts to a reference with another alignment (see [printExprAt]). The
-    // cast checks the alignment of the temporary, which needs no other check.
-    const clang::Expr *convertedTemp{nullptr};
-
-    // A temporary that binds to a reference to an under-aligned scalar type.
-    // GCC allocates it at that type.
-    const clang::Expr *underAlignedTemp{nullptr};
-
-    // The name of a function that is called directly. The call converts its
-    // arguments to the type that cpp2v prints for the function, and the result
-    // to the type in the declaration that the call sees.
-    const clang::Expr *directCallee{nullptr};
-
-    // The class and array prvalues that initialize an object which the program
-    // has, with the natural alignment. For example, with
-    // <<typedef S U __attribute__((aligned(1)))>>:
-    //
-    //   S s = U{7};  // The object is [s], so <<U{7}>> is here.
-    //   U{7};        // The compiler makes an object: alignment of [U].
-    //   byS(U{7});   // Argument: it can have the alignment of [U].
-    //
-    // [PrintExpr::Visit] refuses a prvalue of an under-aligned type that is not
-    // here.
-    llvm::SmallPtrSet<const clang::Expr *, 8> placedPrvalues;
-
-    // Adds [e], which initializes an object of type [object], to
-    // [placedPrvalues], if [object] has the natural alignment. The caller
-    // restores the set.
-    void placePrvalue(const clang::Expr *e, const clang::QualType &object);
-
     // The variable whose initializer is being printed, if any (also the hidden
     // variable of a structured binding). Clang shares the nodes of a nested
     // default member initializer between its uses, and each use can change
@@ -310,7 +245,7 @@ public:
     };
 
     // Set while printing a name: C++ identifies types that differ only in
-    // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
+    // the alignment of a typedef (<<I1*>> and <<int*>>), so names print
     // them without [Trealigned].
     bool eraseAlignment{false};
 
@@ -506,7 +441,7 @@ public:
     /// differ only by the alignments cpp2v prints (see [typedefAlign]).
     /// Clang has no node for such a conversion, since the types are the
     /// same, but in BRiCk they are not: a pointer to an [int] is not a
-    /// pointer to a [Trealigned 32 Tint]. The conversion is a [Cnoop], whose
+    /// pointer to a [Trealigned 1 Tint]. The conversion is a [Cnoop], whose
     /// rule makes the prover show that the value has the new type, or that
     /// the referenced object has the new alignment.
     fmt::Formatter &printExprAt(CoqPrinter &print, const clang::Expr *e,
@@ -514,24 +449,6 @@ public:
                                 OpaqueNames &names);
     fmt::Formatter &printExprAt(CoqPrinter &print, const clang::Expr *e,
                                 const clang::QualType &dest);
-
-    /// As [printExprAt], where [e] initializes an object that the program has
-    /// (see [placedPrvalues]): a variable, a returned object, an element or the
-    /// object of a new-expression, but not a parameter. For a member, see
-    /// [printMemberInitAt].
-    fmt::Formatter &printInitAt(CoqPrinter &print, const clang::Expr *e,
-                                const clang::QualType &dest,
-                                OpaqueNames &names);
-    fmt::Formatter &printInitAt(CoqPrinter &print, const clang::Expr *e,
-                                const clang::QualType &dest);
-
-    /// Print [e], which initializes the member [field]: as [printInitAt], or as
-    /// [printExprAt] for a packed or [[no_unique_address]] member. GCC can
-    /// initialize the latter, and a base class, with a copy of an object that it
-    /// makes.
-    fmt::Formatter &printMemberInitAt(CoqPrinter &print, const clang::Expr *e,
-                                      const clang::FieldDecl &field,
-                                      OpaqueNames &names);
 
     fmt::Formatter &printQualType(CoqPrinter &print, const clang::QualType &qt,
                                   loc::loc loc);
@@ -543,8 +460,7 @@ public:
     // element type go outside the wrapper.
     // Print the type of the variable [decl], wrapping its scalar element type
     // in [Trealigned] when Clang aligns the variable less than BRiCk assumes
-    // for that type (e.g. a variable of a typedef with
-    // <<__attribute__((aligned(1)))>>).
+    // for that type (e.g. a variable with <<__attribute__((aligned(1)))>>).
     fmt::Formatter &printVarType(CoqPrinter &print, const clang::VarDecl &decl);
     fmt::Formatter &printRealignedQualType(CoqPrinter &print,
                                            const clang::QualType &qt,
@@ -610,12 +526,9 @@ public:
                                        OpaqueNames &);
     fmt::Formatter &printValueDeclExpr(CoqPrinter &, const clang::ValueDecl *);
 
-    // Whether Clang or GCC can give the object of [decl], a structured binding
-    // declaration at block scope, less alignment than its type has in BRiCk.
-    // For an array, this is conservative: it refuses each initializer that uses
-    // an array type with a lower alignment and the same type of elements. It
-    // trusts the type that Clang gives a declaration, which GCC can give a lower
-    // alignment, as in <<decltype(c ? a : b) r = b; auto [x, y] = r;>>.
+    // Whether Clang can give the object of [decl], a structured binding
+    // declaration at block scope, less alignment than its type has in BRiCk, for
+    // an <<aligned>> attribute of the declaration.
     bool underAlignedBinding(const clang::DecompositionDecl &decl);
 
     // Prints [Eunsupported] in the place of the initializer of [decl]: the

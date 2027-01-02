@@ -356,7 +356,7 @@ void array() { static const int a[3] = {}; throw a; }
 void function() { throw f; }
 void volatile_int(volatile int &x) { throw x; }
 void member_pointer(int Aggregate::*p) { throw p; }
-void typedef_alignment(I1 x) { throw x; }
+void typedef_alignment(I1 *p) { throw *p; }
 void const_pointer(const char *const p) { throw p; }
 void conditional(bool b) { throw b ? 1 : 'c'; }
 void aggregate() { throw Aggregate{1}; }
@@ -365,10 +365,11 @@ void closure() { throw [](int x) { return x; }; }
 using Array = int[3];
 typedef int IA __attribute__((may_alias));
 extern const Array const_array;
-extern I1 aligned;
+struct Low { I1 m; };
+extern Low low;
 extern IA attribute;
 void address_of_const_array() { throw &const_array; }
-void address_of_aligned() { throw &aligned; }
+void address_of_aligned() { throw &low.m; }
 void address_of_attribute() { throw &attribute; }
 void row(const int (&a)[2][3]) { throw a; }
 int *redeclared();
@@ -391,7 +392,7 @@ Delete *void_typedef() { return new Delete; }
 void handlers() {
   try { f(); }
   catch (Plain) { } catch (const Scoped &) { } catch (int *const &) { }
-  catch (const Aggregate) { } catch (I1 x) { } catch (int Aggregate::*p) { }
+  catch (const Aggregate) { } catch (int x) { } catch (int Aggregate::*p) { }
   catch (void (*)()) { } catch (int (&)[3]) { } catch (volatile int &) { }
 }
 }}.
