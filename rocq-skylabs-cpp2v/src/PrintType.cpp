@@ -612,6 +612,53 @@ public:
         }
     }
 
+    /// The class of a pointer to member, as the program wrote it. Null if
+    /// it is not a type.
+    static const Type *
+    getWrittenMemberPointerClass(const MemberPointerType *type) {
+#if CLANG_VERSION_MAJOR >= 22
+        auto nns = type->getQualifier();
+        return nns && nns.getKind() == NestedNameSpecifier::Kind::Type
+                   ? nns.getAsType()
+                   : nullptr;
+#elif CLANG_VERSION_MAJOR >= 21
+        auto nns = type->getQualifier();
+        return nns ? nns->getAsType() : nullptr;
+#else
+        return type->getClass();
+#endif
+    }
+
+    /// The class of a pointer to member. The written class can be another one:
+    /// - The type of `&D::x` for a member `x` of a base class `B` is
+    ///   `int B::*` ([expr.unary.op]/3). Clang 21 and later keep `D`.
+    /// - After `typedef const S CS;`, `int CS::*` is `int S::*`.
+    /// The canonical type has the correct class. In a template, a dependent
+    /// class stays as written, because canonical types have no parameter names.
+    ///
+    /// The result is the type of the definition of the class, if there is one.
+    /// The name of a local class depends on the declaration (see
+    /// [duplicate_index]): the class and its members have the name of the
+    /// definition, but the canonical type can have the first declaration.
+    static const Type *getMemberPointerClass(const MemberPointerType *type) {
+        auto canon =
+            type->getCanonicalTypeInternal()->castAs<MemberPointerType>();
+        auto cls = getWrittenMemberPointerClass(canon);
+        if (!cls || cls->isDependentType())
+            return getWrittenMemberPointerClass(type);
+        auto decl = cls->getAsCXXRecordDecl();
+        auto def = decl ? decl->getDefinition() : nullptr;
+        if (!def)
+            return cls;
+#if CLANG_VERSION_MAJOR >= 22
+        return def->getASTContext()
+            .getTagType(ElaboratedTypeKeyword::None, std::nullopt, def, false)
+            .getTypePtr();
+#else
+        return def->getTypeForDecl();
+#endif
+    }
+
     void VisitMemberPointerType(const MemberPointerType *type,
                                 CoqPrinter &print, ClangPrinter &cprint) {
         if (isUnalignedFunction(type->getPointeeType())) {
@@ -620,29 +667,11 @@ public:
             return;
         }
         print.ctor("Tmember_pointer", false);
-#if CLANG_VERSION_MAJOR >= 22
-        {
-            NestedNameSpecifier NNS = type->getQualifier();
-            if (NNS && NNS.getKind() == NestedNameSpecifier::Kind::Type) {
-                cprint.printType(print, NNS.getAsType(), loc::of(type));
-            } else {
-                unsupported(print, cprint, loc::of(type),
-                            "unresolved class type in MemberPointerType");
-            }
-        }
-#elif CLANG_VERSION_MAJOR >= 21
-        {
-            const NestedNameSpecifier *NNS = type->getQualifier();
-            if (const Type *classType = NNS->getAsType()) {
-                cprint.printType(print, classType, loc::of(type));
-            } else {
-                unsupported(print, cprint, loc::of(type),
-                            "unresolved class type in MemberPointerType");
-            }
-        }
-#else
-        cprint.printType(print, type->getClass(), loc::of(type));
-#endif
+        if (auto cls = getMemberPointerClass(type))
+            cprint.printType(print, cls, loc::of(type));
+        else
+            unsupported(print, cprint, loc::of(type),
+                        "unresolved class type in MemberPointerType");
         print.output() << fmt::nbsp;
         cprint.printQualType(print, type->getPointeeType(), loc::of(type));
         print.end_ctor();
