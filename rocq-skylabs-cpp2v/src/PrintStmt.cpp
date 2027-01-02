@@ -667,7 +667,7 @@ public:
             QualType ret;
             if (auto fd = cprint.getFunction())
                 ret = fd->getReturnType();
-            cprint.printInitAt(print, rv, ret);
+            cprint.printExprAt(print, rv, ret);
             print.end_ctor();
         } else {
             print.output() << "Sreturn_void";

@@ -93,7 +93,7 @@ public:
         if (auto init = decl->getInit()) {
             print.some();
             ClangPrinter::InitializedVar var(cprint, *decl, init);
-            cprint.printInitAt(print, init, decl->getType(), names);
+            cprint.printExprAt(print, init, decl->getType(), names);
             print.end_ctor();
         } else {
             print.none();

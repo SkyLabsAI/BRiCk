@@ -625,7 +625,7 @@ static fmt::Formatter &printFieldInitializer(CoqPrinter &print,
     if (auto expr = fieldInitializer(field, cprint)) {
         guard::some _(print);
         OpaqueNames names;
-        return cprint.printMemberInitAt(print, expr, field, names);
+        return cprint.printExprAt(print, expr, field.getType(), names);
     } else
         return print.none();
 }
@@ -642,7 +642,7 @@ struct UnderAlignedField {
 // The field [index] of a record with layout [layout] is under-aligned when
 // the alignment the layout guarantees for its address is smaller than the
 // alignment BRiCk assumes for its innermost array element type (see
-// [modelTypeAlign]) or prints for its type (see [printedTypeAlign]).
+// [modelTypeAlign]).
 static std::optional<UnderAlignedField>
 underAlignedField(const FieldDecl &field, unsigned index,
                   const ASTRecordLayout &layout, const ASTContext &ctxt) {
@@ -653,11 +653,7 @@ underAlignedField(const FieldDecl &field, unsigned index,
     auto elem = field.getType().getCanonicalType();
     while (auto array = ctxt.getAsConstantArrayType(elem))
         elem = array->getElementType().getCanonicalType();
-    // The alignment BRiCk assumes for an object of the printed type. An
-    // aligned typedef in the field's type can state more than the layout
-    // guarantees (e.g. under <<#pragma pack>>).
-    const auto natural = std::max(modelTypeAlign(ctxt, elem),
-                                  printedTypeAlign(ctxt, field.getType()));
+    const auto natural = modelTypeAlign(ctxt, elem);
     if (natural <= align)
         return std::nullopt;
     return UnderAlignedField{align, elem};
@@ -2067,7 +2063,7 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
         print_type() << fmt::nbsp;
         if (auto fd = init.getAnyMember()) {
             OpaqueNames names;
-            return cprint.printMemberInitAt(print, e, *fd, names);
+            return cprint.printExprAt(print, e, fd->getType(), names);
         }
         return cprint.printExpr(print, e);
     } else if (auto fd = init.getMember()) {
@@ -2077,7 +2073,7 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
     } else if (auto fd = init.getAnyMember()) {
         // A member of an anonymous struct or union.
         OpaqueNames names;
-        return cprint.printMemberInitAt(print, e, *fd, names);
+        return cprint.printExprAt(print, e, fd->getType(), names);
     } else {
         return cprint.printExpr(print, e);
     }
@@ -2169,10 +2165,8 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
 }
 } // namespace
 
-// Clang may place a parameter of an under-aligned typedef type at an address
-// aligned only to the typedef (<<alloca i32, align 1>> at -O0). BRiCk models
-// an object at a scalar typedef's alignment (see [modelTypeAlign]), so only
-// other types, whose parameter objects BRiCk cannot model, are rejected.
+// A parameter can have an <<aligned>> attribute that lowers its alignment. GCC
+// rejects it.
 template <typename T>
 static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
     for (auto param : decl.parameters()) {
@@ -2181,17 +2175,7 @@ static const char *supportedFunction(const T &decl, const ASTContext &ctxt) {
             continue;
         if (ctxt.toBits(ctxt.getDeclAlign(param)) < modelTypeAlign(ctxt, ty))
             return "under-aligned parameters are not supported";
-        // A by-value parameter lives at the ABI's alignment, which Clang
-        // trusts in its function rather than that of an over-aligned typedef
-        // (see [unsafeVar]), while BRiCk would type the parameter object at
-        // the typedef's alignment.
-        if (printedTypeAlign(ctxt, ty) >
-            printedTypeAlign(ctxt, ty.getCanonicalType()))
-            return "parameters of over-aligned types are not supported";
     }
-    if (hasUnderAlignedReference(ctxt, decl))
-        return "references to under-aligned types are not supported as "
-               "parameters or results";
     return nullptr;
 }
 
@@ -2234,7 +2218,7 @@ static fmt::Formatter &printVar(CoqPrinter &print, const VarDecl &decl,
             (isa<DecompositionDecl>(decl) || decl.isImplicit()))
             return cprint.printUnsupportedBindingInit(print, decl);
         ClangPrinter::InitializedVar var(cprint, decl, e);
-        return cprint.printInitAt(print, e, decl.getType());
+        return cprint.printExprAt(print, e, decl.getType());
     } else if (decl.getTemplateSpecializationKind() ==
                TemplateSpecializationKind::TSK_ImplicitInstantiation) {
         return print.output() << "global_init.ImplicitInit";
