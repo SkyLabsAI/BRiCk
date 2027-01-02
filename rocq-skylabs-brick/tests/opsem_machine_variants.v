@@ -664,6 +664,21 @@ Section variants.
     plan_c (Finit tu ρ ty p (Ecast Cuser e), K) = Atau (Finit tu ρ ty p e, K).
   Proof. reflexivity. Qed.
 
+  (** The number of copies depends on the compiler: the complete machine makes
+      the choice of Clang, and the logic has no rule. *)
+  Example init_overlapping_incomplete ty p e :
+    plan_i (Finit tu ρ ty p (Eoverlapping_init e), K) = Aloop.
+  Proof. reflexivity. Qed.
+
+  Example init_overlapping_complete ty p e :
+    plan_c (Finit tu ρ ty p (Eoverlapping_init e), K) = Atau (Finit tu ρ ty p e, K).
+  Proof. reflexivity. Qed.
+
+  (** The same for a base class with virtual bases. *)
+  Example base_overlapping_complete b p e :
+    plan_c (Fbase_ctor tu ρ b p (Eoverlapping_init e), K) = Atau (Fbase_ctor tu ρ b p e, K).
+  Proof. reflexivity. Qed.
+
   (** The destruction of a <<const>> object of class type: the object
       becomes mutable, then it is destroyed as an object of the class. *)
   Example const_destroy_incomplete cls p :

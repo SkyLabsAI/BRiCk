@@ -274,7 +274,8 @@ Fixpoint to_unresolved_name (e : MExpr) : Mname :=
   | Eimplicit e
   | Eandclean e
   | Ematerialize_temp e _
-  | Eextended_temp e _ _ => to_unresolved_name e
+  | Eextended_temp e _ _
+  | Eoverlapping_init e => to_unresolved_name e
   | core.Eunresolved_call _ _ => Nunsupported "Eunresolved_call"
   | core.Eunresolved_member_call _ _ _ => Nunsupported "Eunresolved_member_call"
   | core.Eunresolved_unop _ _ => Nunsupported "Eunresolved_unop"

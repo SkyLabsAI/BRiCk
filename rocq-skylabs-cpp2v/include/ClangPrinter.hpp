@@ -309,6 +309,26 @@ public:
         InitializedVar &operator=(const InitializedVar &) = delete;
     };
 
+    // The initializer that [PrintExpr::Visit] prints under [Eoverlapping_init]
+    // (see [overlappingInit]).
+    const clang::Expr *markedInit{nullptr};
+
+    // The initializer of an object that can share its storage: a base class
+    // subobject, a <<[[no_unique_address]]>> member, or the object of a delegating
+    // constructor, which can be a base class subobject.
+    enum class OverlappingInit {
+        Direct,     // of a base or a member, in the list of a constructor
+        Copy,       // of a base or a member, in an aggregate, or a default
+                    // member initializer
+        Delegating, // of the object, in the list of a constructor
+    };
+
+    // The part of [e] that needs [Eoverlapping_init], or null: a prvalue for
+    // which Clang and GCC 12 to 15 can make different copies of the class (CWG
+    // 2403).
+    const clang::Expr *overlappingInit(const clang::Expr *e,
+                                       OverlappingInit kind);
+
     // Set while printing a name: C++ identifies types that differ only in
     // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
     // them without [Trealigned].
@@ -531,7 +551,14 @@ public:
     /// makes.
     fmt::Formatter &printMemberInitAt(CoqPrinter &print, const clang::Expr *e,
                                       const clang::FieldDecl &field,
+                                      OverlappingInit kind,
                                       OpaqueNames &names);
+
+    /// Print [e], which initializes a base class subobject or the object of a
+    /// delegating constructor, of type [dest].
+    fmt::Formatter &printBaseInitAt(CoqPrinter &print, const clang::Expr *e,
+                                    const clang::QualType &dest,
+                                    OverlappingInit kind, OpaqueNames &names);
 
     fmt::Formatter &printQualType(CoqPrinter &print, const clang::QualType &qt,
                                   loc::loc loc);

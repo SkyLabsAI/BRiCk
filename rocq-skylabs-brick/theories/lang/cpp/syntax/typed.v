@@ -450,7 +450,8 @@ Module decltype.
         | Ebf_postdec e t | Emember _ e _ _ t | Ebitfield _ e _ t =>
             is_type_dependent e || is_dependentT t
         | Eaddrof e | Eimplicit e | Eandclean e | Ebf_andclean e | Ebf_glvalue e
-        | Ematerialize_temp e _ | Eextended_temp e _ _ | Emember_ignore _ _ e =>
+        | Ematerialize_temp e _ | Eextended_temp e _ _ | Eoverlapping_init e
+        | Emember_ignore _ _ e =>
             is_type_dependent e
         | Ebinop _ e1 e2 t | Eassign e1 e2 t | Eassign_op _ e1 e2 t
         | Ebf_assign e1 e2 t | Ebf_assign_op _ e1 e2 t | Esubscript e1 e2 t =>
@@ -1465,6 +1466,8 @@ Module decltype.
         | Eextended_temp e vc _ =>
             let* _ := guard (vc <> Prvalue) in
             of_exprtype vc <$> (of_expr e >>= requirePR)
+        | Eoverlapping_init e =>
+            of_exprtype Prvalue <$> (of_expr e >>= requirePR)
         | Eatomic _ es t =>
             let* tes := traverse (T:=eta list) of_expr es in
             mret t

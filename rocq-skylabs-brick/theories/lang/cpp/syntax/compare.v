@@ -2005,6 +2005,7 @@ Module Expr.
       | Eandclean _ => 48
       | Ematerialize_temp _ _ => 49
       | Eextended_temp _ _ _ => 83
+      | Eoverlapping_init _ => 84
       | Eatomic _ _ _ => 50
       | Eva_arg _ _ => 51
       | Epseudo_destructor _ _ _ => 52
@@ -2061,7 +2062,7 @@ Module Expr.
       | 45 => box_Einitlist
       | 46 => box_Enew
       | 47 => box_Edelete
-      | 48 => Expr
+      | 48 | 84 => Expr
       | 49 => box_Ematerialize_temp
       | 83 => box_Eextended_temp
       | 50 => box_Eatomic
@@ -2165,7 +2166,7 @@ Module Expr.
       | Einitlist_std e t => Box_Einitlist_std e t
       | Enew fn es a ty sz i c => Box_Enew fn es a ty sz i c
       | Edelete a g fn e t => Box_Edelete a g fn e t
-      | Eandclean e => e
+      | Eandclean e | Eoverlapping_init e => e
       | Ematerialize_temp e vc => Box_Ematerialize_temp e vc
       | Eextended_temp e vc owner => Box_Eextended_temp e vc owner
       | Eatomic op es t => Box_Eatomic op es t
@@ -2222,7 +2223,7 @@ Module Expr.
       | 45 => box_Einitlist_compare
       | 46 => box_Enew_compare
       | 47 => box_Edelete_compare
-      | 48 => compareE
+      | 48 | 84 => compareE
       | 49 => box_Ematerialize_temp_compare
       | 83 => box_Eextended_temp_compare
       | 50 => box_Eatomic_compare
@@ -2348,6 +2349,7 @@ Module Expr.
       | Eandclean e => COMP (Eandclean e)
       | Ematerialize_temp e vc => COMP (Ematerialize_temp e vc)
       | Eextended_temp e vc owner => COMP (Eextended_temp e vc owner)
+      | Eoverlapping_init e => COMP (Eoverlapping_init e)
 
       | Eatomic op es t => COMP (Eatomic op es t)
       | Eva_arg e t => COMP (Eva_arg e t)

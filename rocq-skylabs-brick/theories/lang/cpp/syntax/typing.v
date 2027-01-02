@@ -378,7 +378,7 @@ Module decltype.
         | Einitlist_std _ t => mret t
         | Enew _ _ _ aty _ _ _ => mret $ Tptr aty
         | Edelete _ _ _ _ _ => mret Tvoid
-        | Eandclean e => of_expr e
+        | Eandclean e | Eoverlapping_init e => of_expr e
         | Ematerialize_temp e vc
         | Eextended_temp e vc _ => of_materialize_temp e vc
         | Eatomic _ _ t => mret t

@@ -1,0 +1,20 @@
+     = [{|
+          report.input := "Member::Member()";
+          report.resolved := "Member::Member()";
+          report.status := "unsupported";
+          report.unsupported :=
+            ["initializer with copies that depend on the compiler (CWG 2403)"%pstring];
+          report.partial := [];
+          report.blocked_by := [];
+          report.unsupported_refs := []
+        |};
+        {|
+          report.input := "Plain::Plain()";
+          report.resolved := "Plain::Plain()";
+          report.status := "supported";
+          report.unsupported := [];
+          report.partial := [];
+          report.blocked_by := [];
+          report.unsupported_refs := []
+        |}]
+     : list report.entry

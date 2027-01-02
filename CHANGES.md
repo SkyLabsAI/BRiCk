@@ -26,6 +26,19 @@ The alignment of these temporaries is checked as for `Ematerialize_temp`. `cpp2v
 also accepts some references to over-aligned class types that it printed as
 unsupported before, for example through a default member initializer.
 
+2027.01.01: `cpp2v` prints the new expression `Eoverlapping_init e` around a prvalue
+`e` that initializes a base class, a `[[no_unique_address]]` member, or the object
+in a delegating constructor, if GCC 12 to 15 can make other copies of the class
+than Clang (CWG 2403). Examples:
+- `struct D : S { D() : S(S(7)) {} };`: Clang makes a copy, and GCC makes none.
+- `struct M { [[no_unique_address]] S s; M() : s(f()) {} };`: GCC makes a copy if
+  `S` is empty or has tail padding, and Clang makes none.
+
+No rule covers this expression, so a proof that reaches it is stuck. Before, a
+proof covered only the copies of Clang, and the logic had proofs of `False` for
+programs that GCC compiles. The complete machine makes the copies of Clang. A
+function that matches on all constructors of `Expr` needs a new case.
+
 2027.01.01: `cpp2v` prints the class of a pointer to member as the class that the
 type has in C++, not as the program wrote it. For a member `x` of a base class `B`
 of `D`, the type of `&D::x` is `int B::*` ([expr.unary.op]/3), thus `auto pm = &D::x;`

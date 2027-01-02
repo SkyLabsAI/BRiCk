@@ -625,7 +625,8 @@ static fmt::Formatter &printFieldInitializer(CoqPrinter &print,
     if (auto expr = fieldInitializer(field, cprint)) {
         guard::some _(print);
         OpaqueNames names;
-        return cprint.printMemberInitAt(print, expr, field, names);
+        return cprint.printMemberInitAt(
+            print, expr, field, ClangPrinter::OverlappingInit::Copy, names);
     } else
         return print.none();
 }
@@ -2047,6 +2048,10 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
         fatal(cprint, loc::of(ctor), "initializer without expression");
     guard::ctor _(print, "Build_Initializer");
     printInitPath(ctor, init, print, cprint) << fmt::nbsp;
+    // For a base class or, in a delegating constructor, the object itself.
+    const auto kind = init.isDelegatingInitializer()
+                          ? ClangPrinter::OverlappingInit::Delegating
+                          : ClangPrinter::OverlappingInit::Direct;
     if (vla_params) {
         guard::ctor _{print, "Eunsupported"};
         print.str(vla_param_ctor_init) << fmt::nbsp;
@@ -2065,11 +2070,11 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
                 "initializer without member or type source information");
         };
         print_type() << fmt::nbsp;
-        if (auto fd = init.getAnyMember()) {
-            OpaqueNames names;
-            return cprint.printMemberInitAt(print, e, *fd, names);
-        }
-        return cprint.printExpr(print, e);
+        OpaqueNames names;
+        if (auto fd = init.getAnyMember())
+            return cprint.printMemberInitAt(
+                print, e, *fd, ClangPrinter::OverlappingInit::Direct, names);
+        return cprint.printBaseInitAt(print, e, e->getType(), kind, names);
     } else if (auto fd = init.getMember()) {
         // An under-aligned array field (see [ClangPrinter::realignedInit]).
         return cprint.printFieldInit(
@@ -2077,9 +2082,11 @@ static fmt::Formatter &printInitializer(const CXXConstructorDecl &ctor,
     } else if (auto fd = init.getAnyMember()) {
         // A member of an anonymous struct or union.
         OpaqueNames names;
-        return cprint.printMemberInitAt(print, e, *fd, names);
+        return cprint.printMemberInitAt(
+                print, e, *fd, ClangPrinter::OverlappingInit::Direct, names);
     } else {
-        return cprint.printExpr(print, e);
+        OpaqueNames names;
+        return cprint.printBaseInitAt(print, e, e->getType(), kind, names);
     }
 }
 
