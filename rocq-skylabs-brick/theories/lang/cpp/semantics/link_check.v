@@ -208,11 +208,21 @@ Definition program_types (tus : list translation_unit) : type_table :=
 Definition program_abi (tus : list translation_unit) : abi.t :=
   if tus is tu :: _ then tu.(abi) else abi.abi_default.
 
+(** Each entry of [program_types tus] comes from a unit of [tus]. *)
+Lemma program_types_fields_nodup tus : fields_nodup (program_types tus) = true.
+Proof.
+  apply: fields_nodup_intro => n d Hp.
+  case: (join_units_lookup _ _ _ _ _ _ _ Hp) => [Hm|[tu [_ Htu]]].
+  - by vm_compute in Hm.
+  - exact: (fields_nodup_lookup _ _ _ tu.(types_fields_nodup) Htu).
+Qed.
+
 (** [link_program tus] is the program that the units [tus] make up, as far as
     [sub_module] sees it. *)
 Definition link_program (tus : list translation_unit) : translation_unit :=
   makeTranslationUnit [] (program_symbols tus) (program_types tus) ∅ []
-    (List.flat_map asserts tus) (program_abi tus) ∅ ∅ ∅ ∅ [].
+    (List.flat_map asserts tus) (program_abi tus) ∅ ∅ ∅ ∅ []
+    (program_types_fields_nodup tus).
 
 Lemma program_symbols_lookup tus n v :
   program_symbols tus !! n = Some v ->
