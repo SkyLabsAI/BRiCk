@@ -116,6 +116,19 @@ if [[ ${#forward[@]} -gt 0 ]]; then
     done
 fi
 
+# Record use of local cpp2v images so the image build can prune old versions.
+if image_tags=$(docker image inspect --format='{{range .RepoTags}}{{println .}}{{end}}' "$cpp_env_image" 2>/dev/null) \
+    && [[ $image_tags == *skylabs-cpp2v-local:* ]]; then
+    image_id=$(docker image inspect --format='{{.Id}}' "$cpp_env_image" 2>/dev/null) || image_id=
+    cache_root=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
+    if [[ -n $image_id && -n $cache_root ]]; then
+        usage_dir=$cache_root/cpp2v-local-images/last-used
+        if ! mkdir -p "$usage_dir" || ! touch "$usage_dir/${image_id#sha256:}"; then
+            echo "cpp2v-run: could not update local image use marker" >&2
+        fi
+    fi
+fi
+
 if [[ $cpp_env_opam == y ]]; then
     exec docker "${args[@]}" "$cpp_env_image" /bin/bash -ec \
         'opam_env=$(opam env); eval "$opam_env"; exec "$@"' cpp2v-run "$container_tool" "$@"
