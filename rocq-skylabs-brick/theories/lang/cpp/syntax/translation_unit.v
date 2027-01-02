@@ -472,11 +472,8 @@ Record translation_unit : Type := makeTranslationUnit {
   maliases : Malias_table;	(* we eschew <<Gtypedef>> for now *)
   minstances : Minstance_table;
 
-  (** The symbols that [cpp.prog] dropped because their names may denote
-      several entities ([has_unsupportedN], or two different link names in
-      [symbol_links]): no fact about them is available,
-      and [supported.report] lists them as unsupported. [sub_module] ignores
-      this field, which is empty for most translation units. *)
+  (** [cpp.prog] drops names with unsupported parts or distinct link names.
+      [sub_module] ignores this field. *)
   dropped_symbols : list name
 }.
 #[only(lens)] derive translation_unit.

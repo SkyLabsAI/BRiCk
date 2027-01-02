@@ -84,8 +84,6 @@ Module Import translation_unit.
   Definition raw_symbol_table : Type := NM.Raw.t ObjValue.
   Definition raw_type_table : Type := NM.Raw.t GlobDecl.
   Definition raw_alias_table : Type := NM.Raw.t (list name).
-  (** [decls] uses this to find names with several link names. *)
-  Definition raw_link_table : Type := NM.Raw.t link_info.
 
   #[global] Instance raw_structured_insert : forall {T}, Insert globname T (NM.Raw.t T) := _.
 
@@ -175,7 +173,6 @@ Module Import translation_unit.
   Definition _link (n : name) (li : link_info) : t :=
     fun s t ga a asserts dups k => k s t ga a asserts ((n, Alink li) :: dups).
 
-  (** Records the Itanium mangled name [key] of the type [n]. *)
   (** Records the mangled name [key] of type [n]. A name with
       [has_unsupportedN] is already [unsupported_name], so it needs no key. *)
   Definition _type_link (n : name) (key : PrimString.string) : t :=
@@ -234,28 +231,22 @@ Module Import translation_unit.
           List.fold_right (fun '(n, d) r => if d is Adup d then (n, d) :: r else r) [] acc in
         let dropped :=
           List.fold_right (fun '(n, d) r => if d is Adropped then n :: r else r) [] acc in
-        (* A name with two different link names denotes two entities that
-           cpp2v gave the same structured name: drop the symbol, as for
-           [has_unsupportedN] names. *)
         let links :=
           List.fold_left (fun r '(n, d) => if d is Alink li then (n, li) :: r else r) acc [] in
+        (* cpp2v appends [.collision] to the second key when two distinct
+           declarations have the same name and the same key. *)
+        let record_key (acc : NM.Raw.t PrimString.string * list name) (n : name) (key : PrimString.string) :=
+          let '(r, cs) := acc in
+          match r !! n with
+          | Some key' => if bool_decide (key = key') then (r, cs) else (r, n :: cs)
+          | None => (<[n:=key]> r, cs)
+          end in
+        let empty := (∅ : NM.Raw.t PrimString.string, @nil name) in
         let clashes :=
-          (List.fold_left (fun '(r, cs) '(n, li) =>
-            match r !! n with
-            | Some li' => if bool_decide (li.(li_symbol) = li'.(li_symbol)) then (r, cs) else (r, n :: cs)
-            | None => (<[n:=li]> r, cs)
-            end) links (∅ : raw_link_table, [])).2 in
-        (* In the same way, a type name with two different mangled names
-           denotes two types: the type becomes unsupported, even if the two
-           definitions are equal. *)
+          (List.fold_left (fun r '(n, li) => record_key r n li.(li_symbol)) links empty).2 in
         let type_clashes :=
-          (List.fold_left (fun '(r, cs) '(n, d) =>
-            if d is Atype_link key then
-              match r !! n with
-              | Some key' => if bool_decide (key = key') then (r, cs) else (r, n :: cs)
-              | None => (<[n:=key]> r, cs)
-              end
-            else (r, cs)) acc (∅ : NM.Raw.t PrimString.string, [])).2 in
+          (List.fold_left (fun r '(n, d) =>
+            if d is Atype_link key then record_key r n key else r) acc empty).2 in
         pair {|
             (* Discard the accumulated AVL insertion proofs before VM
                reification; canonicalization preserves the underlying tree. *)

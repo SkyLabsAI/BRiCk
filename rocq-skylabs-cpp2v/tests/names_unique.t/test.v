@@ -3,9 +3,13 @@ Require Import skylabs.prelude.base.
 Require Import skylabs.prelude.avl.
 Require Import skylabs.lang.cpp.syntax.
 Require Import skylabs.lang.cpp.syntax.mcore.
+Require skylabs.lang.cpp.syntax.mangle.
 Require Import test.test_cpp (source).
 
 Example kept : source.(dropped_symbols) = [].
+Proof. vm_compute. reflexivity. Qed.
+
+Example links : mangle.wrong (mangle.report source) = [].
 Proof. vm_compute. reflexivity. Qed.
 
 Definition missing (x : name * tpreinst) : bool :=
@@ -63,6 +67,15 @@ Definition unverifiable : list name :=
   ; ptr (Ecast (Cnoop (Tptr (Tconst Tint))) i)
   ; ref_arg (Ecast (Cnoop (Tref (Tconst Tint))) i) ].
 
+Example link_status :
+  List.filter (fun '(n, li) =>
+    match mangle.check_name li n with
+    | mangle.Verified => bool_decide (n ∈ unverifiable)
+    | mangle.Unverified _ => bool_decide (n ∈ verifiable)
+    | mangle.Wrong _ => true
+    end) source.(symbol_links) = [].
+Proof. vm_compute. reflexivity. Qed.
+
 Definition expected : list name :=
   let i := Eglobal "i"%cpp_name Tint in
   let ref e := Ninst "Ref"%cpp_name [Avalue e] in
@@ -113,7 +126,7 @@ Module Unowned.
   Definition second : name := "template <class> count<N::@3>() -> int".
 
   Example kept :
-    source.(dropped_symbols) = [] /\
+    source.(dropped_symbols) = [] /\ mangle.wrong (mangle.report source) = [] /\
     List.forallb (fun n => if source.(types) !! n is Some (Gstruct _) then true else false)
       ["N::@1"; "N::@3"]%cpp_name = true /\
     List.forallb (fun n => has_symbol source n && has_symbol source (Nscoped n (Nid "n")))
