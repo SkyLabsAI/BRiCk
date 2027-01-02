@@ -65,6 +65,12 @@ Definition canonical : list (PrimString.string * name) :=
       Nkeyed (Ninst (Nfunction f (Signature [Tparam "0"] Ar_Definite q
         (SigTemplate (Some (Tnamed (Ninst Msg [Atype (Tparam "0")]))) [Ktype])))
         [Atype (Tparam "x:auto")]) "requires { x; }")
+  ; ("n::[a.cpp]s(int)", Nfunction (Nscoped (Nglobal (Nid "n")) (Nstatic "a.cpp" (Nid "s")))
+        (signature.plain [Tint]))
+  ; ("n::[a.cpp]n()", Nfunction (Nscoped (Nglobal (Nid "n")) (Nstatic "a.cpp" (Nid "n")))
+        (signature.plain []))
+  ; ("[a.cpp](anonymous namespace)::g()",
+      Nfunction (Nscoped (Nglobal (Nstatic "a.cpp" Nanonymous)) (Nid "g")) (signature.plain []))
   ; ("f(int, ...)", Nfunction f (Signature [Tint] Ar_Variadic q SigPlain))
   ; ("template <class> std::swap<int>($0&, $0&) -> void",
       Ninst (Nfunction (Nscoped (Nglobal (Nid "std")) (Nid "swap"))
@@ -119,6 +125,9 @@ Definition canonical : list (PrimString.string * name) :=
                             Tlonglong;
                             Tuint; Tint] in
     ("Msg<unsigned long, long, unsigned long long, long long, unsigned int, int>::Msg()", (Nfunction (Nscoped (Ninst Msg targs) Nctor) (signature.plain [])))
+  ; ("[]@0", Nglobal (Nstatic "" (Nanon 0)))
+  ; ("N::[]@0", Nscoped (Nglobal (Nid "N")) (Nstatic "" (Nanon 0)))
+  ; ("N::[a.cpp]@1", Nscoped (Nglobal (Nid "N")) (Nstatic "a.cpp" (Nanon 1)))
   ; ("Msg::@0", (Nscoped Msg (Nanon 0)))
   ; ("Msg::Msg()", (Nfunction (Nscoped Msg Nctor) (signature.plain [])))
   ; ("Msg::~Msg()", (Nscoped Msg Ndtor))

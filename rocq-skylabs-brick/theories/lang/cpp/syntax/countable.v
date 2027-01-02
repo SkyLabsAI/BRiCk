@@ -350,7 +350,12 @@ Proof.
 Qed.
 
 #[export] Instance atomic_name_countable : Countable atomic_name.
-Proof. codec.solve_countable. Qed.
+Proof.
+  refine (inj_countable
+    (fix go (x : atomic_name) : codec.tree := ltac:(revert x; codec.enc))
+    (fix go (x : codec.tree) : option atomic_name := ltac:(revert x; codec.dec)) _).
+  fix go 1. codec.rt.
+Qed.
 
 Module syntax_codec.
 Import codec.

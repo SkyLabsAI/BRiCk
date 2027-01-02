@@ -24,9 +24,9 @@ Proof. vm_compute. reflexivity. Qed.
 
 Example indexed_records :
   List.forallb (fun n => if tu.(types) !! n is Some (Gstruct _) then true else false)
-    ["@0"; "@1"]%cpp_name = true /\
-  tu.(types) !! "@0{_ZTS3$_0}"%cpp_name = None /\
-  tu.(types) !! "@1{_ZTS3$_1}"%cpp_name = None.
+    ["[]@0"; "[]@1"]%cpp_name = true /\
+  tu.(types) !! "[]@0{_ZTS3$_0}"%cpp_name = None /\
+  tu.(types) !! "[]@1{_ZTS3$_1}"%cpp_name = None.
 Proof. vm_compute. repeat split. Qed.
 
 Example unsupported_types_quarantined :
@@ -47,11 +47,11 @@ Example floating_arguments_kept :
 Proof. split; vm_compute; eexists; reflexivity. Qed.
 
 Example indexed_instances :
-  tu.(symbols) !! "v<@0{_ZTS3$_0}*>"%cpp_name = None /\
-  tu.(symbols) !! "v<@1{_ZTS3$_1}*>"%cpp_name = None /\
+  tu.(symbols) !! "v<[]@0{_ZTS3$_0}*>"%cpp_name = None /\
+  tu.(symbols) !! "v<[]@1{_ZTS3$_1}*>"%cpp_name = None /\
   tu.(dropped_symbols) = [] /\
   List.forallb (fun n =>
     bool_decide (is_Some (tu.(symbols) !! n)) &&
     bool_decide (length (List.filter (fun p => bool_decide (p.1 = n)) tu.(symbol_links)) = 1%nat))
-    ["v<@0*>"; "v<@1*>"]%cpp_name = true.
+    ["v<[]@0*>"; "v<[]@1*>"]%cpp_name = true.
 Proof. vm_compute. repeat split. Qed.

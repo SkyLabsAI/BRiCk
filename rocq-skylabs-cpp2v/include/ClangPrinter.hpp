@@ -324,6 +324,8 @@ public:
     // Make `--trace` output more verbose
     static inline constexpr bool debug = false;
 
+    static inline std::string unitId;
+
     ClangPrinter(clang::CompilerInstance *compiler, clang::ASTContext *context,
                  Trace::Mask trace, bool comment, bool typdefs = false);
 

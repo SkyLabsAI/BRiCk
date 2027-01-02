@@ -55,8 +55,9 @@ Require Export skylabs.lang.cpp.semantics.sub_module.
     - [Lexception_mismatch n]: the entry for [n] in a unit and the program's
       entry have different exception specifications (<<noexcept>>).
     - [Linternal_shared n]: [n] has internal linkage in a unit, and another
-      unit has a symbol [n] too. These are different entities, while BRiCk
-      gives them a single address (SkyLabsAI/BRiCk#364).
+      unit has a symbol [n] too, or two units share a unit-specific type
+      without a unit id. <<--unit-id>> marks namespace indices and names
+      with internal linkage, including in headers (SkyLabsAI/BRiCk#364).
 
     - [Lunsupported_symbol n]: a unit has a symbol [n] that BRiCk does not
       support (cpp2v rejects the function, or the parser drops the name), and
@@ -428,22 +429,35 @@ Definition link_name_clashes (links : list link) : list link_error :=
   | p :: l => go p l
   end.
 
-(** A name with internal linkage denotes a different entity in each unit,
-    while BRiCk gives it a single address (SkyLabsAI/BRiCk#364). So at most
-    one unit can have a symbol of that name. *)
+(** Whether [n] has a unit-specific component without a unit id. *)
+Fixpoint unit_specific (n : name) : bool :=
+  match n with
+  | Nglobal Nanonymous | Nscoped _ Nanonymous => true
+  | Nglobal (Nstatic u _) => PrimString.eqb u ""%pstring
+  | Nscoped n (Nstatic u _) => PrimString.eqb u ""%pstring || unit_specific n
+  | Nscoped n _ | Nfunction n _ | Ninst n _ | Nkeyed n _ => unit_specific n
+  | _ => false
+  end.
+
+(** The [internal] names that more than one table has. *)
+Definition shared_names {V} (internal : name -> bool) (ts : list (NM.t V)) : list link_error :=
+  (List.fold_left (fun acc t =>
+     NM.fold (fun n _ '(seen, errs) =>
+       if internal n then
+         if seen !! n is Some _ then (seen, Linternal_shared n :: errs)
+         else (<[n := ()]> seen, errs)
+       else (seen, errs)) t acc) ts (∅ : NM.t unit, [])).2.
+
+(** BRiCk gives each name a single address. A name with internal linkage
+    can occur in only one unit, even if two definitions agree. In the same
+    way, each unit has its own namespace indices and unnamed namespaces. *)
 Definition internal_errors (tus : list translation_unit) : list link_error :=
   let internal : NM.t unit :=
     List.fold_left (fun m tu =>
       List.fold_left (fun m '(n, li) => if li.(li_internal) then <[n := ()]> m else m)
         tu.(symbol_links) m) tus ∅ in
-  (* [seen] has the internal names that a previous unit has as symbols. *)
-  (List.fold_left (fun acc tu =>
-     NM.fold (fun n _ '(seen, errs) =>
-       match internal !! n with
-       | None => (seen, errs)
-       | Some _ => if seen !! n is Some _ then (seen, Linternal_shared n :: errs)
-                  else (<[n := ()]> seen, errs)
-       end) tu.(symbols) acc) tus (∅ : NM.t unit, [])).2.
+  shared_names (fun n => if internal !! n is Some _ then true else false) (List.map symbols tus) ++
+  shared_names unit_specific (List.map types tus).
 
 Definition link_check (tus : list translation_unit) : list link_error :=
   let prog := link_program tus in

@@ -334,8 +334,9 @@ Section with_monad.
     | [] => true
     end.
 
-  Definition atomic_name (an : atomic_name) : M :=
+  Fixpoint atomic_name (an : atomic_name) : M :=
     match an with
+    | Nstatic _ c => atomic_name c
     | Nunsupported_atomic msg => FAIL msg
     | _ => OK
     end.
@@ -893,9 +894,10 @@ Module report.
     | _, _ => false
     end.
 
-  Definition matchesA (d c : atomic_name) : bool :=
+  Fixpoint matchesA (d c : atomic_name) : bool :=
     match d, c with
     | Nunsupported_atomic _, _ => true
+    | Nstatic u d, Nstatic v c => bool_decide (u = v) && matchesA d c
     | _, _ => bool_decide (d = c)
     end.
 

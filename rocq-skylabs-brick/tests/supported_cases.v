@@ -224,7 +224,7 @@ Eval vm_compute in List.map show (supported.report.run source
   ; "stmt_expr()"; "off()"; "off_element()"; "addressof(O&)"; "constant_evaluated()"; "label_only()"; "local_label()"; "local_label_only()"; "template <class> local_label_tmpl<int>($0) -> int"; "labeled_decl_switch()"; "goto_nested(int)"; "goto_past_decl(int)"; "goto_header_decl(int)"; "fam(M*)"; "braceless(int)"
   ; "lib_memcpy(char*, const char*)"; "lib_strlen(const char*)"; "direct_memcpy(char*, const char*)"
   ; "direct_undeclared(const char*, const char*)"
-  ; "P::P(const P&)"; "long_double_ptr(long double*)"; "anon_ptr(@0*)"
+  ; "P::P(const P&)"; "long_double_ptr(long double*)"; "anon_ptr([]@0*)"
   ; "long_double_ptr(?Builtin long double*)"; "long_double_ptr(long double&)"; "ns_get(NS*)"
   ; "sizeof_expr(S&)"; "vla_typedef()"; "vla_condition()" ]%pstring).
 

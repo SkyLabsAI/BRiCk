@@ -830,7 +830,7 @@ End signature.
 Module atomic_name.
   #[prefix="", only(tag)] derive atomic_name.
 
-  Definition compare (x y : atomic_name) : comparison :=
+  Fixpoint compare (x y : atomic_name) : comparison :=
     match x, y with
     | Nid a, Nid b
     | Nop_lit a, Nop_lit b
@@ -839,6 +839,8 @@ Module atomic_name.
     | Nunsupported_atomic a, Nunsupported_atomic b => PrimString.compare a b
     | Nop a, Nop b => OverloadableOperator.compare a b
     | Nanon a, Nanon b => N.compare a b
+    | Nstatic u a, Nstatic v b =>
+        compare_lex (PrimString.compare u v) $ fun _ => compare a b
     | _, _ => Pos.compare (tag x) (tag y)
     end.
 End atomic_name.

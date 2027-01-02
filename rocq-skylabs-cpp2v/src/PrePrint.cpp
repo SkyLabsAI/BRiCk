@@ -216,7 +216,7 @@ struct PrePrint : TypeVisitor<PrePrint, bool>,
         if (!decl || cache_.lookup(decl))
             return;
         if (auto ns = dyn_cast<NamespaceDecl>(decl);
-            ns && !ns->isAnonymousNamespace() && ns != ns->getCanonicalDecl()) {
+            ns && ns != ns->getCanonicalDecl()) {
             auto first = ns->getCanonicalDecl();
             VisitName(first);
             cache_.store(ns, cache_.lookup(first));

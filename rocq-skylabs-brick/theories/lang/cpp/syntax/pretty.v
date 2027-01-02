@@ -83,7 +83,7 @@ Section with_lang.
                 end in
       concat $ join_sep " " $ (c ++ v ++ vc)%list.
 
-    Definition printAN (an : atomic_name) : PrimString.string :=
+    Fixpoint printAN (an : atomic_name) : PrimString.string :=
       match an with
       | Nid id => id
       | Nctor => default "<ctor>" top
@@ -93,6 +93,7 @@ Section with_lang.
       | Nop_lit i => "operator """"" ++ i
       | Nanon n => "@" ++ showN n
       | Nanonymous => "(anonymous namespace)"
+      | Nstatic u c => "[" ++ u ++ "]" ++ printAN c
       | Nfirst_decl n => "@" ++ n
       | Nfirst_child n => "." ++ n
       | Nunsupported_atomic note => "?" ++ note

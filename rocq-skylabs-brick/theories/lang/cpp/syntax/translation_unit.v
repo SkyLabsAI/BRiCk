@@ -438,8 +438,6 @@ information about a C++ translation unit, that is, a source file.
 For us, a [translation_unit] also contains implementation-defined information,
 both in layout information for types and in [abi].
 
-TOOD: add support for symbols with _internal_ linkage.
-
 TODO: does linking induce a (non-commutative) monoid on object files?
 Is then a translation unit a "singleton" value in this monoid?
 *)

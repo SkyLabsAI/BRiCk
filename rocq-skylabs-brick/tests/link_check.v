@@ -515,3 +515,38 @@ Proof.
   have [tu [o' [? [? [? _]]]]] := link_check_definition _ Hok _ _ _ Hin Ho Hp.
   by exists tu, o'.
 Qed.
+
+(** The friend redeclares an explicit instantiation. The call in [foo] uses
+    the definition of this unit, which has internal linkage. *)
+cpp.prog friend_a flags "-std=c++20" prog cpp:{{
+  namespace {
+    template<int a, int b> struct T;
+    template<int a> int func(T<a, 3> *t) { return 1; }
+    template int func<2>(T<2, 3> *);
+    template<int a, int b> struct T {
+      friend int func<a>(T<a, 3> *t);
+      int foo();
+    };
+    template<int a, int b> int T<a, b>::foo() { return func((T<2, 3> *)0); }
+  }
+  int fa() { T<2, 3> t; return t.foo(); }
+}}.
+
+cpp.prog friend_b flags "-std=c++20" prog cpp:{{
+  namespace {
+    template<int a, int b> struct T;
+    template<int a> int func(T<a, 3> *t) { return 2; }
+  }
+  int fb() { return func<2>(nullptr); }
+}}.
+
+Example friend_definition :
+  let n := "template <int> (anonymous namespace)::func<2>((anonymous namespace)::T<`0, 3>*) -> int"%cpp_name in
+  (match friend_a.(symbols) !! n with
+   | Some (Ofunction f) => f.(f_body)
+   | _ => None
+   end) = Some (Impl (Sseq [Sreturn (Some (Eint 1 Tint))])) /\
+  (li_internal <$> link_of friend_a n) = Some true /\
+  link_check [friend_a; friend_b] =
+    [Lsymbol_mismatch n; Linternal_shared n; Linternal_shared "(anonymous namespace)::T<2, 3>"].
+Proof. vm_compute. repeat split. Qed.

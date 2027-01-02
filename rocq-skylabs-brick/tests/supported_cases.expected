@@ -88,7 +88,7 @@
          ["builtin without semantics: __builtin_strcmp"%pstring], [], [], []);
         ("P::P(const P&)"%pstring, "supported"%pstring, [], [], [], []);
         (""%pstring, "missing"%pstring, [], [], [], []);
-        ("anon_ptr(@0*)"%pstring, "supported"%pstring, [], [], [], []);
+        ("anon_ptr([]@0*)"%pstring, "supported"%pstring, [], [], [], []);
         (""%pstring, "missing"%pstring, [], [], [], []);
         (""%pstring, "missing"%pstring, [], [], [], []);
         ("ns_get(NS*)"%pstring, "supported"%pstring, [], [], [], []);
@@ -132,9 +132,9 @@
         ("VF::~VF()"%pstring, "supported"%pstring);
         ("VO::~VO()"%pstring, "supported"%pstring);
         ("VW::~VW()"%pstring, "supported"%pstring);
-        ("@0::<dtor>"%pstring, "supported"%pstring);
+        ("[]@0::<dtor>"%pstring, "supported"%pstring);
         ("addressof(O&)"%pstring, "supported"%pstring);
-        ("anon_ptr(@0*)"%pstring, "supported"%pstring);
+        ("anon_ptr([]@0*)"%pstring, "supported"%pstring);
         ("arrow_member(S*, int S::*)"%pstring, "unsupported"%pstring);
         ("braceless(int)"%pstring, "supported"%pstring);
         ("call_local_label_tmpl()"%pstring, "supported"%pstring);
@@ -232,9 +232,9 @@
         ("VW::VW()"%pstring, "supported"%pstring);
         ("VW::VW(const VW&)"%pstring, "supported"%pstring);
         ("VW::VW(VW&&)"%pstring, "supported"%pstring);
-        ("@0::<ctor>()"%pstring, "partial"%pstring);
-        ("@0::<ctor>(const @0&)"%pstring, "supported"%pstring);
-        ("@0::<ctor>(@0&&)"%pstring, "supported"%pstring);
+        ("[]@0::<ctor>()"%pstring, "partial"%pstring);
+        ("[]@0::<ctor>(const []@0&)"%pstring, "supported"%pstring);
+        ("[]@0::<ctor>([]@0&&)"%pstring, "supported"%pstring);
         ("B::operator=(const B&)"%pstring, "partial"%pstring);
         ("B::operator=(B&&)"%pstring, "partial"%pstring);
         ("D::operator=(const D&)"%pstring, "partial"%pstring);
@@ -264,8 +264,8 @@
         ("VO::operator=(VO&&)"%pstring, "supported"%pstring);
         ("VW::operator=(const VW&)"%pstring, "supported"%pstring);
         ("VW::operator=(VW&&)"%pstring, "supported"%pstring);
-        ("@0::operator=(const @0&)"%pstring, "partial"%pstring);
-        ("@0::operator=(@0&&)"%pstring, "partial"%pstring);
+        ("[]@0::operator=(const []@0&)"%pstring, "partial"%pstring);
+        ("[]@0::operator=([]@0&&)"%pstring, "partial"%pstring);
         ("long_double_ptr(?Builtin long double*){_Z15long_double_ptrPe}"%pstring,
          "unsupported"%pstring);
         ("B"%pstring, "partial"%pstring); ("D"%pstring, "supported"%pstring);
@@ -284,6 +284,6 @@
         ("VW"%pstring, "supported"%pstring);
         ("__builtin_va_list"%pstring, "supported"%pstring);
         ("jmp_buf_t"%pstring, "supported"%pstring);
-        ("@0"%pstring, "supported"%pstring);
+        ("[]@0"%pstring, "supported"%pstring);
         ("vla_typedef()::A"%pstring, "unsupported"%pstring)]
      : list (string * string)

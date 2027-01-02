@@ -122,13 +122,13 @@ Require test.unowned_cpp.
 (** Clang restarts the closure numbers in each namespace block. *)
 Module Unowned.
   Import unowned_cpp (source).
-  Definition first : name := "template <class> count<N::@1>() -> int".
-  Definition second : name := "template <class> count<N::@3>() -> int".
+  Definition first : name := "template <class> count<N::[]@1>() -> int".
+  Definition second : name := "template <class> count<N::[]@3>() -> int".
 
   Example kept :
     source.(dropped_symbols) = [] /\ mangle.wrong (mangle.report source) = [] /\
     List.forallb (fun n => if source.(types) !! n is Some (Gstruct _) then true else false)
-      ["N::@1"; "N::@3"]%cpp_name = true /\
+      ["N::[]@1"; "N::[]@3"]%cpp_name = true /\
     List.forallb (fun n => has_symbol source n && has_symbol source (Nscoped n (Nid "n")))
       [first; second] = true.
   Proof. vm_compute. repeat split. Qed.
@@ -139,8 +139,8 @@ Module Unowned.
   Proof. vm_compute. intuition congruence. Qed.
 
   Example internal_links :
-    let internal := ["template <class> local<Blocks::@0>() -> int";
-                     "template <class> local<Blocks::@1>() -> int"]%cpp_name in
+    let internal := ["template <class> local<Blocks::[]@0>() -> int";
+                     "template <class> local<Blocks::[]@1>() -> int"]%cpp_name in
     List.forallb (has_symbol source) internal = true /\
     List.existsb (fun e => match e with
       | Llink_name_clash _ n m => bool_decide (n ∈ internal \/ m ∈ internal)
@@ -149,7 +149,7 @@ Module Unowned.
   Proof. vm_compute. repeat split. Qed.
 
   Example nested_loss :
-    has_symbol source "nested(Tag<N::@1>, void (*)()){_Z6nested3TagIN1NUlvE_EEPDoFvvE}" = true.
+    has_symbol source "nested(Tag<N::[]@1>, void (*)()){_Z6nested3TagIN1NUlvE_EEPDoFvvE}" = true.
   Proof. vm_compute. reflexivity. Qed.
 
   (** The pattern belongs to the class. The instance belongs to the method. *)

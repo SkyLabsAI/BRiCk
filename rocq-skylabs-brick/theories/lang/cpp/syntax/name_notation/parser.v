@@ -549,7 +549,11 @@ Module internal.
       Definition component (in_type : bool) (ks : option (list param_kind))
           (scope : option name) : M name :=
         let scoped := match scope with None => Nglobal | Some n => Nscoped n end in
-        component_body in_type ks (scope ≫= pretty.topName) scoped.
+        let unit_char c := negb (c =? "]".(char63_wrap))%char63%uint63 in
+        let* u := optional (quoted (exact "[") (exact "]") (token unit_char unit_char <|> mret ""%pstring)) in
+        (* A marked function cannot be a constructor. *)
+        component_body in_type ks (if u is Some _ then None else scope ≫= pretty.topName)
+          (fun a => scoped (if u is Some u then Nstatic u a else a)).
 
       Definition parse_name' (in_type : bool) : M name :=
         commit (keyword "typename") (fun _ => Ndependent <$> parse_type ()) $

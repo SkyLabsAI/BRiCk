@@ -235,7 +235,7 @@ Definition candidate (prefix : bool) (m : mangled) : part :=
          else Sub k (if prefix then m.(m_path) else enclose m "")
   end.
 
-Definition unqualified (a : atomic_name) (unary : bool) (ret : option part) : list part :=
+Fixpoint unqualified (a : atomic_name) (unary : bool) (ret : option part) : list part :=
   match a with
   | Nid i => mangle_ident i
   | Nctor => [Str "C1"]
@@ -244,6 +244,9 @@ Definition unqualified (a : atomic_name) (unary : bool) (ret : option part) : li
   | Nop_conv => [Str "cv"; default (Err "conversion type") ret]
   | Nop_lit i => [Str ("li" ++ source_name i)]
   | Nanonymous => [Str "12_GLOBAL__N_1"]
+  | Nstatic _ c =>
+      let u := unqualified c unary ret in
+      if c is Nid _ then Str "L" :: u else u
   | Nanon _ => [Err "unnamed type: index"]
   | Nfirst_decl _ => [Err "unnamed type: first declaration"]
   | Nfirst_child _ => [Err "unnamed type: first member"]
@@ -308,7 +311,7 @@ Fixpoint mangleN (internal : bool) (n : name) {struct n} : mangled :=
         (* A single parameter in a namespace is the operand. In a class
            it is the second operand. A reference can also name a class. *)
         let u := match ts, scope, a, q with
-          | [], _, _, _ | [_], None, _, _ => unqualified a true r
+          | [], _, _, _ | [_], None, _, _ | [_], _, Nstatic _ _, _ => unqualified a true r
           | [(Tnamed _ | Tenum _ | Tparam _ | Tref _ | Trv_ref _ | Tpack_expansion _)],
               Some (p, _), Nop (OOPlus | OOMinus | OOStar | OOAmp), function_qualifiers.N =>
               if is_std p then unqualified a true r
@@ -448,9 +451,12 @@ with mangleE (e : Expr) {struct e} : part :=
 
 (** ** Checking link names *)
 
-(** An anonymous namespace accounts for internal linkage when Clang reports it. *)
+(** A unit-specific index says nothing about linkage. An unnamed
+    namespace accounts for internal linkage when Clang reports it. *)
 Fixpoint path_mark (internal : bool) (n : name) : bool :=
   let marked a := match a with
+    | Nstatic _ (Nanon _) => false
+    | Nstatic _ _ => true
     | Nanonymous => internal
     | _ => false
     end in
@@ -472,6 +478,7 @@ Definition mangle_why (checking : bool) (li : link_info) (n : name)
     : PrimString.string + name_status :=
   let internal := li.(li_internal) in
   let marked := path_mark internal n in
+  if marked && negb internal then inr (Wrong "internal linkage") else
   if checking && negb li.(li_mangled) then inr Verified else
   match n with
   | Nkeyed _ k => inl k

@@ -285,6 +285,12 @@ Inductive atomic_name : Set :=
 | Nfirst_decl (_ : ident)
 | Nfirst_child (_ : ident)
 
+(** With a unit id, [Nstatic] marks the outermost component with internal
+    linkage, even in a header. At global or namespace scope, [Nanon] always
+    carries this mark because its index depends on the included headers.
+    In that case [unit] is empty if no unit id is given. *)
+| Nstatic (unit : PrimString.string) (c : atomic_name)
+
 (** Errors *)
 | Nunsupported_atomic (_ : PrimString.string).
 
@@ -1414,8 +1420,9 @@ with is_dependentS (s : Stmt) : bool :=
 
     An unsupported part can make distinct entities share a name.
     [Nkeyed] identifies the entity even when its name has unsupported parts. *)
-Definition atomic_name_has_unsupported (c : atomic_name) : bool :=
+Fixpoint atomic_name_has_unsupported (c : atomic_name) : bool :=
   match c with
+  | Nstatic _ c => atomic_name_has_unsupported c
   | Nunsupported_atomic _ => true
   | _ => false
   end.

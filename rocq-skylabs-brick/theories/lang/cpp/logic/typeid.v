@@ -58,9 +58,9 @@ Require Import skylabs.iris.extra.bi.errors.
       member function qualifiers. cpp2v prints the whole <<typeid>> as
       unsupported when the operand type loses such information.
     - member pointers;
-    - names under an anonymous namespace ([Nanonymous]). Local classes and
-      enumerations have a function scope ([Nfunction]), including [SigC]
-      for functions with C linkage.
+    - names under an anonymous namespace ([Nanonymous]) or marked with
+      a unit id ([Nstatic]). Local classes and enumerations have a function
+      scope ([Nfunction]), including [SigC] for functions with C linkage.
       Different units can give the same name to a static function.
       The check also rejects unnamed classes and enumerations
       ([Nanon], [Nfirst_decl], [Nfirst_child]); and other names such as

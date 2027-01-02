@@ -939,6 +939,24 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
     if (ClangPrinter::debug && cprint.trace(Trace::Name))
         cprint.trace("printAtomicName", loc::of(decl));
 
+    std::optional<guard::ctor> mark;
+    auto markUnit = [&] {
+        mark.emplace(print, "Nstatic", false);
+        print.str(ClangPrinter::unitId) << fmt::nbsp;
+    };
+    // Mark the outermost component with internal linkage.
+    if (!ClangPrinter::unitId.empty() && ctx.isFileContext()) {
+        auto parent = dyn_cast<NamespaceDecl>(&ctx);
+        auto ns = dyn_cast<NamespaceDecl>(&decl);
+        if ((!parent || (!parent->isAnonymousNamespace() &&
+                         !parent->isInAnonymousNamespace())) &&
+            (ns ? ns->isAnonymousNamespace()
+                : isa<FunctionDecl, VarDecl>(decl) &&
+                      cast<NamedDecl>(decl).getFormalLinkage() == Linkage::Internal)) {
+            markUnit();
+        }
+    }
+
     auto unsupported = [&](StringRef what) -> auto & {
         ::unsupported(cprint, loc::of(decl)) << what << "\n";
         print.lossy = true;
@@ -1014,6 +1032,9 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
     };
 
     auto anonymous = [&]() -> auto & {
+        // An index in a namespace depends on the other included headers.
+        if (ctx.isFileContext())
+            markUnit();
         guard::ctor _(print, "Nanon", false);
         unsigned i = 0;
         for (auto fragment : getNamingFragments(ctx))

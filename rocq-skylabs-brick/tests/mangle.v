@@ -516,3 +516,26 @@ Example visible_operators :
   map fst (map_to_list early.(symbols)) = map fst (map_to_list late.(symbols)) /\
   link_check [early; late] = [].
 Proof. vm_compute. repeat split. Qed.
+
+cpp.prog indexed flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
+  enum {} *e;
+  namespace N { enum {} *p; }
+  namespace N { enum {} *q; }
+  namespace N {
+    template<class F = decltype([] {})> int answer() {
+      void (*f)() = F{};
+      f();
+      return 42;
+    }
+  }
+  int use() { return N::answer(); }
+}}.
+
+(** A unit-specific index does not imply internal linkage. *)
+Example indexed_names :
+  indexed.(dropped_symbols) = [] /\ (report indexed).(wrong) = [] /\
+  link_check [indexed] = [] /\
+  List.forallb (fun n => bool_decide (is_Some (indexed.(types) !! n)))
+    ["[]@0"; "N::[]@0"; "N::[]@1"; "N::[]@3"]%cpp_name = true /\
+  has_symbol indexed "template <class> N::answer<N::[]@3>() -> int" = true.
+Proof. vm_compute. repeat split. Qed.

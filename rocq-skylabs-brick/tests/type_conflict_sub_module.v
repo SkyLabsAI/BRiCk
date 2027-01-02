@@ -60,7 +60,7 @@ Definition variable_type (tu : translation_unit) (n : name) : option type :=
   type_of_value <$> tu.(symbols) !! n.
 
 Definition fallback_pointer : type :=
-  "N::@1*"%cpp_type.
+  "N::[]@1*"%cpp_type.
 
 Example compatible_distinct :
   variable_type a_a "N::p2"%cpp_name = Some fallback_pointer.
@@ -109,7 +109,7 @@ Example fallback_append_q_type :
 Proof. vm_compute. reflexivity. Qed.
 
 Example fallback_prepend_q_type :
-  variable_type fallback_prepend "N::q"%cpp_name = Some "N::@2*"%cpp_type.
+  variable_type fallback_prepend "N::q"%cpp_name = Some "N::[]@2*"%cpp_type.
 Proof. vm_compute. reflexivity. Qed.
 
 Example append_after_fallback :
