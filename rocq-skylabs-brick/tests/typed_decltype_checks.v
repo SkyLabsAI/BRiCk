@@ -4,9 +4,9 @@ Require Import skylabs.lang.cpp.parser.
 
 Definition C_name : name := Nglobal (Nid "C").
 Definition D_name : name := Nglobal (Nid "D").
-Definition C_ctor_int : name := Nscoped C_name (Nctor (Tint :: nil)).
+Definition C_ctor_int : name := "C::C(int)"%cpp_name.
 Definition not_ctor_name : name :=
-  Nglobal (Nfunction function_qualifiers.N "not_ctor" (Tptr (Tnamed C_name) :: Tint :: nil)).
+  "not_ctor(C*, int)"%cpp_name.
 Definition global_int_name : name := Nglobal (Nid "global_int").
 Definition C_field_f : name := Nscoped C_name (Nid "f").
 Definition C_field_missing : name := Nscoped C_name (Nid "missing").
@@ -37,7 +37,7 @@ Definition source : translation_unit :=
       (parser.Dstruct C_name (Some C_struct) ::
        parser.Dstruct D_name (Some D_struct) ::
        parser.Dconstructor C_ctor_int C_ctor ::
-       parser.Dconstructor (Nscoped D_name (Nctor nil)) D_ctor ::
+       parser.Dconstructor "D::D()"%cpp_name D_ctor ::
        parser.Dfunction not_ctor_name not_ctor ::
        parser.Dvariable global_int_name Tint global_init.NoInit ::
        nil)
@@ -81,7 +81,7 @@ Goal trace.runO (typed.decltype.of_expr source (Eglobal C_field_f Tbool)) = None
 Proof. vm_compute. reflexivity. Qed.
 
 Goal trace.runO (typed.decltype.of_expr source
-       (Econstructor (Nscoped C_name (Nctor nil)) nil (Tnamed C_name))) = None.
+       (Econstructor "C::C()"%cpp_name nil (Tnamed C_name))) = None.
 Proof. vm_compute. reflexivity. Qed.
 
 Goal trace.runO (typed.decltype.of_expr source
@@ -109,7 +109,7 @@ Proof. vm_compute. reflexivity. Qed.
 Definition with_unsupported_stmt : translation_unit :=
   Eval vm_compute in
     fst (parser.translation_unit.list_decls
-      (parser.Dfunction (Nglobal (Nfunction function_qualifiers.N "f" nil))
+      (parser.Dfunction "f()"%cpp_name
          (Build_Func Tvoid nil CC_C Ar_Definite exception_spec.NoThrow nil
             (Some (Impl (Sseq (Sunsupported "stmt" :: Sreturn None :: nil))))) ::
        nil)

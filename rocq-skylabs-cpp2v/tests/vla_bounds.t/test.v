@@ -21,8 +21,8 @@ Definition definition (o : ObjValue) : option (list Initializer * list Stmt) :=
   end.
 
 Definition global_function (n : name) : option ident :=
-  match n with
-  | Nglobal (Nfunction _ f _) => Some f
+  match name_base n with
+  | Nglobal (Nid f) => Some f
   | _ => None
   end.
 

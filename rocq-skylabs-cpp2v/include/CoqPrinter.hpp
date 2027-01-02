@@ -30,6 +30,43 @@ public:
     CoqPrinter(fmt::Formatter &output, bool templates, Cache &c)
         : output_(output), templates_(templates), name_cache_{c} {}
 
+    // A nested name shares references but records its own losses.
+    CoqPrinter(fmt::Formatter &output, const CoqPrinter &parent)
+        : CoqPrinter(output, parent.templates_, parent.name_cache_) {
+        definitions = parent.definitions;
+    }
+
+    bool lossy = false;
+    std::map<std::pair<std::string, std::string>, const clang::Decl *> links;
+    fmt::Formatter *definitions = nullptr;
+
+    template <typename F> std::pair<std::string, bool> render(F write) {
+        std::string term;
+        llvm::raw_string_ostream os{term};
+        fmt::Formatter fmt{os};
+        CoqPrinter inner(fmt, *this);
+        write(inner);
+        return {std::move(term), inner.lossy};
+    }
+
+    // Share a template signature on its second use. Compare the printed
+    // terms since a specialization can have internal linkage.
+    void signature(const std::string &term) {
+        auto &sigs = name_cache_.signatures;
+        auto [entry, fresh] = sigs.try_emplace(term, 0);
+        if (fresh) {
+            output_ << term;
+            return;
+        }
+        auto &id = entry->second;
+        if (!id) {
+            id = ++name_cache_.nextSignature;
+            *definitions << "#[local] Definition ns" << id << " : name := "
+                         << term << "." << fmt::line;
+        }
+        output_ << "ns" << id;
+    }
+
     bool reference(const clang::Type *p) {
         return name_cache_.reference(p, output_);
     }
@@ -53,7 +90,9 @@ public:
     fmt::Formatter &end_tuple() { return this->output_ << ")"; }
     fmt::Formatter &next_tuple() { return this->output_ << fmt::tuple_sep; }
 
-    template <typename T> fmt::Formatter &ctor(T ctor, bool line = true) {
+    fmt::Formatter &ctor(llvm::StringRef ctor, bool line = true) {
+        if (ctor.ends_with("unsupported"))
+            lossy = true;
         if (line) {
             this->output_ << fmt::line;
         }

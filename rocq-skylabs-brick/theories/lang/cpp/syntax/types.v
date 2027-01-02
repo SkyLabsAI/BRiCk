@@ -451,7 +451,7 @@ Fixpoint erase_qualifiers (t : type) : type :=
   | Tarch sz nm => Tarch sz nm
   | Tattributed attrs t => Tattributed attrs (erase_qualifiers t)
   | Tunsupported msg => Tunsupported msg
-  | Tparam _
+  | Tparam _ | Tpack_expansion _
   | Tresult_param _
   | Tresult_global _
   | Tresult_unop _ _ | Tresult_binop _ _ _ | Tresult_call _ _ | Tresult_member_call _ _ _
@@ -835,7 +835,7 @@ Fixpoint normalize_type' (cv : type_qualifiers) (t : type) : type :=
   | Tarch _ _ => tqualified cv t
   | Tattributed _ _ => tqualified cv t (* opaque, like [Tunsupported] *)
   | Tunsupported _ => tqualified cv t
-  | Tparam _
+  | Tparam _ | Tpack_expansion _
   | Tresult_param _
   | Tresult_global _
   | Tresult_unop _ _ | Tresult_binop _ _ _ | Tresult_call _ _ | Tresult_member_call _ _ _
@@ -1362,7 +1362,7 @@ flavor, rather than a change here.
 *)
 Definition std_initlist_ctor (info : abi.t) (cls : name) (aety : type) : name :=
   (* The second type is [abi.size_t_type info], which is defined later. *)
-  Nscoped cls (Nctor [Tptr aety; Tnum info.(abi.size_t_rank) Unsigned]).
+  Nfunction (Nscoped cls Nctor) (signature.plain [Tptr aety; Tnum info.(abi.size_t_rank) Unsigned]).
 
 (**
 The same name, computed from the types [Einitlist_std backing ty] carries: [ty]

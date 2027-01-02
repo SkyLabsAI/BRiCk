@@ -159,8 +159,8 @@ Definition refused (ty : type) : list Expr :=
 
 (** Less alignment than the type: the initializer is unsupported. *)
 Goal inits <$> ["l_value()"; "l_call()"; "l_copy(Pair&)"; "l_two()"; "l_array(int(&)[2])";
-                "l_tuple(Tup&)"; "l_if()"; "l_for()"; "l_template<Pair>(Pair)";
-                "l_template_align<1>()"; "l_typedef()";
+                "l_tuple(Tup&)"; "l_if()"; "l_for()"; "template <class> l_template<Pair>($0) -> int";
+                "template <int> l_template_align<1>() -> int"; "l_typedef()";
                 "l_array8(Pair(&)[2])"; "l_rows(int(&)[1][2])"; "l_cond(bool, int(*)[2], int(&)[2])";
                 "l_cond_ptr(bool, int(*)[2], int(*)[2])";
                 "l_cond_two(bool, int(*)[2], int(*)[2])";
@@ -181,7 +181,7 @@ Goal (fun n => decltype_of_expr <$> inits n)
        <$> ["s_plain()"; "s_same()"; "s_more()"; "s_array(int(&)[2])"; "s_ref(Pair&)";
             "s_array1(int(*)[2])"; "s_cond(bool, int(&)[2], int(&)[2])";
             "s_cond1(bool, int(*)[2], int(*)[2])"; "s_throw(bool, int(&)[2])";
-            "l_template_align<8>()";
+            "template <int> l_template_align<8>() -> int";
             "s_cond8(bool, int(&)[1][2], int(&)[1][2])"; "s_index(int(&)[3][2], int*)";
             "s_member(Rows<int>&)"; "s_vartemplate(int(&)[2][2], int(&)[2])"]%cpp_name
      = (fun ty => [ty])
@@ -196,7 +196,7 @@ Definition unsupported (n : name) : option bool := has_unsupportedS <$> body_of 
 Goal unsupported <$> ["s_plain()"; "s_same()"; "s_more()"; "s_array(int(&)[2])";
                       "s_ref(Pair&)"; "s_array1(int(*)[2])";
                       "s_cond(bool, int(&)[2], int(&)[2])";
-                      "s_cond1(bool, int(*)[2], int(*)[2])"; "l_template_align<8>()";
+                      "s_cond1(bool, int(*)[2], int(*)[2])"; "template <int> l_template_align<8>() -> int";
                       "s_cond8(bool, int(&)[1][2], int(&)[1][2])"; "s_index(int(&)[3][2], int*)";
                       "s_member(Rows<int>&)"; "s_vartemplate(int(&)[2][2], int(&)[2])"]%cpp_name
      = replicate 13 (Some false).

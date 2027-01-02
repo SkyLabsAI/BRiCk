@@ -2733,10 +2733,9 @@ Section with_mem.
 
   (** The qualifiers of a member function, from its name. [None]: the name of
       a data member. *)
-  Definition fn_quals (m : atomic_name) : option type_qualifiers :=
-    match m with
-    | Nfunction q _ _ | Nop q _ _ | Nop_conv q _ =>
-        Some (function_qualifiers.to_type_qualifiers q)
+  Definition fn_quals (m : name) : option type_qualifiers :=
+    match unkey m with
+    | Nfunction _ s => Some (function_qualifiers.to_type_qualifiers s.(sig_quals))
     | _ => None
     end.
 
@@ -3910,7 +3909,7 @@ Section with_mem.
           let sized := match K with
                        | KFnew_guard _ (Some c) _ _ :: _ =>
                            c.(new_cleanup.pass_size) &&
-                           (if c.(new_cleanup.fn).1 is Nscoped _ _ then true else false)
+                           (if name_base c.(new_cleanup.fn).1 is Nscoped _ _ then true else false)
                        | _ => false
                        end in
           if alloc && sized && bool_decide (ov = 0%N) then Agap else
@@ -4096,21 +4095,20 @@ Section with_mem.
           plan_emcall VCo tu ρ arrow fn fty obj es (type_of e) K
       | Emember_call arrow (inl (fn, ct, fty)) obj es =>
           plan_emcall_vs VCo tu ρ arrow ct fn fty obj es (type_of e) K
-      (* The complete machine: pointers to members ([Vmember_ptr]). The value
-         has no template arguments, thus the machine does not model the
-         address of a specialization of a member function template ([Ninst]). *)
+      (* The complete machine models pointers to data members and
+         non-template member functions. *)
       | Emember_call arrow (inr pf) obj es =>
           Adiff (plan_mptr_call tu ρ arrow obj pf es
                    (fun fty => CallPFin VCo fty (type_of e)) K)
       | Eglobal_member nm _ =>
           Adiff
-            (match nm with
+            (let address cls :=
+               if has_unsupportedN nm then Agap
+               else Atau (Fret (Rval (Vmember_ptr cls (Some nm)) 1), K) in
+             match unkey nm with
              | Nscoped cls m =>
-                 (* The class must have the data member. *)
-                 if has_unsupportedN nm ||
-                    (bool_decide (fn_quals m = None) && bool_decide (offset_of σ cls m = None))
-                 then Agap
-                 else Atau (Fret (Rval (Vmember_ptr cls (Some m)) 1), K)
+                 if offset_of σ cls m is Some _ then address cls else Agap
+             | Nfunction (Nscoped cls _) (Signature _ _ _ (SigPlain | SigConversion _)) => address cls
              | _ => Agap
              end)
       | Eoperator_call oo oi es => plan_opcall VCo tu ρ oo oi es (type_of e) K
@@ -5613,11 +5611,14 @@ Section with_mem.
     Variant mptr_cmp : Set := MCis (b : bool) | MCany (b : bool) | MCgap.
 
     (** [<<&cls::m>>] is a pointer to a virtual member function. *)
-    Definition mptr_virtual (cls : globname) (m : atomic_name) : bool :=
+    Definition mptr_virtual (cls : globname) (m : name) : bool :=
       match glob_def σ cls ≫= nv_struct_of with
-      | Some st => bool_decide (is_Some (list_get (Nscoped cls m) st.(s_virtuals)))
+      | Some st => bool_decide (is_Some (list_get m st.(s_virtuals)))
       | None => false
       end.
+
+    Definition mptr_offset (cls : globname) (n : name) : option Z :=
+      if n is Nscoped _ m then offset_of σ cls m else None.
 
     (** The comparison of two pointers to members of one class
         ([expr.eq]/5). The comparison with a pointer to a virtual member
@@ -5627,7 +5628,7 @@ Section with_mem.
           are equal, but Clang and GCC give different addresses;
         - two data members of a class with the same offset (a GNU extension:
           arrays without elements). *)
-    Definition mptr_eq (cls : globname) (o1 o2 : option atomic_name) : mptr_cmp :=
+    Definition mptr_eq (cls : globname) (o1 o2 : option name) : mptr_cmp :=
       let is_union := if glob_def σ cls is Some (Gunion _) then true else false in
       match o1 , o2 with
       | None , None => MCis true
@@ -5641,10 +5642,11 @@ Section with_mem.
               else if is_union then MCgap else MCis false
           | None , None =>
               if same || is_union then MCis true
-              else match offset_of σ cls m1 , offset_of σ cls m2 with
-                   | Some z1 , Some z2 => if bool_decide (z1 = z2) then MCgap else MCis false
-                   | _ , _ => MCgap
-                   end
+              else
+                match mptr_offset cls m1 , mptr_offset cls m2 with
+                | Some z1 , Some z2 => if bool_decide (z1 = z2) then MCgap else MCis false
+                | _ , _ => MCgap
+                end
           | _ , _ => MCgap
           end
       end.
@@ -5653,19 +5655,18 @@ Section with_mem.
         of [cls] ([CallPFin], [CallPIFin]), when the machine has the value of
         the pointer. A virtual function is called on the dynamic type of the
         object ([expr.call]/2). *)
-    Fixpoint mptr_fin (cls : globname) (m : atomic_name) (fin : call_fin) : option call_fin :=
+    Fixpoint mptr_fin (cls : globname) (m : name) (fin : call_fin) : option call_fin :=
       match fn_quals m with
       | None => None
       | Some tq =>
-          let fn : obj_name := Nscoped cls m in
           let mty fty := Tmember_func (tqualified tq (Tnamed cls)) fty in
           match fin with
           | CallPFin vc fty rty ts =>
-              Some (if mptr_virtual cls m then CallVFin vc tq cls fn fty rty ts
-                    else CallMFin vc (mty fty) (_global (resolve:=σ) fn) rty ts)
+              Some (if mptr_virtual cls m then CallVFin vc tq cls m fty rty ts
+                    else CallMFin vc (mty fty) (_global (resolve:=σ) m) rty ts)
           | CallPIFin fty p ts =>
-              Some (if mptr_virtual cls m then CallVIFin tq cls fn fty p ts
-                    else CallMIFin (mty fty) (_global (resolve:=σ) fn) p ts)
+              Some (if mptr_virtual cls m then CallVIFin tq cls m fty p ts
+                    else CallMIFin (mty fty) (_global (resolve:=σ) m) p ts)
           | CallVa vts fin => CallVa vts <$> mptr_fin cls m fin
           | _ => None
           end
@@ -5690,7 +5691,8 @@ Section with_mem.
       | Omptr_field cls ty , Rloc p _ , Rval (Vmember_ptr c om) _ =>
           if bool_decide (c = cls) then
             match om with
-            | Some m => Atau (Fret (Rloc p free), KFmember cls m ty :: K)
+            | Some (Nscoped _ m) => Atau (Fret (Rloc p free), KFmember cls m ty :: K)
+            | Some _ => Agap
             | None => Astuck
             end
           else Agap
@@ -6415,7 +6417,7 @@ Section with_mem.
       end.
 
     Definition alloc_name (o : OverloadableOperator) (t : type) (al : bool) : obj_name :=
-      Nglobal (Nop function_qualifiers.N o (t :: if al then [Talign_val_t] else nil)).
+      Nfunction (Nglobal (Nop o)) (signature.plain (t :: if al then [Talign_val_t] else nil)).
 
     (** The program replaces the allocation function for arrays ([arr]) or for
         one object, or, for arrays, the function that the default function
@@ -7001,7 +7003,7 @@ Section with_mem.
       match t with
       | Tfunction _ => true
       | Tptr t | Tref t | Trv_ref t | Tarray t _ | Tincomplete_array t | Tqualified _ t
-      | Trealigned _ t => has_fn_type t
+      | Trealigned _ t | Tpack_expansion t => has_fn_type t
       | Tmember_pointer c t => has_fn_type c || has_fn_type t
       | Tnamed n | Tenum n => name_has_fn_type n
       | _ => false
@@ -7009,7 +7011,8 @@ Section with_mem.
     with name_has_fn_type (n : name) : bool :=
       match n with
       | Ninst n args => name_has_fn_type n || existsb arg_has_fn_type args
-      | Nscoped n _ => name_has_fn_type n
+      | Nfunction n s => name_has_fn_type n || signature.existsb has_fn_type s
+      | Nscoped n _ | Nkeyed n _ => name_has_fn_type n
       | _ => false
       end
     with arg_has_fn_type (a : temp_arg) : bool :=

@@ -62,7 +62,7 @@ struct Const { const int n; };
 union ConstUnion { Const m; };
 ConstUnion make_const_union() { return {{1}}; }
 
-// The two copy constructors have the same BRiCk name, so cpp2v prints no body.
+// The two copy constructors have different keys. Only the defaulted one is eligible.
 // [std::expected] of libstdc++ has this shape.
 template<bool Enabled>
 struct Twin {
@@ -72,6 +72,16 @@ struct Twin {
   Twin(const Twin &) requires Enabled {}
 };
 Twin<false> make_twin() { return {}; }
+
+// The more constrained move constructor is eligible for [true].
+template<bool Enabled>
+struct TwinMove {
+  int n;
+  TwinMove() : n(1) {}
+  TwinMove(TwinMove &&) {}
+  TwinMove(TwinMove &&) requires Enabled = default;
+};
+TwinMove<true> make_twin_move() { return {}; }
 
 // GCC copies the classes from here to [CopyTemplate] (SkyLabsAI/BRiCk#822).
 // No copy or move constructor is eligible.
@@ -158,14 +168,19 @@ Definition copy_ctor (cls : name) : temp_copy * status :=
 
 Definition inst (n : name) (b : Z) : name := Ninst n [Avalue (Eint b Tbool)].
 Definition copy_of (cls : name) : temp_copy :=
-  TempCopy (Nscoped cls (Nctor [Tref (Tconst (Tnamed cls))])).
+  TempCopy (core.Nfunction (Nscoped cls Nctor) (signature.plain [Tref (Tconst (Tnamed cls))])).
 Definition move_of (cls : name) : temp_copy :=
-  TempCopy (Nscoped cls (Nctor [Trv_ref (Tnamed cls)])).
+  TempCopy (core.Nfunction (Nscoped cls Nctor) (signature.plain [Trv_ref (Tnamed cls)])).
 
 Example constrained_ctors :
   copy_ctor <$> [inst "Constrained" 0; inst "Constrained" 1]%cpp_name =
   [ (copy_of (inst "Constrained" 0), HasBody)
   ; (move_of (inst "Constrained" 1), HasBody) ]%cpp_name.
+Proof. vm_compute. reflexivity. Qed.
+
+Example constrained_move :
+  copy_ctor "TwinMove<1b>" =
+  (TempCopy "TwinMove<1b>::TwinMove(TwinMove<1b>&&){_ZN8TwinMoveILb1EEC1EOS0_QT_}", HasBody).
 Proof. vm_compute. reflexivity. Qed.
 
 Example eligible_ctors :
@@ -174,7 +189,7 @@ Example eligible_ctors :
   ; (copy_of "Over", HasBody)
   ; (copy_of "DeletedDtor", HasBody)
   ; (move_of "ConstUnion", NoBody)
-  ; (copy_of (inst "Twin" 0), NoBody) ]%cpp_name.
+  ; (TempCopy "Twin<0b>::Twin(const Twin<0b>&){_ZN4TwinILb0EEC1ERKS0_}", HasBody) ]%cpp_name.
 Proof. vm_compute. reflexivity. Qed.
 
 (** The translation unit has no body for the constructors of the next three tests,

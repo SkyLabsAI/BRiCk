@@ -86,6 +86,10 @@ cpp.prog ops prog cpp:{{
   const std::type_info& ok_inst() { return typeid(Tm<const int*, 3>); }
   const std::type_info& ok_inst_enum() { return typeid(Tc<Col::red>); }
 
+  const std::type_info& plain() { return typeid(int **); }
+  const std::type_info& restricted() { return typeid(int *__restrict *); }
+  struct { int x; } *ptr;
+  const std::type_info& unnamed() { return typeid(ptr); }
   const std::type_info& ko_fun_ptr() { return typeid(void( * )()); }
   const std::type_info& ko_noexcept_fun_ptr() { return typeid(void( * )() noexcept); }
   const std::type_info& ko_const_method() { return typeid(&S::g); }
@@ -95,14 +99,14 @@ cpp.prog ops prog cpp:{{
   const std::type_info& ko_local() { struct L {}; return typeid(L); }
 }}.
 
-(** The operand of the <<typeid>> that the function [n] returns. *)
-Definition typeid_operand (tu : translation_unit) (n : name) : option type :=
+(** The expression that the function [n] returns. *)
+Definition returned (tu : translation_unit) (n : name) : option Expr :=
   match tu.(symbols) !! n with
   | Some (Ofunction f) =>
       match f.(f_body) with
       | Some (Impl (Sseq ss)) =>
           match last ss with
-          | Some (Sreturn (Some (Etypeid (inl ty) _))) => Some ty
+          | Some (Sreturn e) => e
           | _ => None
           end
       | _ => None
@@ -111,7 +115,10 @@ Definition typeid_operand (tu : translation_unit) (n : name) : option type :=
   end.
 
 Definition typeid_ok_of (tu : translation_unit) (n : name) : option bool :=
-  typeid_ok <$> typeid_operand tu n.
+  match returned tu n with
+  | Some (Etypeid (inl ty) _) => Some (typeid_ok ty)
+  | _ => None
+  end.
 
 Example typeid_ok_accepts :
   typeid_ok_of ops <$> ["ok_int()"; "ok_void()"; "ok_nullptr()"; "ok_class()";
@@ -120,25 +127,17 @@ Example typeid_ok_accepts :
   replicate 12 (Some true).
 Proof. vm_compute. reflexivity. Qed.
 
-(** The types of the review counterexamples: function types (cpp2v drops
-    <<noexcept>>, and <<&S::g>> and <<&S::h>> print the same type), names
-    under an anonymous namespace, and local classes. *)
 Example typeid_ok_rejects :
-  typeid_ok_of ops <$> ["ko_fun_ptr()"; "ko_noexcept_fun_ptr()";
-    "ko_const_method()"; "ko_method()"; "ko_inst_fun()"; "ko_anon()";
-    "ko_local()"]%cpp_name =
-  replicate 7 (Some false).
+  typeid_ok_of ops <$> ["ko_fun_ptr()"; "ko_method()"; "ko_inst_fun()";
+    "ko_anon()"; "ko_local()"; "unnamed()"]%cpp_name = replicate 6 (Some false).
 Proof. vm_compute. reflexivity. Qed.
 
-(** The printed types of <<void( * )()>> and <<void( * )() noexcept>> are
-    equal, as are those of <<&S::g>> and <<&S::h>>: [typeid_ok] must reject
-    them. *)
-Example typeid_noexcept_printed_alike :
-  typeid_operand ops "ko_fun_ptr()" = typeid_operand ops "ko_noexcept_fun_ptr()".
-Proof. vm_compute. reflexivity. Qed.
-Example typeid_method_quals_printed_alike :
-  typeid_operand ops "ko_const_method()" = typeid_operand ops "ko_method()".
-Proof. vm_compute. reflexivity. Qed.
+(** A lost qualifier or exception specification changes the type. *)
+Example lossy_typeid :
+  returned ops "plain()" = Some (Etypeid (inl (Tptr (Tptr Tint))) (Tconst (Tnamed "std::type_info"))) /\
+  (returned ops <$> ["restricted()"; "ko_noexcept_fun_ptr()"; "ko_const_method()"]%cpp_name) =
+    replicate 3 (Some (Eunsupported "lossy typeid operand"%pstring (Tref (Tconst (Tnamed "std::type_info"))))).
+Proof. vm_compute. split; reflexivity. Qed.
 
 (** Types that cpp2v never prints as <<typeid>> operands: references and
     top-level cv-qualifiers (it removes them), and cv-qualified array

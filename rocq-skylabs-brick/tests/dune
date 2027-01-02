@@ -17,3 +17,23 @@
  (flags :standard -output-directory .)
  (modules cpp_prog_inline)
  (theories rocq-skylabs-brick-cpp-prog))
+
+(rule
+ (targets unit_a.v unit_b.v plain_a.v plain_b.v unit_a_header.v unit_b_header.v)
+ (deps unit.hpp unit_a.cpp unit_b.cpp)
+ (action
+  (progn
+   (run %{bin:cpp2v} --no-templates --unit-id a.cpp -o unit_a.v unit_a.cpp -- -std=c++20)
+   (run %{bin:cpp2v} --no-templates --unit-id b.cpp -o unit_b.v unit_b.cpp -- -std=c++20)
+   (run %{bin:cpp2v} --no-templates -o plain_a.v unit_a.cpp -- -std=c++20)
+   (run %{bin:cpp2v} --no-templates -o plain_b.v unit_b.cpp -- -std=c++20)
+   (run %{bin:cpp2v} --no-templates --no-pruning --unit-id a.cpp -o unit_a_header.v unit_a.cpp -- -std=c++20)
+   (run %{bin:cpp2v} --no-templates --no-pruning --unit-id b.cpp -o unit_b_header.v unit_b.cpp -- -std=c++20))))
+
+(rule
+ (targets marked_a.v marked_b.v)
+ (deps unnamed.cpp unnamed.hpp)
+ (action
+  (progn
+   (run %{bin:cpp2v} --no-templates --unit-id a.cpp -o marked_a.v unnamed.cpp -- -std=c++20 -DVAR=p)
+   (run %{bin:cpp2v} --no-templates --unit-id b.cpp -o marked_b.v unnamed.cpp -- -std=c++20 -DVAR=q))))

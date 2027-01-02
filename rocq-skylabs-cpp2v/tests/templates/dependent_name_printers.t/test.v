@@ -25,72 +25,71 @@ Definition lookup_body (n : name) : option Stmt :=
   | None => None
   end.
 
-Definition template_function_name
-    (nm : ident) (params : list type) (args : list temp_arg) : name :=
-  Ninst (Nglobal (Nfunction function_qualifiers.N nm params)) args.
-
 Definition known : type := Tnamed (Nglobal (Nid "Known")).
 Definition known_ptr : type := Tptr known.
 
 Definition paren_member_call_name : name :=
-  template_function_name "paren_member_call" [known_ptr] [Atype (Tparam "T")].
+  "template <class> paren_member_call<$T>(Known*) -> int"%cpp_name.
 
 Definition cast_member_call_name : name :=
-  template_function_name "cast_member_call" [known_ptr] [Atype (Tparam "T")].
+  "template <class> cast_member_call<$T>(Known*) -> int"%cpp_name.
 
 Definition pseudo_destructor_name : name :=
-  template_function_name "pseudo_destructor" [Tptr (Tparam "T")] [Atype (Tparam "T")].
+  "template <class> pseudo_destructor<$T>($0*) -> void"%cpp_name.
 
 Definition unresolved_member_name : name :=
-  template_function_name "unresolved_member" [Tparam "T"] [Atype (Tparam "T")].
+  "template <class> unresolved_member<$T>($0) -> int"%cpp_name.
 
 Definition unresolved_conversion_name : name :=
-  template_function_name "unresolved_conversion" [Tparam "T"] [Atype (Tparam "T")].
-
-Definition paren_call_name : name :=
-  template_function_name "paren_call" [Tparam "F"] [Atype (Tparam "F")].
+  "template <class> unresolved_conversion<$T>($0) -> int"%cpp_name.
 
 Definition scope_value_name : name :=
-  template_function_name "scope_value" [] [Atype (Tparam "T")].
+  "template <class> scope_value<$T>() -> int"%cpp_name.
 
 Definition scope_call_name : name :=
-  template_function_name "scope_call" [] [Atype (Tparam "T")].
+  "template <class> scope_call<$T>() -> int"%cpp_name.
 
 Definition scope_template_call_name : name :=
-  template_function_name "scope_template_call" [] [Atype (Tparam "T")].
+  "template <class> scope_template_call<$T>() -> int"%cpp_name.
+
+Definition auto_function_name (nm arg : ident) (params : list type) : name :=
+  Ninst (Nfunction (Nglobal (Nid nm))
+           (Signature params Ar_Definite function_qualifiers.N (SigTemplate (Some Tauto) [Ktype])))
+        [Atype (Tparam arg)].
+
+Definition paren_call_name : name :=
+  auto_function_name "paren_call" "F" [Tparam "0"].
 
 Definition member_value_name : name :=
-  template_function_name "member_value" [Tparam "T"] [Atype (Tparam "T")].
+  auto_function_name "member_value" "T" [Tparam "0"].
 
 Definition arrow_member_value_name : name :=
-  template_function_name "arrow_member_value" [Tptr (Tparam "T")] [Atype (Tparam "T")].
+  auto_function_name "arrow_member_value" "T" [Tptr (Tparam "0")].
 
 Definition member_template_call_name : name :=
-  template_function_name "member_template_call" [Tparam "T"] [Atype (Tparam "T")].
+  auto_function_name "member_template_call" "T" [Tparam "0"].
 
 Definition adl_call_name : name :=
-  template_function_name "adl_call" [Tparam "T"] [Atype (Tparam "T")].
+  auto_function_name "adl_call" "T" [Tparam "0"].
 
 Definition unary_plus_name : name :=
-  template_function_name "unary_plus" [Tparam "T"] [Atype (Tparam "T")].
+  auto_function_name "unary_plus" "T" [Tparam "0"].
 
 Definition binary_plus_name : name :=
-  template_function_name "binary_plus" [Tparam "T"; Tparam "T"] [Atype (Tparam "T")].
+  auto_function_name "binary_plus" "T" [Tparam "0"; Tparam "0"].
 
 Definition subscript_name : name :=
-  template_function_name "subscript" [Tparam "T"] [Atype (Tparam "T")].
+  auto_function_name "subscript" "T" [Tparam "0"].
 
 Definition pointer_to_member_name : name :=
-  template_function_name "pointer_to_member"
-    [Tparam "T"; Tmember_pointer (Tparam "T") Tint] [Atype (Tparam "T")].
+  auto_function_name "pointer_to_member" "T" [Tparam "0"; Tmember_pointer (Tparam "0") Tint].
 
 Example paren_member_call_body :
   lookup_body paren_member_call_name =
   Some (Sseq [
     Sreturn
       (Some (Emember_call true
-        (inl ((Nscoped (Nglobal (Nid "Known"))
-                  (Nfunction function_qualifiers.N "member" [])),
+        (inl ("Known::member()"%cpp_name,
               Direct,
               "int()"%cpp_type))
         (Ecast Cl2r (Evar "p" known_ptr)) []))
@@ -102,8 +101,7 @@ Example cast_member_call_body :
   Some (Sseq [
     Sreturn (Some
       (Emember_call true
-        (inl ((Nscoped (Nglobal (Nid "Known"))
-                  (Nop_conv function_qualifiers.N Tint)),
+        (inl ("Known::operator int()"%cpp_name,
               Direct,
               "int()"%cpp_type))
         (Ecast Cl2r (Evar "p" known_ptr)) []))
@@ -138,7 +136,7 @@ Example unresolved_conversion_body :
       (Eunresolved_call
         (Ndependent
           (Tresult_member (Tparam "T")
-            (Nlocal (Nop_conv function_qualifiers.N Tint)))) []))
+            (Nlocal Nop_conv))) []))
   ]).
 Proof. vm_compute. reflexivity. Qed.
 

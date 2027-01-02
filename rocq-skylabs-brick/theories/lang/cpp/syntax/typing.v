@@ -308,7 +308,7 @@ Module decltype.
         | Eenum_const n _ => mret $ Tenum n
         | Eglobal _ t => mret $ tref QM $ normalize_type t
         | Eglobal_member nm t =>
-            match nm with
+            match name_base nm with
             | Nscoped cls _ => mret $ Tmember_pointer (Tnamed cls) t
             | _ => mfail
             end

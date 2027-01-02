@@ -54,16 +54,15 @@ Require Import skylabs.iris.extra.bi.errors.
 
     It rejects, among others, the following types, where printing is not
     injective or not canonical:
-    - function types, anywhere: cpp2v drops exception specifications, and
-      [function_type_] has no cv- or ref-qualifiers for member functions, so
-      <<typeid(void( * )() noexcept)>> and <<typeid(void( * )())>> would print
-      the same, as would the types of <<&S::g>> and <<&S::h>> for a
-      <<const>> member function <<g>> and a non-<<const>> <<h>>;
+    - function types. [function_type_] omits exception specifications and
+      member function qualifiers. cpp2v prints the whole <<typeid>> as
+      unsupported when the operand type loses such information.
     - member pointers;
-    - names under an anonymous namespace ([Nanonymous]), which print alike
-      in every translation unit; names of local classes, which are scoped by
-      their function's name ([Nfunction]), that a <<static>> function in
-      another translation unit may share; unnamed classes and enumerations
+    - names under an anonymous namespace ([Nanonymous]) or marked with
+      a unit id ([Nstatic]). Local classes and enumerations have a function
+      scope ([Nfunction]), including [SigC] for functions with C linkage.
+      Different units can give the same name to a static function.
+      The check also rejects unnamed classes and enumerations
       ([Nanon], [Nfirst_decl], [Nfirst_child]); and other names such as
       [Ndependent] or [Nunsupported];
     - references and top-level cv-qualifiers ([expr.typeid]/6-7): cpp2v

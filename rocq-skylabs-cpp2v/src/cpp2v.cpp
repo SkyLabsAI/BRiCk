@@ -22,6 +22,7 @@
 // Declares clang::SyntaxOnlyAction.
 #include "clang/Frontend/FrontendActions.h"
 // Declares llvm::cl::extrahelp.
+#include "ClangPrinter.hpp"
 #include "Logging.hpp"
 #include "ToCoq.hpp"
 #include "Trace.hpp"
@@ -46,6 +47,11 @@ static cl::opt<std::string> VFileOutput("module",
                                         cl::desc("print translation unit"),
                                         cl::value_desc("filename"),
                                         cl::Optional, cl::cat(Cpp2V));
+
+static cl::opt<std::string, true> UnitId(
+    "unit-id", cl::desc("qualify namespace indices and names with internal "
+                        "linkage, including in headers"),
+    cl::value_desc("id"), cl::location(ClangPrinter::unitId), cl::cat(Cpp2V));
 
 static cl::alias DashO("o", cl::desc("alias for --module"),
                        cl::value_desc("filename"), cl::aliasopt(VFileOutput));

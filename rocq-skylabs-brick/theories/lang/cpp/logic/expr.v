@@ -39,10 +39,9 @@ Require Import skylabs.iris.extra.bi.errors.
 [std_initlist_ctor_available tu cls aety] holds when [cls] declares the
 constructor that [wp_init_initlist_std] reduces [Einitlist_std] to.
 
-NOTE [Nctor] names carry their parameter types, so finding [std_initlist_ctor]
-under this name *is* finding the <<(const E*, size_t)>> signature; there is
-nothing further to compare. See [std_initlist_ctor] in ../syntax/types.v for why
-that signature, and not another, is the one we target.
+The constructor name includes its signature. Looking up [std_initlist_ctor]
+therefore checks the parameter types <<(const E*, size_t)>>.
+See [std_initlist_ctor] in ../syntax/types.v for the choice of signature.
 
 It lives here rather than beside [std_initlist_ctor] because
 <<syntax/translation_unit.v>> requires <<syntax/types.v>>, so [types.v] cannot
@@ -607,7 +606,7 @@ Module Type EXPR_DEFS
         destructor of a base subobject ([wp_dtor]), which leaves the virtual
         bases alive. The call is not supported. *)
     Definition explicit_dtor_ok (ct : dispatch_type) (f : obj_name) : bool :=
-      match ct, f with
+      match ct, name_base f with
       | Direct, Nscoped c Ndtor =>
           match tu.(types) !! c with
           | Some (Gstruct _) | Some (Gunion _) | Some (Gopaque _) => true
@@ -1332,12 +1331,11 @@ Module Type EXPR_RULES
           read_decl (_global x) ty (fun p => Q p FreeTemps.id)
       |-- wp_lval (Eglobal x ty) Q.
 
-    (* [Eglobal_member (Nscoped cls nm)] represents a member pointer
-       on class [cls] to member [nm]. It is always a pr-value.
-     *)
-    Axiom wp_operand_global_member : forall ty cls nm Q,
+    (* A member pointer keeps the full name to distinguish overloads. *)
+    Axiom wp_operand_global_member : forall ty cls nm member Q,
+          name_base nm = Nscoped cls member ->
           Q (Vmember_ptr cls $ Some nm) FreeTemps.id
-      |-- wp_operand (Eglobal_member (Nscoped cls nm) ty) Q.
+      |-- wp_operand (Eglobal_member nm ty) Q.
 
     (* [Emember a f mut ty] is an lvalue by default except when
      * - where [m] is a member enumerator or a non-static member function, or
@@ -1530,7 +1528,7 @@ Module Type EXPR_RULES
         match cmp_res_name te1 v1 v2 with
         | None => False
         | Some res_name =>
-          let ctor := cls .:: Nctor [Tref $ Tconst $ Tnamed cls] in
+          let ctor := Nfunction (cls .:: Nctor) (signature.plain [Tref $ Tconst $ Tnamed cls]) in
           let arg := Eglobal (cls .:: Nid res_name) (Tconst (Tnamed cls)) in
           [| decltype.of_expr (Econstructor ctor [arg] ty) = Some ty |] ∗
           wp_init ty addr

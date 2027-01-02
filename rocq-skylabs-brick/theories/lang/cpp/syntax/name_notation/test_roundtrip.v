@@ -10,6 +10,12 @@ Require Import skylabs.lang.cpp.syntax.name_notation.parser.
 Require Import skylabs.lang.cpp.syntax.name_notation.printer.
 Require Import skylabs.lang.cpp.syntax.name_notation.test_cases.
 
+Require Import skylabs.lang.cpp.syntax.name_notation.
+Require Import skylabs.lang.cpp.syntax.translation_unit.
+Require Import skylabs.lang.cpp.parser.name.
+Require Import skylabs.lang.cpp.syntax.untemp.
+Require skylabs.lang.cpp.syntax.mtraverse.
+
 Module Type TEST.
   Record RESULT (IN OUT : Set) : Set :=
   { input : IN ; expected : OUT ; observed : OUT }.
@@ -28,6 +34,14 @@ Module Type TEST.
   Proof. vm_compute. reflexivity. Qed.
 
   Example TEST_parse_print : List.concat ((fun '(b,a) => parse_print a b) <$> (canonical ++ parse_only)) = [].
+  Proof. vm_compute. reflexivity. Qed.
+
+  Example TEST_keyed_type :
+    parse_type "Tag<void (*)()>{3TagIPDoFvvEE}"%pstring = Some (Tnamed keyed_tag).
+  Proof. vm_compute. reflexivity. Qed.
+
+  Example TEST_pack_expansion :
+    parse_type "$0&..."%pstring = Some (Tpack_expansion (Tref (Tparam "0"))).
   Proof. vm_compute. reflexivity. Qed.
 
   Example TEST_rejected : (parse_name <$> rejected) = repeat None (length rejected).
@@ -80,3 +94,36 @@ Module Type TEST.
     print_type (Tarray (Tconst (Tincomplete_array Tint)) 2) = None.
   Proof. vm_compute. split; reflexivity. Qed.
 End TEST.
+
+Module Type TEST_signature.
+  Import ParserName.
+  #[local] Open Scope pstring_scope.
+
+  Example fn : Nfunction (Nscoped (Nglobal (Nid "C")) Nctor)
+      function_qualifiers.N Ar_Definite [Tconst Tint] = "C::C(int)"%cpp_name := eq_refl.
+  Example conv : Nconversion (Nscoped (Nglobal (Nid "C")) Nop_conv)
+      function_qualifiers.Nc (Tconst Tint) = "C::operator const int() const"%cpp_name := eq_refl.
+  Definition swap_name : name :=
+    Ninst (Ntemplate_fn (Nglobal (Nid "swap")) function_qualifiers.N Ar_Definite
+      [Tref (Tparam "0"); Tref (Tparam "0")] (Some Tvoid) [Ktype]) [Atype Tint].
+  Example swap : swap_name = "template <class> swap<int>($0&, $0&) -> void"%cpp_name := eq_refl.
+  Example dep : is_dependentN swap_name = false := eq_refl.
+  Example untemp : trace.runO (untempN swap_name) = Some swap_name := eq_refl.
+  Example traverse_numbered :
+    let n := "template <class, int> f($0, A<`1>) -> $0"%cpp_name in
+    trace.runO (mtraverse.MTraverse.traverseN untemp.internal.handle_type
+      untemp.internal.handle_expr n) = Some n := eq_refl.
+  Example dep_scope : is_dependentN "template <class> C<$T>::f<int>($0) -> $T"%cpp_name = true := eq_refl.
+  Example pack : is_dependentT (Tpack_expansion Tint) = true := eq_refl.
+  Example keyed : has_unsupportedN (Nkeyed (Nunsupported "x") "key") = false := eq_refl.
+  Example unsupported_kind :
+    has_unsupportedN (Ntemplate_fn (Nglobal (Nid "f")) function_qualifiers.N
+      Ar_Definite [] (Some Tvoid) [Ktemplate [Kpack (Kvalue (Tunsupported "t"))]]) = true := eq_refl.
+  Example sub :
+    template_alias.subst_name
+      [("0", Atype Tbool); ("1", Avalue (Eint 2 Tint)); ("2", Atemplate (Nglobal (Nid "Y")));
+       ("T", Atype (Tconst Tint))]
+      "template <class, int, template <class> class, $T> C<$T>::f($0, A<`1, template $2>, $T) -> $T"%cpp_name =
+      "template <class, int, template <class> class, const int> C<const int>::f($0, A<`1, template $2>, int) -> const int"%cpp_name.
+  Proof. vm_compute. reflexivity. Qed.
+End TEST_signature.

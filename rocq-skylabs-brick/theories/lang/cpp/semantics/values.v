@@ -91,7 +91,7 @@ Module Type VAL_MIXIN (Import P : PTRS) (Import R : RAW_BYTES).
   | Vptr (_ : ptr)
   | Vraw (_ : raw_byte)
   | Vundef
-  | Vmember_ptr (_ : name) (_ : option atomic_name).
+  | Vmember_ptr (_ : name) (_ : option name).
   #[global] Notation Vref := Vptr (only parsing).
 
   (* TODO Maybe this should be removed *)

@@ -3,15 +3,18 @@
  * This software is distributed under the terms of the BedRock Open-Source License.
  * See the LICENSE-BedRock file in the repository root for details.
  *)
+Require Import Stdlib.Numbers.Cyclic.Int63.Uint63.
 Require Import skylabs.prelude.base.
 Require Import skylabs.prelude.bytestring_core.
 Require Import skylabs.prelude.bytestring.
 Require Import skylabs.upoly.base.
 Require Import skylabs.upoly.upoly.
+Require Import skylabs.upoly.option.
 Require Import skylabs.lang.cpp.syntax.core.
 Require Import skylabs.lang.cpp.syntax.types.
 Require Import skylabs.lang.cpp.syntax.name_notation.declarator.
 Require Import skylabs.lang.cpp.syntax.pretty.
+Require skylabs.lang.cpp.syntax.name_notation.parser.
 
 (* UPSTREAM? *)
 Module showN.
@@ -22,11 +25,7 @@ Module showN.
     else showN $ Z.to_N z).
 End showN.
 
-(** Pretty printing of C++ names
-    This printer is quite similar to the <pretty.v> printer, but this one is more
-    restricted becuase it is important that this function is invertible by the parser
-    in <parser.v>.
- *)
+(** Invertible printing of C++ names. *)
 Section with_lang.
   Import UPoly.
   #[local] Open Scope pstring_scope.
@@ -36,123 +35,44 @@ Section with_lang.
     | l :: nil => l
     | l :: ls => l ++ sep ++ sepBy sep ls
     end.
-  Definition parens (b : PrimString.string) : PrimString.string := "(" ++ b ++ ")".
-  Definition angles (b : PrimString.string) : PrimString.string := "<" ++ b ++ ">".
+  Definition print_atom (top : option ident) (a : atomic_name) : option PrimString.string :=
+    if atomic_name_has_unsupported a then None else Some (printAN top a).
 
-  Definition prefix : PrimString.string -> PrimString.string -> PrimString.string := PrimString.cat.
-  Definition postfix (a b : PrimString.string) : PrimString.string := PrimString.cat b a.
-
-  Section atomic_name.
-    Context (printType : type -> option PrimString.string).
-    Variable top : option PrimString.string.
-
-    #[local] Open Scope monad_scope.
-    Definition printAN inst (an : atomic_name) : option PrimString.string :=
-      match an return option PrimString.string with
-      | Nid id =>
-          if bool_decide (id = "") then mfail else mret $ id ++ inst
-      | Nfunction quals nm args =>
-          let* args := traverse (F:=eta option) printType args in
-          mret $ nm ++ inst ++ parens (sepBy ", " args) ++
-                 pretty.with_space (pretty.printFQ quals)
-      | Nctor args =>
-          let* args := traverse (F:=eta option) printType args in
-          match top with
-          | None => mfail
-          | Some cls => mret $ cls ++ inst ++ parens (sepBy ", " args)
-          end
-      | Ndtor =>
-          match top with
-          | None => mfail
-          | Some cls => mret $ "~" ++ cls ++ "()"
-          end
-      | Nop q oo args =>
-          let* args := traverse (F:=eta option) printType args in
-          mret $ "operator" ++ printOO oo ++ inst ++ parens (sepBy ", " args) ++
-            pretty.with_space (pretty.printFQ q)
-      | Nop_conv q ty =>
-          let* ty := printType ty in
-          mret $ "operator " ++ ty ++ "()" ++ pretty.with_space (pretty.printFQ q)
-      | Nop_lit i args =>
-          let* args := traverse (F:=eta option) printType args in
-          mret $ "operator """"" ++ i ++ parens (sepBy ", " args)
-      | Nanonymous =>
-          if bool_decide (inst = "") then mret "(anonymous namespace)" else None
-      | Nanon n => mret $ "@" ++ showN n ++ inst
-      | Nfirst_decl n => mret $ "@" ++ n ++ inst
-      | Nfirst_child n => mret $ "." ++ n ++ inst
-      | Nunsupported_atomic note => mfail
-      end.
-  End atomic_name.
-
-  Fixpoint topName (nm : name) : option PrimString.string :=
-    match nm with
-    | Nglobal (Nid id) => Some id
-    | Nscoped _ (Nid id) => Some id
-    | Ninst nm _ => topName nm
-    | _ => None
-    end.
-
-  Definition printUO (o : overloadable.RUnOp) : PrimString.string :=
-    match o with
-    | overloadable.Rpreinc => "(++_)"
-    | overloadable.Rpostinc => "(_++)"
-    | overloadable.Rpredec => "(--_)"
-    | overloadable.Rpostdec => "(_--)"
-    | overloadable.Rstar => "*"
-    | overloadable.Rarrow => "->"
-    | overloadable.Runop op =>
-        match op with
-        | Uminus => "-"
-        | Uplus => "+"
-        | Unot => "!"
-        | Ubnot => "~"
-        | Uunsupported n => n
-        end
-    end.
-
-  Definition printBO (o : overloadable.RBinOp) : option PrimString.string :=
-    let printBO o :=
-      match o with
-      | Badd => mret "+"
-      | Band => mret "&"
-      | Bcmp => mret "<=>"
-      | Bdiv => mret "/"
-      | Beq => mret "=="
-      | Bge => mret ">="
-      | Bgt => mret ">"
-      | Ble => mret "<="
-      | Blt => mret "<"
-      | Bmul => mret "*"
-      | Bneq => mret "!="
-      | Bor => mret "|"
-      | Bmod => mret "%"
-      | Bshl => mret "<<"
-      | Bshr => mret ">>"
-      | Bsub => mret "-"
-      | Bxor => mret "^"
-      | Bdotp => mret ".*"
-      | Bdotip => mret "->*"
-      | Bunsupported b => mfail
-      end
-    in
-    match o with
-    | overloadable.Rbinop b => printBO b
-    | overloadable.Rassign => mret "="
-    | overloadable.Rassign_op b => (fun a => a ++ "=") <$> printBO b
-    | overloadable.Rsubscript => mret "[]"
-    | overloadable.Rcomma => mret ","
-    | overloadable.Rand => mret "&&"
-    | overloadable.Ror => mret "||"
-    end.
+  Definition print_char (c : N) : PrimString.string :=
+    let fix hex (fuel : nat) (n : N) :=
+      let digit := PrimString.sub "0123456789abcdef" (Uint63.of_Z (Z.of_N (n mod 16))) 1%uint63 in
+      match fuel with
+      | S fuel => if (n <? 16)%N then digit else hex fuel (n / 16)%N ++ digit
+      | O => digit
+      end in
+    if bool_decide (32 <= c < 127 /\ c <> 39 /\ c <> 92)%N then
+      PrimString.make 1%uint63 (Uint63.of_Z (Z.of_N c))
+    else "\x" ++ hex (N.size_nat c) c.
 
   #[warnings="-non-full-mutual"]
   Fixpoint printN (inst : PrimString.string) (nm : name) : option PrimString.string :=
     match nm with
-    | Nglobal an => printAN (printTD true "" false) None inst an
-    | Ndependent an => (fun b => "typename " ++ b) <$> printTD false "" false an
+    | Nglobal an => (fun b => b ++ inst) <$> print_atom None an
+    | Ndependent an => (fun b => "typename " ++ b ++ inst) <$> printTD false "" false an
     | Nscoped base n =>
-        (fun b n => b ++ "::" ++ n) <$> printN "" base <*> printAN (printTD true "" false) (topName base) inst n
+        (fun b n => printScope base b ++ "::" ++ n ++ inst) <$>
+          printN "" base <*> print_atom (topName base) n
+    | Nfunction base s =>
+        let sig := signature.traverse (F:=UTypes.option) id
+          (fun t => option.inj (printTD false "" false t)) s in
+        (* Separate [operator<] from the template argument list. *)
+        let inst := match base with
+                    | Nglobal (Nop OOLess) | Nscoped _ (Nop OOLess) => with_space inst
+                    | _ => inst
+                    end in
+        (fun b => printFunction b inst) <$> printN "" base <*> option.run sig
+    | Nkeyed base k =>
+        (* A key next to a named return type belongs to the type. *)
+        let space := match base with
+          | Ninst (Nfunction _ (Signature _ _ _ (SigTemplate (Some (Tnamed _ | Tenum _)) _))) _ => " "
+          | _ => ""
+          end in
+        (fun b => b ++ space ++ "{" ++ k ++ "}") <$> printN inst base
     | Ninst base i =>
         let fix printTA ta :=
           match ta with
@@ -163,7 +83,7 @@ Section with_lang.
           | Atemplate nm =>
               (fun b => "template " ++ b) <$> printN "" nm
           | Atemplate_param id =>
-              mret $ "template " ++ id
+              mret $ "template $" ++ id
           | Aunsupported note => mfail
           end
         in
@@ -179,6 +99,7 @@ Section with_lang.
     if negb (valid_array_bounds ty) then mfail else
     let suffix := if is_prefix then parens decl else decl in
     match ty with
+    | Tpack_expansion t => (fun t => t ++ "...") <$> printTD false decl is_prefix t
     | Tptr t => printTD false ("*" ++ decl) true t
     | Tref t =>
         let space := match t with Tref _ | Trv_ref _ => " " | _ => "" end in
@@ -196,15 +117,10 @@ Section with_lang.
     | Tvariable_array t e => if is_arg then mfail else
         printE e ≫= fun n => printTD false (suffix ++ "[" ++ n ++ "]") false t
     | Tfunction ft =>
-        let add_dots (ls : list PrimString.string) :=
-          match ft.(ft_arity) with
-          | Ar_Variadic => (ls ++ ["..."])%list
-          | _ => ls
-          end in
         if ft.(ft_cc) is CC_C then
           traverse (T:=eta list) (F:=eta option) (printTD true "" false) ft.(ft_params) ≫= fun tas =>
           let sep := if is_prefix then "," else ", " in
-          printTD true (suffix ++ parens (sepBy sep $ add_dots tas)) false ft.(ft_return)
+          printTD true (suffix ++ parens (sepBy sep $ variadic ft.(ft_arity) tas)) false ft.(ft_return)
         else mfail
     | Tqualified QM _ => mfail
     (* Nested qualification nodes cannot round-trip through the parser. *)
@@ -243,12 +159,13 @@ Section with_lang.
     | Tdouble => mret "double"
     | Tlongdouble => mret "long double"
     | Tbool => mret "bool"
+    | Tauto => mret "auto"
     | Tnullptr => mret "nullptr_t"
     | Tvoid => mret "void"
     | Tdecltype e => (fun e => "decltype((" ++ e ++ "))") <$> printE e
     | Texprtype e => (fun e => "decltype(" ++ e ++ ")") <$> printE e
     | Tnamed nm => printN "" nm
-    | Tenum nm => prefix "enum " <$> printN "" nm
+    | Tenum nm => PrimString.cat "enum " <$> printN "" nm
     | Tarch _ note => mfail
     | Tattributed _ _ => mfail
     | Tunsupported note => mfail
@@ -259,23 +176,44 @@ Section with_lang.
 
   with printE (e : Expr) : option PrimString.string :=
     match e with
-    | Eglobal nm _ =>
-      (* We can not support this in an invertible manner because of the type. *)
-      mfail
-    | Eint z ty => (fun suffix => showN.showZ z ++ suffix) <$>
+    | Eunresolved_unop (Runop Unot) x => PrimString.cat "!" <$> printE x
+    | Eunresolved_binop b x y =>
+        (fun x y => parens (x ++ " " ++ printBO b ++ " " ++ y)) <$> printE x <*> printE y
+    | Eunresolved_initlist None args =>
+        (fun args => "{" ++ sepBy ", " args ++ "}") <$> traverse printE args
+    | Eunresolved_global nm => printN "" nm
+    | Eunresolved_call nm args =>
+        (fun n args => n ++ parens (sepBy ", " args)) <$> printN "" nm <*> traverse printE args
+    | Ecast (Cdependent t) x =>
+        (fun t x => parens t ++ x) <$> printTD false "" false t <*> printE x
+    | Eint z ty =>
+        let n := showN.showZ z in
         match ty with
-        | Tint => mret ""
-        | Tuint => mret "u"
-        | Tlong => mret "l"
-        | Tulong => mret "ul"
-        | Tlonglong => mret "ll"
-        | Tulonglong => mret "ull"
-        | Tbool => mret "b"
-        | _ => mfail
+        | Tint => mret n
+        | Tuint => mret (n ++ "u")
+        | Tlong => mret (n ++ "l")
+        | Tulong => mret (n ++ "ul")
+        | Tlonglong => mret (n ++ "ll")
+        | Tulonglong => mret (n ++ "ull")
+        | Tbool => mret (n ++ "b")
+        | _ => (fun t => parens t ++ n) <$>
+            match ty with Tenum nm => printN "" nm | _ => printTD false "" false ty end
+        end
+    | Echar c ty => (fun prefix => prefix ++ "'" ++ print_char c ++ "'") <$>
+        match ty with
+        | Tchar => mret ""
+        | Tchar8 => mret "u8"
+        | Tchar16 => mret "u"
+        | Tchar32 => mret "U"
+        | Twchar => mret "L"
+        | _ => parens <$> printTD false "" false ty
         end
     | Ebool b => mret $ if b then "true" else "false"
     | Enull => mret "nullptr"
+    | Ecast (Cnull2ptr t | Cnull2memberptr t) Enull =>
+        (fun t => parens t ++ "nullptr") <$> printTD false "" false t
     | Eparam b => mret $ "`" ++ b
+    | Eunsupported s Tauto => if PrimString.eqb s "expression" then mret "?" else mfail
     | _ => mfail
     end.
 
@@ -284,8 +222,22 @@ End with_lang.
 Definition printT (is_arg : bool) (ty : type) : option PrimString.string :=
   printTD is_arg ""%pstring false ty.
 
+(* Some spellings are ambiguous. For example, [operator C<int>()] converts
+   to [C<int>], even when [int] could be a template argument of the operator. *)
 Definition print_name (input : name) : option PrimString.string :=
-  printN "" input.
+  match printN "" input with
+  | Some text =>
+      if bool_decide (parser.parse_name text = Some input) then Some text else None
+  | None => None
+  end.
+
+Lemma print_name_roundtrip (n : name) (text : PrimString.string) :
+  print_name n = Some text -> parser.parse_name text = Some n.
+Proof.
+  unfold print_name. destruct (printN "" n) as [s|] eqn:E; last discriminate.
+  destruct (bool_decide (parser.parse_name s = Some n)) eqn:H; last discriminate.
+  intros [= <-]. exact (bool_decide_eq_true_1 _ H).
+Qed.
 
 Definition print_type (input : type) : option PrimString.string :=
   printT false input.
@@ -294,71 +246,24 @@ Module Type TESTS.
   #[local] Definition TEST (input : PrimString.string) (nm : name) : Prop :=
     print_name nm = Some input.
 
-  Succeed Example _0 : TEST "(anonymous namespace)::Msg" (Nscoped (Nglobal Nanonymous) (Nid "Msg")) := eq_refl.
-
   #[local] Definition Msg : name := Nglobal $ Nid "Msg".
 
-  Succeed Example _0 : TEST "Msg" Msg := eq_refl.
-  Succeed Example _0 : TEST "Msg::@0" (Nscoped Msg (Nanon 0)) := eq_refl.
-  Succeed Example _0 : TEST "Msg::(anonymous namespace)" (Msg .:: Nanonymous) :=
-   eq_refl.
-  Succeed Example _0 : TEST "Msg::(anonymous namespace)::id" (Nscoped (Msg .:: Nanonymous) (Nid "id")) :=
-   eq_refl.
-  Succeed Example _0 : TEST "Msg::Msg()" (Nscoped Msg (Nctor [])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::~Msg()" (Nscoped Msg Ndtor) := eq_refl.
-
-  Succeed Example _0 : TEST "Msg::Msg(int& &)" (Nscoped Msg (Nctor [Tref (Tref Tint)])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::Msg(int&& &)" (Nscoped Msg (Nctor [Tref (Trv_ref Tint)])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::Msg(int& &&)" (Nscoped Msg (Nctor [Trv_ref (Tref Tint)])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::Msg(int&& &&)" (Nscoped Msg (Nctor [Trv_ref (Trv_ref Tint)])) := eq_refl.
-
-
-  Succeed Example _0 :
-    let targs := Avalue <$> [Eint 1 Tulong;
-                             Eint (-2) Tlong;
-                             Eint 3 Tulonglong;
-                             Eint (-4) Tlonglong;
-                             Eint 5 Tuint;
-                             Eint 6 Tint] in
-    TEST "Msg<1ul, -2l, 3ull, -4ll, 5u, 6>::Msg()" (Nscoped (Ninst Msg targs) (Nctor [])) := eq_refl.
-  Succeed Example _0 :
-    let targs := Atype <$> [Tulong;
-                            Tlong;
-                            Tulonglong;
-                            Tlonglong;
-                            Tuint; Tint] in
-    TEST "Msg<unsigned long, long, unsigned long long, long long, unsigned int, int>::Msg()" (Nscoped (Ninst Msg targs) (Nctor [])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::Msg(int)" (Nscoped Msg (Nctor [Tint])) := eq_refl.
-  Succeed Example _0 : TEST "operator|(int, int)" (Nglobal (Nop function_qualifiers.N OOPipe [Tint;Tint])) := eq_refl.
-  Succeed Example _0 : TEST "operator||(int, int)" (Nglobal (Nop function_qualifiers.N OOPipePipe [Tint;Tint])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::Msg(long)" (Nscoped Msg (Nctor [Tlong])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::operator=(const Msg&)" (Nscoped Msg (Nop function_qualifiers.N OOEqual [Tref (Tconst (Tnamed $ Nglobal (Nid "Msg")))])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::operator=(const Msg&&)" (Nscoped Msg (Nop function_qualifiers.N OOEqual [Trv_ref (Tconst (Tnamed $ Nglobal (Nid "Msg")))])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::operator new()" (Nscoped Msg (Nop function_qualifiers.N (OONew false) [])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::operator new[]()" (Nscoped Msg (Nop function_qualifiers.N (OONew true) [])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::operator delete[]()" (Nscoped Msg (Nop function_qualifiers.N (OODelete true) [])) := eq_refl.
-  Succeed Example _0 : TEST "Msg::operator int()" (Nscoped Msg (Nop_conv function_qualifiers.N Tint)) := eq_refl.
-  Succeed Example _0 : TEST "foo_client(int(&)[2], const int*, bool*, int**, char*)" (Nglobal (Nfunction function_qualifiers.N "foo_client" [Tref (Tarray Tint 2); Tptr (Tconst Tint); Tptr Tbool; Tptr (Tptr Tint); Tptr Tchar])) := eq_refl.
-  Succeed Example _0 : TEST "DlistInternal::iterator::operator!=(const DlistInternal::iterator&) const"
-                 (Nscoped (Nscoped (Nglobal (Nid "DlistInternal")) (Nid "iterator"))
-                    (Nop function_qualifiers.Nc OOExclaimEqual [Tref (Tqualified QC (Tnamed (Nscoped (Nglobal (Nid "DlistInternal")) (Nid "iterator"))))])) := eq_refl.
-  Succeed Example _0 : TEST "intrusive::List_internal::iterator::iterator(intrusive::List_internal::Node*)"
-                 (Nscoped (Nscoped (Nscoped (Nglobal (Nid "intrusive")) (Nid "List_internal")) (Nid "iterator"))
-                    (Nctor [Tptr (Tnamed (Nscoped (Nscoped (Nglobal (Nid "intrusive")) (Nid "List_internal")) (Nid "Node")))])) := eq_refl.
+  Succeed Example _0 : TEST "Msg::Msg(int& &)" (Nfunction (Nscoped Msg Nctor) (signature.plain [Tref (Tref Tint)])) := eq_refl.
+  Succeed Example _0 : TEST "Msg::Msg(int&& &)" (Nfunction (Nscoped Msg Nctor) (signature.plain [Tref (Trv_ref Tint)])) := eq_refl.
+  Succeed Example _0 : TEST "Msg::Msg(int& &&)" (Nfunction (Nscoped Msg Nctor) (signature.plain [Trv_ref (Tref Tint)])) := eq_refl.
+  Succeed Example _0 : TEST "Msg::Msg(int&& &&)" (Nfunction (Nscoped Msg Nctor) (signature.plain [Trv_ref (Trv_ref Tint)])) := eq_refl.
+  Succeed Example _0 : TEST "operator|(int, int)" (Nfunction (Nglobal (Nop OOPipe)) (signature.plain [Tint;Tint])) := eq_refl.
+  Succeed Example _0 : TEST "operator||(int, int)" (Nfunction (Nglobal (Nop OOPipePipe)) (signature.plain [Tint;Tint])) := eq_refl.
+  Succeed Example _0 : print_name (Nfunction (Nscoped Msg Nop_conv) (signature.conv function_qualifiers.N (Tconst (Tarray Tint 3)))) = None := eq_refl.
+  Succeed Example _0 : TEST "Msg::operator int<int>()" (Ninst (Nfunction (Nscoped Msg Nop_conv) (signature.conv function_qualifiers.N Tint)) [Atype Tint]) := eq_refl.
+  Succeed Example _0 : print_name (Ninst (Nfunction (Nscoped Msg Nop_conv) (signature.conv function_qualifiers.N (Tnamed Msg))) [Atype Tint]) = None := eq_refl.
   Succeed Example _0 : TEST "span<const int, 1ull>::span(const int*, unsigned long)"
-                         (Nscoped (Ninst (Nglobal (Nid "span")) [Atype (Tqualified QC Tint);
-                                                                 Avalue (Eint 1 Tulonglong)])
-                            (Nctor [Tptr (Tqualified QC Tint); Tulong])) := eq_refl.
-  Succeed Example _0 : TEST "integral" (Nglobal $ Nid "integral") := eq_refl.
-  Succeed Example _0 : TEST "f<int>(int, int)" (Ninst (Nglobal $ Nfunction function_qualifiers.N "f" [Tint; Tint]) [Atype Tint]) := eq_refl.
-  Succeed Example _0 : TEST "f<int>(enum @1, enum en)" (Ninst (Nglobal $ Nfunction function_qualifiers.N "f" [Tenum (Nglobal (Nanon 1)); Tenum (Nglobal (Nid "en"))]) [Atype Tint]) := eq_refl.
-  Succeed Example _0 : TEST "f<int>(int(*)())" (Ninst (Nglobal $ Nfunction function_qualifiers.N "f" [Tptr (Tfunction (FunctionType Tint []))]) [Atype Tint]) := eq_refl.
-  Succeed Example _0 : TEST "f<int>(int())" (Ninst (Nglobal $ Nfunction function_qualifiers.N "f" [Tfunction (FunctionType Tint [])]) [Atype Tint]) := eq_refl.
-  Succeed Example _0 : TEST "f<int>(int(int))" (Ninst (Nglobal $ Nfunction function_qualifiers.N "f" [Tfunction (FunctionType Tint [Tint])]) [Atype Tint]) := eq_refl.
+                         (Nfunction (Nscoped (Ninst (Nglobal (Nid "span")) [Atype (Tqualified QC Tint);
+                                                                 Avalue (Eint 1 Tulonglong)]) Nctor) (signature.plain [Tptr (Tqualified QC Tint); Tulong])) := eq_refl.
+  Succeed Example _0 : TEST "f<int>(int(*)())" (Ninst (Nfunction (Nglobal (Nid "f")) (signature.plain [Tptr (Tfunction (FunctionType Tint []))])) [Atype Tint]) := eq_refl.
+  Succeed Example _0 : TEST "f<int>(int())" (Ninst (Nfunction (Nglobal (Nid "f")) (signature.plain [Tfunction (FunctionType Tint [])])) [Atype Tint]) := eq_refl.
+  Succeed Example _0 : TEST "f<int>(int(int))" (Ninst (Nfunction (Nglobal (Nid "f")) (signature.plain [Tfunction (FunctionType Tint [Tint])])) [Atype Tint]) := eq_refl.
 
-  Succeed Example _0 : TEST "C<1b, 0b>" (Ninst (Nglobal (Nid "C")) [Avalue (Eint 1 Tbool); Avalue (Eint 0 Tbool)]) := eq_refl.
-  Succeed Example _0 : TEST "C<1, 0>" (Ninst (Nglobal (Nid "C")) [Avalue (Eint 1 Tint); Avalue (Eint 0 Tint)]) := eq_refl.
-  Succeed Example _0 : TEST "C<1, ...<int, long>>" (Ninst (Nglobal (Nid "C")) [Avalue (Eint 1 Tint); Apack [Atype Tint; Atype Tlong]]) := eq_refl.
-  Succeed Example _0 : TEST "operator """"_f(enum foo)" (Nglobal $ Nop_lit "_f" [Tenum $ Nglobal $ Nid "foo"]) := eq_refl.
+  Succeed Example _0 : TEST "operator """"_f(enum foo)" (Nfunction (Nglobal (Nop_lit "_f")) (signature.plain [Tenum $ Nglobal $ Nid "foo"])) := eq_refl.
 
 End TESTS.

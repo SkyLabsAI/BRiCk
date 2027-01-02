@@ -31,8 +31,6 @@
 
 using namespace clang;
 
-const char *templateArgumentKindName(TemplateArgument::ArgKind);
-
 [[noreturn]] static void fatal(ClangPrinter &cprint, loc::loc loc,
                                StringRef msg) {
     cprint.error_prefix(logging::fatal(), loc) << "error: " << msg << "\n";
@@ -110,21 +108,12 @@ static bool isSpecialized(const Decl &decl) {
     // We conservatively avoid recoverPattern. Instead, we check the
     // declaration and its context for specializations.
 
-    if (recoverSpecialization(decl))
-        return true;
-    for (auto ctx = decl.getDeclContext(); ctx; ctx = ctx->getParent()) {
-        if (recoverSpecialization(*cast<Decl>(ctx)))
-            return true;
-    }
-    return false;
-}
-
-/// Decide if `decl` is a template, or lives in a template scope
-static bool isTemplate(const Decl &decl) {
-    if (recoverTemplate(decl))
-        return true;
-    for (auto ctx = decl.getDeclContext(); ctx; ctx = ctx->getParent()) {
-        if (recoverTemplate(*cast<Decl>(ctx)))
+    for (auto d = &decl; d && d->getDeclContext();
+         d = Decl::castFromDeclContext(d->getDeclContext())) {
+        // A partial specialization declares a pattern.
+        if (!isa<ClassTemplatePartialSpecializationDecl,
+                 VarTemplatePartialSpecializationDecl>(d) &&
+            recoverSpecialization(*d))
             return true;
     }
     return false;
@@ -178,21 +167,9 @@ printSpecialization(CoqPrinter &print, const Decl &decl, ClangPrinter &cprint) {
     }
 }
 
-// BRiCk names a symbol by its C++ name, and the linker by its link name.
-// [Dlink] records for each variable and function what the link-time checks
-// ([link_check]) need:
-// - the link name: the asm label, or else the mangled name (Itanium ABI; the
-//   name itself for a name that is not mangled, such as <<extern "C">>);
-// - whether the link name is the mangled name of the symbol;
-// - whether the symbol has internal linkage (<<static>>, unnamed namespace);
-// - whether it is weak (<<weak>>, <<weakref>>, <<weak_import>>);
-// - an <<alias>>, <<weakref>> or <<ifunc>> target, which gives the storage
-//   or code of another symbol.
-// Clang puts <<alias>> and <<ifunc>> only on the definition, so look at
-// every redeclaration.
 template <typename D>
-static void printLinkOf(CoqPrinter &print, const D &decl, GlobalDecl gd,
-                        GVALinkage linkage, ClangPrinter &cprint) {
+static std::pair<std::string, bool> symbolName(const D &decl,
+                                               ClangPrinter &cprint) {
     std::string sym;
     llvm::raw_string_ostream os{sym};
     const AsmLabelAttr *label = nullptr;
@@ -208,6 +185,11 @@ static void printLinkOf(CoqPrinter &print, const D &decl, GlobalDecl gd,
         s.consume_front("\01");
         os << s;
     } else if (mangle.shouldMangleDeclName(&decl)) {
+        GlobalDecl gd(&decl);
+        if (auto cd = dyn_cast<CXXConstructorDecl>(&decl))
+            gd = GlobalDecl(cd, Ctor_Complete);
+        else if (auto dd = dyn_cast<CXXDestructorDecl>(&decl))
+            gd = GlobalDecl(dd, Dtor_Complete);
         mangle.mangleName(gd, os);
         mangled = true;
     } else
@@ -227,9 +209,55 @@ static void printLinkOf(CoqPrinter &print, const D &decl, GlobalDecl gd,
                 a->printPretty(os, cprint.getContext().getPrintingPolicy());
             }
 
-    guard::ctor _(print, "Dlink");
+    return {sym, mangled};
+}
+
+std::pair<std::string, bool> ClangPrinter::linkName(const NamedDecl &d) {
+    if (auto fd = dyn_cast<FunctionDecl>(&d))
+        return symbolName(*fd, *this);
+    if (auto vd = dyn_cast<VarDecl>(&d))
+        return symbolName(*vd, *this);
+
+    const auto &decl = cast<TagDecl>(d);
+    auto &ctxt = getContext();
+#if CLANG_VERSION_MAJOR >= 22
+    QualType type = ctxt.getCanonicalTagType(&decl);
+#else
+    QualType type = ctxt.getCanonicalType(QualType(decl.getTypeForDecl(), 0));
+#endif
+    std::string key;
+    llvm::raw_string_ostream os{key};
+    getMangleContext().mangleCXXRTTIName(type, os);
+
+    return {key, true};
+}
+
+static bool printLinkName(CoqPrinter &print, const NamedDecl &decl,
+                          ClangPrinter &cprint) {
+    auto [sym, mangled] = cprint.linkName(decl);
+    // Clang can give two entities the same symbol. Make the parser see
+    // distinct symbols if even the names agree. Expand shared references
+    // for the comparison, since they can have different numbers.
+    auto name = print.render([&](CoqPrinter &inner) {
+        Cache cache;
+        CoqPrinter full(inner.output(), false, cache);
+        cprint.printNameAsKey(full, decl);
+    }).first;
+    auto canon = decl.getCanonicalDecl();
+    auto [it, fresh] = print.links.try_emplace(std::make_pair(name, sym), canon);
+    if (!fresh && it->second != canon)
+        sym += ".collision";
     cprint.printNameAsKey(print, decl) << fmt::nbsp;
-    print.str(sym) << fmt::nbsp;
+    print.str(sym);
+    return mangled;
+}
+
+template <typename D>
+static void printLinkOf(CoqPrinter &print, const D &decl, GVALinkage linkage,
+                        ClangPrinter &cprint) {
+    guard::ctor _(print, "Dlink");
+    bool mangled = printLinkName(print, decl, cprint);
+    print.output() << fmt::nbsp;
     print.boolean(mangled) << fmt::nbsp;
     print.boolean(linkage == GVA_Internal) << fmt::nbsp;
     print.boolean(llvm::any_of(decl.redecls(),
@@ -240,6 +268,7 @@ static void printLinkOf(CoqPrinter &print, const D &decl, GlobalDecl gd,
         guard::ctor _t(print, ctor, false);
         print.str(s);
     };
+    // Clang puts alias and ifunc attributes only on the definition.
     for (auto *r : decl.redecls()) {
         if (auto *a = r->template getAttr<AliasAttr>())
             return target("LTalias", a->getAliasee());
@@ -252,46 +281,17 @@ static void printLinkOf(CoqPrinter &print, const D &decl, GlobalDecl gd,
     print.none();
 }
 
-// BRiCk names a record or enum type by its structured name, which can lose
-// parts of the C++ name. For example, the template arguments <<int**>> and
-// <<int* __restrict*>> give the same structured name. [Dtype_link] records
-// the Itanium mangled name of the type, which identifies it. If one
-// structured name has two mangled names in a unit, the parser makes the type
-// unsupported.
-static void printTypeLink(CoqPrinter &print, const TagDecl &decl,
-                          ClangPrinter &cprint) {
-    auto &ctxt = cprint.getContext();
-#if CLANG_VERSION_MAJOR >= 22
-    QualType type = ctxt.getCanonicalTagType(&decl);
-#else
-    QualType type = ctxt.getCanonicalType(QualType(decl.getTypeForDecl(), 0));
-#endif
-    std::string key;
-    llvm::raw_string_ostream os{key};
-    cprint.getMangleContext().mangleCXXRTTIName(type, os);
-
-    guard::ctor _(print, "Dtype_link");
-    cprint.printNameAsKey(print, decl) << fmt::nbsp;
-    print.str(key);
-}
-
 static void printLink(CoqPrinter &print, const Decl &decl,
                       ClangPrinter &cprint) {
     auto &ctxt = cprint.getContext();
     if (auto td = dyn_cast<TagDecl>(&decl)) {
-        printTypeLink(print, *td, cprint);
+        guard::ctor _(print, "Dtype_link");
+        printLinkName(print, *td, cprint);
     } else if (auto vd = dyn_cast<VarDecl>(&decl)) {
         if (vd->hasGlobalStorage())
-            printLinkOf(print, *vd, GlobalDecl(vd),
-                        ctxt.GetGVALinkageForVariable(vd), cprint);
+            printLinkOf(print, *vd, ctxt.GetGVALinkageForVariable(vd), cprint);
     } else if (auto fd = dyn_cast<FunctionDecl>(&decl)) {
-        GlobalDecl gd(fd);
-        if (auto cd = dyn_cast<CXXConstructorDecl>(fd))
-            gd = GlobalDecl(cd, Ctor_Complete);
-        else if (auto dd = dyn_cast<CXXDestructorDecl>(fd))
-            gd = GlobalDecl(dd, Dtor_Complete);
-        printLinkOf(print, *fd, gd, ctxt.GetGVALinkageForFunction(fd),
-                    cprint);
+        printLinkOf(print, *fd, ctxt.GetGVALinkageForFunction(fd), cprint);
     }
 }
 
@@ -981,12 +981,12 @@ struct TempCopyCtor {
 /// constructors; the translation unit has them as `Oimplicit_move_ctor` or
 /// `Oimplicit_copy_ctor`.
 ///
-/// If no constructor is eligible and trivial, GCC copies the bytes of the class
-/// (see `gccPassByTemporary`), and no constructor describes this. The result
-/// is then a constructor that is deleted or not eligible. The translation unit
-/// has no body for it, so a proof cannot copy the class. If there is no such
-/// constructor either, the result is `None`, and cpp2v does not support the
-/// class (`supportedCXXRecord`).
+/// If no constructor is eligible and trivial, the result can be deleted
+/// or ineligible. An ineligible constructor can have a body. In the cases
+/// tested, GCC copies the bytes only when that body is trivial, so it gives
+/// the members the same values. Without a body a proof cannot make the copy.
+/// If there is no candidate, the result is `None` and `supportedCXXRecord`
+/// rejects the class.
 ///
 /// For a dependent class, Clang does not know which constructors are trivial,
 /// eligible or implicitly deleted. The result is then only a candidate; each
@@ -1066,10 +1066,12 @@ static fmt::Formatter &printPassByTemporary(CoqPrinter &print,
             : ctxt.getLValueReferenceType(
                   decl.implicitCopyConstructorHasConstParam() ? rec.withConst()
                                                               : rec);
-    guard::ctor _(print, "Nscoped", false);
-    cprint.printName(print, decl) << fmt::nbsp;
-    guard::ctor n(print, "Nctor", false);
-    print.output() << "(";
+    guard::ctor _(print, "Nfunction", false);
+    {
+        guard::ctor n(print, "Nscoped", false);
+        cprint.printName(print, decl) << fmt::nbsp << "Nctor";
+    }
+    print.output() << " function_qualifiers.N Ar_Definite (";
     cprint.printQualType(print, param, loc::of(decl));
     return print.output() << " :: nil)";
 }
@@ -1795,48 +1797,6 @@ static fmt::Formatter &printFunction(CoqPrinter &print,
     }
 }
 
-/// Whether [decl] has a twin: another non-template member function of its
-/// class with the same name, qualifiers and parameter types, where one of
-/// the two has a trailing requires-clause. Such functions differ only by
-/// their constraints (two destructors always do), and BRiCk names do not
-/// record constraints, so cpp2v prints both under one name. Overload
-/// resolution (or destructor selection) chooses between them, so the body
-/// of neither belongs to the name: cpp2v prints no body for either.
-///
-/// The rule does not evaluate the constraints, because their satisfaction
-/// can depend on the translation unit (for example on whether a type is
-/// complete), and translation units that link must agree on the name.
-static bool hasTwin(const CXXMethodDecl &decl) {
-    if (decl.isDependentContext())
-        return false;
-    auto &ctx = decl.getASTContext();
-    auto canon = decl.getCanonicalDecl();
-    bool constrained = bool(decl.getTrailingRequiresClause());
-    for (auto d : decl.getParent()->decls()) {
-        auto m = dyn_cast<CXXMethodDecl>(d);
-        if (not m or m->getCanonicalDecl() == canon or
-            m->getDeclName() != decl.getDeclName() or
-            m->param_size() != decl.param_size() or
-            m->isVariadic() != decl.isVariadic() or
-            m->getMethodQualifiers() != decl.getMethodQualifiers() or
-            m->getRefQualifier() != decl.getRefQualifier())
-            continue;
-        if (not constrained and not m->getTrailingRequiresClause())
-            continue;
-        // Compare canonical parameter types: like BRiCk names, they drop
-        // top-level qualifiers and adjust arrays and functions to pointers.
-        bool same = true;
-        for (unsigned i = 0; i < m->param_size(); ++i)
-            same = same and
-                   ctx.getCanonicalParamType(m->getParamDecl(i)->getType()) ==
-                       ctx.getCanonicalParamType(
-                           decl.getParamDecl(i)->getType());
-        if (same)
-            return true;
-    }
-    return false;
-}
-
 /// The body of the static invoker [decl] of a lambda without captures.
 ///
 /// The conversion of the closure to a function pointer returns a pointer
@@ -1957,9 +1917,7 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
     cprint.printAttrs(print, decl) << fmt::nbsp;
-    if (hasTwin(decl)) {
-        return print.none();
-    } else if (isDefaultedUnionCopyOrMove(decl)) {
+    if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
     } else if (auto body = decl.getBody()) {
         guard::some some(print);
@@ -2108,9 +2066,7 @@ static fmt::Formatter &printConstructor(CoqPrinter &print,
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printVariadic(print, decl.isVariadic()) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    if (hasTwin(decl)) {
-        return print.none();
-    } else if (isDefaultedUnionCopyOrMove(decl)) {
+    if (isDefaultedUnionCopyOrMove(decl)) {
         return printDefaultedUnionCopyOrMove(print, decl, cprint);
     } else if (auto body = decl.getBody()) {
         guard::some s(print);
@@ -2153,9 +2109,7 @@ static fmt::Formatter &printDestructor(CoqPrinter &print,
     printClassName(print, decl.getParent(), cprint, loc::of(decl)) << fmt::nbsp;
     cprint.printCallingConv(print, decl) << fmt::nbsp;
     cprint.printExceptionSpec(print, decl) << fmt::nbsp;
-    if (hasTwin(decl)) {
-        return print.none();
-    } else if (auto body = decl.getBody()) {
+    if (auto body = decl.getBody()) {
         if (decl.isImplicit() || decl.isDefaulted())
             return printCompilerProvidedDtorBody(print, decl, *body, cprint);
         guard::some some(print);
@@ -2364,7 +2318,7 @@ static std::optional<EnumConst> crackEnumConst(const EnumConstantDecl &decl,
         */
         return fail("underlying integral type not a builtin");
     }
-    if (isTemplate(*ed)) {
+    if (ed->isTemplated()) {
         /*
         TODO: With work here, we could print concrete enumeration
         constants in dependent scopes.

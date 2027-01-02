@@ -43,18 +43,16 @@ copy or move constructor, each of them trivial, and a trivial or deleted destruc
 that is deleted, or whose constraints do not hold, is not eligible. Clang uses the same rule to pass
 a class in registers (`canPassInRegisters`, with the Itanium C++ ABI), except for `trivial_abi` (see
 below). `ctor` is the eligible constructor that makes the copy: the move constructor if there
-is one, else the copy constructor, as NRVO's move. `ctor` is trivial, so the TU has it with a
+is one, else the copy constructor, as NRVO's move. When two constructors differ only by their
+constraints, cpp2v uses the key of the eligible declaration. `ctor` is trivial, so the TU has it with a
 `Defaulted` body also without elaboration (`Oimplicit_*_ctor` in `parser.v`). This includes a trivial
 implicit copy constructor that is deprecated because the class declares a copy assignment operator.
 C structs and unions get `None`: C has no constructors.
 
-There are four exceptions. For the classes in this list that have no constructor with a body, a proof
+There are three exceptions. For the classes in this list that have no constructor with a body, a proof
 cannot pass or return the class by value. This is incomplete, but sound:
 - cpp2v does not print the body of the copy or move constructor of some unions: a union with a member
   that has a const subobject, or with a `[[no_unique_address]]` member.
-- cpp2v prints no body for two constructors that differ only by their constraints, because they have
-  the same BRiCk name (`hasTwin`). An example is a class with `R(const R&) = default;` and
-  `R(const R&) requires C;`. `std::expected<int, int>` of libstdc++ has this shape.
 - cpp2v refuses a constructor with a reference to an under-aligned type as its parameter, such as
   `S(const S1 &) = default;` with `typedef S S1 __attribute__((aligned(1)));` (SkyLabsAI/BRiCk#774). The TU
   does not have the constructor.
@@ -89,9 +87,12 @@ the object in place if one of these conditions holds, and only then cpp2v ignore
 - the implicit copy constructor is deleted because the class declares a move constructor or a move
   assignment operator, and all the declared move constructors are deleted.
 
-GCC copies the bytes. Thus the field never names a constructor that is not trivial: the logic would
-run it. If there is no eligible trivial constructor, the field names a constructor without a body in
-the TU.
+If there is no eligible trivial constructor, the field can name a deleted or ineligible constructor.
+Without a body the proof cannot make the copy. An ineligible constructor can have a body, for
+example when a more constrained overload is deleted and the less constrained one is defaulted.
+In the tests with GCC 12 through 15, GCC copies the bytes in this case only when the constructor
+is trivial. Its body then gives the members the same values as the byte copy. When a member
+constructor template would change a value, GCC constructs the object in place.
 
 `temp_copy_ctor tu ty` reads the field: `NoTempCopy` (also for every type that is not a class),
 `TempCopy ctor`, or `TempCopyUnknown` if the class is not defined in `tu`. `TempCopyUnknown` keeps

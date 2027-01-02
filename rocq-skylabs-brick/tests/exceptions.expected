@@ -59,7 +59,7 @@
             [Sdecl [Dvar "u" "U" (Some (Econstructor "U::U()" [] "U"))];
              Sexpr
                (Ethrow "U" (Some "u"%pstring)
-                  (Econstructor "U::U<U>(U&&)"
+                  (Econstructor "template <class> U::U<U>($0&&)"
                      [Ecast (Cnoop "U&&") (Evar "u" "U")] "U"))])
      : option Stmt
      = Some

@@ -67,7 +67,7 @@ int calls(M const **p, M **q, void ( *f)(M const *), void ( *g)(M *)) {
   | _ => False
   end.
 #[local] Definition fn (n : ident) (t : type) : name :=
-  Nglobal (core.Nfunction function_qualifiers.N n [t]).
+  core.Nfunction (Nglobal (Nid n)) (signature.plain [t]).
 #[local] Definition callback (t : type) : type :=
   core.Tfunction (FunctionType Tvoid [Tptr t]).
 

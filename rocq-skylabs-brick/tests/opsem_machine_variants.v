@@ -1055,14 +1055,14 @@ Section variants.
       let cls := Nglobal (Nid c) in
       offset_of σ cls (Nid x) = Some z ->
       plan_c (Feval VCo tu ρ (Eglobal_member (Nscoped cls (Nid x)) ty), K) =
-      Atau (Fret (Rval (Vmember_ptr cls (Some (Nid x))) FreeTemps.id), K).
+      Atau (Fret (Rval (Vmember_ptr cls (Some (Nscoped cls (Nid x)))) FreeTemps.id), K).
     Proof. move=> d H. by rewrite /plan /= /Adiff /= H. Qed.
 
     (** [&cls::f], for a member function [f]. *)
     Example member_function_pointer_complete c f :
       let cls := Nglobal (Nid c) in
-      let m := Nfunction function_qualifiers.N f nil in
-      plan_c (Feval VCo tu ρ (Eglobal_member (Nscoped cls m) ty), K) =
+      let m := Nfunction (Nscoped cls (Nid f)) (signature.plain nil) in
+      plan_c (Feval VCo tu ρ (Eglobal_member m ty), K) =
       Atau (Fret (Rval (Vmember_ptr cls (Some m)) FreeTemps.id), K).
     Proof. reflexivity. Qed.
 
@@ -1070,8 +1070,7 @@ Section variants.
       plan_i (Feval VCo tu ρ (Eglobal_member nm ty), K) = Aloop.
     Proof. reflexivity. Qed.
 
-    (** A specialization of a member function template: [Vmember_ptr] has no
-        template arguments. *)
+    (** The machine does not model pointers to member template instances. *)
     Example member_template_complete nm args :
       plan_c (Feval VCo tu ρ (Eglobal_member (Ninst nm args) ty), K) = Aunsupported.
     Proof. reflexivity. Qed.
@@ -1096,7 +1095,7 @@ Section variants.
     Proof. rewrite /plan /= /Adiff /=. by rewrite bool_decide_true. Qed.
 
     Example mptr_field_step p f1 f2 free :
-      plan_c (Fapply2 (Omptr_field cls ty) (Rloc p f1) (Rval (Vmember_ptr cls (Some m)) f2) free, K) =
+      plan_c (Fapply2 (Omptr_field cls ty) (Rloc p f1) (Rval (Vmember_ptr cls (Some (Nscoped cls m))) f2) free, K) =
       Atau (Fret (Rloc p free), KFmember cls m ty :: K).
     Proof. rewrite /plan /= /Adiff /=. by rewrite bool_decide_true. Qed.
 
@@ -1107,28 +1106,28 @@ Section variants.
     (** Comparison ([expr.eq]/5). *)
     Example mptr_eq_null : mptr_eq σ cls None None = MCis true.
     Proof. reflexivity. Qed.
-    Example mptr_eq_not_null : mptr_eq σ cls (Some m) None = MCis false.
+    Example mptr_eq_not_null : mptr_eq σ cls (Some (Nscoped cls m)) None = MCis false.
     Proof. reflexivity. Qed.
     (** Two data members of a union. *)
     Example mptr_eq_union u x y :
       glob_def σ cls = Some (Gunion u) ->
-      mptr_eq σ cls (Some (Nid x)) (Some (Nid y)) = MCis true.
+      mptr_eq σ cls (Some (Nscoped cls (Nid x))) (Some (Nscoped cls (Nid y))) = MCis true.
     Proof. move=> H. by rewrite /mptr_eq /= H orb_true_r. Qed.
     (** A comparison with a pointer to a virtual member function is
         unspecified. *)
     Example mptr_eq_virtual q f ts m2 q2 :
-      mptr_virtual σ cls (Nfunction q f ts) = true ->
+      mptr_virtual σ cls (Nfunction (Nscoped cls (Nid f)) (signature.qual q ts)) = true ->
       fn_quals m2 = Some q2 ->
-      exists b, mptr_eq σ cls (Some (Nfunction q f ts)) (Some m2) = MCany b.
+      exists b, mptr_eq σ cls (Some (Nfunction (Nscoped cls (Nid f)) (signature.qual q ts))) (Some m2) = MCany b.
     Proof. move=> Hv Hm. rewrite /mptr_eq Hm Hv /=. by eexists. Qed.
 
     (** The call through a pointer to a virtual member function is a virtual
         call. *)
     Example mptr_fin_virtual q f ts vc fty rty pts :
-      let m := Nfunction q f ts in
+      let m := Nfunction (Nscoped cls (Nid f)) (signature.qual q ts) in
       mptr_virtual σ cls m = true ->
       mptr_fin σ cls m (CallPFin vc fty rty pts) =
-      Some (CallVFin vc (function_qualifiers.to_type_qualifiers q) cls (Nscoped cls m) fty rty pts).
+      Some (CallVFin vc (function_qualifiers.to_type_qualifiers q) cls m fty rty pts).
     Proof. move=> /= ->. reflexivity. Qed.
   End member_pointers.
 

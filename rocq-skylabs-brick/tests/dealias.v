@@ -31,6 +31,22 @@ cpp.prog source prog cpp:{{
   int k(Mut_memptr_fn *);
   template<> struct Box<const int(int)> { char c[1]; };
   template<> struct Box<int(int)> { char c[2]; };
+  // Different types in the names of conversion functions: `operator const C()`
+  // and `operator C()` are two functions.
+  struct C {};
+  struct Conv {
+    operator const int();
+    operator int();
+    operator const C();
+    operator C();
+    operator const C() const;
+    operator C() const;
+    operator int&();
+    operator C *const();
+    operator C *();
+    operator const M();
+    operator M();
+  };
 }}.
 
 Require Import skylabs.lang.cpp.syntax.dealias.
@@ -103,7 +119,7 @@ Example no_const_return_in_class_name :
 
 (** The same for a function that returns a pointer to member. *)
 Notation k_memptr_name ret :=
-  (Nglobal (Nfunction function_qualifiers.N "k" [Tptr (Tfunction (FunctionType ret []))])).
+  (Nfunction (Nglobal (Nid "k")) (signature.plain [Tptr (Tfunction (FunctionType ret []))])).
 Notation memptr := (Tmember_pointer (Tnamed (Nglobal (Nid "S"))) Tint).
 Example const_memptr_return_names_declared :
   forallb declared [k_memptr_name (Tconst memptr); k_memptr_name memptr] = true := eq_refl.
@@ -111,3 +127,35 @@ Example const_memptr_return_alias :
   trace.runO (resolveValue source "k(const M (*)())") = Some (k_memptr_name (Tconst memptr)) := eq_refl.
 Example no_const_memptr_return_alias :
   trace.runO (resolveValue source "k(M (*)())") = Some (k_memptr_name memptr) := eq_refl.
+(** The type of a conversion function keeps its qualifiers, too: it is the return
+    type, not a parameter. *)
+Example conversion_names_declared :
+  forallb (fun n => bool_decide (is_Some (source.(symbols) !! n)))
+    ["Conv::operator const int()"; "Conv::operator int()";
+     "Conv::operator const C()"; "Conv::operator C()";
+     "Conv::operator const C() const"; "Conv::operator C() const";
+     "Conv::operator int&()"; "Conv::operator C*const()"; "Conv::operator C*()";
+     "Conv::operator int S::*const()"; "Conv::operator int S::*()"]%cpp_name
+  = true := eq_refl.
+(** The expected names do not use the notation, because it uses the parser. *)
+Notation TEST_CONV input quals ty :=
+  (eq_refl : trace.runO (resolveValue source input%cpp_name) =
+             Some (Nfunction (Nscoped (Nglobal (Nid "Conv")) Nop_conv) (signature.conv quals ty))).
+Notation class_C := (Tnamed (Nglobal (Nid "C"))).
+Example const_conversion := TEST_CONV "Conv::operator const int()" function_qualifiers.N (Tconst Tint).
+Example no_const_conversion := TEST_CONV "Conv::operator int()" function_qualifiers.N Tint.
+Example const_class_conversion :=
+  TEST_CONV "Conv::operator const C()" function_qualifiers.N (Tconst class_C).
+Example no_const_class_conversion := TEST_CONV "Conv::operator C()" function_qualifiers.N class_C.
+Example const_class_const_conversion :=
+  TEST_CONV "Conv::operator const C() const" function_qualifiers.Nc (Tconst class_C).
+Example no_const_class_const_conversion :=
+  TEST_CONV "Conv::operator C() const" function_qualifiers.Nc class_C.
+Example const_pointer_conversion :=
+  TEST_CONV "Conv::operator C*const()" function_qualifiers.N (Tconst (Tptr class_C)).
+Example const_conversion_alias :=
+  TEST_CONV "Conv::operator Ci()" function_qualifiers.N (Tconst Tint).
+Example const_reference_conversion_alias :=
+  TEST_CONV "Conv::operator const Tr()" function_qualifiers.N (Tref Tint).
+Example const_memptr_conversion_alias :=
+  TEST_CONV "Conv::operator const M()" function_qualifiers.N (Tconst memptr).

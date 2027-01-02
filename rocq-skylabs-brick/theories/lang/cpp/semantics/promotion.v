@@ -206,7 +206,7 @@ Definition promote_integral (tu : translation_unit) (ty : type) : option type :=
   | Tqualified _ _ => None (* unreachable *)
   | Tattributed _ _ => None
   | Tunsupported _ => None
-  | Tparam _
+  | Tpack_expansion _ | Tparam _
   | Tresult_param _
   | Tresult_global _
   | Tresult_parenlist _ _

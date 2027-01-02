@@ -14,7 +14,6 @@ Require Import skylabs.lang.cpp.syntax.types.
 Require Import skylabs.lang.cpp.syntax.typing.
 Require Import skylabs.lang.cpp.syntax.translation_unit.
 Require Import skylabs.lang.cpp.syntax.templates.
-Require Import skylabs.lang.cpp.semantics.cast_operator.
 Require skylabs.lang.cpp.syntax.name_notation.parser.
 Require skylabs.lang.cpp.syntax.name_notation.printer.
 Require skylabs.lang.cpp.syntax.pretty.
@@ -134,12 +133,6 @@ Section with_monad.
       end
     else OK.
 
-  Definition check_float_binop (op : BinOp) : M :=
-    match result_type op Tfloat with
-    | Some _ => OK
-    | None => FAIL "unsupported floating binary operator"
-    end.
-
   Definition check_binop (op : BinOp) (lhsT rhsT resT : type) : M :=
     (match op with
      | Bunsupported msg => FAIL msg
@@ -153,9 +146,12 @@ Section with_monad.
       if is_pointer lhsT || is_pointer rhsT then
         FAIL "unsupported pointer/floating operator"
       else
+        (* These operators have a floating result or compare floating operands.
+           See [semantics.cast_operator.result_type]. *)
         match op with
+        | Badd | Bsub | Bmul | Bdiv | Beq | Bneq | Blt | Ble | Bgt | Bge => OK
         | Bunsupported _ => OK
-        | _ => check_float_binop op
+        | _ => FAIL "unsupported floating binary operator"
         end
     else OK.
 
@@ -219,8 +215,8 @@ Section with_monad.
 
   (** The name of an [operator=] member function. *)
   Definition is_assign_op (n : name) : bool :=
-    match n with
-    | Nscoped _ (Nop _ OOEqual _) => true
+    match name_base n with
+    | Nscoped _ (Nop OOEqual) => true
     | _ => false
     end.
 
@@ -289,8 +285,8 @@ Section with_monad.
 
   (** Functions that return twice. A spec cannot describe the second return. *)
   Definition returns_twice (n : name) : bool :=
-    match n with
-    | Nglobal (Nid f) | Nglobal (Nfunction _ f _) =>
+    match name_base n with
+    | Nglobal (Nid f) =>
         bool_decide (f ∈ [ "setjmp"; "_setjmp"; "__setjmp"; "sigsetjmp"; "__sigsetjmp"
           ; "savectx"; "vfork"; "getcontext"; "__builtin_setjmp" ]%pstring)
     | _ => false
@@ -338,19 +334,19 @@ Section with_monad.
     | [] => true
     end.
 
-  Definition atomic_name (type : type -> M) (an : atomic_name) : M :=
+  Fixpoint atomic_name (an : atomic_name) : M :=
     match an with
-    | Nid _ => OK
-    | Nfunction _ _ ts => lst type ts
-    | Nctor ts => lst type ts
-    | Ndtor => OK
-    | Nop _ _ ts => lst type ts
-    | Nop_conv _ t => type t
-    | Nop_lit _ ts => lst type ts
-    | Nanon _
-    | Nanonymous
-    | Nfirst_decl _ | Nfirst_child _ => OK
+    | Nstatic _ c => atomic_name c
     | Nunsupported_atomic msg => FAIL msg
+    | _ => OK
+    end.
+
+  Fixpoint kind (type : type -> M) (k : param_kind) : M :=
+    match k with
+    | Ktype => OK
+    | Kvalue t => type t
+    | Ktemplate ks => lst (kind type) ks
+    | Kpack k => kind type k
     end.
 
   Section temp_arg.
@@ -395,8 +391,16 @@ Section with_monad.
   Fixpoint name (n : name) : M :=
     no_refs match n with
     | Ninst n ii => name n <+> lst (temp_arg name type expr) ii
-    | Nglobal an => atomic_name type an
-    | Nscoped n s => name n <+> atomic_name type s
+    | Nglobal an => atomic_name an
+    | Nscoped n s => name n <+> atomic_name s
+    | Nfunction n s =>
+        name n <+> lst type s.(sig_params) <+>
+        match s.(sig_origin) with
+        | SigPlain | SigC => OK
+        | SigConversion t => type t
+        | SigTemplate ret ks => opt type ret <+> lst (kind type) ks
+        end
+    | Nkeyed _ _ => OK
     | Ndependent t => type t
     | Nunsupported msg => FAIL msg
     end
@@ -407,7 +411,7 @@ Section with_monad.
     | Tattributed attrs t =>
         (* The program logic treats attributed types as opaque for now. *)
         lst attr attrs <+> type t <+> PARTIAL "attributed type (opaque to the program logic)"
-    | Tparam _
+    | Tparam _ | Tpack_expansion _
     | Tresult_param _ => OK
     | Tresult_global n => name n
     | Tresult_unop _ t => type t
@@ -514,7 +518,7 @@ Section with_monad.
     | Emember arrow e an _ t =>
         (* With [arrow], [e] is a pointer; either way, the class must be defined. *)
         (if member_class arrow e is Some cls then [Access cls; Ref cls] else OK)
-        <+> expr e <+> atomic_name type an <+> type t
+        <+> expr e <+> atomic_name an <+> type t
     | Ebitfield arrow e _ t =>
         (* Only the bit-fields that cpp2v lists in [o_bitfields] have a
            semantics; accesses to the others are stuck. The record is opaque,
@@ -872,10 +876,7 @@ Module report.
 
   (** ** Dropped symbols
 
-      [cpp.prog] drops every symbol whose name may denote several entities
-      ([has_unsupportedN], or a name with two link names), and records its
-      name in [dropped_symbols]. Each
-      gets the verdict "unsupported", since no fact about it is available. *)
+      Each name in [dropped_symbols] gets the verdict "unsupported". *)
   Definition dropped_gap : PrimString.string :=
     "name may denote several entities: cpp.prog dropped it".
 
@@ -893,26 +894,48 @@ Module report.
     | _, _ => false
     end.
 
-  Definition matchesA (matchesT : type -> type -> bool) (d c : atomic_name) : bool :=
+  Fixpoint matchesA (d c : atomic_name) : bool :=
     match d, c with
     | Nunsupported_atomic _, _ => true
-    | Nfunction q i ts, Nfunction q' i' ts' =>
-        bool_decide (q = q') && bool_decide (i = i') && forallb2 matchesT ts ts'
-    | Nctor ts, Nctor ts' => forallb2 matchesT ts ts'
-    | Nop q o ts, Nop q' o' ts' =>
-        bool_decide (q = q') && bool_decide (o = o') && forallb2 matchesT ts ts'
-    | Nop_conv q t, Nop_conv q' t' => bool_decide (q = q') && matchesT t t'
-    | Nop_lit i ts, Nop_lit i' ts' => bool_decide (i = i') && forallb2 matchesT ts ts'
+    | Nstatic u d, Nstatic v c => bool_decide (u = v) && matchesA d c
     | _, _ => bool_decide (d = c)
+    end.
+
+  Definition matchesOpt {A} (f : A -> A -> bool) (x y : option A) : bool :=
+    match x, y with
+    | None, None => true
+    | Some x, Some y => f x y
+    | _, _ => false
+    end.
+
+  Fixpoint matchesK (matchesT : type -> type -> bool) (d k : param_kind) : bool :=
+    match d, k with
+    | Ktype, Ktype => true
+    | Kvalue d, Kvalue t => matchesT d t
+    | Ktemplate ds, Ktemplate ks => forallb2 (matchesK matchesT) ds ks
+    | Kpack d, Kpack k => matchesK matchesT d k
+    | _, _ => false
     end.
 
   Fixpoint matchesN (d n : name) {struct d} : bool :=
     match d, n with
     | Nunsupported _, _ => true
     | Ninst d xs, Ninst n ys => matchesN d n && forallb2 matchesTA xs ys
-    | Nglobal c, Nglobal c' => matchesA matchesT c c'
-    | Nscoped d c, Nscoped n c' => matchesN d n && matchesA matchesT c c'
+    | Nglobal c, Nglobal c' => matchesA c c'
+    | Nscoped d c, Nscoped n c' => matchesN d n && matchesA c c'
     | Ndependent d, Ndependent t => matchesT d t
+    | Nfunction d s, Nfunction n s' =>
+        matchesN d n && bool_decide (s.(sig_quals) = s'.(sig_quals)) &&
+        bool_decide (s.(sig_arity) = s'.(sig_arity)) &&
+        forallb2 matchesT s.(sig_params) s'.(sig_params) &&
+        match s.(sig_origin), s'.(sig_origin) with
+        | SigPlain, SigPlain | SigC, SigC => true
+        | SigConversion d, SigConversion t => matchesT d t
+        | SigTemplate r ks, SigTemplate r' ks' =>
+            matchesOpt matchesT r r' && forallb2 (matchesK matchesT) ks ks'
+        | _, _ => false
+        end
+    | Nkeyed _ _, Nkeyed _ _ => bool_decide (d = n)
     | _, _ => false
     end
   with matchesTA (d a : temp_arg) {struct d} : bool :=
@@ -926,6 +949,7 @@ Module report.
   with matchesT (d t : type) {struct d} : bool :=
     match d, t with
     | Tunsupported _, _ => true
+    | Tpack_expansion d, Tpack_expansion t
     | Tptr d, Tptr t
     | Tref d, Tref t
     | Trv_ref d, Trv_ref t

@@ -121,7 +121,7 @@ Section defs.
       | Tqualified cv ty' => False (* unreachable *)
       | Tattributed _ _ => UNSUPPORTED Q
       | Tunsupported _ => False
-      | Tparam _ | Tresult_param _
+      | Tpack_expansion _ | Tparam _ | Tresult_param _
       | Tresult_global _
       | Tresult_unop _ _
       | Tresult_binop _ _ _

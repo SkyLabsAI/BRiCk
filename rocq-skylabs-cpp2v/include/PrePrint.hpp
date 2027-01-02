@@ -2,6 +2,7 @@
 #include "Formatter.hpp"
 #include <Assert.hpp>
 #include <map>
+#include <string>
 
 namespace clang {
 class Decl;
@@ -43,6 +44,9 @@ private:
     NameCache<const clang::NamedDecl, NAME_PREFIX> names_{};
 
 public:
+    std::map<std::string, name_t> signatures;
+    name_t nextSignature = 0;
+
 #define PASSTHRU(TY, MP)                                                       \
     name_t fresh(TY *t) { return MP.fresh(t); }                                \
     void store(TY *p, unsigned int n) { return MP.store(p, n); }               \

@@ -45,11 +45,9 @@ class FieldDecl;
 class RecordDecl;
 class DeclContext;
 class TemplateDecl;
-class TemplateTypeParmDecl;
 class TemplateParameterList;
 class TemplateArgument;
 class TemplateArgumentLoc;
-class TemplateArgumentList;
 class NestedNameSpecifier;
 class DeclarationName;
 class IdentifierInfo;
@@ -187,7 +185,7 @@ private:
         : compiler_(from.compiler_), context_(from.context_),
           mangleContext_(from.mangleContext_), trace_(from.trace_), decl_{decl},
           comment_{from.comment_}, typedefs_{from.typedefs_},
-          eraseAlignment{from.eraseAlignment} {}
+          inName{from.inName} {}
 
 public:
     // An under-aligned object (a field of a packed record, or an element of
@@ -309,10 +307,9 @@ public:
         InitializedVar &operator=(const InitializedVar &) = delete;
     };
 
-    // Set while printing a name: C++ identifies types that differ only in
-    // the alignment of a typedef (<<X32*>> and <<int*>>), so names print
-    // them without [Trealigned].
-    bool eraseAlignment{false};
+    // Names use canonical types. In particular they erase the alignment
+    // of typedefs, which does not affect overload resolution.
+    bool inName{false};
 
     // Prints [e], the initializer of the member [field], which is only
     // [align]-aligned when [align] is set and the member is an array.
@@ -326,6 +323,8 @@ public:
 
     // Make `--trace` output more verbose
     static inline constexpr bool debug = false;
+
+    static inline std::string unitId;
 
     ClangPrinter(clang::CompilerInstance *compiler, clang::ASTContext *context,
                  Trace::Mask trace, bool comment, bool typdefs = false);
@@ -413,9 +412,6 @@ public:
                                         const clang::DeclarationName &,
                                         loc::loc);
 
-    // TODO: Can we drop these?
-    fmt::Formatter &printUnsupportedName(CoqPrinter &, llvm::StringRef); // name
-
     fmt::Formatter &printDtorName(CoqPrinter &,
                                   const clang::CXXRecordDecl &); // name
 
@@ -434,16 +430,6 @@ public:
                                         const clang::CXXRecordDecl &lambda,
                                         const clang::ValueDecl &var);
 
-    // Print one Rocq [temp_param].
-    fmt::Formatter &printTemplateParam(CoqPrinter &,
-                                       const clang::NamedDecl *,
-                                       loc::loc);
-
-    // Print a Rocq [list (temp_param * option temp_arg)].
-    fmt::Formatter &printTemplateParams(CoqPrinter &,
-                                        llvm::ArrayRef<clang::NamedDecl *>,
-                                        loc::loc);
-
     // Print all template parameters in scope for a declaration as a Rocq
     // [list (temp_param * option temp_arg)]. For example, with
     // ```
@@ -459,14 +445,7 @@ public:
     fmt::Formatter &printTemplateArg(CoqPrinter &,
                                      const clang::TemplateArgument &,
                                      loc::loc);
-    fmt::Formatter &printTemplateArg(CoqPrinter &,
-                                     const clang::NamedDecl *,
-                                     loc::loc);
 
-    // Print a Rocq [list temp_arg].
-    fmt::Formatter &printTemplateArgList(CoqPrinter &,
-                                         const clang::TemplateArgumentList &,
-                                         loc::loc);
     fmt::Formatter &printTemplateArgs(CoqPrinter &,
                                       llvm::ArrayRef<clang::TemplateArgument>);
     fmt::Formatter &
@@ -478,15 +457,13 @@ public:
     fmt::Formatter &printTemplateArgsForDecl(CoqPrinter &,
                                              const clang::Decl &);
 
-    // Print template parameter references in the Rocq sort required by their
-    // use site.
-    fmt::Formatter &printTemplateTypeParamRef(
-        CoqPrinter &, const clang::TemplateTypeParmDecl *, loc::loc);
-    fmt::Formatter &printTemplateTypeParamRef(CoqPrinter &, unsigned depth,
-                                              unsigned index, loc::loc);
-    fmt::Formatter &printTemplateValueParamRef(CoqPrinter &, unsigned depth,
-                                               unsigned index,
-                                               const clang::Expr *, loc::loc);
+    // Only the function template's own parameters use indices in a signature.
+    std::optional<unsigned> signatureDepth;
+    std::string templateParamName(const clang::NamedDecl &) const;
+    std::string templateParamName(unsigned depth, unsigned index,
+                                  const clang::NamedDecl *param) const;
+
+    std::pair<std::string, bool> linkName(const clang::NamedDecl &);
 
     // Types
 

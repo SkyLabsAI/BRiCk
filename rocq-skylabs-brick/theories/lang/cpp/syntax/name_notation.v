@@ -19,19 +19,16 @@ Definition print_name (bs : core.name) := printer.print_name bs.
 Bind Scope cpp_name_scope with core.globname.
 Bind Scope cpp_name_scope with core.obj_name.
 
-(* the parser for fields adds a sanity check that it starts with [Nscoped] *)
+(* A field or a member function has a scope. *)
+#[local]
+Definition is_member (n : core.name) : bool :=
+  if core.name_base n is core.Nscoped _ _ then true else false.
 #[local]
 Definition field_parser (ls : PrimString.string) : option core.field :=
-  match parse_name ls with
-  | Some (core.Nscoped _ _) as x => x
-  | _ => None
-  end.
+  if parse_name ls is Some n then if is_member n then Some n else None else None.
 #[local]
 Definition field_printer (f : core.field) : option PrimString.string :=
-  match f with
-  | core.Nscoped _ _ => print_name f
-  | _ => None
-  end.
+  if is_member f then print_name f else None.
 String Notation core.field field_parser field_printer : cpp_field_scope.
 (* NOTE: this needs to be registered **after** the parser for fields *)
 String Notation core.name parse_name print_name : cpp_name_scope.
@@ -40,6 +37,7 @@ String Notation core.name parse_name print_name : cpp_name_scope.
 
 
 Fail Check "foo"%cpp_field.
+Succeed Check "C::foo(int) const"%cpp_field.
 Succeed Example _0 : "foo"%cpp_name = "foo"%cpp_name := eq_refl.
 
 (** String Notations for types *)

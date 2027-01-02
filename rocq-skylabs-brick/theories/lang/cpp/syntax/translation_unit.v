@@ -5,6 +5,7 @@
  *)
 Require Import stdpp.fin_maps.
 Require Import skylabs.prelude.base.
+Require skylabs.upoly.id.
 Require Import skylabs.prelude.avl.
 Require Import skylabs.prelude.lens.
 Require Import skylabs.prelude.elpi.derive.lens.
@@ -401,6 +402,8 @@ Module alias_table.
           ((fun n => Nscoped n an) <$> gl) ++ all_expansions al nm
       | Ninst ns inst =>
           (fun ns => Ninst ns inst) <$> expand_aliases tu ns
+      | Nfunction ns s => (fun n => Nfunction n s) <$> expand_aliases tu ns
+      | Nkeyed ns k => (fun n => Nkeyed n k) <$> expand_aliases tu ns
       | Nscoped ns an =>
           letM* ns := expand_aliases tu ns in
           (fun ns => Nscoped ns an) <$> all_expansions tu.2 ns
@@ -435,8 +438,6 @@ information about a C++ translation unit, that is, a source file.
 For us, a [translation_unit] also contains implementation-defined information,
 both in layout information for types and in [abi].
 
-TOOD: add support for symbols with _internal_ linkage.
-
 TODO: does linking induce a (non-commutative) monoid on object files?
 Is then a translation unit a "singleton" value in this monoid?
 *)
@@ -469,11 +470,8 @@ Record translation_unit : Type := makeTranslationUnit {
   maliases : Malias_table;	(* we eschew <<Gtypedef>> for now *)
   minstances : Minstance_table;
 
-  (** The symbols that [cpp.prog] dropped because their names may denote
-      several entities ([has_unsupportedN], or two different link names in
-      [symbol_links]): no fact about them is available,
-      and [supported.report] lists them as unsupported. [sub_module] ignores
-      this field, which is empty for most translation units. *)
+  (** [cpp.prog] drops names with unsupported parts or distinct link names.
+      [sub_module] ignores this field. *)
   dropped_symbols : list name
 }.
 #[only(lens)] derive translation_unit.
@@ -538,6 +536,7 @@ Module template_alias.
   Definition env : Set := list (ident * temp_arg).
 
   Fixpoint lookup (xs : env) (id : ident) : option temp_arg :=
+    if is_param_number id then None else
     match xs with
     | [] => None
     | (id', arg) :: xs =>
@@ -582,6 +581,10 @@ Module template_alias.
     | Nglobal _ => n
     | Ndependent t => Ndependent' (subst_type xs t)
     | Nscoped n c => Nscoped (subst_name xs n) c
+    | Nfunction n s =>
+        Nfunction (subst_name xs n)
+          (id.run $ signature.traverse drop_qualifiers (fun t => id.mk (subst_type xs t)) s)
+    | Nkeyed n k => Nkeyed (subst_name xs n) k
     | Nunsupported _ => n
     end
 
@@ -608,6 +611,7 @@ Module template_alias.
       | Some (Atemplate_param n) => Tparam_inst n args
       | _ => Tparam_inst n args
       end
+    | Tpack_expansion t => Tpack_expansion (subst_type xs t)
     | Tparam id =>
         match lookup_type xs id with
         | Some t => t
@@ -1106,10 +1110,9 @@ always declare all constructors of [B]: constructor templates, for example,
 are declared only for the specializations that the translation unit uses. So
 the rule uses only one constructor, the one with the exact parameter type
 <<cv B&>> (copy) or <<cv B&&>> (move), where [cv] are the qualifiers of the
-source subobject, and only if the translation unit declares it. BRiCk names
-do not record a trailing ellipsis, so the name of <<B(cv B&, ...)>> is the
-same. Clang also uses that constructor as the copy constructor, and the call
-passes no variadic argument. Overload resolution selects this constructor
+source subobject, and only if the translation unit declares it. A trailing
+ellipsis is allowed for either constructor. The call passes no variadic
+argument. Overload resolution selects this constructor
 whenever it exists:
 - Its implicit conversion sequence is the identity, which no other
   constructor can improve on. A constructor template can produce the same
@@ -1164,8 +1167,11 @@ Module defaulted_copy.
   (** The constructor of [c] with parameter type [ref_to mv cq c], if [tu]
       declares it. *)
   Definition ctor (tu : translation_unit) (mv cq : bool) (c : globname) : option name :=
-    let n := Nscoped c (Nctor [ref_to mv cq c]) in
-    if tu.(symbols) !! n is Some (Oconstructor _) then Some n else None.
+    let lookup ar :=
+      let sg := Signature [ref_to mv cq c] ar function_qualifiers.N SigPlain in
+      let n := Nfunction (Nscoped c Nctor) sg in
+      if tu.(symbols) !! n is Some (Oconstructor _) then Some n else None in
+    if lookup Ar_Definite is Some n then Some n else lookup Ar_Variadic.
 
   Definition base (tu : translation_unit) (mv cq : bool) (src : Expr) (b : globname)
       : option Initializer :=

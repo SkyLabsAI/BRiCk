@@ -247,8 +247,7 @@ Example exception_mismatch :
 Proof. vm_compute. reflexivity. Qed.
 
 (** An <<extern "C">> variable declared in a namespace is the global
-    variable of that name ([dcl.link]/7), while BRiCk names it after the
-    namespace. So no unit defines [ns::shared] either. *)
+    variable of that name ([dcl.link]/7). *)
 cpp.prog extern_c_ns flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   namespace ns { extern "C" int shared; }
   int read_shared() { return ns::shared; }
@@ -259,8 +258,7 @@ cpp.prog extern_c_global flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{
 }}.
 
 Example extern_c_namespace :
-  link_check [extern_c_ns; extern_c_global] =
-    [Lmissing_definition "ns::shared"; Llink_name_clash "shared" "shared" "ns::shared"].
+  link_check [extern_c_ns; extern_c_global] = [].
 Proof. vm_compute. reflexivity. Qed.
 
 (** In one unit, a structured name with two different link names denotes two
@@ -297,9 +295,8 @@ Example base_ctor_replaced :
   link_check [base_ctor_a; base_ctor_b] = [Lreserved_link_name "_ZN1AC2Ev" "_ZN1AC2Ev"].
 Proof. vm_compute. reflexivity. Qed.
 
-(** The parser drops [X<int>::f()], which has two link names, and keeps
-    both of them for the link-time checks. Unit [dropped_b] defines an
-    <<extern "C">> function with one of them. *)
+(** The two overloads of [X<int>::f()] have distinct keys. Unit [dropped_b]
+    defines an <<extern "C">> function with the link name of one of them. *)
 cpp.prog dropped_a flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   template<class T> struct X {
     static int f() requires (sizeof(T) == 4) { return 1; }
@@ -314,7 +311,7 @@ cpp.prog dropped_b flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
 
 Example dropped_link_name :
   link_check [dropped_a; dropped_b] =
-    [Llink_name_clash "_ZN1XIiE1fEv" "_ZN1XIiE1fEv" "X<int>::f()";
+    [Llink_name_clash "_ZN1XIiE1fEv" "_ZN1XIiE1fEv" "X<int>::f(){_ZN1XIiE1fEv}";
      Lreserved_link_name "_ZN1XIiE1fEv" "_ZN1XIiE1fEv"].
 Proof. vm_compute. reflexivity. Qed.
 
@@ -354,8 +351,8 @@ Example dropped_label :
   List.In (Llink_name_clash "foo" "foo" "X<int>::f()") (link_check [dropped_label_last; foo_unit]).
 Proof. vm_compute. tauto. Qed.
 
-(** Unit [dropped_a] drops [X<int>::f()], so nothing compares it with the
-    definition in this unit. The linker can choose either. *)
+(** The unconstrained function has a key only in [dropped_a]. The two
+    names have the same link name, so the linker can choose either body. *)
 cpp.prog dropped_other flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   template<class T> struct X {
     static int f() { return 3; }
@@ -364,7 +361,7 @@ cpp.prog dropped_other flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
 }}.
 
 Example dropped_shared :
-  List.In (Lunsupported_symbol "X<int>::f()") (link_check [dropped_a; dropped_other]) /\
+  List.In (Llink_name_clash "_ZN1XIiE1fEv" "X<int>::f()" "X<int>::f(){_ZN1XIiE1fEv}") (link_check [dropped_a; dropped_other]) /\
   link_check [dropped_a; dropped_a] = [].
 Proof. vm_compute. tauto. Qed.
 
@@ -456,10 +453,10 @@ Example dtor_label_unsupported :
     [Lmissing_definition "L::L(const L&)"; Lunsupported_link_name "L::~L()" "ldtor"].
 Proof. vm_compute. reflexivity. Qed.
 
-(** Unit [dropped_static] has two internal functions with one name, so the
-    parser drops it, and the reference in [call_static] would get the facts of
-    the external [f(int* )] of the other unit. *)
-cpp.prog dropped_static flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
+(** The two overloads in [static_overloads] have distinct names. The
+    [pass_object_size] overload has a different key in [external_overload]
+    because it has external linkage there. *)
+cpp.prog static_overloads flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
   int obj;
   static void f(int *const p) { }
   void call_static() { f(&obj); }
@@ -470,10 +467,13 @@ cpp.prog external_overload flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp
   void call_external() { int x = 0; f(&x); }
 }}.
 
-Example dropped_static_shared :
-  link_check [dropped_static; external_overload] = [Lunsupported_symbol "f(int*)"] /\
-  link_check [external_overload; dropped_static] = [Lunsupported_symbol "f(int*)"].
-Proof. vm_compute. split; reflexivity. Qed.
+Example distinct_overloads :
+  has_symbol static_overloads "f(int*)" = true /\
+  has_symbol static_overloads "f(int*){_ZL1fPiU17pass_object_size0}" = true /\
+  has_symbol external_overload "f(int*){_Z1fPiU17pass_object_size0}" = true /\
+  link_check [static_overloads; external_overload] = [] /\
+  link_check [external_overload; static_overloads] = [].
+Proof. vm_compute. repeat split. Qed.
 
 (** The units have different ABIs. *)
 cpp.prog arm_unit flags "-std=c++20 --target=aarch64-linux-gnu" prog cpp:{{
@@ -515,3 +515,38 @@ Proof.
   have [tu [o' [? [? [? _]]]]] := link_check_definition _ Hok _ _ _ Hin Ho Hp.
   by exists tu, o'.
 Qed.
+
+(** The friend redeclares an explicit instantiation. The call in [foo] uses
+    the definition of this unit, which has internal linkage. *)
+cpp.prog friend_a flags "-std=c++20" prog cpp:{{
+  namespace {
+    template<int a, int b> struct T;
+    template<int a> int func(T<a, 3> *t) { return 1; }
+    template int func<2>(T<2, 3> *);
+    template<int a, int b> struct T {
+      friend int func<a>(T<a, 3> *t);
+      int foo();
+    };
+    template<int a, int b> int T<a, b>::foo() { return func((T<2, 3> *)0); }
+  }
+  int fa() { T<2, 3> t; return t.foo(); }
+}}.
+
+cpp.prog friend_b flags "-std=c++20" prog cpp:{{
+  namespace {
+    template<int a, int b> struct T;
+    template<int a> int func(T<a, 3> *t) { return 2; }
+  }
+  int fb() { return func<2>(nullptr); }
+}}.
+
+Example friend_definition :
+  let n := "template <int> (anonymous namespace)::func<2>((anonymous namespace)::T<`0, 3>*) -> int"%cpp_name in
+  (match friend_a.(symbols) !! n with
+   | Some (Ofunction f) => f.(f_body)
+   | _ => None
+   end) = Some (Impl (Sseq [Sreturn (Some (Eint 1 Tint))])) /\
+  (li_internal <$> link_of friend_a n) = Some true /\
+  link_check [friend_a; friend_b] =
+    [Lsymbol_mismatch n; Linternal_shared n; Linternal_shared "(anonymous namespace)::T<2, 3>"].
+Proof. vm_compute. repeat split. Qed.

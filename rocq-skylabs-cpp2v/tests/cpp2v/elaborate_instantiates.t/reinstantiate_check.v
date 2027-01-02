@@ -3,7 +3,7 @@ Require Import skylabs.lang.cpp.syntax.
 Require reinstantiate_17_cpp.
 
 Definition copy_ctor (n : name) : obj_name :=
-  Nscoped n (Nctor ((Tref (Tconst (Tnamed n))) :: nil)).
+  Nfunction (Nscoped n Nctor) (signature.plain ((Tref (Tconst (Tnamed n))) :: nil)).
 Definition G_int : name := Ninst (Nglobal (Nid "G")) (Atype Tint :: nil).
 Definition X : name := Nglobal (Nid "X").
 Definition Y : name := Nglobal (Nid "Y").

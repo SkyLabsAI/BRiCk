@@ -55,8 +55,9 @@ Require Export skylabs.lang.cpp.semantics.sub_module.
     - [Lexception_mismatch n]: the entry for [n] in a unit and the program's
       entry have different exception specifications (<<noexcept>>).
     - [Linternal_shared n]: [n] has internal linkage in a unit, and another
-      unit has a symbol [n] too. These are different entities, while BRiCk
-      gives them a single address (SkyLabsAI/BRiCk#364).
+      unit has a symbol [n] too, or two units share a unit-specific type
+      without a unit id. <<--unit-id>> marks namespace indices and names
+      with internal linkage, including in headers (SkyLabsAI/BRiCk#364).
 
     - [Lunsupported_symbol n]: a unit has a symbol [n] that BRiCk does not
       support (cpp2v rejects the function, or the parser drops the name), and
@@ -314,7 +315,10 @@ Definition unsupported_symbols (prog : translation_unit) (tus : list translation
       if has_symbol prog n then [Lunsupported_symbol n] else [])
       tu.(symbol_links)) tus.
 
-(** A C++ name with a link name. *)
+(** The C++ name includes any signature, template arguments and key.
+    A function template instance carries the template's signature.
+    The link name is the complete symbol from Clang, including any ABI
+    details that the signature omits. *)
 Definition link : Set := obj_name * PrimString.string.
 
 (** The symbols of a unit with their link names. *)
@@ -361,11 +365,12 @@ Definition is_plain_symbol (sym : PrimString.string) : bool :=
     end in
   go (Z.to_nat (Uint63.to_Z (PrimString.length sym))) 0%uint63.
 
-(** The name of a constructor or destructor, or of an instance of one. *)
-Fixpoint is_ctor_or_dtor (n : name) : bool :=
-  match n with
-  | Nscoped _ (Nctor _) | Nscoped _ Ndtor => true
-  | Ninst n _ => is_ctor_or_dtor n
+(** A constructor has a signature and a destructor has none. [name_base]
+    removes the signature, template arguments and any key of the function.
+    It keeps the class scope. *)
+Definition is_ctor_or_dtor (n : name) : bool :=
+  match name_base n with
+  | Nscoped _ Nctor | Nscoped _ Ndtor => true
   | _ => false
   end.
 
@@ -385,9 +390,9 @@ Definition unsupported_link_names (tus : list translation_unit) : list link_erro
       if unsupported_link_name n li then [Lunsupported_link_name n li.(li_symbol)] else [])
       tu.(symbol_links)) tus.
 
-(** The units must give a C++ name a single link name. A name without an
-    entry in [symbols] can have several link names in one unit
-    ([dropped_symbols]); [unsupported_symbols] checks those names. *)
+(** Units must agree on the link name of each C++ name with external
+    linkage. [unsupported_symbols] checks names that the parser drops.
+    [link_name_clashes] still checks their link names. *)
 Definition link_name_mismatches (tus : list translation_unit) : list link_error :=
   (List.fold_left (fun acc tu =>
      List.fold_left (fun '(m, errs) '(n, li) =>
@@ -424,22 +429,35 @@ Definition link_name_clashes (links : list link) : list link_error :=
   | p :: l => go p l
   end.
 
-(** A name with internal linkage denotes a different entity in each unit,
-    while BRiCk gives it a single address (SkyLabsAI/BRiCk#364). So at most
-    one unit can have a symbol of that name. *)
+(** Whether [n] has a unit-specific component without a unit id. *)
+Fixpoint unit_specific (n : name) : bool :=
+  match n with
+  | Nglobal Nanonymous | Nscoped _ Nanonymous => true
+  | Nglobal (Nstatic u _) => PrimString.eqb u ""%pstring
+  | Nscoped n (Nstatic u _) => PrimString.eqb u ""%pstring || unit_specific n
+  | Nscoped n _ | Nfunction n _ | Ninst n _ | Nkeyed n _ => unit_specific n
+  | _ => false
+  end.
+
+(** The [internal] names that more than one table has. *)
+Definition shared_names {V} (internal : name -> bool) (ts : list (NM.t V)) : list link_error :=
+  (List.fold_left (fun acc t =>
+     NM.fold (fun n _ '(seen, errs) =>
+       if internal n then
+         if seen !! n is Some _ then (seen, Linternal_shared n :: errs)
+         else (<[n := ()]> seen, errs)
+       else (seen, errs)) t acc) ts (∅ : NM.t unit, [])).2.
+
+(** BRiCk gives each name a single address. A name with internal linkage
+    can occur in only one unit, even if two definitions agree. In the same
+    way, each unit has its own namespace indices and unnamed namespaces. *)
 Definition internal_errors (tus : list translation_unit) : list link_error :=
   let internal : NM.t unit :=
     List.fold_left (fun m tu =>
       List.fold_left (fun m '(n, li) => if li.(li_internal) then <[n := ()]> m else m)
         tu.(symbol_links) m) tus ∅ in
-  (* [seen] has the internal names that a previous unit has as symbols. *)
-  (List.fold_left (fun acc tu =>
-     NM.fold (fun n _ '(seen, errs) =>
-       match internal !! n with
-       | None => (seen, errs)
-       | Some _ => if seen !! n is Some _ then (seen, Linternal_shared n :: errs)
-                  else (<[n := ()]> seen, errs)
-       end) tu.(symbols) acc) tus (∅ : NM.t unit, [])).2.
+  shared_names (fun n => if internal !! n is Some _ then true else false) (List.map symbols tus) ++
+  shared_names unit_specific (List.map types tus).
 
 Definition link_check (tus : list translation_unit) : list link_error :=
   let prog := link_program tus in

@@ -58,25 +58,23 @@ Module Import internal.
   End convert.
 End internal.
 
-#[local] Notation USE f := (
-  f handle_type
-    handle_expr
-) (only parsing).
-#[local] Notation M2S f := (USE f).
-#[local] Notation S2M f := (USE f).
+(* A template signature belongs to the template even in a concrete instance. *)
+#[local] Notation USE f :=
+  (f id (fun n t => Trealigned n <$> t) true (fun _ => mthrow Not_representable)
+    handle_type handle_expr) (only parsing).
 
-Definition untempN := M2S MTraverse.traverseN.
-Definition untempT := M2S MTraverse.traverseT.
-Definition untempE := M2S MTraverse.traverseE.
-Definition untempTA := M2S MTraverse.traverseTA.
+Definition untempN := USE MTraverse.WithAlignment.traverseN.
+Definition untempT := USE MTraverse.WithAlignment.traverseT.
+Definition untempE := USE MTraverse.WithAlignment.traverseE.
+Definition untempTA := USE MTraverse.WithAlignment.traverseTA.
 Definition untempTP := temp_param.traverse untempT.
-Definition untempGD := MTraverse.traverseGD (M2S MTraverse.mk_core_traversal).
-Definition untempOV := MTraverse.traverseOV (M2S MTraverse.mk_core_traversal).
+Definition untempGD := MTraverse.traverseGD (USE MTraverse.WithAlignment.mk_core_traversal).
+Definition untempOV := MTraverse.traverseOV (USE MTraverse.WithAlignment.mk_core_traversal).
 
-Definition totempN := S2M MTraverse.traverseN.
-Definition totempT := S2M MTraverse.traverseT.
-Definition totempE := S2M MTraverse.traverseE.
-Definition totempTA := S2M MTraverse.traverseTA.
+Definition totempN := USE MTraverse.WithAlignment.traverseN.
+Definition totempT := USE MTraverse.WithAlignment.traverseT.
+Definition totempE := USE MTraverse.WithAlignment.traverseE.
+Definition totempTA := USE MTraverse.WithAlignment.traverseTA.
 Definition totempTP := temp_param.traverse totempT.
-Definition totempGD := MTraverse.traverseGD (S2M MTraverse.mk_core_traversal).
-Definition totempOV := MTraverse.traverseOV (S2M MTraverse.mk_core_traversal).
+Definition totempGD := MTraverse.traverseGD (USE MTraverse.WithAlignment.mk_core_traversal).
+Definition totempOV := MTraverse.traverseOV (USE MTraverse.WithAlignment.mk_core_traversal).

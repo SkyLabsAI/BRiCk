@@ -4,6 +4,7 @@
 #include "DeclVisitorWithArgs.h"
 #include "Formatter.hpp"
 #include "TypeVisitorWithArgs.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/Basic/Version.inc"
 #include <Assert.hpp>
@@ -212,28 +213,24 @@ struct PrePrint : TypeVisitor<PrePrint, bool>,
 
     // BEGIN NameVisitor
     void VisitName(const NamedDecl *decl) {
-        if (not decl)
+        if (!decl || cache_.lookup(decl))
             return;
-        if (decl == nullptr)
+        if (auto ns = dyn_cast<NamespaceDecl>(decl);
+            ns && ns != ns->getCanonicalDecl()) {
+            auto first = ns->getCanonicalDecl();
+            VisitName(first);
+            cache_.store(ns, cache_.lookup(first));
             return;
-        if (not cache_.lookup(decl)) {
-            auto name = cache_.fresh(decl);
-            name_printer_(Cache::NAME_PREFIX, name, decl);
-            cache_.store(decl, name);
         }
+        // Share scopes before printing the names of their members.
+        auto ctx = decl->getDeclContext();
+        if (ctx && !ctx->isDependentContext() &&
+            isa<NamespaceDecl, ClassTemplateSpecializationDecl>(ctx))
+            VisitName(cast<NamedDecl>(Decl::castFromDeclContext(ctx)));
+        auto name = cache_.fresh(decl);
+        name_printer_(Cache::NAME_PREFIX, name, decl);
+        cache_.store(decl, name);
     }
-
-#if 0
-	void VisitPath(const DeclContext* ctx) {
-		if (ctx->isTranslationUnit())
-			return;
-		if (ctx->getParent()) {
-			VisitPath(ctx->getParent());
-		}
-		if (auto d = dyn_cast<Decl>(ctx))
-			VisitName(d);
-	}
-#endif
 
     // END NameVisitor
 

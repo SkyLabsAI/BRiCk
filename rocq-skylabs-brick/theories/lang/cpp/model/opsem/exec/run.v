@@ -30,7 +30,7 @@ Limits:
 Require Import Stdlib.FSets.FMapPositive.
 
 Require Import skylabs.lang.cpp.logic.
-Require skylabs.lang.cpp.syntax.name_notation.printer.
+Require skylabs.lang.cpp.syntax.pretty.
 Require Import skylabs.lang.cpp.model.opsem.machine.
 Require Import skylabs.lang.cpp.model.opsem.exec.prim.
 Require Import skylabs.lang.cpp.model.opsem.exec.mem.
@@ -118,7 +118,7 @@ Section run.
               | Odestructor _ => "destructor"
               | Ovar _ _ => "variable"
               end in
-            cat (cat (cat "a call of " (default "?" (name_notation.printer.print_name n))) " (") (cat body ")")
+            cat (cat (cat "a call of " (pretty.print_name n)) " (") (cat body ")")
         | _ , _ => describe c
         end
     | _ => describe c
@@ -284,8 +284,7 @@ Section run.
   Definition find_entry (id : ident) : option (obj_name * Func) :=
     let is_entry (no : obj_name * ObjValue) :=
       match no.1 , no.2 with
-      | Nglobal (Nfunction _ id' nil) , Ofunction f =>
-          if bool_decide (id' = id) then Some (no.1, f) else None
+      | Nfunction (Nglobal (Nid id')) (Signature nil Ar_Definite _ SigPlain) , Ofunction f
       | Nglobal (Nid id') , Ofunction f =>
           if bool_decide (id' = id) && bool_decide (f.(f_params) = nil) then Some (no.1, f) else None
       | _ , _ => None

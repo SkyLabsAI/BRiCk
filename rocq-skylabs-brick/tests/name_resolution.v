@@ -45,24 +45,24 @@ Proof. compute. reflexivity. Qed.
 Example baz_2 : TEST "X::Y::baz(const int)"  "X::Y::baz(int)".
 Proof. compute. reflexivity. Qed.
 
-Example bar_int_1 : TEST "X::bar<int&>(int&)" "X::Y::bar<int&>(int&)".
+Example bar_int_1 : TEST "template <class> X::bar<int&>($0&) -> int" "template <class> X::Y::bar<int&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
-Example bar_int_2 : TEST "X::Y::bar<int&>(int&)" "X::Y::bar<int&>(int&)".
+Example bar_int_2 : TEST "template <class> X::Y::bar<int&>($0&) -> int" "template <class> X::Y::bar<int&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
-Example bar_int_3 : TEST "X::bar<int&&>(int&)" "X::Y::bar<int&&>(int&)".
+Example bar_int_3 : TEST "template <class> X::bar<int&&>($0&) -> int" "template <class> X::Y::bar<int&&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
-Example bar_int_4 : TEST "X::bar<const int&>(const int&)" "X::Y::bar<const int&>(const int&)".
+Example bar_int_4 : TEST "template <class> X::bar<const int&>($0&) -> int" "template <class> X::Y::bar<const int&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
-Example bar_int_5 : TEST "X::bar<const int&&>(const int&)" "X::Y::bar<const int&&>(const int&)".
+Example bar_int_5 : TEST "template <class> X::bar<const int&&>($0&) -> int" "template <class> X::Y::bar<const int&&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
 
-Example bar_T_1 : TEST "X::bar<X::T&>(int&)" "X::Y::bar<int&>(int&)".
+Example bar_T_1 : TEST "template <class> X::bar<X::T&>($0&) -> int" "template <class> X::Y::bar<int&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
-Example bar_T_2 : TEST "X::Y::bar<X::Y::T&>(X::T&)" "X::Y::bar<int&>(int&)".
+Example bar_T_2 : TEST "template <class> X::Y::bar<X::Y::T&>($0&) -> int" "template <class> X::Y::bar<int&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
-Example bar_T_3 : TEST "X::bar<X::T&&>(X::Y::T&)" "X::Y::bar<int&&>(int&)".
+Example bar_T_3 : TEST "template <class> X::bar<X::T&&>($0&) -> int" "template <class> X::Y::bar<int&&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
-Example bar_T_4 : TEST "X::bar<const X::Y::T&>(const X::T&)" "X::Y::bar<const int&>(const int&)".
+Example bar_T_4 : TEST "template <class> X::bar<const X::Y::T&>($0&) -> int" "template <class> X::Y::bar<const int&>($0&) -> int".
 Proof. compute. reflexivity. Qed.
-Example bar_T_5 : TEST "X::bar<const X::T&&>(const X::Y::T&)" "X::Y::bar<const int&&>(const int&)".
+Example bar_T_5 : TEST "template <class> X::bar<const X::T&&>($0&) -> int" "template <class> X::Y::bar<const int&&>($0&) -> int".
 Proof. compute. reflexivity. Qed.

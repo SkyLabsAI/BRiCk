@@ -485,9 +485,9 @@ Section mem.
         | None => XUnsup "a byte of a pointer without an address"
         end
     | XBmptr cls mb i =>
-        match fn_quals mb , offset_of σ cls mb with
-        | None , Some z => XOk (Some (x_nth_byte (Z.to_N z) i))
-        | _ , _ => XUnsup "the value of a byte of a pointer to member function"
+        match mptr_offset σ cls mb with
+        | Some z => XOk (Some (x_nth_byte (Z.to_N z) i))
+        | None => XUnsup "the value of a byte of a pointer to member function"
         end
     end.
 
@@ -1697,8 +1697,8 @@ Section mem.
       else it is a string that is not such a name. *)
 
   Definition x_ti_name (ty : type) : name :=
-    Nglobal (Nfunction function_qualifiers.N "typeinfo for"
-               [drop_qualifiers (drop_reference (drop_qualifiers ty))]).
+    Nfunction (Nglobal (Nid "typeinfo for"))
+      (signature.plain [drop_qualifiers (drop_reference (drop_qualifiers ty))]).
 
   (** The name of the type [ty] in the Itanium C++ ABI (5.1.5), for the
       fundamental types, the pointers and the classes with a simple name:
@@ -2044,14 +2044,14 @@ Definition runtime_body (n : obj_name) : option FunctionBody :=
   let size (t : type) : bool :=
     match t with Tnum (int_rank.Ilong | int_rank.Iint | int_rank.Ilonglong) Unsigned => true | _ => false end in
   match n with
-  | Nglobal (Nop _ (OONew arr) args) =>
+  | Nfunction (Nglobal (Nop (OONew arr))) (Signature args Ar_Definite _ SigPlain) =>
       match args with
       | [_; Tptr Tvoid] => Some (Builtin "operator new(placement)")
       | _ :: args =>
           if rest args then Some (Builtin (if arr then "operator new[]" else "operator new")) else None
       | nil => None
       end
-  | Nglobal (Nop _ (OODelete arr) args) =>
+  | Nfunction (Nglobal (Nop (OODelete arr))) (Signature args Ar_Definite _ SigPlain) =>
       match args with
       | [_; Tptr Tvoid] => Some (Impl (Sseq nil))
       | _ :: args =>
@@ -2066,7 +2066,7 @@ Definition runtime_body (n : obj_name) : option FunctionBody :=
       | nil => None
       end
   (* The functions of the C library on the bytes of objects. *)
-  | Nglobal (Nfunction _ nm _) | Nglobal (Nid nm) =>
+  | Nfunction (Nglobal (Nid nm)) (Signature _ _ _ SigPlain) | Nglobal (Nid nm) =>
       match builtin_decode nm with
       | Some (BOmem _) => Some (Builtin nm)
       | _ => None

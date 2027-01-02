@@ -47,6 +47,10 @@ Module Import Mtranslation_unit.
     (raw_symbol_table -> raw_type_table -> raw_alias_table -> raw_instance_table -> (* raw_name_table -> *) Mtranslation_unit) ->
     Mtranslation_unit.
 
+  (** An unsupported name can denote several patterns or instances. *)
+  Definition add_named {A : Type} (n : Mname) (v : A) (m : TM.Raw.tree A) : TM.Raw.tree A :=
+    if has_unsupportedN n then m else <[n := v]> m.
+
   Definition _symbols (f : raw_symbol_table -> raw_symbol_table) : t :=
     fun s t a i k => k (f s) t a i.
   Definition _types (f : raw_type_table -> raw_type_table) : t :=
@@ -85,46 +89,46 @@ End Mtranslation_unit.
 #[local] Notation Mtemp_params := (list (Mtemp_param * option temp_arg)).
 
 Definition Dtemplated_variable (ps : Mtemp_params) (n : Mname) (t : Mtype) (init : global_init.t) : K :=
-  _symbols <[n := Template ps $ Ovar t init]>.
+  _symbols $ add_named n $ Template ps $ Ovar t init.
 
 Definition Dtemplated_function (ps : Mtemp_params) (n : Mname)  (f : MFunc) : K :=
-  _symbols <[n := Template ps $ Ofunction f]>.
+  _symbols $ add_named n $ Template ps $ Ofunction f.
 
 Definition Dtemplated_method (ps : Mtemp_params) (n : Mname) (static : bool) (f : MMethod) : K :=
-  _symbols <[n := Template ps $ if static then Ofunction $ static_method f else Omethod f]>.
+  _symbols $ add_named n $ Template ps $ if static then Ofunction $ static_method f else Omethod f.
 
 Definition Dtemplated_constructor (ps : Mtemp_params) (n : Mname) (f : MCtor) : K :=
-  _symbols <[n := Template ps $ Oconstructor f]>.
+  _symbols $ add_named n $ Template ps $ Oconstructor f.
 
 Definition Dtemplated_destructor (ps : Mtemp_params) (n : Mname) (f : MDtor) : K :=
-  _symbols <[n := Template ps $ Odestructor f]>.
+  _symbols $ add_named n $ Template ps $ Odestructor f.
 
 Definition Dtemplated_type (ps : Mtemp_params) (n : Mname) : K :=
-  _types <[n := Template ps Gtype]>.
+  _types $ add_named n $ Template ps Gtype.
 
 Definition Dtemplated_unsupported (n : Mname) (msg : PrimString.string) : K :=
-  _types <[n := Template [] $ Gunsupported msg]>.
+  _types $ add_named n $ Template [] $ Gunsupported msg.
 
 Definition Dtemplated_struct (ps : Mtemp_params) (n : Mname) (f : option MStruct) : K :=
-  _types <[n := Template ps $ if f is Some f then Gstruct f else Gtype]>.
+  _types $ add_named n $ Template ps $ if f is Some f then Gstruct f else Gtype.
 
 Definition Dtemplated_union (ps : Mtemp_params) (n : Mname) (f : option MUnion) : K :=
-  _types <[n := Template ps $ if f is Some f then Gunion f else Gtype]>.
+  _types $ add_named n $ Template ps $ if f is Some f then Gunion f else Gtype.
 
 Definition Dtemplated_enum (ps : Mtemp_params) (n : Mname) (u: Mtype) (cs : list ident)
     (bits : option (N * N)) : K :=
-  _types <[n := Template ps $
-    Genum u cs ((fun '(pos, neg) => enum_range_of_bits pos neg) <$> bits)]>.
+  _types $ add_named n $ Template ps $
+    Genum u cs ((fun '(pos, neg) => enum_range_of_bits pos neg) <$> bits).
 
 Definition Dtemplated_enum_constant (ps : Mtemp_params) (n : Mname)
     (gn : Mglobname) (ut : Mexprtype) (v : N + Z) (init : option MExpr) : K :=
-  _types $ insert n $
+  _types $ add_named n $
   let v := match v with inl n => Echar n ut | inr z => Eint z ut end in
   let t := Tenum gn in
   Template ps $ Gconstant t $ Some $ Ecast (Cintegral t) v.
 
 Definition Dtemplated_typedef (ps : Mtemp_params) (n : Mname) (t : Mtype) : K :=
-  _aliases <[n := Template ps t]>.
+  _aliases $ add_named n $ Template ps t.
 
 Definition Dtemplated_static_assert (msg : option bs) (e : MExpr) : K :=
   _skip.
@@ -136,7 +140,7 @@ Definition Dinstantiation (c : Mname) (t : Mname) (xs : list Mtemp_arg) : K :=
   match trace.run $ untempN c with
   | inl _ => _skip
   | inr c =>
-      _instances <[c := TPreInst t xs]>
+      if has_unsupportedN t then _skip else _instances (add_named c (TPreInst t xs))
   end.
 
 Definition Dname (m : Mname) (n : Mname) : K :=

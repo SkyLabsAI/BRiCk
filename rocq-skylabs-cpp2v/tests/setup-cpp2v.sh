@@ -21,6 +21,24 @@ sayDo_cpp2v() {
     eval "cpp2v_command $*"
 }
 
+# Check the names after the mparser smart constructors run.
+check_names() {
+    # Negative tests can reject the input before writing a file.
+    [ -f "$1" ] || return 0
+    cat >> "$1" <<'EOF'
+Require Import skylabs.prelude.base.
+Require Import skylabs.lang.cpp.syntax.
+Require skylabs.lang.cpp.syntax.mangle.
+
+Example no_wrong_links : mangle.wrong (mangle.report source) = [].
+Proof. vm_compute. reflexivity. Qed.
+
+Example no_unsupported_drops :
+  List.filter has_unsupportedN source.(dropped_symbols) = [].
+Proof. vm_compute. reflexivity. Qed.
+EOF
+}
+
 check_cpp2v_versions() {
     input="$1"
     base="${input%.*}"
@@ -30,6 +48,7 @@ check_cpp2v_versions() {
     do
         # Avoid spurious spaces if CRAM_CPP2VFLAGS/CRAM_CXXFLAGS are empty
         sayDo_cpp2v "-v -check-types -o ${base}_${ver}_cpp.v ${input}${CRAM_CPP2VFLAGS:+ ${CRAM_CPP2VFLAGS}} -- -std=c++${ver}${CRAM_CXXFLAGS:+ ${CRAM_CXXFLAGS}} 2>&1 | sed 's/^ *[0-9]* | //'"
+        check_names "${base}_${ver}_cpp.v"
         sayDo "rocq c ${CHECK_CPP2V_ROCQC_ARGS} ${base}_${ver}_cpp.v"
     done
 }
@@ -48,6 +67,7 @@ check_cpp2v_templates_versions() {
         # Avoid spurious spaces if CRAM_CPP2VFLAGS/CRAM_CXXFLAGS are empty
         sayDo_cpp2v "-v -check-types -o ${base}_${ver}_cpp.v --templates ${base}_${ver}_cpp_templates.v ${input}${CRAM_CPP2VFLAGS:+ ${CRAM_CPP2VFLAGS}} -- -std=c++${ver}${CRAM_CXXFLAGS:+ ${CRAM_CXXFLAGS}} 2>&1 | sed 's/^ *[0-9]* | //'"
         sayDo "rocq c ${CHECK_CPP2V_ROCQC_ARGS} ${base}_${ver}_cpp_templates.v"
+        check_names "${base}_${ver}_cpp.v"
         sayDo "rocq c ${CHECK_CPP2V_ROCQC_ARGS} ${base}_${ver}_cpp.v"
     done
 }

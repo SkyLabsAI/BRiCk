@@ -57,7 +57,7 @@ Module internal.
   (** Alias definitions already have their aliases expanded. Inside a name
       we still need to erase alignment, including under pointer types. *)
   Definition erase_alignment : type -> M type :=
-    MTraverse.WithAlignment.traverseT (F:=M) id (fun _ t => t)
+    MTraverse.WithAlignment.traverseT (F:=M) id (fun _ t => t) false (fmap Tpack_expansion)
       (handle_type_traverse (F:=M)) (handle_expr_traverse (F:=M)).
 
   Section resolve.
@@ -93,7 +93,7 @@ Section resolve.
   Context (tu : translation_unit).
 
   #[local] Notation USE f x :=
-    (readerT.run (f internal.with_name internal.realign
+    (readerT.run (f internal.with_name internal.realign false (UPoly.fmap Tpack_expansion)
        (internal.handle_type tu) (handle_expr_traverse (F:=scoped)) x) false)
     (only parsing).
 

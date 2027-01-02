@@ -36,7 +36,7 @@ Eval vm_compute in first_init "new_dynamic(unsigned long)".
 Eval vm_compute in first_init "new_dynamic2(unsigned long)".
 Eval vm_compute in ctor_inits "ExplicitBase::ExplicitBase()".
 Eval vm_compute in ctor_inits "ExplicitVirtualBase::ExplicitVirtualBase()".
-Eval vm_compute in first_init "in_template<int>()".
+Eval vm_compute in first_init "template <class> in_template<int>() -> int".
 Eval vm_compute in first_init "forward_enum()".
 Eval vm_compute in first_init "redecl_enum()".
 Eval vm_compute in first_init "underlying()".

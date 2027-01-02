@@ -44,7 +44,7 @@ variable that holds the binding of a tuple-like type:
   $ grep -c 'Eglobal (Nglobal (Nid "[tg]x"))' test_cpp.v
   0
   [1]
-  $ sed -n '/^ *(Dfunction (Nglobal (Nfunction function_qualifiers.N "h"/,/^ *(Dlink/p' test_cpp.v | grep -o 'Eunsupported "[^"]*"\|Evar "x"'
+  $ sed -n '/^ *(Dfunction (Nfunction (Nglobal (Nid "h"))/,/^ *(Dlink/p' test_cpp.v | grep -o 'Eunsupported "[^"]*"\|Evar "x"'
   Eunsupported "structured binding with static or thread storage duration"
   $ grep -o '(Eaddrof (Eunsupported "[^"]*"' test_cpp.v
   (Eaddrof (Eunsupported "structured binding with static or thread storage duration"

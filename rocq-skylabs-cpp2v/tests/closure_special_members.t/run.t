@@ -17,13 +17,13 @@ the file does not define. Each special member of a closure type or of a local
 class has a body, unless it is deleted (then cpp2v does not print it).
 
   $ awk -f nobody.awk test_17_cpp.v test_17_cpp.v
-  #[local] Definition n1 : name := (Nscoped (Nglobal (Nid "NC")) (Nctor nil)).
-  #[local] Definition n3 : name := (Nscoped n2 (Nctor (t2 :: nil))).
-  #[local] Definition n4 : name := (Nscoped (Nglobal (Nid "NM")) (Nctor nil)).
+  #[local] Definition n1 : name := (Nfunction (Nscoped (Nglobal (Nid "NC")) Nctor) function_qualifiers.N Ar_Definite nil).
+  #[local] Definition n3 : name := (Nfunction (Nscoped n2 Nctor) function_qualifiers.N Ar_Definite ((Trv_ref (Tnamed n2)) :: nil)).
+  #[local] Definition n4 : name := (Nfunction (Nscoped (Nglobal (Nid "NM")) Nctor) function_qualifiers.N Ar_Definite nil).
   $ awk -f nobody.awk test_20_cpp.v test_20_cpp.v
-  #[local] Definition n1 : name := (Nscoped (Nglobal (Nid "NC")) (Nctor nil)).
-  #[local] Definition n3 : name := (Nscoped n2 (Nctor (t2 :: nil))).
-  #[local] Definition n4 : name := (Nscoped (Nglobal (Nid "NM")) (Nctor nil)).
+  #[local] Definition n1 : name := (Nfunction (Nscoped (Nglobal (Nid "NC")) Nctor) function_qualifiers.N Ar_Definite nil).
+  #[local] Definition n3 : name := (Nfunction (Nscoped n2 Nctor) function_qualifiers.N Ar_Definite ((Trv_ref (Tnamed n2)) :: nil)).
+  #[local] Definition n4 : name := (Nfunction (Nscoped (Nglobal (Nid "NM")) Nctor) function_qualifiers.N Ar_Definite nil).
 
 In C++20, a closure type without captures also has a default constructor
 ([expr.prim.lambda.closure]/13).

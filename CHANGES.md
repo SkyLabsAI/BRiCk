@@ -10,6 +10,50 @@ of the release, and introduce a new heading.
 
 ## Since Last Release
 
+2027.01.02: [Names of C++ entities](rocq-skylabs-brick/agent-docs/names.md).
+The signature of a function is part of the full name. An atomic name contains
+no types.
+
+| Before | Now |
+| --- | --- |
+| `s .:: Nfunction q "f" ts` | `Nfunction (s .:: Nid "f") (signature.qual q ts)` |
+| `s .:: Nctor ts` | `Nfunction (s .:: Nctor) (signature.plain ts)` |
+| `s .:: Nop q o ts` | `Nfunction (s .:: Nop o) (signature.qual q ts)` |
+| `s .:: Nop_conv q t` | `Nfunction (s .:: Nop_conv) (signature.conv q t)` |
+| `N::@i` | `N::[]@i` or `N::[a.cpp]@i` with `--unit-id a.cpp` |
+
+- An instance of a function template uses the signature of the template.
+  The full name includes the template parameter kinds and, except for constructors,
+  the return type. For example, `template <class> std::swap<int>($0&, $0&) -> void`
+  uses `$0` for the first template parameter. Lookups also accept the short name
+  `std::swap<int>(int&, int&)` when it identifies a single entity.
+- `f(int, ...)` and `f(int)` have different names.
+- When the structured name loses information, `Nkeyed n key` adds the mangled
+  name of the entity or the declaration of a template pattern. For example,
+  `void f(void (*)() noexcept)` has the full name `f(void(*)()){_Z1fPDoFvvE}`.
+  An instantiation-dependent expression that needs a key has the text `?`.
+  Use the full name including `{key}` to specify one instance.
+- `cpp2v` prints partial specializations of class and variable templates as
+  separate patterns.
+- `operator const int()` and `operator int()` have different names, and the text
+  `S::operator const C()` is a conversion to `const C`.
+- A function or variable with C linkage has no namespace in its name.
+  For a local class `L` of a function `f` with C linkage, use `extern "C" f::L::g()`
+  to look up its member `g`. The name `f::L::g()` refers to a different scope.
+- The first closure in the initializer of a namespace variable `x` is `x::@0`.
+  At global or namespace scope, a closure without an owning variable and
+  an unnamed class or enum without a stable name use an index across all
+  blocks of the namespace. The index depends on the included headers, so
+  it carries the unit id even in a header.
+- When the operand type of `typeid` loses information such as a nested
+  `__restrict`, `cpp2v` prints the expression as unsupported.
+- Tests and clients use `mangle.report` to compare Itanium names with Clang's
+  symbols. This check leaves the unit unchanged. The parser drops a symbol if
+  its name maps to different symbols or has an unsupported part outside a keyed name.
+- With `cpp2v --unit-id a.cpp`, `static int s(int)` is `[a.cpp]s(int)`, even
+  in a header. With distinct unit ids, `link_check` accepts separate copies
+  of internal functions, variables and types in a shared header.
+
 2027.01.01: `cpp2v` prints each temporary that a declaration keeps alive
 ([class.temporary]/6), for example the one in `const S &s = S{6};`, as the new
 expression `Eextended_temp e vc owner`. Before, it printed `Eunsupported

@@ -113,9 +113,8 @@ cpp.prog noelab flags "-std=c++23" prog cpp:{{
   struct YC : C<char> {};
   template <class Z> struct C3 { C3(); C3(C3&&) requires (sizeof(Z) > 4); C3(const C3&); };
   struct XC3 { C3<char> c; };
-  // Two copy constructors that differ only by their constraints share one
-  // name. C++ calls the more constrained one, so cpp2v gives the name no
-  // body (it does not use the [Defaulted] one).
+  // The copy constructors have different keys. C++ calls the more
+  // constrained one, which has no body.
   template <class Z> struct Q {
     Z z;
     Q() = default;
@@ -134,12 +133,11 @@ cpp.prog noelab flags "-std=c++23" prog cpp:{{
     void nb() requires (Z{});
   };
   inline SE<char> se;
-  // Destructors that differ only by their constraints: no body.
+  // The selected destructor has no body. The other one has a key.
   template <class Z> struct DQ { ~DQ() = default; ~DQ() requires (sizeof(Z) > 0); };
   static_assert(sizeof(DQ<int>) > 0);
-  // The constraint of the twin cannot be checked here ([W::X] is
-  // incomplete), but other translation units can check it. So the
-  // [Defaulted] constructor gets no body in every translation unit.
+  // [W::X] is incomplete here. The defaulted constructor has its own key
+  // even when cpp2v cannot check the constraint of the other constructor.
   struct W { struct X; };
   template <class Z> struct QW {
     QW() = default;
@@ -156,9 +154,8 @@ cpp.prog noelab flags "-std=c++23" prog cpp:{{
     int f(const int x) requires SC<Z> { return x + 1; }
   };
   template struct A3<int>;
-  // The name of [B2(const B2&, ...)] is [B2::B2(const B2&)]. It is the copy
-  // constructor of [B2], and the copy of [X2] calls it. [B2] has no move
-  // constructor, so the move of [X2] also calls it: unsupported.
+  // Both the copy and the move of [X2] call the variadic copy constructor
+  // of [B2]. Only the copy has an exact parameter match.
   struct B2 { int b; B2() = default; B2(const B2&, ...) {} };
   struct X2 { B2 b; };
   struct EX { int e; EX() = default; explicit EX(const EX&) = default; };
@@ -223,9 +220,8 @@ cpp.prog elab flags "-std=c++23" prog cpp:{{
   struct YC : C<char> {};
   template <class Z> struct C3 { C3(); C3(C3&&) requires (sizeof(Z) > 4); C3(const C3&); };
   struct XC3 { C3<char> c; };
-  // Two copy constructors that differ only by their constraints share one
-  // name. C++ calls the more constrained one, so cpp2v gives the name no
-  // body (it does not use the [Defaulted] one).
+  // The copy constructors have different keys. C++ calls the more
+  // constrained one, which has no body.
   template <class Z> struct Q {
     Z z;
     Q() = default;
@@ -244,12 +240,11 @@ cpp.prog elab flags "-std=c++23" prog cpp:{{
     void nb() requires (Z{});
   };
   inline SE<char> se;
-  // Destructors that differ only by their constraints: no body.
+  // The selected destructor has no body. The other one has a key.
   template <class Z> struct DQ { ~DQ() = default; ~DQ() requires (sizeof(Z) > 0); };
   static_assert(sizeof(DQ<int>) > 0);
-  // The constraint of the twin cannot be checked here ([W::X] is
-  // incomplete), but other translation units can check it. So the
-  // [Defaulted] constructor gets no body in every translation unit.
+  // [W::X] is incomplete here. The defaulted constructor has its own key
+  // even when cpp2v cannot check the constraint of the other constructor.
   struct W { struct X; };
   template <class Z> struct QW {
     QW() = default;
@@ -266,9 +261,8 @@ cpp.prog elab flags "-std=c++23" prog cpp:{{
     int f(const int x) requires SC<Z> { return x + 1; }
   };
   template struct A3<int>;
-  // The name of [B2(const B2&, ...)] is [B2::B2(const B2&)]. It is the copy
-  // constructor of [B2], and the copy of [X2] calls it. [B2] has no move
-  // constructor, so the move of [X2] also calls it: unsupported.
+  // Both the copy and the move of [X2] call the variadic copy constructor
+  // of [B2]. Only the copy has an exact parameter match.
   struct B2 { int b; B2() = default; B2(const B2&, ...) {} };
   struct X2 { B2 b; };
   struct EX { int e; EX() = default; explicit EX(const EX&) = default; };
@@ -307,32 +301,38 @@ Example unsupported_all :
      "XC::XC(const XC&)"; "YC::YC(const YC&)"; "XC3::XC3(XC3&&)";
      "LD::LD(const LD&)"; "KX::KX(KX&)";
      "X2::X2(X2&&)"; "XE::XE(XE&&)";
-     (* The parser drops [Q<int>::Q(const Q<int>&)] (see [twins_dropped]),
-        so the copy of [HQ] has no constructor to call. *)
+     (* The synthesized list cannot select a constrained overload by key. *)
      "HQ::HQ(const HQ&)"]%cpp_name = true.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Twins that differ only by their constraints have one structured name but
-    two mangled names, so the parser drops the name ([dropped_symbols]). *)
-Example twins_dropped :
-  forallb (fun tu => forallb (fun n =>
-      bool_decide (tu.(symbols) !! n = None) &&
-      bool_decide (n ∈ tu.(dropped_symbols)))
-    ["Q<int>::Q(const Q<int>&)"; "DQ<int>::~DQ()"; "A3<int>::f(int)"]%cpp_name)
-    [noelab; elab] = true.
+(** Clang initializes the field with the variadic constructor. *)
+Example variadic_copy :
+  elaborated elab "X2::X2(const X2&)" =
+  Some [{| init_path := InitField (Nid "b");
+           init_init := Econstructor "B2::B2(const B2&, ...)"
+             [core.Emember false (Evar (localname.anon 0) "const X2&") (Nid "b") false "B2"] "B2" |}].
 Proof. vm_compute. reflexivity. Qed.
 
-Definition no_body (tu : translation_unit) (n : name) : bool :=
+(** Overloads with different constraints have separate entries. The more
+    constrained declarations have no body. The selected destructor has no key. *)
+Definition has_body (tu : translation_unit) (n : name) : option bool :=
   match tu.(symbols) !! n with
-  | Some (Oconstructor c) => if c.(c_body) is None then true else false
-  | Some (Odestructor d) => if d.(d_body) is None then true else false
-  | Some (Omethod m) => if m.(m_body) is None then true else false
-  | _ => false
+  | Some (Oconstructor c) => Some (if c.(c_body) is None then false else true)
+  | Some (Odestructor d) => Some (if d.(d_body) is None then false else true)
+  | Some (Omethod m) => Some (if m.(m_body) is None then false else true)
+  | _ => None
   end.
 
-Example twins_no_body :
-  forallb (no_body noelab)
-    ["QW<W>::QW(const QW<W>&)"]%cpp_name = true.
+Example twins_kept :
+  forallb (fun tu =>
+    forallb (fun n => bool_decide (has_body tu n = Some false))
+      ["Q<int>::Q(const Q<int>&){_ZN1QIiEC1ERKS0_QlestT_Li4E}";
+       "DQ<int>::~DQ()"; "A3<int>::f(int){_ZN2A3IiE1fEiQ2BCIT_E}"]%cpp_name &&
+    forallb (fun n => bool_decide (has_body tu n = Some true))
+      ["Q<int>::Q(const Q<int>&){_ZN1QIiEC1ERKS0_}";
+       "DQ<int>::~DQ(){_ZN2DQIiED1Ev}"; "A3<int>::f(int){_ZN2A3IiE1fEiQ2SCIT_E}";
+       "QW<W>::QW(const QW<W>&){_ZN2QWI1WEC1ERKS1_}"]%cpp_name)
+    [noelab; elab] = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example unsatisfied_not_printed :

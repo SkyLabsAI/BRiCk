@@ -24,7 +24,7 @@ Compiling the generated Coq files.
           ("copy_only()"%cpp_name, ["x"%pstring]);
           ("const_rvalue_ref()"%cpp_name, ["x"%pstring]);
           ("const_local(int*)"%cpp_name, ["x"%pstring]);
-          ("deduced<int>(int)"%cpp_name, ["x"%pstring])]
+          ("template <class> deduced<int>($0) -> auto"%cpp_name, ["x"%pstring])]
        : list (name * list localname)
        = [("make(int*)"%cpp_name,
            [Econstructor "S::S(S&&)" [Ecast (Cnoop "S&&") (Evar "x" "S")] "S"]);
@@ -47,7 +47,7 @@ Compiling the generated Coq files.
            [Econstructor "W<int>::W(W<int>&&)"
               [Ecast (Cnoop "W<int>&&") (Evar "x" "W<int>")] "W<int>"]);
           ("ctor_template()"%cpp_name,
-           [Econstructor "Any::Any<Any>(Any&&, int)"
+           [Econstructor "template <class> Any::Any<Any>($0&&, int)"
               [Ecast (Cnoop "Any&&") (Evar "x" "Any"); Eimplicit (Eint 0 "int")]
               "Any"]);
           ("through_constructor()"%cpp_name,

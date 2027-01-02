@@ -44,9 +44,9 @@ cpp.prog source flags "-std=c++20" prog cpp:{{
     return invoke(S{1});
   }
 
-  // The direct call and the invoker use two specializations of the call
-  // operator that have the same name in BRiCk. The body of the invoker is
-  // unsupported, so only the first one is in the translation unit.
+  // The direct call uses a noexcept function pointer. The invoker uses
+  // a different specialization of the call operator. Its body is unsupported,
+  // so only the first specialization is in the translation unit.
   int direct_and_class() {
     auto closure = [](auto p, S) -> int { return noexcept(p()); };
     int (*invoke)(void (*)(), S) = closure;
@@ -57,9 +57,8 @@ cpp.prog source flags "-std=c++20" prog cpp:{{
 #[local] Open Scope pstring_scope.
 
 Definition is_invoker (n : name) : bool :=
-  match n with
-  | Nscoped _ (Nfunction _ f _)
-  | Ninst (Nscoped _ (Nfunction _ f _)) _ => bool_decide (f = "__invoke")
+  match name_base n with
+  | Nscoped _ (Nid f) => bool_decide (f = "__invoke")
   | _ => false
   end.
 

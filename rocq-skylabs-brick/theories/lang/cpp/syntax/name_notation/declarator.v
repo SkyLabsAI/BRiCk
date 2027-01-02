@@ -20,7 +20,7 @@ Fixpoint valid_array_bounds (ty : type) : bool :=
   match ty with
   | Tarray t _ | Tincomplete_array t | Tvariable_array t _ =>
       negb (is_incomplete_array t) && valid_array_bounds t
-  | Tptr t | Tref t | Trv_ref t | Tqualified _ t | Tmember_pointer _ t =>
+  | Tpack_expansion t | Tptr t | Tref t | Trv_ref t | Tqualified _ t | Tmember_pointer _ t =>
       valid_array_bounds t
   | Tfunction ft => valid_array_bounds ft.(ft_return)
   | _ => true
