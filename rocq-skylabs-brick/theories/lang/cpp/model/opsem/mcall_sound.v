@@ -69,12 +69,13 @@ Section with_cpp.
     destruct (m_arity m) eqn:Har; last by iIntros "!> _"; iApply mwp_loop.
     destruct ls as [|thisp ls]; first by iDestruct (ERROR_elim with "W") as "[]".
     iIntros "!> #M".
+    rewrite with_nonnull_args_elim.
     iApply (bind_sound with "W"). iIntros (ρ consts) "W". rewrite app_nil_r.
     wp_tau. rewrite wp_unseal.
     iApply ("W" $! (genv_tu σ) with "[%] M"); first exact: genv_compat_submodule.
     iIntros (rt _) "Q". rewrite /Kcleanup /Kat_exit /=. wp_tau.
     rewrite -(app_nil_r (rev consts)). iApply (mutables_sound with "Q").
-    iIntros "Q". wp_tau. rewrite /Kreturn /=.
+    iIntros "Q". wp_tau. rewrite Kreturn_attrs_elim /Kreturn /=.
     iAssert (∀ pr, (|={⊤}=> ▷ Q pr) -∗
       WPm (Fret Rdone, KFcallee (m_return m) (ReturnVal pr) :: K) Φ)%I with "[HK]" as "Hret".
     { iIntros (pr) ">Q". wp_tau. by iApply "HK". }
