@@ -20,6 +20,34 @@ Require Export skylabs.lang.cpp.logic.raw.
 
 Require Import skylabs.iris.extra.bi.linearity.
 
+(** Field types whose representation is class-free, mutable (not [const]
+    or [volatile]), and non-empty (excluding zero-length arrays). Used by the
+    representation-preserving raw-byte view [struct_pod_raws_wand]. *)
+Fixpoint pod_byte_field_type (ty : type) : bool :=
+  match ty with
+  | Tnum _ _ | Tchar_ _ | Tbool | Tptr _ | Tnullptr
+  | Tmember_pointer _ _ | Tenum _ | Tfloat_ _ => true
+  | Tarray t n => bool_decide (0 < n)%N && pod_byte_field_type t
+  | Tqualified QM t | Trealigned _ t => pod_byte_field_type t
+  | _ => false
+  end.
+
+(** Subset of [pod_byte_field_type] restricted to pure integer and character
+    types (and non-empty arrays thereof). Under C++20 two's complement (and in
+    [SimpleCPP.pure_encodes]), every concrete byte sequence of the right length
+    decodes to a valid value of such a type, and every all-[Rundef] sequence
+    encodes [Vundef]. Types with invalid bit patterns or pointer provenance
+    ([Tbool], [Tptr], [Tnullptr], [Tmember_pointer], [Tenum], [Tfloat_]) are
+    excluded so arbitrary concrete byte writes can safely restore typed field
+    ownership via [struct_pod_bytes_wand]. *)
+Fixpoint pod_int_byte_field_type (ty : type) : bool :=
+  match ty with
+  | Tnum _ _ | Tchar_ _ => true
+  | Tarray t n => bool_decide (0 < n)%N && pod_int_byte_field_type t
+  | Tqualified QM t | Trealigned _ t => pod_int_byte_field_type t
+  | _ => false
+  end.
+
 Section with_Σ.
   Context `{Σ : cpp_logic} {σ : genv}.
 
@@ -63,6 +91,89 @@ Section with_Σ.
     -|- type_ptrR (Tnamed cls) **
       Exists rs, rawsR q rs ** [| raw_bytes_of_struct σ cls rss rs |].
    *)
+
+  (** Representation-preserving raw-byte view of a live non-empty POD struct
+      (with no bases, no virtuals, and class-free mutable fields) at arbitrary
+      fraction [q].
+
+      Exposing [rawsR q rs] handles arbitrary raw byte values (including
+      pointer fragments for pointer fields and [Rundef] for uninitialized or
+      padding bytes) and requires the exact same [rs] to restore typed field
+      ownership, so invalid representations (e.g. byte [2] for [bool]) cannot
+      be forged.
+
+      Why this avoids the EBO and tail-padding counterexamples (see
+      [noimport/doc/cpp/sizeof.md] and SkyLabsAI/BRiCk#310):
+      - [st.(s_layout) = POD] (emitted by [cpp2v] only when
+        [dsize = nvsize = sizeof]) guarantees that the ABI never reuses tail
+        padding, even as a base or [<<[[no_unique_address]]>>] subobject.
+      - [st.(s_fields) <> []] and [pod_byte_field_type] + positive [size_of]
+        on every field guarantee the struct is non-empty (ruling out EBO and
+        zero-length array members) and contains no class/union subobjects or
+        [const]/[volatile] fields.
+      - The rule is one-way (returning a wand rather than a bi-entailment
+        from [type_ptrR]), because [type_ptrR] is persistent and outlives the
+        struct. *)
+  Axiom struct_pod_raws_wand : forall cls st sz q,
+    glob_def σ cls = Some (Gstruct st) ->
+    size_of σ (Tnamed cls) = Some sz ->
+    (0 < sz)%N ->
+    st.(s_layout) = POD ->
+    st.(s_bases) = [] ->
+    st.(s_virtuals) = [] ->
+    st.(s_fields) <> [] ->
+    List.Forall (fun m =>
+      pod_byte_field_type m.(mem_type) = true /\
+      exists msz, size_of σ m.(mem_type) = Some msz /\ (0 < msz)%N) st.(s_fields) ->
+    let fieldsR : Rep :=
+      ([∗ list] m ∈ st.(s_fields),
+        _field (Field cls m.(mem_name)) |-> anyR m.(mem_type) q)%I in
+    structR cls q ** fieldsR
+    |-- type_ptrR (Tnamed cls) **
+        Exists rs : list raw_byte,
+          [| length rs = N.to_nat sz |] **
+          rawsR q rs **
+          (rawsR q rs -* structR cls q ** fieldsR).
+
+  (** Writable byte view of a live non-empty POD struct whose fields are pure
+      integer/character types ([pod_int_byte_field_type]), with a one-way wand
+      to restore typed struct ownership after byte-level reinitialization (e.g.
+      [memset], [OPENSSL_cleanse], or [memcpy]).
+
+      Why the restoration wand requires [valid_bytesR] (either all concrete
+      in-range bytes or all [uninitR]) rather than arbitrary [anyR Tuchar]s:
+      - Restricting fields to [pod_int_byte_field_type] excludes [Tbool],
+        pointers, [Tnullptr], [Tmember_pointer], [Tenum], and [Tfloat_], whose
+        encodings reject arbitrary byte patterns or require pointer provenance.
+      - Requiring either all concrete bytes ([primR Tuchar 1$m (Vn b)]) or all
+        [uninitR Tuchar 1$m] excludes partially initialized byte arrays (such as
+        [[Rval 0; Rundef; ...]] inside a multi-byte integer), which have no
+        [SimpleCPP.pure_encodes] witness. *)
+  Axiom struct_pod_bytes_wand : forall cls st sz,
+    glob_def σ cls = Some (Gstruct st) ->
+    size_of σ (Tnamed cls) = Some sz ->
+    (0 < sz)%N ->
+    st.(s_layout) = POD ->
+    st.(s_bases) = [] ->
+    st.(s_virtuals) = [] ->
+    st.(s_fields) <> [] ->
+    List.Forall (fun m =>
+      pod_int_byte_field_type m.(mem_type) = true /\
+      exists msz, size_of σ m.(mem_type) = Some msz /\ (0 < msz)%N) st.(s_fields) ->
+    let fieldsR : Rep :=
+      ([∗ list] m ∈ st.(s_fields),
+        _field (Field cls m.(mem_name)) |-> anyR m.(mem_type) 1$m)%I in
+    let bytesR : Rep :=
+      arrayR Tuchar (fun _ : unit => anyR Tuchar 1$m) (replicate (N.to_nat sz) ()) in
+    let valid_bytesR : Rep :=
+      (Exists bs : list N,
+         [| length bs = N.to_nat sz /\
+            List.Forall (fun b => has_type_prop (Vn b) Tuchar) bs |] **
+         arrayR Tuchar (fun b => primR Tuchar 1$m (Vn b)) bs) \\//
+      arrayR Tuchar (fun _ : unit => uninitR Tuchar 1$m) (replicate (N.to_nat sz) ()) in
+    structR cls 1$m ** fieldsR
+    |-- type_ptrR (Tnamed cls) ** bytesR **
+        (valid_bytesR -* structR cls 1$m ** fieldsR).
 
   #[local] Definition implicit_destruct_ty (ty : type) :=
     anyR ty 1$m |-- |={↑pred_ns}=> tblockR ty 1$m.
