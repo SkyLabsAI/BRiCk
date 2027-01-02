@@ -652,8 +652,6 @@ public:
     IGNORE(IndirectFieldDecl)
 
     IGNORE(BuiltinTemplateDecl)
-    IGNORE(ClassTemplatePartialSpecializationDecl)
-    IGNORE(VarTemplatePartialSpecializationDecl)
 
     void VisitNamespaceAliasDecl(const NamespaceAliasDecl *decl, Flags) {
         if (filter_.shouldInclude(decl) != Filter::What::NOTHING)

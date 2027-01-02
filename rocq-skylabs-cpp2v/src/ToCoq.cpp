@@ -362,6 +362,20 @@ void ToCoqConsumer::writeTemplates(const char *name, Cache &cache,
                        << fmt::line;
     }
 
+    // Members and instances share the name of their class pattern.
+    if (sharing_) {
+        for (auto decl : mod.template_definitions()) {
+            if (!isa<CXXRecordDecl>(decl) || !decl->isTemplated() ||
+                cache.lookup(decl))
+                continue;
+            auto id = cache.fresh(decl);
+            fmt << "#[local] Definition " << Cache::NAME_PREFIX << id
+                << " : Mname := ";
+            cprint.printName(print, *decl) << "." << fmt::line;
+            cache.store(decl, id);
+        }
+    }
+
     print.output() << "Definition " << name
                    << " : Mtranslation_unit :=" << fmt::indent << fmt::line
                    << "Eval reduce_translation_unit in Mtranslation_unit.decls"
@@ -369,8 +383,6 @@ void ToCoqConsumer::writeTemplates(const char *name, Cache &cache,
 
     print.begin_list();
     for (auto decl : mod.template_declarations()) {
-        // if (sharing)
-        //     prePrintDecl(decl, c, print, cprint);
         if (printDecl(decl, print, cprint))
             print.cons();
     }

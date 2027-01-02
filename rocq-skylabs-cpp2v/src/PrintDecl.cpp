@@ -108,21 +108,12 @@ static bool isSpecialized(const Decl &decl) {
     // We conservatively avoid recoverPattern. Instead, we check the
     // declaration and its context for specializations.
 
-    if (recoverSpecialization(decl))
-        return true;
-    for (auto ctx = decl.getDeclContext(); ctx; ctx = ctx->getParent()) {
-        if (recoverSpecialization(*cast<Decl>(ctx)))
-            return true;
-    }
-    return false;
-}
-
-/// Decide if `decl` is a template, or lives in a template scope
-static bool isTemplate(const Decl &decl) {
-    if (recoverTemplate(decl))
-        return true;
-    for (auto ctx = decl.getDeclContext(); ctx; ctx = ctx->getParent()) {
-        if (recoverTemplate(*cast<Decl>(ctx)))
+    for (auto d = &decl; d && d->getDeclContext();
+         d = Decl::castFromDeclContext(d->getDeclContext())) {
+        // A partial specialization declares a pattern.
+        if (!isa<ClassTemplatePartialSpecializationDecl,
+                 VarTemplatePartialSpecializationDecl>(d) &&
+            recoverSpecialization(*d))
             return true;
     }
     return false;
@@ -2327,7 +2318,7 @@ static std::optional<EnumConst> crackEnumConst(const EnumConstantDecl &decl,
         */
         return fail("underlying integral type not a builtin");
     }
-    if (isTemplate(*ed)) {
+    if (ed->isTemplated()) {
         /*
         TODO: With work here, we could print concrete enumeration
         constants in dependent scopes.

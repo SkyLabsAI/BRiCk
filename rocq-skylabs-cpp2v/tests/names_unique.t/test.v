@@ -16,16 +16,28 @@ Definition missing (x : name * tpreinst) : bool :=
   let p := x.2.(tpreinst_name) in
   bool_decide (source.(msymbols) !! p = None /\ source.(mtypes) !! p = None).
 
-(* Only the partial specialization has no pattern declarations. *)
 Definition partial : list (name * tpreinst) :=
   [ ("Partial<int*>::f(int)", TPreInst "Partial<$T*>::f($T)" [Atype Tint])
   ; ("template <class> Partial<int*>::g<int>(int, $0) -> int",
       TPreInst "template <class> Partial<$T*>::g<$U>($T, $0) -> int" [Atype Tint; Atype Tint])
-  ; ("Partial<int*>", TPreInst "Partial<$T*>" [Atype Tint]) ]%cpp_name.
+  ; ("Partial<int*>", TPreInst "Partial<$T*>" [Atype Tint])
+  ; ("Pick<int*>", TPreInst
+      "Pick<$T*>{template <class T> requires (sizeof(T) == 4) struct Pick<T *> {}}" [Atype Tint])
+  ; ("Pick<char*>", TPreInst
+      "Pick<$T*>{template <class T> requires (sizeof(T) == 1) struct Pick<T *> {}}" [Atype Tchar])
+  ; ("Pick<int*>::f()", TPreInst
+      "Pick<$T*>{template <class T> requires (sizeof(T) == 4) struct Pick<T *> {}}::f()" [Atype Tint])
+  ; ("Pick<char*>::f()", TPreInst
+      "Pick<$T*>{template <class T> requires (sizeof(T) == 1) struct Pick<T *> {}}::f()" [Atype Tchar])
+  ; ("pick<int*>", TPreInst
+      "pick<$T*>{template <class T> requires (sizeof(T) == 4) int pick}" [Atype Tint])
+  ; ("pick<char*>", TPreInst
+      "pick<$T*>{template <class T> requires (sizeof(T) == 1) int pick}" [Atype Tchar]) ]%cpp_name.
 
 Example instances :
-  List.filter missing (map_to_list source.(minstances)) = partial.
-Proof. vm_compute. reflexivity. Qed.
+  List.filter missing (map_to_list source.(minstances)) = [] /\
+  List.filter (fun '(n, p) => bool_decide (source.(minstances) !! n ≠ Some p)) partial = [].
+Proof. vm_compute. split; reflexivity. Qed.
 
 Definition patterns : list name :=
   [ "template <class> q<$T>($0) -> int{template <class T> int q(T) requires (sizeof(T) == 4)}"

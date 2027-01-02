@@ -64,6 +64,18 @@ template<class T> struct Partial<T*> {
 };
 int partial = Partial<int*>::f(1) + Partial<int*>::g(1, 2);
 
+template<class T> struct Pick;
+template<class T> requires (sizeof(T) == 4) struct Pick<T*> {
+    static int f() { return 1; }
+};
+template<class T> requires (sizeof(T) == 1) struct Pick<T*> {
+    static int f() { return 2; }
+};
+template<class T> int pick = 0;
+template<class T> requires (sizeof(T) == 4) int pick<T*> = 1;
+template<class T> requires (sizeof(T) == 1) int pick<T*> = 1;
+int chosen = Pick<int*>::f() + Pick<char*>::f() + pick<int*> + pick<char*>;
+
 template<class T> struct Alloc {
     template<class U> struct rebind { using other = Alloc<U>; };
 };

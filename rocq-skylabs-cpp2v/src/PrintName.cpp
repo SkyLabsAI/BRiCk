@@ -63,31 +63,29 @@ static const char *templateArgumentKindName(TemplateArgument::ArgKind kind) {
 
 namespace structured {
 
+static const TemplateParameterList *partialParameters(const Decl &decl) {
+    if (auto cd = dyn_cast<ClassTemplatePartialSpecializationDecl>(&decl))
+        return cd->getTemplateParameters();
+    if (auto vd = dyn_cast<VarTemplatePartialSpecializationDecl>(&decl))
+        return vd->getTemplateParameters();
+    return nullptr;
+}
+
 using ParameterLists =
     SmallVector<std::pair<const TemplateParameterList *, loc::loc>>;
 
 // Returns the total length of lists appended to dest
 static unsigned collectParameterLists(const Decl &decl,
-                                      const ASTContext &context,
                                       ParameterLists &dest) {
     auto n = 0;
     if (auto ctx = decl.getDeclContext()) {
         auto loc = loc::of(decl);
         auto &cdecl = cast<const Decl>(*ctx);
-        n += collectParameterLists(cdecl, context, dest);
-        if (auto td = recoverTemplate(decl)) {
-            if (auto params = td->getTemplateParameters()) {
-                n += params->size();
-                dest.push_back(std::make_pair(params, loc));
-            } else {
-                // TODO: Drop this function
-                // and instead emit a marker
-                // like `?null`.
-                locfree_warn(decl, context,
-                             "collectParameterLists "
-                             "ignoring template with null "
-                             "parameter list");
-            }
+        n += collectParameterLists(cdecl, dest);
+        auto td = recoverTemplate(decl);
+        if (auto ps = td ? td->getTemplateParameters() : partialParameters(decl)) {
+            n += ps->size();
+            dest.emplace_back(ps, loc);
         }
     }
     return n;
@@ -97,7 +95,7 @@ static raw_ostream &printTemplateParameterNames(raw_ostream &os,
                                                 const Decl &decl,
                                                 const ASTContext &context) {
     ParameterLists lists;
-    auto n = collectParameterLists(decl, context, lists);
+    auto n = collectParameterLists(decl, lists);
     if (!lists.empty()) {
         auto &policy = context.getPrintingPolicy();
         os << '<';
@@ -473,15 +471,9 @@ std::string ClangPrinter::templateParamName(unsigned depth, unsigned index,
     for (auto d = decl_; d && d->getDeclContext();
          d = Decl::castFromDeclContext(d->getDeclContext())) {
         auto canon = d->getCanonicalDecl();
-        const TemplateParameterList *ps = nullptr;
         auto td = recoverTemplate(*canon);
-        if (td)
-            ps = td->getTemplateParameters();
-        else if (auto cd =
-                     dyn_cast<ClassTemplatePartialSpecializationDecl>(canon))
-            ps = cd->getTemplateParameters();
-        else if (auto vd = dyn_cast<VarTemplatePartialSpecializationDecl>(canon))
-            ps = vd->getTemplateParameters();
+        auto ps = td ? td->getTemplateParameters()
+                     : structured::partialParameters(*canon);
         if (ps && ps->size() > index && ps->getDepth() == depth) {
             // A member template keeps the names of its pattern, including
             // the depth used to name unnamed parameters.
@@ -656,7 +648,7 @@ static fmt::Formatter &printTemplateParamsForDecl(CoqPrinter &print,
     if (ClangPrinter::debug && cprint.trace(Trace::Name))
         cprint.trace("printTemplateParamsForDecl", loc::of(decl));
     ParameterLists lists;
-    if (collectParameterLists(decl, cprint.getContext(), lists)) {
+    if (collectParameterLists(decl, lists)) {
         guard::list _(print);
         for (auto [params, loc] : lists)
             for (auto param : params->asArray())
@@ -1311,6 +1303,8 @@ static void printName(CoqPrinter &print, const NamedDecl &decl,
                   ? nullptr
                   : recoverTemplate(decl);
     auto sd = recoverSpecialization(decl);
+    if (auto ps = partialParameters(decl))
+        print.lossy |= ps->hasAssociatedConstraints();
     if (td || sd)
         print.ctor("Ninst", false);
     if (auto fd = recoverFunction(decl)) {
@@ -1422,7 +1416,13 @@ fmt::Formatter &ClangPrinter::printName(CoqPrinter &print, const Decl &decl,
         policy.TerseOutput = true;
         llvm::raw_string_ostream out(key);
         auto td = recoverTemplate(decl);
-        (td ? td->getCanonicalDecl() : decl.getCanonicalDecl())->print(out, policy);
+        auto canon = td ? td->getCanonicalDecl() : decl.getCanonicalDecl();
+        // Clang prints a variable without its template parameter list.
+        if (auto vd = dyn_cast<VarTemplatePartialSpecializationDecl>(canon)) {
+            vd->getTemplateParameters()->print(out, getContext(), policy);
+            policy.SuppressInitializers = true;
+        }
+        canon->print(out, policy);
     } else {
         bool mangled;
         std::tie(key, mangled) = linkName(nd);
