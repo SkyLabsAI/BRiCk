@@ -201,34 +201,34 @@ Section step.
     | KFbf_field (Some t) d , Rval (Vptr p) free =>
         go (x_ref σ m t p) (fun _ => (Fret (Rbf p (Some d) free), K))
     | KFbf_cond ty tu ρ th el , Rval w free =>
-        go (x_truth ty w) (fun b => (Fbf tu ρ (if b then th else el), KFaddfree free :: K))
+        go (x_truth σ ty w) (fun b => (Fbf tu ρ (if b then th else el), KFaddfree free :: K))
     | KFunop tu o t1 t , Rval w free =>
         go (x_unop σ tu o t1 t w) (fun v' => (Fret (Rval v' free), K))
     | KFseqand ty1 ty2 tu ρ e2 , Rval w free1 =>
-        go (x_truth ty1 w) (fun b =>
+        go (x_truth σ ty1 w) (fun b =>
           if b then (Feval VCo tu ρ e2, KFtobool ty2 free1 :: K)
           else (Fret (Rval (Vbool false) free1), K))
     | KFseqor ty1 ty2 tu ρ e2 , Rval w free1 =>
-        go (x_truth ty1 w) (fun b =>
+        go (x_truth σ ty1 w) (fun b =>
           if b then (Fret (Rval (Vbool true) free1), K)
           else (Feval VCo tu ρ e2, KFtobool ty2 free1 :: K))
     | KFtobool ty free1 , Rval w free2 =>
-        go (x_truth ty w) (fun b => (Fret (Rval (Vbool b) (free2 >*> free1)%free), K))
+        go (x_truth σ ty w) (fun b => (Fret (Rval (Vbool b) (free2 >*> free1)%free), K))
     | KFderef ty , Rval (Vptr p) free =>
         go (x_ref σ m ty p) (fun _ => (Fret (Rloc p free), K))
     | KFcond vc ty tu ρ th el , Rval w free =>
-        go (x_truth ty w) (fun b => (Feval vc tu ρ (if b then th else el), KFaddfree free :: K))
+        go (x_truth σ ty w) (fun b => (Feval vc tu ρ (if b then th else el), KFaddfree free :: K))
     | KFcond2_br vc tty tu ρ th el free1 , Rval w free2 =>
-        go (x_truth tty w) (fun b =>
+        go (x_truth σ tty w) (fun b =>
           (Feval vc tu ρ (if b then th else el), KFaddfree (free2 >*> free1)%free :: K))
     | KFinit_cond2_br tty tu ρ ty p th el free1 , Rval w free2 =>
-        go (x_truth tty w) (fun b =>
+        go (x_truth σ tty w) (fun b =>
           (Finit tu ρ ty p (if b then th else el), KFinit_addfree (free2 >*> free1)%free :: K))
     | KFinit_cond tty tu ρ ty p th el , Rval w free =>
-        go (x_truth tty w) (fun b =>
+        go (x_truth σ tty w) (fun b =>
           (Finit tu ρ ty p (if b then th else el), KFinit_addfree free :: K))
     | KFint2bool ty , Rval w free =>
-        go (x_int2bool ty w) (fun b => (Fret (Rval (Vbool b) free), K))
+        go (x_int2bool σ ty w) (fun b => (Fret (Rval (Vbool b) free), K))
     | KFintegral tu from to , Rval w free =>
         go (x_integral σ tu from to w) (fun v' => (Fret (Rval v' free), K))
     | KFfloat tu from to , Rval w free =>
@@ -273,7 +273,7 @@ Section step.
     | KFignore (Some t) vc tu ρ e , Rval (Vptr p) free1 =>
         go (x_ref σ m t p) (fun _ => (Feval vc tu ρ e, KFaddfree free1 :: K))
     | KFif ty tu ρ thn els , Rval w free =>
-        go (x_truth ty w) (fun b =>
+        go (x_truth σ ty w) (fun b =>
           (Ffree tu free, KFthen (Fexec tu ρ (if b then thn else els)) :: K))
     | KFswitch_sel ty tu ρ _ w , Rdone =>
         match s.(rs_sw) with
@@ -466,6 +466,8 @@ Section step.
     | (Fterminate, _) => XUnsupStop "a call of std::terminate ([except.terminate])"
     | (Fstuck, _) =>
         XUbStop "the use of an indeterminate value ([basic.indet]/2)"
+    | (Fapply2 (Omptr_field _ _ | Omptr_fun _) _ _ _, _) =>
+        XUbStop "the use of a null pointer to member ([expr.mptr.oper]/6)"
     | (Fret Rdone, KFcallee ret (Normal | ReturnVoid) :: _) =>
         XUbStop "the end of a function that returns a value, without a return statement ([stmt.return]/4)"
     | _ => XUnsupStop (cat "no step (no reason for undefined behavior): " (describe c))

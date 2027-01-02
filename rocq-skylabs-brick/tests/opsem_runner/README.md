@@ -18,6 +18,7 @@ See [below](#limits) for the limitations.
 | `opsem_runner.ml` | The command. |
 | `dump_tu.ml` | A template: it writes an extracted translation unit in the OCaml Marshal format. |
 | `gen_tags.py` | Writes `exec/tags.v`, the names of constructors for the reports. |
+| `member_pointers/` | C++ programs for pointers to members: one function for each form, with its result in a comment. No build uses them. |
 
 ## Build
 
@@ -117,22 +118,22 @@ Corpus: the conformance units of brick-lean (`Examples/cpp`, 548 units). 432 uni
 
 | Class of a row | Rows |
 |---|---:|
-| The machine gives the value of Clang | 1998 |
-| The machine and a sanitizer report undefined behavior | 234 |
-| The machine stops, not undefined behavior (`unsupported`) | 755 |
+| The machine gives the value of Clang | 2067 |
+| The machine and a sanitizer report undefined behavior | 237 |
+| The machine stops, not undefined behavior (`unsupported`) | 681 |
 | The machine reports undefined behavior, the sanitizers do not, and brick-lean also says undefined behavior, or the native run crashes | 136 |
-| The machine reports undefined behavior, Clang gives a value (false undefined behavior, or the sanitizers do not see it) | 12 |
-| The machine gives a different value | 4 |
+| The machine reports undefined behavior, Clang gives a value (false undefined behavior, or the sanitizers do not see it) | 13 |
+| The machine gives a different value | 5 |
 | A sanitizer reports undefined behavior and the machine gives a value | 0 |
 | Other (no native result to compare, the result depends on addresses, or the runner did not finish) | 28 |
 
-The table is of 2026-12-31, for the version of SkyLabsAI/BRiCk#729, with the pull requests below it in the stack (among them SkyLabsAI/BRiCk#829, SkyLabsAI/BRiCk#797, SkyLabsAI/BRiCk#769 and SkyLabsAI/BRiCk#772).
+The table is of 2027-01-02, for the version of SkyLabsAI/BRiCk#877 on top of SkyLabsAI/BRiCk#740, with SkyLabsAI/BRiCk#889.
 
-The 4 different values and the 12 reports of undefined behavior have these causes. 2 values are defects of Clang, and one value is a hole of the machine and the logic (the sibling base):
+The 5 different values and the 13 reports of undefined behavior have these causes. 3 values are defects of Clang, and one value is a hole of the machine and the logic (the sibling base):
 
 - A default member initializer in an aggregate initialization uses the `this` of the enclosing function (`wp_init_initlist_struct`; `Edefault_init_expr` is the identity). 1 wrong value.
 - A virtual call on a sibling base during construction: a known hole, the same in brick-lean. 1 wrong value, 1 report.
-- The order of destruction after an exception, and the destruction of the result object if the destructor of a temporary throws: Clang does not follow the standard (SkyLabsAI/BRiCk#780, SkyLabsAI/BRiCk#767). 2 different values.
-- Value initialization (`T()`) of a class with virtual bases or with a constructor that is not trivial is not in the AST, thus members are indeterminate. False undefined behavior: 7 reports.
+- The order of destruction after an exception, and the destruction of the result object if the destructor of a temporary throws: Clang does not follow the standard (SkyLabsAI/BRiCk#780, SkyLabsAI/BRiCk#767). 3 different values.
+- Value initialization (`T()`) of a class with virtual bases or with a constructor that is not trivial is not in the AST, thus members are indeterminate. False undefined behavior: 8 reports.
 - A conversion to an enumeration out of its range: undefined behavior that the sanitizers do not see. 2 reports.
 - `typeid(*p)` with a null `p`: C++ throws, the machine has no step. False undefined behavior: 2 reports.
