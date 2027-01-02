@@ -1819,7 +1819,9 @@ static bool hasTwin(const CXXMethodDecl &decl) {
             m->param_size() != decl.param_size() or
             m->isVariadic() != decl.isVariadic() or
             m->getMethodQualifiers() != decl.getMethodQualifiers() or
-            m->getRefQualifier() != decl.getRefQualifier())
+            m->getRefQualifier() != decl.getRefQualifier() or
+            m->isExplicitObjectMemberFunction() !=
+                decl.isExplicitObjectMemberFunction())
             continue;
         if (not constrained and not m->getTrailingRequiresClause())
             continue;
@@ -1944,7 +1946,12 @@ static fmt::Formatter &printMethod(CoqPrinter &print, const CXXMethodDecl &decl,
     if (ClangPrinter::debug && cprint.trace(Trace::Decl))
         cprint.trace("printMethod", loc::of(decl));
 
-    print.output() << fmt::BOOL(decl.isStatic()) << fmt::nbsp;
+    // A function with an explicit object parameter (C++23) has no <<this>>, and
+    // its type, like that of a static member function, is the type of an
+    // ordinary function whose first parameter is the object ([dcl.fct]/6,
+    // [expr.unary.op]/3).
+    print.output() << fmt::BOOL(!decl.isImplicitObjectMemberFunction())
+                   << fmt::nbsp;
 
     guard::ctor _(print, "Build_Method");
     cprint.printValueQualType(print, decl.getReturnType(), loc::of(decl))

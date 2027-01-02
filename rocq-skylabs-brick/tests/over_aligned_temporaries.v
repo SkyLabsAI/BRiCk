@@ -105,10 +105,21 @@ void raised_elements() { lowRows(Rows{}); }
 void raised_inner_elements() { lowCube(Cube{}); }
 }}.
 
+(** Explicit object parameters and static operators need C++23. *)
+#[check_types]
+cpp.prog operators flags "-std=c++23 --target=x86_64-linux-gnu -w" prog cpp:{{
+typedef int I64 __attribute__((aligned(64)));
+struct Explicit { void operator()(this Explicit, const I64 &); };
+struct Implicit { void operator()(const I64 &); };
+struct Static { static void operator()(int, const I64 &); };
+void explicit_object() { Explicit{}(5); }
+void implicit_object() { Implicit{}(5); }
+void static_operator() { Static{}(1, 5); }
+}}.
+
 (** The type checker does not accept the output for these functions. cpp2v prints
     the [const] of [const L] at the array for the argument, and at its elements
-    for the parameter. The checker has no explicit object parameters, and does not
-    accept [a ?: b] for this type. *)
+    for the parameter. The checker does not accept [a ?: b] for this type. *)
 cpp.prog unchecked flags "-std=c++23 --target=x86_64-linux-gnu -w" prog cpp:{{
 typedef int I64 __attribute__((aligned(64)));
 typedef int I1 __attribute__((aligned(1)));
@@ -116,13 +127,6 @@ typedef I1 L[2];
 typedef int N[2];
 void lowN(const N &);
 void low_elements() { lowN(L{1, 2}); }
-
-struct Explicit { void operator()(this Explicit, const I64 &); };
-struct Implicit { void operator()(const I64 &); };
-struct Static { static void operator()(int, const I64 &); };
-void explicit_object() { Explicit{}(5); }
-void implicit_object() { Implicit{}(5); }
-void static_operator() { Static{}(1, 5); }
 
 using rref = int &&;
 I64 make_int();
@@ -292,7 +296,7 @@ Proof. vm_compute. reflexivity. Qed.
 (** The arguments of an overloaded operator start with the object. Only an
     explicit object is a parameter too. *)
 Definition last_arg (n : name) : option Expr :=
-  if expr_in unchecked n is Some (core.Eoperator_call _ _ es) then last es else None.
+  if expr_in operators n is Some (core.Eoperator_call _ _ es) then last es else None.
 Goal map last_arg ["explicit_object()"; "implicit_object()"; "static_operator()"]%cpp_name =
   replicate 3 (Some (checked Tint (Eint 5 Tint))).
 Proof. vm_compute. reflexivity. Qed.

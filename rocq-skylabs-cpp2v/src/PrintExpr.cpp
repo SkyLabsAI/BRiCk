@@ -1859,6 +1859,40 @@ public:
         return this_capture;
     }
 
+    // In the call operator of a lambda with an explicit object parameter, there
+    // is no <<this>>. A capture is a member of the object that the parameter
+    // gives. For a class derived from the closure type, this needs a cast to
+    // the closure type. Clang computes its path, and leaves the cast implicit.
+    void printExplicitObjectCapture(const CXXMethodDecl &call,
+                                    const FieldDecl &field) {
+        // The nodes that we build are not in the AST of the program.
+        auto &ctx = const_cast<ASTContext &>(ctxt);
+        auto self = const_cast<ParmVarDecl *>(call.getParamDecl(0));
+        auto loc = call.getLocation();
+        auto type = self->getType().getNonReferenceType();
+        Expr *object =
+            DeclRefExpr::Create(ctx, NestedNameSpecifierLoc(), SourceLocation(),
+                                self, false, loc, type, VK_LValue);
+        if (auto path = ctx.LambdaCastPaths.find(&call);
+            path != ctx.LambdaCastPaths.end() && !path->second.empty()) {
+            type = ctx.getQualifiedType(path->second.back()->getType(),
+                                        type.getQualifiers());
+            object = ImplicitCastExpr::Create(
+                ctx, type, CK_UncheckedDerivedToBase, object, &path->second,
+                VK_LValue, FPOptionsOverride());
+        }
+        auto member_type = field.getType().getNonReferenceType();
+        if (!field.getType()->isReferenceType())
+            member_type =
+                ctx.getQualifiedType(member_type, type.getQualifiers());
+        cprint.printExpr(
+            print,
+            MemberExpr::CreateImplicit(ctx, object, false,
+                                       const_cast<FieldDecl *>(&field),
+                                       member_type, VK_LValue, OK_Ordinary),
+            names);
+    }
+
     void VisitDeclRefExpr(const DeclRefExpr *expr) {
         auto var_decl = expr->getDecl();
         if (!var_decl) {
@@ -1880,7 +1914,11 @@ public:
             if (!maybe_lambda)
                 return unsupported_expr(expr, "capture outside its lambda");
             auto &[lambda, cv] = maybe_lambda.value();
-            if (auto capture = getCaptureField(lambda, expr->getDecl())) {
+            auto capture = getCaptureField(lambda, expr->getDecl());
+            if (auto call = cprint.getExplicitObjectCallOperator();
+                call && capture) {
+                printExplicitObjectCapture(*call, *capture);
+            } else if (capture) {
 
                 // TODO this needs to become [Emember true Ethis (??) false _]
                 print.ctor("Ecapture_var");
@@ -2113,7 +2151,8 @@ public:
             print.ctor("Eunsupported");
             print.str("unsupported operator call (nullptr)");
             done(expr, Done::DT);
-        } else if (auto method = dyn_cast<CXXMethodDecl>(callee)) {
+        } else if (auto method = dyn_cast<CXXMethodDecl>(callee);
+                   method && !method->isExplicitObjectMemberFunction()) {
             guard::ctor _{print, "Eoperator_member_call"};
             cprint.printOverloadableOperator(print, expr->getOperator(),
                                              loc::of(expr))
@@ -2129,10 +2168,11 @@ public:
             cprint.printQualType(print, type, loc::of(method));
             print.output() << fmt::nbsp;
             // The arguments start with the object, also for a static operator.
-            // It is a parameter only for an explicit object member function.
-            printArgs(expr->arguments(), protoOf(type), method,
-                      method->isExplicitObjectMemberFunction() ? 0 : -1);
+            // It is not a parameter.
+            printArgs(expr->arguments(), protoOf(type), method, -1);
         } else if (auto function = dyn_cast<FunctionDecl>(callee)) {
+            // This includes an explicit object member function: the object is
+            // the argument of its first parameter.
             guard::ctor _{print, "Eoperator_call"};
             cprint.printOverloadableOperator(print, expr->getOperator(),
                                              loc::of(expr))
@@ -3552,6 +3592,12 @@ public:
             // body is the address of the copy
             // <https://eel.is/c++draft/expr.prim.lambda.capture#11>.
             bool by_copy = !capture->getType()->isPointerType();
+            if (auto call = cprint.getExplicitObjectCallOperator()) {
+                print.ctor(by_copy ? "Eaddrof" : "Ecast Cl2r", false);
+                printExplicitObjectCapture(*call, *capture);
+                print.end_ctor();
+                return;
+            }
             if (by_copy)
                 print.ctor("Eaddrof", false);
             print.ctor(by_copy ? "Ecapture" : "Ecapture_this", false);

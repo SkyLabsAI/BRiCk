@@ -83,12 +83,23 @@ Section with_lang.
                 end in
       concat $ join_sep " " $ (c ++ v ++ vc)%list.
 
+    (** Mark the explicit object parameter, the first of the printed parameter
+        types [args]. *)
+    Definition with_this (fq : function_qualifiers.t) (args : list PrimString.string)
+      : list PrimString.string :=
+      match fq, args with
+      | function_qualifiers.Nthis, arg :: args => ("this " ++ arg) :: args
+      | _, _ => args
+      end.
+
     Definition printAN (an : atomic_name) : PrimString.string :=
-      let print_args args := parens $ concat $ join_sep ", " $ printType <$> args in
+      let print_args' fq args :=
+        parens $ concat $ join_sep ", " $ with_this fq $ printType <$> args in
+      let print_args := print_args' function_qualifiers.N in
       match an with
       | Nid id => id
       | Nfunction quals nm args =>
-          nm ++ print_args args ++ with_space (printFQ quals)
+          nm ++ print_args' quals args ++ with_space (printFQ quals)
       | Nctor args =>
           match top with
           | None => "<ctor>"
@@ -100,7 +111,10 @@ Section with_lang.
           | Some cls => "~" ++ cls
           end
       | Nop q o args =>
-          "operator" ++ printOO o ++ print_args args ++ with_space (printFQ q)
+          "operator" ++ printOO o ++ print_args' q args ++ with_space (printFQ q)
+      | Nop_conv function_qualifiers.Nthis (Tfunction ft) =>
+          "operator " ++ printType ft.(ft_return) ++
+            print_args' function_qualifiers.Nthis ft.(ft_params)
       | Nop_conv q t => "operator " ++ printType t ++ "()" ++ with_space (printFQ q)
       | Nop_lit i args => "operator """"_" ++ i ++ print_args args
       | Nanon n => "@" ++ showN n
