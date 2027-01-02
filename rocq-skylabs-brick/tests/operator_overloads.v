@@ -25,20 +25,20 @@ Definition printer n := (match printer.print_name n with
                          end).
 String Notation core.name parser printer : cpp_name_scope.
 
-Goal "test(int, int)"%cpp_name = (Nglobal (Nfunction function_qualifiers.N "test" (Tint :: Tint :: nil))).
+Goal "test(int, int)"%cpp_name = Nfunction (Nglobal (Nid "test")) (signature.plain (Tint :: Tint :: nil)).
 Proof. reflexivity. Qed.
-Goal "test(INT, SINT)"%cpp_name = (Nglobal (Nfunction function_qualifiers.N "test" (Tint :: Tint :: nil))).
+Goal "test(INT, SINT)"%cpp_name = Nfunction (Nglobal (Nid "test")) (signature.plain (Tint :: Tint :: nil)).
 Proof. reflexivity. Qed.
-Goal "test_e(enum E)"%cpp_name = (Nglobal (Nfunction function_qualifiers.N "test_e" (Tenum "E" :: nil))).
+Goal "test_e(enum E)"%cpp_name = Nfunction (Nglobal (Nid "test_e")) (signature.plain (Tenum "E" :: nil)).
 Proof. reflexivity. Qed.
 
 (* The use of [enum] is optional *)
-Goal "test_e(E)"%cpp_name = (Nglobal (Nfunction function_qualifiers.N "test_e" (Tenum "E" :: nil))).
+Goal "test_e(E)"%cpp_name = Nfunction (Nglobal (Nid "test_e")) (signature.plain (Tenum "E" :: nil)).
 Proof. reflexivity. Qed.
 
 
 (* unknown symbol within the TU
    NOTE: this could be a parsing error, but it requires that we remove the default parser.
  *)
-Goal "test_e()"%cpp_name = (Nglobal (Nfunction function_qualifiers.N "test_e" nil)).
+Goal "test_e()"%cpp_name = Nfunction (Nglobal (Nid "test_e")) (signature.plain nil).
 Proof. reflexivity. Qed.

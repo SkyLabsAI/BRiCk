@@ -4,15 +4,13 @@ Require Import skylabs.lang.cpp.semantics.sub_module.
 
 (** * Appending and prepending code, and [sub_module]
 
-cpp2v names an unnamed record after its first named field, unless an earlier
-unnamed record in the same naming context already has that name; it then falls
-back to the record's anonymous index. All blocks of a reopened namespace form
-one naming context, for both the collision check and the index.
+In a named namespace cpp2v can name an unnamed record after its first
+named field. If an earlier record already has that name, the later record
+uses its index. All blocks of a reopened namespace form one
+naming context.
 
-Appending a namespace block therefore preserves [sub_module]: names in the
-earlier blocks do not depend on later ones. Prepending a block does not, in
-general: a type that collides with one in the new block, or any type named by
-its index, can be renamed.
+Appending a namespace block preserves the names in earlier blocks.
+Prepending a block can change which record gets a field-based name.
 
 These examples do not establish a general composition property. *)
 
@@ -41,7 +39,7 @@ Proof. vm_compute. reflexivity. Qed.
 (** ** Colliding definitions get distinct names
 
 Two distinct unnamed records with first field [a] in separate blocks are not
-merged, even when their definitions agree: the later one is [N::@1]. *)
+merged, even when their definitions agree. The later one uses its index. *)
 
 cpp.prog a_a prog cpp:{{
   namespace N { struct { int a; } *p; }
@@ -61,35 +59,32 @@ cpp.prog b_a prog cpp:{{
 Definition variable_type (tu : translation_unit) (n : name) : option type :=
   type_of_value <$> tu.(symbols) !! n.
 
+Definition fallback_pointer : type :=
+  "N::@1*"%cpp_type.
+
 Example compatible_distinct :
-  variable_type a_a "N::p2"%cpp_name = Some "N::@1*"%cpp_type.
+  variable_type a_a "N::p2"%cpp_name = Some fallback_pointer.
 Proof. vm_compute. reflexivity. Qed.
 
 Example append_compatible : bool_decide (sub_module a a_a) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Example append_conflict_distinct :
-  variable_type a_b "N::q"%cpp_name = Some "N::@1*"%cpp_type.
+  variable_type a_b "N::q"%cpp_name = Some fallback_pointer.
 Proof. vm_compute. reflexivity. Qed.
 
 Example append_conflict : bool_decide (sub_module a a_b) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Prepending the colliding block renames [a]'s record to [N::@1], and gives
-    [N::.a] the other definition. *)
+(** Prepending the colliding block gives [N::.a] to the other record. *)
 Example prepend_conflict_renamed :
-  variable_type b_a "N::p"%cpp_name = Some "N::@1*"%cpp_type.
+  variable_type b_a "N::p"%cpp_name = Some fallback_pointer.
 Proof. vm_compute. reflexivity. Qed.
 
 Example prepend_conflict : bool_decide (sub_module a b_a) = false.
 Proof. vm_compute. reflexivity. Qed.
 
-(** ** Fallback names: prepending can renumber an existing type
-
-The two unnamed records in the first block compete for the field-based name
-[N::.a]. The second therefore uses its anonymous index, [N::@1]. Adding an
-unrelated unnamed record before that block changes the index to [N::@2], even
-though it occurs in a separate block of the reopened namespace. *)
+(** ** Prepending a block changes the index of the second record. *)
 
 cpp.prog fallback prog cpp:{{
   namespace N { struct { int a; } *p; struct { long a; } *q; }
@@ -106,11 +101,11 @@ cpp.prog fallback_prepend prog cpp:{{
 }}.
 
 Example fallback_q_type :
-  variable_type fallback "N::q"%cpp_name = Some "N::@1*"%cpp_type.
+  variable_type fallback "N::q"%cpp_name = Some fallback_pointer.
 Proof. vm_compute. reflexivity. Qed.
 
 Example fallback_append_q_type :
-  variable_type fallback_append "N::q"%cpp_name = Some "N::@1*"%cpp_type.
+  variable_type fallback_append "N::q"%cpp_name = Some fallback_pointer.
 Proof. vm_compute. reflexivity. Qed.
 
 Example fallback_prepend_q_type :

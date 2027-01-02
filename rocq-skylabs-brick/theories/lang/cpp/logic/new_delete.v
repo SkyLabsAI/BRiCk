@@ -316,8 +316,8 @@ Ltac do_frame :=
       type.
    *)
   Definition requires_default_alignment (tu : translation_unit) (nm : name) : bool :=
-    match nm with
-    | Nglobal (Nop function_qualifiers.N (OONew _) args) =>
+    match unkey nm with
+    | Nfunction (Nglobal (Nop (OONew _))) (Signature args _ function_qualifiers.N SigPlain) =>
         (* This assumes that names do not use aliases, which they do not *)
         negb (bool_decide (Talign_val_t ∈ args))
     | _ => false

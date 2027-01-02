@@ -3,7 +3,7 @@ Require Import skylabs.lang.cpp.syntax.
 Require nested_definition_17_cpp.
 
 Definition copy_ctor (n : name) : obj_name :=
-  Nscoped n (Nctor ((Tref (Tconst (Tnamed n))) :: nil)).
+  Nfunction (Nscoped n Nctor) (signature.plain ((Tref (Tconst (Tnamed n))) :: nil)).
 Definition X : name := Nglobal (Nid "X").
 Definition Y : name := Nglobal (Nid "Y").
 

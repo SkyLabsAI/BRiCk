@@ -349,6 +349,9 @@ Proof.
   abstract (intros x; case Bool.bool_dec => H; [by rewrite FF2B_B2FF|]; by destruct H; apply valid_binary_B2FF).
 Qed.
 
+#[export] Instance atomic_name_countable : Countable atomic_name.
+Proof. codec.solve_countable. Qed.
+
 Module syntax_codec.
 Import codec.
 
@@ -358,6 +361,21 @@ Section containers.
   Context (enc1 : A -> tree) (dec1 : tree -> option A) (rt1 : forall x, dec1 (enc1 x) = Some x).
   Context (enc2 : B -> tree) (dec2 : tree -> option B) (rt2 : forall x, dec2 (enc2 x) = Some x).
   Context (enc3 : C -> tree) (dec3 : tree -> option C) (rt3 : forall x, dec3 (enc3 x) = Some x).
+
+  Let enc_kind : param_kind_ A -> tree :=
+    fix go (x : param_kind_ A) := ltac:(revert x; enc).
+  Let dec_kind : tree -> option (param_kind_ A) :=
+    fix go (x : tree) := ltac:(revert x; dec).
+  Let rt_kind : forall x, dec_kind (enc_kind x) = Some x :=
+    fix go (x : param_kind_ A) := ltac:(revert x; rt).
+
+  Let enc_origin : signature_origin_ A -> tree := ltac:(enc).
+  Let dec_origin : tree -> option (signature_origin_ A) := ltac:(dec).
+  Let rt_origin : forall x, dec_origin (enc_origin x) = Some x := ltac:(rt).
+
+  Definition enc_signature : signature_ A -> tree := ltac:(enc).
+  Definition dec_signature : tree -> option (signature_ A) := ltac:(dec).
+  Definition rt_signature : forall x, dec_signature (enc_signature x) = Some x := ltac:(rt).
 
   Definition enc_function_type : function_type_ A -> tree := ltac:(enc).
   Definition dec_function_type : tree -> option (function_type_ A) := ltac:(dec).
@@ -379,6 +397,7 @@ End containers.
 
 Ltac2 Set enc_container as old := fun f a =>
   match! a with
+  | signature_ ?a => let a := f a in Some constr:(enc_signature $a)
   | function_type_ ?a => let a := f a in Some constr:(enc_function_type $a)
   | operator_impl.t ?a ?b =>
       let a := f a in let b := f b in Some constr:(enc_operator_impl $a $b)
@@ -392,6 +411,7 @@ Ltac2 Set enc_container as old := fun f a =>
   end.
 Ltac2 Set dec_container as old := fun f a =>
   match! a with
+  | signature_ ?a => let a := f a in Some constr:(dec_signature $a)
   | function_type_ ?a => let a := f a in Some constr:(dec_function_type $a)
   | operator_impl.t ?a ?b =>
       let a := f a in let b := f b in Some constr:(dec_operator_impl $a $b)
@@ -405,6 +425,7 @@ Ltac2 Set dec_container as old := fun f a =>
   end.
 Ltac2 Set rt_container as old := fun f a =>
   match! a with
+  | signature_ ?a => let a := f a in Some constr:(rt_signature _ _ $a)
   | function_type_ ?a => let a := f a in Some constr:(rt_function_type _ _ $a)
   | operator_impl.t ?a ?b =>
       let a := f a in let b := f b in Some constr:(rt_operator_impl _ _ $a _ _ $b)
@@ -418,8 +439,7 @@ Ltac2 Set rt_container as old := fun f a =>
   end.
 
 (** ** The mutually recursive types *)
-Fixpoint enc_atomic_name (x : atomic_name) {struct x} : tree := ltac:(revert x; enc)
-with enc_name (x : name) {struct x} : tree := ltac:(revert x; enc)
+Fixpoint enc_name (x : name) {struct x} : tree := ltac:(revert x; enc)
 with enc_temp_arg (x : temp_arg) {struct x} : tree := ltac:(revert x; enc)
 with enc_type (x : type) {struct x} : tree := ltac:(revert x; enc)
 with enc_Expr (x : Expr) {struct x} : tree := ltac:(revert x; enc)
@@ -428,8 +448,7 @@ with enc_VarDecl (x : VarDecl) {struct x} : tree := ltac:(revert x; enc)
 with enc_BindingDecl (x : BindingDecl) {struct x} : tree := ltac:(revert x; enc)
 with enc_Cast (x : Cast) {struct x} : tree := ltac:(revert x; enc).
 
-Fixpoint dec_atomic_name (x : tree) {struct x} : option atomic_name := ltac:(revert x; dec)
-with dec_name (x : tree) {struct x} : option name := ltac:(revert x; dec)
+Fixpoint dec_name (x : tree) {struct x} : option name := ltac:(revert x; dec)
 with dec_temp_arg (x : tree) {struct x} : option temp_arg := ltac:(revert x; dec)
 with dec_type (x : tree) {struct x} : option type := ltac:(revert x; dec)
 with dec_Expr (x : tree) {struct x} : option Expr := ltac:(revert x; dec)
@@ -438,8 +457,7 @@ with dec_VarDecl (x : tree) {struct x} : option VarDecl := ltac:(revert x; dec)
 with dec_BindingDecl (x : tree) {struct x} : option BindingDecl := ltac:(revert x; dec)
 with dec_Cast (x : tree) {struct x} : option Cast := ltac:(revert x; dec).
 
-Fixpoint rt_atomic_name (x : atomic_name) {struct x} : dec_atomic_name (enc_atomic_name x) = Some x
-with rt_name (x : name) {struct x} : dec_name (enc_name x) = Some x
+Fixpoint rt_name (x : name) {struct x} : dec_name (enc_name x) = Some x
 with rt_temp_arg (x : temp_arg) {struct x} : dec_temp_arg (enc_temp_arg x) = Some x
 with rt_type (x : type) {struct x} : dec_type (enc_type x) = Some x
 with rt_Expr (x : Expr) {struct x} : dec_Expr (enc_Expr x) = Some x
@@ -456,13 +474,10 @@ Proof.
   - revert x; rt.
   - revert x; rt.
   - revert x; rt.
-  - revert x; rt.
 Qed.
 
 End syntax_codec.
 
-#[export] Instance atomic_name_countable : Countable atomic_name.
-Proof. exact (inj_countable syntax_codec.enc_atomic_name syntax_codec.dec_atomic_name syntax_codec.rt_atomic_name). Qed.
 #[export] Instance name_countable : Countable name.
 Proof. exact (inj_countable syntax_codec.enc_name syntax_codec.dec_name syntax_codec.rt_name). Qed.
 #[export] Instance temp_arg_countable : Countable temp_arg.

@@ -313,7 +313,7 @@ static fmt::Formatter &printAbi(fmt::Formatter &out,
 }
 
 void printCache(::Module &mod, Cache &cache, CoqPrinter &print,
-                ClangPrinter &cprint, bool noimport = false) {
+                ClangPrinter &cprint, bool noimport) {
 
     auto preprint = [&](const Decl *decl) {
         auto cp = cprint.withDecl(decl);
@@ -325,10 +325,13 @@ void printCache(::Module &mod, Cache &cache, CoqPrinter &print,
         };
         PRINTER<clang::NamedDecl> name_fn = [&](auto prefix, auto num,
                                                 auto *decl) {
+            // A shared signature must precede the name that refers to it.
+            auto term = print.render([&](CoqPrinter &inner) {
+                inner.definitions = &print.output();
+                cp.printName(inner, decl, loc::of(decl));
+            }).first;
             print.output() << "#[local] Definition " << prefix << num
-                           << " : name := ";
-            cp.printName(print, decl, loc::of(decl));
-            print.output() << "." << fmt::line;
+                           << " : name := " << term << "." << fmt::line;
         };
         prePrintDecl(decl, cache, type_fn, name_fn);
     };
@@ -388,6 +391,11 @@ void ToCoqConsumer::writeStatic(const char *name, Cache &cache,
                                 ::Module &mod, bool noimport) {
     CoqPrinter print(fmt, /*templates*/ false, cache);
     ClangPrinter cprint(compiler_, &ctxt, trace_, comment_, typedefs_);
+
+    // Clang numbers local lambdas on demand. Use the same mangling context
+    // for keys in the cache and link names in the declarations.
+    if (sharing_)
+        printCache(mod, cache, print, cprint, noimport);
 
     if (not noimport) {
         print.output() << "Import skylabs.lang.cpp.parser." << fmt::line
@@ -505,13 +513,6 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
         }
         fmt << "#[local] Open Scope pstring_scope." << fmt::line;
 
-        if (this->sharing_) {
-            CoqPrinter static_print(fmt, /*templates*/ false, cache);
-            ClangPrinter static_cprint(compiler_, ctxt, trace_, comment_,
-                                       typedefs_);
-            printCache(mod, cache, static_print, static_cprint, true);
-        }
-
         // BEGIN: Section static
         // fmt << "Section static." << fmt::indent << fmt::line;
 
@@ -550,34 +551,21 @@ void ToCoqConsumer::toCoqModule(clang::ASTContext *ctxt,
     auto static_only =
         [&](Formatter &fmt) {
             Cache cache;
-            CoqPrinter print(fmt, /*templates*/ false, cache);
-            ClangPrinter cprint(compiler_, ctxt, trace_, comment_, typedefs_);
 
             if (interactive_.has_value()) {
-                // Since we are in interactive mode, the parser is already
-                // loaded; however, it is important that we limit our
-                // side-effects
-                print.output() << "Section cpp_prog__" << interactive_.value()
-                               << "__." << fmt::line;
+                // A section limits the effects of interactive parsing.
+                fmt << "Section cpp_prog__" << interactive_.value() << "__."
+                    << fmt::line;
             } else {
-                print.output()
-                    << "Require Import skylabs.lang.cpp.parser.plugin.cpp2v."
+                fmt << "Require Import skylabs.lang.cpp.parser.plugin.cpp2v."
                     << fmt::line;
             }
-            // parser(print);
-            // bytestring(print) << fmt::line;
-
-            if (this->sharing_) {
-                printCache(mod, cache, print, cprint);
-            }
-
             writeStatic(interactive_.value_or("source").c_str(), cache, fmt,
                         *ctxt, mod);
 
-            // Close the section if we opened one
             if (interactive_.has_value()) {
-                print.output() << "End cpp_prog__" << interactive_.value()
-                               << "__." << fmt::line;
+                fmt << "End cpp_prog__" << interactive_.value() << "__."
+                    << fmt::line;
             }
 
             if (check_types_) {

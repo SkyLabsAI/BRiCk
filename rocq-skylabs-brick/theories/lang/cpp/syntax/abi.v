@@ -61,7 +61,7 @@ NES.Begin abi.
     | Tmember_pointer _ _ | Tunsupported _ =>
         Some false
     | Tdecltype _ | Texprtype _
-    | Tparam _ | Tresult_param _ | Tresult_global _
+    | Tparam _ | Tpack_expansion _ | Tresult_param _ | Tresult_global _
     | Tresult_unop _ _ | Tresult_binop _ _ _
     | Tresult_call _ _ | Tresult_member_call _ _ _
     | Tresult_parenlist _ _ | Tresult_member _ _

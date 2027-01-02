@@ -8,9 +8,8 @@ Require test.src_cpp.
 (** The static invokers of the closure types of a translation unit, with
     their bodies. A static member function is an [Ofunction]. *)
 Definition is_invoker (n : name) : bool :=
-  match n with
-  | Nscoped _ (Nfunction _ f _)
-  | Ninst (Nscoped _ (Nfunction _ f _)) _ => bool_decide (f = "__invoke")
+  match name_base n with
+  | Nscoped _ (Nid f) => bool_decide (f = "__invoke")
   | _ => false
   end.
 
@@ -30,7 +29,7 @@ Eval vm_compute in invokers src_cpp.source.
 Definition call_operators (tu : translation_unit) : list obj_name :=
   List.flat_map (fun '(n, o) =>
     match n , o with
-    | Ninst (Nscoped _ (Nop _ OOCall _)) _ , Omethod m =>
+    | Ninst (Nfunction (Nscoped _ (Nop OOCall)) _) _ , Omethod m =>
         if m.(m_body) is Some _ then [n] else []
     | _ , _ => []
     end) (map_to_list tu.(symbols)).

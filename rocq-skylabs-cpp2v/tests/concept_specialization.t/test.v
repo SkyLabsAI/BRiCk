@@ -34,11 +34,11 @@ Example resolved_false_value :
 Proof. vm_compute. reflexivity. Qed.
 
 Example instantiated_true_condition :
-  condition "choice<int>()"%cpp_name = Some (Ebool true).
+  condition "template <class> choice<int>() -> int"%cpp_name = Some (Ebool true).
 Proof. vm_compute. reflexivity. Qed.
 
 Example instantiated_false_condition :
-  condition "choice<char>()"%cpp_name = Some (Ebool false).
+  condition "template <class> choice<char>() -> int"%cpp_name = Some (Ebool false).
 Proof. vm_compute. reflexivity. Qed.
 
 Example instantiated_code_supported :

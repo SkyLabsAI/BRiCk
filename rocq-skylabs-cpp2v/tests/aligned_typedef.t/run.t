@@ -194,8 +194,8 @@ C++ identifies types that differ only in the alignment of a typedef, such as
 X32* and int*, so a function's name erases the alignment of its parameter
 types.
 
-  $ grep -o '"index_over" ((Tptr Tint) :: nil)' over_17_cpp.v
-  "index_over" ((Tptr Tint) :: nil)
+  $ grep -o '"index_over")) function_qualifiers.N Ar_Definite ((Tptr Tint) :: nil)' over_17_cpp.v
+  "index_over")) function_qualifiers.N Ar_Definite ((Tptr Tint) :: nil)
 
 The compilers do not always use the alignment of the typedef for a temporary, so
 cpp2v prints the natural one, and a no-op cast of the temporary to the reference
@@ -302,34 +302,34 @@ references to the natural type are supported (k_).
   [1]
   $ tr -s ' \n' ' ' < references.v | sed -E 's/ \((D(function|method|unsupported|link)) /\n\1 /g' > declarations.txt
   $ sed -n -E 's/function_qualifiers\.//g; s/^Dunsupported (.*) "references to under-aligned types are not supported as parameters or results"\)$/\1/p' declarations.txt
-  (Nglobal (Nfunction N "r_rvalue" ((Trv_ref Tint) :: nil)))
-  (Nglobal (Nfunction N "r_incomplete" ((Tref (Tnamed (Nglobal (Nid "Incomplete")))) :: nil)))
-  (Nglobal (Nfunction N "r_elements" ((Tref (Qconst (Tarray Tint 2))) :: nil)))
-  (Nglobal (Nfunction N "r_unbounded" ((Tref (Tincomplete_array (Qconst Tint))) :: nil)))
-  (Nglobal (Nfunction N "r_array" ((Tref (Qconst (Tarray Tint 2))) :: nil)))
-  (Nglobal (Nfunction N "r_second" (Tint :: (Tref (Qconst Tint)) :: nil)))
-  (Nglobal (Nfunction N "r_transformed" ((Tref (Qconst (@Tunary_xform "remove_const"%bs (Qconst Tint) Tint))) :: nil)))
-  (Nglobal (Nfunction N "r_enumeration" ((Tref (Tenum (Nglobal (Nid "Enumeration")))) :: nil)))
-  (Nglobal (Nfunction N "r_referent" ((Tref (Qconst Tint)) :: nil)))
-  (Nscoped (Nglobal (Nid "R")) (Nop_conv N (Tref Tint)))
-  (Nscoped (Nglobal (Nid "R")) (Nop N OOPlusEqual ((Tref (Qconst Tint)) :: nil)))
-  (Nscoped (Nglobal (Nid "R")) (Nop Nc OOCall ((Tref (Qconst Tint)) :: nil)))
-  (Nscoped (Nglobal (Nid "R")) (Nfunction N "method" ((Tref (Qconst Tint)) :: nil)))
-  (Nscoped (Nglobal (Nid "R")) (Nfunction N "fun" ((Tref (Qconst Tint)) :: nil)))
-  (Nglobal (Nop N OOMinus ((Tref (Tnamed (Nglobal (Nid "R")))) :: (Tref (Qconst Tint)) :: nil)))
-  (Nglobal (Nop N (OONew false) (Tulong :: (Tref (Qconst Tint)) :: nil)))
-  (Nglobal (Nop N (OODelete false) ((Tptr Tvoid) :: (Tptr (Qconst Tchar)) :: (Tref (Qconst Tint)) :: nil)))
-  (Nscoped (Nscoped (Nglobal (Nfunction N "c_lambda" ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil))) (Nanon 0)) (Nfunction N "__invoke" ((Tref Tint) :: nil)))
-  (Nglobal (Nfunction N "r_scalar" ((Tref (Qconst Tint)) :: nil)))
-  (Nglobal (Nfunction N "r_class" ((Tref (Qconst (Tnamed (Nglobal (Nid "S"))))) :: nil)))
-  (Nglobal (Nfunction N "r_reference" ((Tref (Qconst Tint)) :: nil)))
-  (Nglobal (Nfunction N "r_redeclared" ((Tref (Qconst Tint)) :: nil)))
-  (Nglobal (Nfunction N "r_result" ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil)))
-  (Ninst (Nglobal (Nfunction N "r_template" (Tint :: (Tref (Qconst Tint)) :: nil))) ((Atype Tint) :: nil))
-  (Nscoped (Nglobal (Nid "R")) (Nctor ((Tref Tint) :: nil)))
-  (Nscoped (Nglobal (Nid "Inheriting")) (Nctor ((Tref Tint) :: nil)))
-  (Nscoped (Ninst (Nglobal (Nid "Template")) ((Atype Tint) :: nil)) (Nfunction N "r_definition" ((Tref (Qconst Tint)) :: nil)))
-  (Nscoped (Nscoped (Nglobal (Nfunction N "c_lambda" ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil))) (Nanon 0)) (Nop Nc OOCall ((Tref Tint) :: nil)))
+  (Nfunction (Nglobal (Nid "r_rvalue")) N Ar_Definite ((Trv_ref Tint) :: nil))
+  (Nfunction (Nglobal (Nid "r_incomplete")) N Ar_Definite ((Tref (Tnamed (Nglobal (Nid "Incomplete")))) :: nil))
+  (Nfunction (Nglobal (Nid "r_elements")) N Ar_Definite ((Tref (Qconst (Tarray Tint 2))) :: nil))
+  (Nfunction (Nglobal (Nid "r_unbounded")) N Ar_Definite ((Tref (Qconst (Tincomplete_array Tint))) :: nil))
+  (Nfunction (Nglobal (Nid "r_array")) N Ar_Definite ((Tref (Qconst (Tarray Tint 2))) :: nil))
+  (Nfunction (Nglobal (Nid "r_second")) N Ar_Definite (Tint :: (Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nglobal (Nid "r_transformed")) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nglobal (Nid "r_enumeration")) N Ar_Definite ((Tref (Tenum (Nglobal (Nid "Enumeration")))) :: nil))
+  (Nfunction (Nglobal (Nid "r_referent")) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nconversion (Nscoped (Nglobal (Nid "R")) Nop_conv) N (Tref Tint))
+  (Nfunction (Nscoped (Nglobal (Nid "R")) (Nop OOPlusEqual)) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nscoped (Nglobal (Nid "R")) (Nop OOCall)) Nc Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nscoped (Nglobal (Nid "R")) (Nid "method")) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nscoped (Nglobal (Nid "R")) (Nid "fun")) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nglobal (Nop OOMinus)) N Ar_Definite ((Tref (Tnamed (Nglobal (Nid "R")))) :: (Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nglobal (Nop (OONew false))) N Ar_Definite (Tulong :: (Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nglobal (Nop (OODelete false))) N Ar_Definite ((Tptr Tvoid) :: (Tptr (Qconst Tchar)) :: (Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nscoped (Nscoped (Nfunction (Nglobal (Nid "c_lambda")) N Ar_Definite ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil)) (Nanon 0)) (Nid "__invoke")) N Ar_Definite ((Tref Tint) :: nil))
+  (Nfunction (Nglobal (Nid "r_scalar")) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nglobal (Nid "r_class")) N Ar_Definite ((Tref (Qconst (Tnamed (Nglobal (Nid "S"))))) :: nil))
+  (Nfunction (Nglobal (Nid "r_reference")) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nglobal (Nid "r_redeclared")) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nglobal (Nid "r_result")) N Ar_Definite ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil))
+  (Ninst (Ntemplate_fn (Nglobal (Nid "r_template")) N Ar_Definite ((Tparam "0") :: (Tref (Qconst Tint)) :: nil) (Some Tvoid) (Ktype :: nil)) ((Atype Tint) :: nil))
+  (Nfunction (Nscoped (Nglobal (Nid "R")) Nctor) N Ar_Definite ((Tref Tint) :: nil))
+  (Nfunction (Nscoped (Nglobal (Nid "Inheriting")) Nctor) N Ar_Definite ((Tref Tint) :: nil))
+  (Nfunction (Nscoped (Ninst (Nglobal (Nid "Template")) ((Atype Tint) :: nil)) (Nid "r_definition")) N Ar_Definite ((Tref (Qconst Tint)) :: nil))
+  (Nfunction (Nscoped (Nscoped (Nfunction (Nglobal (Nid "c_lambda")) N Ar_Definite ((Tref (Tnamed (Nglobal (Nid "P")))) :: nil)) (Nanon 0)) (Nop OOCall)) Nc Ar_Definite ((Tref Tint) :: nil))
   $ grep -E '^Dfunction [^"]*"[cnk]_' declarations.txt | sed -E 's/^[^"]*"([a-z_]+)".*(Eunsupported "[^"]*").*/\1: \2/; s/^Dfunction [^"]*"([a-z_]+)".*/\1: supported/'
   c_scalar: Eunsupported "CallExpr"
   c_natural: Eunsupported "CallExpr"
@@ -475,11 +475,11 @@ alignment.
   type := (Tptr (Qconst (Trealigned 1 (Tnamed (Nglobal (Nid "Record")))))).
   type := (Tptr (Trealigned 16 (Tnamed (Nglobal (Nid "Union"))))).
   type := (Tptr (Trealigned 16 (Tarray Tshort 3))).
-  $ grep -o -E '"take_[a-z]+" \(.* :: nil\)' uses.v
-  "take_alias" ((Tptr (Qconst (Tnamed (Nglobal (Nid "Record"))))) :: nil)
-  "take_ptr" ((Tptr (Qconst (Tnamed (Nglobal (Nid "Record"))))) :: nil)
-  "take_union" ((Tptr (Tnamed (Nglobal (Nid "Union")))) :: nil)
-  "take_array" ((Tptr (Tarray Tshort 3)) :: nil)
+  $ grep -o -E '"take_[a-z]+"\)\) function_qualifiers\.N Ar_Definite \(.* :: nil\)' uses.v
+  "take_alias")) function_qualifiers.N Ar_Definite ((Tptr (Qconst (Tnamed (Nglobal (Nid "Record"))))) :: nil)
+  "take_ptr")) function_qualifiers.N Ar_Definite ((Tptr (Qconst (Tnamed (Nglobal (Nid "Record"))))) :: nil)
+  "take_union")) function_qualifiers.N Ar_Definite ((Tptr (Tnamed (Nglobal (Nid "Union")))) :: nil)
+  "take_array")) function_qualifiers.N Ar_Definite ((Tptr (Tarray Tshort 3)) :: nil)
   $ grep -o -E 'Dtypedef \(Nglobal \(Nid "[a-z]+_ptr"\)\) t[0-9]+|Dvariable \(Nglobal \(Nid "g_ptr"\)\) t[0-9]+|mkMember \(field_name.Id "[ha]"\) t[0-9]+' uses.v
   Dtypedef (Nglobal (Nid "record_ptr")) t1
   Dtypedef (Nglobal (Nid "array_ptr")) t3

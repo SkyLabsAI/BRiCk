@@ -42,7 +42,7 @@ Proof. by vm_compute. Qed.
 (** The compiler-provided copy constructor of a closure capturing [this]
     initializes and reads [field_name.CaptureThis]. *)
 Definition copy_ctor_init_fields (cls : name) : option (list field_name) :=
-  match source.(symbols) !! Nscoped cls (Nctor [Tref (Tconst (Tnamed cls))]) with
+  match source.(symbols) !! Nfunction (Nscoped cls Nctor) (signature.plain [Tref (Tconst (Tnamed cls))]) with
   | Some (Oconstructor c) =>
       match c.(c_body) with
       | Some (CompilerProvided (inits, _)) =>

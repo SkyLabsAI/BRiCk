@@ -16,10 +16,11 @@ exists from clang 22; before, the check is vacuous.
   $ sh named.sh
   named loops: ok
 
-The support report does not look into pointee types, so the [__unaligned]
-qualifier is checked in the generated AST.
+The parameter has an unsupported pointee type. The load produces an int.
   $ grep -q 'Tunsupported "[^"]*__unaligned' ms_cpp.v && echo '__unaligned: Tunsupported'
   __unaligned: Tunsupported
+  $ grep -o 'Eunsupported "conversion of __unaligned type" Tint' ms_cpp.v
+  Eunsupported "conversion of __unaligned type" Tint
 
 Assumptions, in each spelling, and the other statement attributes that are
 promises to the compiler print unsupported (the second list below), while
@@ -71,5 +72,8 @@ statement attributes that are only hints stay [Sattr].
                 :: "builtin whose arguments are not evaluated: __noop"%pstring
                    :: "PseudoObjectExpr"%pstring
                       :: "PseudoObjectExpr"%pstring
-                         :: "CXXUuidofExpr"%pstring :: nil)%list
+                         :: "CXXUuidofExpr"%pstring
+                            :: "Pointer __unaligned int *"%pstring
+                               :: "conversion of __unaligned type"%pstring
+                                  :: nil)%list
        : check.M

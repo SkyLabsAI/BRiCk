@@ -786,140 +786,62 @@ End OverloadableOperator.
 
 #[global] Instance function_qualifier_compare : Compare function_qualifiers.t := function_qualifiers.compare.
 
-Module atomic_name.
-  Definition tag (n : atomic_name) : positive :=
-    match n with
-    | Nid _ => 1
-    | Nfunction _ _ _ => 2
-    | Nctor _ => 3
-    | Ndtor => 4
-    | Nop _ _ _ => 5
-    | Nop_conv _ _ => 6
-    | Nop_lit _ _ => 7
-    | Nanon _ => 8
-    | Nanonymous => 9
-    | Nfirst_decl _ => 10
-    | Nfirst_child _ => 11
-    | Nunsupported_atomic _ => 12
+Module param_kind.
+  Fixpoint compare {A : Set} (cmp : A -> A -> comparison) (x y : param_kind_ A) : comparison :=
+    match x, y with
+    | Ktype, Ktype => Eq
+    | Ktype, _ => Lt
+    | _, Ktype => Gt
+    | Kvalue a, Kvalue b => cmp a b
+    | Kvalue _, _ => Lt
+    | _, Kvalue _ => Gt
+    | Ktemplate xs, Ktemplate ys => List.compare (compare cmp) xs ys
+    | Ktemplate _, _ => Lt
+    | _, Ktemplate _ => Gt
+    | Kpack a, Kpack b => compare cmp a b
     end.
-  #[global] Arguments tag & _ : assert.
-  Section compare.
-    Context (compareT : type -> type -> comparison).
+End param_kind.
+#[global] Instance param_kind_compare {A : Set} `{!Compare A} : Compare (param_kind_ A) :=
+  param_kind.compare compare.
 
-    Record box_Nfunction : Set := Box_Nfunction {
-      box_Nfunction_0 : function_qualifiers.t;
-      box_Nfunction_1 : ident;
-      box_Nfunction_2 : list type;
-    }.
-    Definition box_Nfunction_compare (b1 b2 : box_Nfunction) : comparison :=
-      compare_lex (function_qualifiers.compare b1.(box_Nfunction_0) b2.(box_Nfunction_0)) $ fun _ =>
-      compare_lex (PrimString.compare b1.(box_Nfunction_1) b2.(box_Nfunction_1)) $ fun _ =>
-      List.compare compareT b1.(box_Nfunction_2) b2.(box_Nfunction_2).
+Module signature.
+  Definition compare {A : Set} (cmp : A -> A -> comparison) (x y : signature_ A) : comparison :=
+    compare_lex (function_qualifiers.compare x.(sig_quals) y.(sig_quals)) $ fun _ =>
+    compare_lex (function_arity.compare x.(sig_arity) y.(sig_arity)) $ fun _ =>
+    compare_lex (List.compare cmp x.(sig_params) y.(sig_params)) $ fun _ =>
+    match x.(sig_origin), y.(sig_origin) with
+    | SigPlain, SigPlain => Eq
+    | SigPlain, _ => Lt
+    | _, SigPlain => Gt
+    | SigC, SigC => Eq
+    | SigC, _ => Lt
+    | _, SigC => Gt
+    | SigConversion a, SigConversion b => cmp a b
+    | SigConversion _, _ => Lt
+    | _, SigConversion _ => Gt
+    | SigTemplate r ks, SigTemplate r' ks' =>
+        compare_lex (option.compare cmp r r') $ fun _ =>
+        List.compare (param_kind.compare cmp) ks ks'
+    end.
+End signature.
+#[global] Instance signature_compare {A : Set} `{!Compare A} : Compare (signature_ A) :=
+  signature.compare compare.
 
-    Record box_Nop : Set := Box_Nop {
-      box_Nop_0 : function_qualifiers.t;
-      box_Nop_1 : OverloadableOperator;
-      box_Nop_2 : list type
-    }.
-    Definition box_Nop_compare (b1 b2 : box_Nop) : comparison :=
-      compare_lex (function_qualifiers.compare b1.(box_Nop_0) b2.(box_Nop_0)) $ fun _ =>
-      compare_lex (OverloadableOperator.compare b1.(box_Nop_1) b2.(box_Nop_1)) $ fun _ =>
-      List.compare compareT b1.(box_Nop_2) b2.(box_Nop_2).
+Module atomic_name.
+  #[prefix="", only(tag)] derive atomic_name.
 
-    Record box_Nop_conv : Set := Box_Nop_conv {
-      box_Nop_conv_0 : function_qualifiers.t ;
-      box_Nop_conv_1 : type
-    }.
-    Definition box_Nop_conv_compare (b1 b2 : box_Nop_conv) : comparison :=
-      compare_lex (function_qualifiers.compare b1.(box_Nop_conv_0) b2.(box_Nop_conv_0)) $ fun _ =>
-      compareT b1.(box_Nop_conv_1) b2.(box_Nop_conv_1).
-
-    Record box_Nop_lit : Set := Box_Nop_lit {
-                                    box_Nop_lit_0 : ident ;
-                                    box_Nop_lit_1 : list type
-                                  }.
-    Definition box_Nop_lit_compare (b1 b2 : box_Nop_lit) : comparison :=
-      compare_lex (PrimString.compare b1.(box_Nop_lit_0) b2.(box_Nop_lit_0)) $ fun _ =>
-          List.compare compareT b1.(box_Nop_lit_1) b2.(box_Nop_lit_1).
-
-    Definition car (t : positive) : Set :=
-      match t with
-      | 1 => ident
-      | 2 => box_Nfunction
-      | 3 => list type
-      | 4 => unit
-      | 5 => box_Nop
-      | 6 => box_Nop_conv
-      | 7 => box_Nop_lit
-      | 8 => N
-      | 9 => unit
-      | 10 => ident
-      | 11 => ident
-      | _ => PrimString.string
-      end.
-    Definition data (p : atomic_name) : car (tag p) :=
-      match p with
-      | Nid id => id
-      | Nfunction qs f ts => Box_Nfunction qs f ts
-      | Nctor ts => ts
-      | Ndtor => tt
-      | Nop a b c => Box_Nop a b c
-      | Nop_conv a b => Box_Nop_conv a b
-      | Nop_lit a b => Box_Nop_lit a b
-      | Nanon n => n
-      | Nanonymous => tt
-      | Nfirst_decl n => n
-      | Nfirst_child n => n
-      | Nunsupported_atomic msg => msg
-      end.
-    Definition compare_data (t : positive) : car t -> car t -> comparison :=
-      match t with
-      | 1 => PrimString.compare
-      | 2 => box_Nfunction_compare
-      | 3 => List.compare compareT
-      | 4 => _compare
-      | 5 => box_Nop_compare
-      | 6 => box_Nop_conv_compare
-      | 7 => box_Nop_lit_compare
-      | 8 => N.compare
-      | 9 => _compare
-      | 10 => PrimString.compare
-      | 11 => PrimString.compare
-      | _ => PrimString.compare
-      end.
-
-    #[local] Notation compare_ctor := (compare_ctor tag car data compare_data).
-
-    #[local] Notation compare_tag := (compare_tag tag).
-
-    #[local] Notation COMP e := (compare_ctor (Reduce (tag (e : atomic_name))) (fun _ => Reduce (data (e : atomic_name)))) (only parsing).
-
-
-
-    Definition compare (p : atomic_name) : atomic_name -> comparison :=
-      match p with
-      | Nid i => COMP (Nid i : atomic_name)
-      | Nfunction qs f ts => COMP (Nfunction qs f ts)
-      | Nctor ts => COMP (Nctor ts)
-      | Ndtor => COMP (Ndtor : atomic_name)
-      | Nop a b c => COMP (Nop a b c)
-      | Nop_conv a b => COMP (Nop_conv a b)
-      | Nop_lit a b => COMP (Nop_lit a b)
-      | Nanon n => COMP (Nanon n : atomic_name)
-      | Nanonymous => COMP (Nanonymous : atomic_name)
-      | Nfirst_decl n => COMP (Nfirst_decl n : atomic_name)
-      | Nfirst_child n => COMP (Nfirst_child n : atomic_name)
-      | Nunsupported_atomic msg => COMP (Nunsupported_atomic msg : atomic_name)
-      end.
-  End compare.
-
+  Definition compare (x y : atomic_name) : comparison :=
+    match x, y with
+    | Nid a, Nid b
+    | Nop_lit a, Nop_lit b
+    | Nfirst_decl a, Nfirst_decl b
+    | Nfirst_child a, Nfirst_child b
+    | Nunsupported_atomic a, Nunsupported_atomic b => PrimString.compare a b
+    | Nop a, Nop b => OverloadableOperator.compare a b
+    | Nanon a, Nanon b => N.compare a b
+    | _, _ => Pos.compare (tag x) (tag y)
+    end.
 End atomic_name.
-#[global] Instance atomic_name_comparison `{!@Comparison type cmpA}
-  : Comparison (atomic_name.compare cmpA).
-Proof. Admitted.
-#[global] Instance atomic_name_leibniz_comparison `{!@Comparison type cmpA} `{LeibnizComparison cmpA}
-  : LeibnizComparison (atomic_name.compare cmpA).
-Proof. Admitted.
 
 Module Cast.
   Section compare.
@@ -1077,63 +999,32 @@ Module name.
     Context (compareT : type -> type -> comparison).
     Context (compareE : Expr -> Expr -> comparison).
 
-    Record box_Ninst : Set := Box_Ninst {
-      box_Ninst_0 : name;
-      box_Ninst_1 : list temp_arg;
-    }.
-    Definition box_Ninst_compare (b1 b2 : box_Ninst) : comparison :=
-      compare_lex (compareN b1.(box_Ninst_0) b2.(box_Ninst_0)) $ fun _ =>
-      List.compare (temp_arg.compare compareN compareT compareE) b1.(box_Ninst_1) b2.(box_Ninst_1).
-
-    Record box_Nscoped : Set := Box_Nscoped {
-      box_Nscoped_0 : name;
-      box_Nscoped_1 : atomic_name; (* compare first b/c they are cheap and very discriminating *)
-    }.
-    Definition box_Nscoped_compare (b1 b2 : box_Nscoped) : comparison :=
-      compare_lex (atomic_name.compare compareT b1.(box_Nscoped_1) b2.(box_Nscoped_1)) $ fun _ =>
-      compareN b1.(box_Nscoped_0) b2.(box_Nscoped_0).
-
     Definition tag (n : name) : positive :=
       match n with
       | Ninst _ _ => 1
       | Nglobal _ => 2
       | Ndependent _ => 3
       | Nscoped _ _ => 4
-      | _ => 5
-      end.
-    Definition car (t : positive) : Set :=
-      match t with
-      | 1 => box_Ninst
-      | 2 => atomic_name
-      | 3 => type
-      | 4 => box_Nscoped
-      | _ => PrimString.string
-      end.
-    Definition data (n : name) : car (tag n) :=
-      match n with
-      | Ninst n args => Box_Ninst n args
-      | Nglobal c => c
-      | Ndependent t => t
-      | Nscoped n c => Box_Nscoped n c
-      | Nunsupported msg => msg
-      end.
-    Definition compare_data (t : positive) : car t -> car t -> comparison :=
-      match t with
-      | 1 => box_Ninst_compare
-      | 2 => atomic_name.compare compareT
-      | 3 => compareT
-      | 4 => box_Nscoped_compare
-      | _ => PrimString.compare
+      | Nfunction _ _ => 5
+      | Nkeyed _ _ => 6
+      | Nunsupported _ => 7
       end.
 
-    #[local] Notation compare_ctor := (compare_ctor tag car data compare_data).
-    Definition compare_body (n : name) : name -> comparison :=
-      match n with
-      | Ninst t xs => compare_ctor (Reduce (tag (Ninst t xs))) (fun _ => Reduce (data (Ninst t xs)))
-      | Nglobal c => compare_ctor (Reduce (tag (Nglobal c))) (fun _ => Reduce (data (Nglobal c)))
-      | Ndependent t => compare_ctor (Reduce (tag (Ndependent t))) (fun _ => Reduce (data (Ndependent t)))
-      | Nscoped n c => compare_ctor (Reduce (tag (Nscoped n c))) (fun _ => Reduce (data (Nscoped n c)))
-      | Nunsupported msg => compare_ctor (Reduce (tag (Nunsupported msg))) (fun _ => Reduce (data (Nunsupported msg)))
+    Definition compare_body (x y : name) : comparison :=
+      match x, y with
+      | Ninst m xs, Ninst n ys =>
+          compare_lex (compareN m n) $ fun _ =>
+          List.compare (temp_arg.compare compareN compareT compareE) xs ys
+      | Nglobal a, Nglobal b => atomic_name.compare a b
+      | Ndependent t, Ndependent u => compareT t u
+      | Nscoped m a, Nscoped n b =>
+          compare_lex (atomic_name.compare a b) $ fun _ => compareN m n
+      | Nfunction m s, Nfunction n t =>
+          compare_lex (compareN m n) $ fun _ => signature.compare compareT s t
+      | Nkeyed m k, Nkeyed n l =>
+          compare_lex (PrimString.compare k l) $ fun _ => compareN m n
+      | Nunsupported a, Nunsupported b => PrimString.compare a b
+      | _, _ => Pos.compare (tag x) (tag y)
       end.
   End compare_body.
 End name.
@@ -1314,47 +1205,9 @@ Module type.
       | 23 => box_Tresult_member
       | 25 => box_Trealigned
       | 26 => box_Tattributed
+      | 27 => type
       | _ => PrimString.string
       end.
-
-    (*
-    Definition tag' (t : type) : PrimInt63.int + positive :=
-      match t with
-      | Tnum r Unsigned => tag_direct (FIRST_INT_TAG + int_rank.prim_tag r * 2)%uint63
-      | Tnum r Signed => tag_direct (FIRST_INT_TAG + int_rank.prim_tag r * 2 + 1)%uint63
-      | Tchar_ ct => tag_direct (FIRST_CHAR_TAG + char_type.prim_tag ct)%uint63
-      | Tfloat_ ft => tag_direct (FIRST_FLOAT_TAG + prim_tagFT ft)
-      | Tvoid => tag_direct 0
-      | Tnullptr => tag_direct 1
-      | Tbool => tag_direct 2
-      | Tnamed _ => inr 1
-      | Tenum _ => inr 2
-      | Tptr _ => inr 3
-      | Tref _ => inr 4
-      | Trv_ref _ => inr 5
-      | Tqualified _ _ => inr 6
-      | Tarray _ _ => inr 7
-      | Tincomplete_array _ => inr 8
-      | Tvariable_array _ _ => inr 9
-      | Tfunction _ => inr 10
-      | Tmember_pointer _ _ => inr 11
-      | Tarch _ _ => inr 12
-      | Tdecltype _ => inr 13
-      | Texprtype _ => inr 14
-      | Tparam _ => inr 15
-      | Tresult_param _ => inr 16
-      | Tresult_global _ => inr 17
-      | Tresult_unop _ _ => inr 18
-      | Tresult_binop _ _ _ => inr 19
-      | Tresult_call _ _ => inr 20
-      | Tresult_member_call _ _ _ => inr 21
-      | Tresult_parenlist _ _ => inr 22
-      | Tresult_member _ _ => inr 23
-      | Tunsupported _ => inr 24
-      | Trealigned _ _ => inr 25
-      | Tattributed _ _ => inr 26
-      end.
-      *)
 
     Definition data {T} (t : type) (k : int -> T) (kp : forall p, car p -> T) : T :=
       match t with
@@ -1380,6 +1233,7 @@ Module type.
       | Tdecltype e => kp 13 e
       | Texprtype e => kp 14 e
       | Tparam n => kp 15 n
+      | Tpack_expansion t => kp 27 t
       | Tresult_param n => kp 16 n
       | Tresult_global n => kp 17 n
       | Tresult_unop a b => kp 18 $ Box_Tresult_unop a b
@@ -1416,6 +1270,7 @@ Module type.
       | 23 => box_Tresult_member_compare
       | 25 => box_Trealigned_compare
       | 26 => box_Tattributed_compare
+      | 27 => compareT
       | _ => PrimString.compare
       end.
 
@@ -1662,7 +1517,7 @@ Module Expr.
     Definition box_Emember_compare (b1 b2 : box_Emember) : comparison :=
       compare_lex (Bool.compare b1.(box_Emember_0) b2.(box_Emember_0)) $ fun _ =>
       compare_lex (compareE b1.(box_Emember_1) b2.(box_Emember_1)) $ fun _ =>
-      compare_lex (atomic_name.compare compareT b1.(box_Emember_2) b2.(box_Emember_2)) $ fun _ =>
+      compare_lex (atomic_name.compare b1.(box_Emember_2) b2.(box_Emember_2)) $ fun _ =>
       compare_lex (Bool.compare b1.(box_Emember_3) b2.(box_Emember_3)) $ fun _ =>
       compareT b1.(box_Emember_4) b2.(box_Emember_4).
 
@@ -1800,7 +1655,7 @@ Module Expr.
       box_Einitlist_union_2 : type;
     }.
     Definition box_Einitlist_union_compare (b1 b2 : box_Einitlist_union) : comparison :=
-      compare_lex (atomic_name.compare compareT b1.(box_Einitlist_union_0) b2.(box_Einitlist_union_0)) $ fun _ =>
+      compare_lex (atomic_name.compare b1.(box_Einitlist_union_0) b2.(box_Einitlist_union_0)) $ fun _ =>
       compare_lex (option.compare compareE b1.(box_Einitlist_union_1) b2.(box_Einitlist_union_1)) $ fun _ =>
       compareT b1.(box_Einitlist_union_2) b2.(box_Einitlist_union_2).
 
@@ -2674,7 +2529,7 @@ End compare.
 Section compare_instances.
 
   #[global] Instance name_compare : Compare name := compareN.
-  #[global] Instance atomic_name_compare : Compare atomic_name := atomic_name.compare compareT.
+  #[global] Instance atomic_name_compare : Compare atomic_name := atomic_name.compare.
   #[global] Instance temp_param_compare : Compare temp_param := temp_param.compare compareT.
   #[global] Instance type_compare : Compare type := compareT.
   #[global] Instance Expr_compare : Compare Expr := compareE.
@@ -2711,6 +2566,18 @@ End compare_instances.
 #[global] Declare Instance temp_arg_leibniz_comparison :
   LeibnizComparison (temp_arg.compare (compareN) (compareT) (compareE)). (* TODO *)
 
+
+#[global] Instance atomic_name_comparison : Comparison atomic_name.compare.
+Proof.
+  constructor.
+  - intros x y. exact (compare_antisym (f:=compareN) (Nglobal x) (Nglobal y)).
+  - intros x y z c. exact (compare_trans (f:=compareN) (Nglobal x) (Nglobal y) (Nglobal z) c).
+Qed.
+#[global] Instance atomic_name_leibniz_comparison : LeibnizComparison atomic_name.compare.
+Proof.
+  intros x y H.
+  by injection (LeibnizComparison.cmp_eq compareN (Nglobal x) (Nglobal y) H).
+Qed.
 
 #[global] Instance name_eq_dec : EqDecision name :=
   LeibnizComparison.from_comparison.

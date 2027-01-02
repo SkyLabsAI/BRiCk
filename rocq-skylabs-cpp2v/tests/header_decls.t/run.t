@@ -53,7 +53,8 @@ function with a deduced return type that the other unit defines. This needs
        : list (obj_name * option ObjValue * option ObjValue)
        = ["Box<int>::ref() const"%cpp_name; "Box<int>::get() const"%cpp_name;
           "use(const Holder&)"%cpp_name; "peek(const Box<int>&)"%cpp_name;
-          "npos()"%cpp_name; "later()"%cpp_name; "twice<int>(int)"%cpp_name]
+          "npos()"%cpp_name; "later()"%cpp_name;
+          "template <class> twice<int>($0) -> auto"%cpp_name]
        : list obj_name
        = []
        : list obj_name
@@ -96,5 +97,6 @@ function with a deduced return type that the other unit defines. This needs
        : list (obj_name * option ObjValue * option ObjValue)
        = ["Box<int>::ref() const"%cpp_name; "Box<int>::get() const"%cpp_name;
           "use(const Holder&)"%cpp_name; "peek(const Box<int>&)"%cpp_name;
-          "npos()"%cpp_name; "later()"%cpp_name; "twice<int>(int)"%cpp_name]
+          "npos()"%cpp_name; "later()"%cpp_name;
+          "template <class> twice<int>($0) -> auto"%cpp_name]
        : list obj_name

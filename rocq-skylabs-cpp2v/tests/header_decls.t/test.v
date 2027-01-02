@@ -14,14 +14,19 @@ Definition mismatches (hdr src : translation_unit) : list obj_name :=
                | None => true
                end) (map_to_list hdr.(symbols)).
 
-(** The symbols that [src] has and [hdr] does not have. The header has no
-    declaration of the functions with a deduced return type. [src] has no
-    entry for [Box<int>::operator auto] either: the name of a conversion
-    function keeps the placeholder after deduction, and cpp2v prints it as
-    [Tunsupported]. *)
+(** The name of the conversion function keeps the declared placeholder. The
+    header unit has it only if Clang deduces the type there, which depends on
+    the versions of Clang and C++. *)
+Definition conversion : obj_name := "Box<int>::operator auto() const"%cpp_name.
+Example has_conversion :
+  bool_decide (src_cpp.source.(symbols) !! conversion = None \/
+               src_14_cpp.source.(symbols) !! conversion = None) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** The symbols that [src] has and [hdr] does not have, without [conversion]. *)
 Definition only_in (src hdr : translation_unit) : list obj_name :=
   (fun kv => kv.1) <$> List.filter
-    (fun kv => bool_decide (hdr.(symbols) !! kv.1 = None))
+    (fun kv => bool_decide (kv.1 <> conversion /\ hdr.(symbols) !! kv.1 = None))
     (map_to_list src.(symbols)).
 
 Definition vars : list obj_name :=

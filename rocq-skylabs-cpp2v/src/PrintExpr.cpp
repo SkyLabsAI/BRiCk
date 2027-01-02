@@ -342,7 +342,7 @@ bool is_dependent(const Expr *expr) {
  * The result is wrong for a member of an anonymous union or struct
  * ([IndirectFieldDecl], SkyLabsAI/BRiCk#836).
  */
-bool is_class_member(ValueDecl *decl) {
+bool is_class_member(const ValueDecl *decl) {
     if (auto field = dyn_cast<FieldDecl>(decl)) {
         return field->isCXXInstanceMember();
     } else if (auto meth = dyn_cast<CXXMethodDecl>(decl)) {
@@ -370,6 +370,15 @@ static QualType emittedFunctionType(const FunctionDecl &fd) {
     return fd.getFirstDecl()->getType();
 }
 
+// The symbol distinguishes template arguments such as P{3} and P{4}.
+static std::string templateObjectSymbol(ClangPrinter &cprint,
+                                        const TemplateParamObjectDecl *obj) {
+    std::string symbol;
+    llvm::raw_string_ostream os{symbol};
+    cprint.getMangleContext().mangleName(GlobalDecl(obj), os);
+    return symbol;
+}
+
 fmt::Formatter &ClangPrinter::printValueDeclExpr(CoqPrinter &print,
                                                  const ValueDecl *decl,
                                                  OpaqueNames &on) {
@@ -390,14 +399,11 @@ fmt::Formatter &ClangPrinter::printValueDeclExpr(CoqPrinter &print,
         } else {
             printUnqualifiedName(print, *decl);
         }
-    } else if (isa<TemplateParamObjectDecl>(decl)) {
-        // ponytail: the object is not emitted. Its symbol (e.g.
-        // <<_ZTAXtl1PLi3EEE>>) keeps <<f<P{3}>>> and <<f<P{4}>>> apart.
-        std::string symbol;
-        llvm::raw_string_ostream os{symbol};
-        getMangleContext().mangleName(GlobalDecl(decl), os);
+    } else if (auto obj = dyn_cast<TemplateParamObjectDecl>(decl)) {
+        // A template argument has the object's type. A reference to the
+        // object in an expression uses its value category (VisitDeclRefExpr).
         print.ctor("Eunsupported", false);
-        print.str(symbol);
+        print.str(templateObjectSymbol(*this, obj));
     } else {
         print.ctor("Eglobal", false);
         withDecl(decl).printName(print, *decl);
@@ -760,6 +766,17 @@ private:
     const ASTContext &ctxt;
     OpaqueNames &names;
 
+    // A template signature can contain dependent expressions in either
+    // output file. Qualify the mparser constructors in the static file.
+    bool templates() const { return print.templates() || cprint.signatureDepth; }
+
+    fmt::Formatter &operatorCtor(StringRef op) {
+        if (!print.templates() && cprint.signatureDepth &&
+            !op.starts_with("Ebf_"))
+            return print.ctor(("mparser.expr." + op).str());
+        return print.ctor(op);
+    }
+
     fmt::Formatter &done(const Expr *expr, Done want = Done::T) {
         if (want == Done::DT) {
             cprint.printDeclType(print, expr);
@@ -851,6 +868,19 @@ public:
         return false;
     }
 
+    void printUnsupported(const Expr *expr, StringRef msg = {}) {
+        print.ctor("Eunsupported", false);
+        if (msg.empty()) {
+            std::string description;
+            llvm::raw_string_ostream os{description};
+            os << loc::describe(loc::of(expr), ctxt);
+            print.str(description);
+        } else
+            print.str(msg);
+        print.output() << fmt::nbsp;
+        done(expr, Done::DT);
+    }
+
     void unsupported_expr(const Expr *expr,
                           std::optional<StringRef> msg = std::nullopt,
                           bool well_known = false) {
@@ -862,12 +892,7 @@ public:
                 logging::unsupported() << ": " << *msg;
             logging::unsupported() << "\n";
         }
-        print.ctor("Eunsupported", false);
-        std::string coqmsg;
-        llvm::raw_string_ostream os{coqmsg};
-        os << loc::describe(loc, cprint.getContext());
-        print.str(coqmsg) << fmt::nbsp;
-        done(expr, Done::DT);
+        printUnsupported(expr);
     }
 
     // Clang evaluates the array bounds of a variably modified type named by
@@ -956,18 +981,29 @@ public:
         return refused(decl);
     }
 
+    // A cast cannot use the type of its operand or result when cpp2v
+    // prints that type as Tunsupported.
+    static std::optional<StringRef> unsupportedConversion(const Expr *expr) {
+        if (auto cast = dyn_cast<CastExpr>(expr))
+            for (auto ty : {cast->getSubExpr()->getType(), cast->getType()}) {
+                if (ty.isNull())
+                    continue;
+                if (ty.getQualifiers().hasUnaligned())
+                    return "conversion of __unaligned type";
+                if (ty->isSpecificBuiltinType(BuiltinType::LongDouble))
+                    return "conversion of long double";
+            }
+        return std::nullopt;
+    }
+
     void Visit(const Expr *expr) {
         if (expr == nullptr) [[unlikely]] {
             guard::ctor _{print, "Eunsupported"};
             print.str("empty expression (nullptr)") << " Tauto";
         } else if (expr->containsErrors()) {
-            auto loc = loc::of(expr);
-            print.ctor("Eunsupported", false);
-            std::string coqmsg;
-            llvm::raw_string_ostream os{coqmsg};
-            os << loc::describe(loc, cprint.getContext());
-            print.str(coqmsg) << fmt::nbsp;
-            done(expr, Done::DT);
+            printUnsupported(expr);
+        } else if (auto why = unsupportedConversion(expr)) {
+            printUnsupported(expr, *why);
         } else if (refersToUndefinedWeak(*expr)) {
             unsupported_expr(expr, "reference to an undefined weak symbol");
         } else if (auto why = overAlignedAccess(expr)) {
@@ -1382,30 +1418,27 @@ public:
     //   cv-qualifiers removed ([expr.typeid]/5-7), so that two [typeid]s of
     //   the same type carry syntactically equal types.
     void VisitCXXTypeidExpr(const CXXTypeidExpr *expr) {
-        if (!expr->isTypeOperand() &&
-            typeDependsOnCompiler(expr->getExprOperand(), ctxt))
+        auto op = expr->isTypeOperand() ? nullptr : expr->getExprOperand();
+        if (op && typeDependsOnCompiler(op, ctxt))
             return unsupported_expr(
                 expr, "operand whose type is different in Clang and GCC");
-        auto print_type = [&](QualType ty) {
+        if (op && (expr->isPotentiallyEvaluated() || op->isTypeDependent())) {
+            print.ctor("Etypeid", false);
+            guard::ctor _(print, "inr", false);
+            cprint.printExpr(print, op, names);
+        } else {
+            auto ty = op ? op->getType() : expr->getTypeOperand(ctxt);
             ty = ty.getNonReferenceType().getCanonicalType();
             ty = ctxt.getUnqualifiedArrayType(ty).getCanonicalType();
-            print.ctor("inl", false);
-            cprint.printQualType(print, ty, loc::of(expr));
-            print.output() << fmt::rparen;
-        };
-
-        print.ctor("Etypeid", false);
-        if (expr->isTypeOperand()) {
-            print_type(expr->getTypeOperand(ctxt));
-        } else {
-            auto op = expr->getExprOperand();
-            if (expr->isPotentiallyEvaluated() || op->isTypeDependent()) {
-                print.ctor("inr", false);
-                cprint.printExpr(print, op, names);
-                print.output() << fmt::rparen;
-            } else {
-                print_type(op->getType());
-            }
+            auto [term, lossy] = print.render([&](CoqPrinter &inner) {
+                llvm::SaveAndRestore<bool> inName(cprint.inName, true);
+                cprint.printQualType(inner, ty, loc::of(expr));
+            });
+            if (lossy)
+                return printUnsupported(expr, "lossy typeid operand");
+            print.ctor("Etypeid", false);
+            guard::ctor _(print, "inl", false);
+            print.output() << term;
         }
         done(expr);
     }
@@ -1437,13 +1470,10 @@ public:
         }
         print.output() << fmt::nbsp;
         auto pack = expr->getPack();
-        if (auto id = pack ? pack->getIdentifier() : nullptr) {
-            print.str(id->getName());
-        } else if (pack) {
-            print.str(pack->getNameAsString());
-        } else {
-            print.str("<unknown pack>");
-        }
+        if (pack && pack->isTemplateParameter())
+            print.str(cprint.templateParamName(*pack));
+        else
+            print.str(pack ? pack->getNameAsString() : "<unknown pack>");
         done(expr);
     }
 
@@ -1453,7 +1483,7 @@ public:
     }
 
     void VisitDependentScopeDeclRefExpr(const DependentScopeDeclRefExpr *expr) {
-        if (!print.templates())
+        if (!templates())
             return unsupported_expr(expr);
 
         guard::ctor _(print, "Eunresolved_global", false);
@@ -1463,7 +1493,7 @@ public:
     }
 
     void VisitUnresolvedLookupExpr(const UnresolvedLookupExpr *expr) {
-        if (!print.templates())
+        if (!templates())
             return unsupported_expr(expr);
 
         guard::ctor _(print, "Eunresolved_global", false);
@@ -1481,8 +1511,10 @@ public:
         done(expr, Done::DT);
     }
 
-    void printBinaryOperator(const BinaryOperator *expr) {
-        switch (expr->getOpcode()) {
+    void printBinaryOperator(BinaryOperatorKind op, const Expr *expr) {
+        if (BinaryOperator::isCompoundAssignmentOp(op))
+            op = BinaryOperator::getOpForCompoundAssignment(op);
+        switch (op) {
 #define CASE(k, s)                                                             \
     case BinaryOperatorKind::BO_##k:                                           \
         print.output() << s;                                                   \
@@ -1508,12 +1540,13 @@ public:
             CASE(PtrMemI, "Bdotip")
 #undef CASE
         default:
+            auto spelling = BinaryOperator::getOpcodeStr(op);
             logging::unsupported()
-                << "Unsupported binary operator '" << expr->getOpcodeStr()
+                << "Unsupported binary operator '" << spelling
                 << "' (at " << cprint.sourceRange(expr->getSourceRange())
                 << ")\n";
-            print.output() << "(Bunsupported \"" << expr->getOpcodeStr()
-                           << "\")";
+            guard::ctor _(print, "Bunsupported", false);
+            print.str(spelling);
             break;
         }
     }
@@ -1524,14 +1557,14 @@ public:
     // unresolved like other dependent operators; otherwise its type is the
     // same as outside templates.
     void printRealignedResult(const Expr *expr, QualType type, uint64_t align) {
-        if (print.templates() && expr->isTypeDependent()) {
+        if (templates() && expr->isTypeDependent()) {
             print.none();
             return;
         }
-        if (print.templates())
+        if (templates())
             print.some();
         cprint.printRealignedQualType(print, type, align, loc::of(expr));
-        if (print.templates())
+        if (templates())
             print.end_ctor();
     }
 
@@ -1549,28 +1582,11 @@ public:
         }
         auto lhs = expr->getLHS()->IgnoreParens();
         if (expr->isCompoundAssignmentOp()) {
-            print.ctor("Eassign_op");
-            switch (expr->getOpcode()) {
-#define ACASE(k, v)                                                            \
-    case BinaryOperatorKind::BO_##k##Assign:                                   \
-        print.output() << #v << fmt::nbsp;                                     \
-        break;
-                ACASE(Add, Badd)
-                ACASE(And, Band)
-                ACASE(Div, Bdiv)
-                ACASE(Mul, Bmul)
-                ACASE(Or, Bor)
-                ACASE(Rem, Bmod)
-                ACASE(Shl, Bshl)
-                ACASE(Shr, Bshr)
-                ACASE(Sub, Bsub)
-                ACASE(Xor, Bxor)
-#undef ACASE
-            default:
-                always_assert(false && "unknown compound assignment");
-            }
+            operatorCtor("Eassign_op");
+            printBinaryOperator(expr->getOpcode(), expr);
+            print.output() << fmt::nbsp;
         } else
-            print.ctor("Eassign");
+            operatorCtor("Eassign");
         cprint.realignedAccess = lhs;
         cprint.printExpr(print, expr->getLHS(), names);
         cprint.realignedAccess = nullptr;
@@ -1603,16 +1619,16 @@ public:
         }
         switch (expr->getOpcode()) {
         case UnaryOperatorKind::UO_PostInc:
-            print.ctor("Epostinc");
+            operatorCtor("Epostinc");
             break;
         case UnaryOperatorKind::UO_PreInc:
-            print.ctor("Epreinc");
+            operatorCtor("Epreinc");
             break;
         case UnaryOperatorKind::UO_PostDec:
-            print.ctor("Epostdec");
+            operatorCtor("Epostdec");
             break;
         default:
-            print.ctor("Epredec");
+            operatorCtor("Epredec");
             break;
         }
         auto sub = expr->getSubExpr()->IgnoreParens();
@@ -1622,7 +1638,7 @@ public:
         print.output() << fmt::nbsp;
         if (expr->isPrefix())
             printRealignedResult(expr, obj->type, obj->align);
-        else if (print.templates())
+        else if (templates())
             cprint.printQualTypeOption(print, expr->getType(), loc::of(expr));
         else
             cprint.printValueQualType(print, expr->getType(), loc::of(expr));
@@ -1633,6 +1649,11 @@ public:
     void VisitBinaryOperator(const BinaryOperator *expr) {
         if (printRealignedAssign(expr))
             return;
+        printBinary(expr, expr->getOpcode(), expr->getLHS(), expr->getRHS());
+    }
+
+    void printBinary(const Expr *expr, BinaryOperatorKind op, const Expr *lhs,
+                     const Expr *rhs) {
         // A comma whose result is a bit-field glvalue, and an assignment or
         // compound assignment to one, have their own nodes (see [Ebf_comma]
         // in syntax/core.v). Clang tracks bit-field glvalues as the object
@@ -1643,77 +1664,54 @@ public:
         // A type-dependent assignment (in a template) keeps the ordinary
         // node: it is unresolved, and its operand need not be a bit-field
         // once instantiated.
-        const bool lhs_bitfield = expr->isAssignmentOp() &&
+        const bool lhs_bitfield = BinaryOperator::isAssignmentOp(op) &&
                                   !expr->isTypeDependent() &&
-                                  expr->getLHS()->refersToBitField();
-#define ACASE(k, v)                                                            \
-    case BinaryOperatorKind::BO_##k##Assign:                                   \
-        print.ctor(lhs_bitfield ? "Ebf_assign_op" : "Eassign_op")                  \
-            << #v << fmt::nbsp;                                                \
-        break;
-        [[maybe_unused]] auto dependent =
-            print.templates() && expr->getType()->isDependentType();
-        switch (expr->getOpcode()) {
+                                  lhs->refersToBitField();
+        switch (op) {
         case BinaryOperatorKind::BO_Comma:
-            print.ctor(bitfield ? "Ebf_comma" : "Ecomma");
-            printDiscarded(expr->getLHS());
+            operatorCtor(bitfield ? "Ebf_comma" : "Ecomma");
+            printDiscarded(lhs);
             print.output() << fmt::nbsp;
             // The right operand of a discarded comma is discarded too.
             if (cprint.discardedExpr == expr)
-                printDiscarded(expr->getRHS());
+                printDiscarded(rhs);
             else
-                cprint.printExpr(print, expr->getRHS(), names);
+                cprint.printExpr(print, rhs, names);
             print.end_ctor(); // no type information
             return;
         case BinaryOperatorKind::BO_LAnd:
-            print.ctor("Eseqand");
-            cprint.printExpr(print, expr->getLHS(), names);
-            print.output() << fmt::nbsp;
-            cprint.printExpr(print, expr->getRHS(), names);
-            print.end_ctor(); // no type information
-            return;
         case BinaryOperatorKind::BO_LOr:
-            print.ctor("Eseqor");
-            cprint.printExpr(print, expr->getLHS(), names);
+            operatorCtor(op == BO_LAnd ? "Eseqand" : "Eseqor");
+            cprint.printExpr(print, lhs, names);
             print.output() << fmt::nbsp;
-            cprint.printExpr(print, expr->getRHS(), names);
+            cprint.printExpr(print, rhs, names);
             print.end_ctor(); // no type information
             return;
         case BinaryOperatorKind::BO_Assign:
-            print.ctor(lhs_bitfield ? "Ebf_assign" : "Eassign");
+            operatorCtor(lhs_bitfield ? "Ebf_assign" : "Eassign");
             break;
-            ACASE(Add, Badd)
-            ACASE(And, Band)
-            ACASE(Div, Bdiv)
-            ACASE(Mul, Bmul)
-            ACASE(Or, Bor)
-            ACASE(Rem, Bmod)
-            ACASE(Shl, Bshl)
-            ACASE(Shr, Bshr)
-            ACASE(Sub, Bsub)
-            ACASE(Xor, Bxor)
         default:
-            print.ctor("Ebinop");
-            printBinaryOperator(expr);
+            if (BinaryOperator::isCompoundAssignmentOp(op))
+                operatorCtor(lhs_bitfield ? "Ebf_assign_op" : "Eassign_op");
+            else
+                operatorCtor("Ebinop");
+            printBinaryOperator(op, expr);
             print.output() << fmt::nbsp;
-            break;
         }
-#undef ACASE
-        cprint.printExpr(print, expr->getLHS(), names);
+        cprint.printExpr(print, lhs, names);
         print.output() << fmt::nbsp;
         // An assignment stores its right operand in its left one.
-        if (expr->getOpcode() == BinaryOperatorKind::BO_Assign)
-            cprint.printExprAt(print, expr->getRHS(), expr->getLHS()->getType(),
-                               names);
+        if (op == BinaryOperatorKind::BO_Assign)
+            cprint.printExprAt(print, rhs, lhs->getType(), names);
         else
-            cprint.printExpr(print, expr->getRHS(), names);
+            cprint.printExpr(print, rhs, names);
         // In templates, the bit-field nodes are not wrapped by the
         // [mparser], so they carry their type like outside templates.
-        done(expr, print.templates() && !lhs_bitfield ? Done::O : Done::T);
+        done(expr, templates() && !lhs_bitfield ? Done::O : Done::T);
     }
 
-    void printUnaryOperator(const UnaryOperator *expr) {
-        switch (expr->getOpcode()) {
+    void printUnaryOperator(UnaryOperatorKind op, const Expr *expr) {
+        switch (op) {
 #define CASE(k, s)                                                             \
     case UnaryOperatorKind::UO_##k:                                            \
         print.output() << s;                                                   \
@@ -1722,19 +1720,14 @@ public:
             CASE(Minus, "Uminus")
             CASE(Not, "Ubnot")
             CASE(LNot, "Unot")
-            CASE(PostDec, "<PostDec>")
-            CASE(PostInc, "<PostInc>")
-            CASE(PreDec, "<PreDec>")
-            CASE(PreInc, "<PreInc>")
 #undef CASE
         default:
             logging::unsupported()
                 << "Unsupported unary operator '"
-                << UnaryOperator::getOpcodeStr(expr->getOpcode()) << "' (at "
+                << UnaryOperator::getOpcodeStr(op) << "' (at "
                 << cprint.sourceRange(expr->getSourceRange()) << ")\n";
-            print.output() << "(Uunsupported \""
-                           << UnaryOperator::getOpcodeStr(expr->getOpcode())
-                           << "\")";
+            guard::ctor _(print, "Uunsupported", false);
+            print.str(UnaryOperator::getOpcodeStr(op));
             break;
         }
     }
@@ -1742,6 +1735,10 @@ public:
     void VisitUnaryOperator(const UnaryOperator *expr) {
         if (printRealignedIncDec(expr))
             return;
+        printUnary(expr, expr->getOpcode(), expr->getSubExpr());
+    }
+
+    void printUnary(const Expr *expr, UnaryOperatorKind op, const Expr *sub) {
         // A pre-increment or pre-decrement whose result is a bit-field
         // glvalue, and a post-increment or post-decrement of a bit-field
         // glvalue, have their own nodes (see [Ebf_preinc] in syntax/core.v).
@@ -1749,16 +1746,15 @@ public:
         // As for assignments: a type-dependent operator keeps its ordinary
         // node.
         const bool operand_bitfield = !expr->isTypeDependent() &&
-                                      expr->getSubExpr()->refersToBitField();
-        switch (expr->getOpcode()) {
+                                      sub->refersToBitField();
+        switch (op) {
         case UnaryOperatorKind::UO_Extension: {
             guard::ctor _{print, "Eextension"};
-            cprint.printExpr(print, expr->getSubExpr(), names);
+            cprint.printExpr(print, sub, names);
             return;
         }
         case UnaryOperatorKind::UO_AddrOf: {
-            auto e = expr->getSubExpr();
-            if (realignedGLValue(e)) {
+            if (realignedGLValue(sub)) {
                 // The address of an under-aligned object points to its
                 // [Trealigned] type. A pointer cast converting it checks the
                 // target type's alignment; otherwise a checked no-op cast to
@@ -1775,15 +1771,15 @@ public:
                 {
                     guard::ctor _{print, "Eaddrof"};
                     auto saved = cprint.realignedAccess;
-                    cprint.realignedAccess = e->IgnoreParens();
-                    cprint.printExpr(print, e, names);
+                    cprint.realignedAccess = sub->IgnoreParens();
+                    cprint.printExpr(print, sub, names);
                     cprint.realignedAccess = saved;
                 }
                 if (!converted)
                     print.end_ctor();
                 return;
             }
-            if (auto dre = dyn_cast<DeclRefExpr>(e)) {
+            if (auto dre = dyn_cast<DeclRefExpr>(sub)) {
                 auto decl = dre->getDecl();
                 if (is_class_member(decl)) {
                     if (isUndefinedWeak(decl))
@@ -1807,36 +1803,36 @@ public:
                 }
             }
             guard::ctor _{print, "Eaddrof"};
-            cprint.printExpr(print, e, names);
+            cprint.printExpr(print, sub, names);
             return;
         }
         case UnaryOperatorKind::UO_Deref:
-            print.ctor("Ederef");
+            operatorCtor("Ederef");
             break;
         case UnaryOperatorKind::UO_PostInc:
             bitfield = operand_bitfield;
-            print.ctor(bitfield ? "Ebf_postinc" : "Epostinc");
+            operatorCtor(bitfield ? "Ebf_postinc" : "Epostinc");
             break;
         case UnaryOperatorKind::UO_PreInc:
             bitfield = operand_bitfield;
-            print.ctor(bitfield ? "Ebf_preinc" : "Epreinc");
+            operatorCtor(bitfield ? "Ebf_preinc" : "Epreinc");
             break;
         case UnaryOperatorKind::UO_PostDec:
             bitfield = operand_bitfield;
-            print.ctor(bitfield ? "Ebf_postdec" : "Epostdec");
+            operatorCtor(bitfield ? "Ebf_postdec" : "Epostdec");
             break;
         case UnaryOperatorKind::UO_PreDec:
             bitfield = operand_bitfield;
-            print.ctor(bitfield ? "Ebf_predec" : "Epredec");
+            operatorCtor(bitfield ? "Ebf_predec" : "Epredec");
             break;
         default:
-            print.ctor("Eunop");
-            printUnaryOperator(expr);
+            operatorCtor("Eunop");
+            printUnaryOperator(op, expr);
             print.output() << fmt::nbsp;
         }
-        cprint.printExpr(print, expr->getSubExpr(), names);
+        cprint.printExpr(print, sub, names);
         // See [VisitBinaryOperator] for the type in templates.
-        done(expr, print.templates() && !bitfield ? Done::O : Done::T);
+        done(expr, templates() && !bitfield ? Done::O : Done::T);
     }
 
     static const FieldDecl *getCaptureField(const CXXRecordDecl *lambda,
@@ -1935,37 +1931,18 @@ public:
                 print.output() << fmt::nbsp;
                 done(expr);
             }
+        } else if (auto obj = dyn_cast<TemplateParamObjectDecl>(var_decl)) {
+            printUnsupported(expr, templateObjectSymbol(cprint, obj));
         } else if (auto param = dyn_cast<NonTypeTemplateParmDecl>(var_decl)) {
-            if (print.templates()) {
-                // TODO: Add some tests
-                guard::ctor _(print, "Eparam", false);
-                cprint.printUnqualifiedName(print, *param);
-            } else {
-                cprint.printTemplateValueParamRef(
-                    print, param->getDepth(), param->getIndex(), expr,
-                    loc::of(expr));
-#if 0
-				llvm::errs() << "\n";
-				expr->dump();
-				var_decl->dump();
-				llvm::errs() << "\n";
-
-				llvm::errs().flush();
-
-				always_assert(false);
-				unsupported_expr(expr, std::nullopt,
-								 /*well_known*/ true);
-#endif
-            }
+            guard::ctor _(print, "Eparam", false);
+            print.str(cprint.templateParamName(*param));
         } else if (auto vd = dyn_cast<VarDecl>(var_decl);
                    vd && vd->getTLSKind() != VarDecl::TLS_None) {
             // BRiCk has no thread-local storage: printing the variable as an
             // ordinary global would model one object shared by all threads.
             cprint.error_prefix(logging::unsupported(), loc::of(expr))
                 << "warning: unsupported thread_local variable\n";
-            print.ctor("Eunsupported", false);
-            print.str("thread_local variable") << fmt::nbsp;
-            done(expr, Done::DT);
+            printUnsupported(expr, "thread_local variable");
         } else if (auto bd = dyn_cast<BindingDecl>(var_decl);
                    bd && !hasNamedObject(*bd)) {
             // The declaration has static or thread storage duration.
@@ -1978,9 +1955,7 @@ public:
                 "structured binding with static or thread storage duration";
             cprint.error_prefix(logging::unsupported(), loc::of(expr))
                 << "warning: unsupported " << why << "\n";
-            print.ctor("Eunsupported", false);
-            print.str(why) << fmt::nbsp;
-            done(expr, Done::DT);
+            printUnsupported(expr, why);
         } else {
             // expr->dump();
             // var_decl->dump();
@@ -2067,9 +2042,6 @@ public:
             cprint.printExpr(print, pd->getBase(), names);
             print.end_ctor();
         } else if (is_dependent(expr)) {
-            /*
-            Either the function or an argument is dependent.
-            */
             guard::ctor ctor(print, "Eunresolved_call");
             cprint.printExpr(print, callee, names);
             print.output() << fmt::nbsp;
@@ -2081,9 +2053,7 @@ public:
                        fd->getNameAsString();
             cprint.error_prefix(logging::unsupported(), loc::of(expr))
                 << "warning: unsupported " << msg << "\n";
-            print.ctor("Eunsupported", false);
-            print.str(msg) << fmt::nbsp;
-            done(expr, Done::DT);
+            printUnsupported(expr, msg);
         } else {
             print.ctor("Ecall");
             {
@@ -2105,10 +2075,16 @@ public:
         // than regular function calls. Because our semantics overapproximates
         // the possible behaviors, it is sound for us to directly desugar them.
         auto callee = expr->getCalleeDecl();
-        // some operator calls are actually method calls.
-        // because we (and C++) distinguish between member calls
-        // and function calls, we need to desugar this to a method
-        // if the called function is a method.
+        if (!callee && cprint.inName && expr->isInstantiationDependent()) {
+            // Lookup can turn a dependent operator into an unresolved call.
+            auto op = expr->getOperator();
+            // The second argument of postfix ++ and -- is a dummy int.
+            if (expr->getNumArgs() == 2 && op != OO_PlusPlus && op != OO_MinusMinus)
+                return printBinary(expr, BinaryOperator::getOverloadedOpcode(op),
+                                   expr->getArg(0), expr->getArg(1));
+            auto unary = UnaryOperator::getOverloadedOpcode(op, expr->getNumArgs() == 2);
+            return printUnary(expr, unary, expr->getArg(0));
+        }
         if (callee == nullptr) {
             print.ctor("Eunsupported");
             print.str("unsupported operator call (nullptr)");
@@ -2296,7 +2272,7 @@ public:
         if (isa<CStyleCastExpr>(expr)) {
             print.ctor("Ecstyle_cast");
         } else if (auto nc = dyn_cast<CXXNamedCastExpr>(expr)) {
-            print.ctor(llvm::Twine("E") + nc->getCastName());
+            print.ctor((llvm::Twine("E") + nc->getCastName()).str());
         } else if (isa<CXXFunctionalCastExpr>(expr)) {
             print.ctor("Efunctional_cast");
         } else if (isa<BuiltinBitCastExpr>(expr)) {
@@ -2553,9 +2529,7 @@ public:
         os << reason << ": ";
         value.print(os);
 
-        print.ctor("Eunsupported", false);
-        print.str(msg) << fmt::nbsp;
-        done(lit, Done::DT);
+        printUnsupported(lit, msg);
     }
 
     void VisitFloatingLiteral(const FloatingLiteral *lit) {
@@ -2827,7 +2801,7 @@ public:
                 return;
             }
             auto array = subscriptArray(expr);
-            print.ctor("Esubscript");
+            operatorCtor("Esubscript");
             cprint.realignedAccess = array;
             if (expr->getBase()->IgnoreParens() == expr->getLHS()->IgnoreParens()) {
                 cprint.printExpr(print, array, names);
@@ -2848,11 +2822,11 @@ public:
             return;
         }
 
-        print.ctor("Esubscript");
+        operatorCtor("Esubscript");
         cprint.printExpr(print, under_cast(expr->getLHS()), names);
         print.output() << fmt::nbsp;
         cprint.printExpr(print, under_cast(expr->getRHS()), names);
-        done(expr, print.templates() ? Done::O : Done::T);
+        done(expr, templates() ? Done::O : Done::T);
     }
 
     // Whether [zero_init_val] (logic/expr.v) has a value for the scalar type
@@ -4162,6 +4136,12 @@ public:
     }
 
     void VisitCXXNoexceptExpr(const CXXNoexceptExpr *expr) {
+        if (expr->isValueDependent()) {
+            print.ctor("Eunsupported");
+            print.str("dependent noexcept");
+            done(expr);
+            return;
+        }
         if (typeDependsOnCompiler(expr->getOperand(), ctxt))
             return unsupported_expr(
                 expr, "operand whose type is different in Clang and GCC");
@@ -4189,7 +4169,7 @@ public:
     }
 
     void VisitConceptSpecializationExpr(const ConceptSpecializationExpr *expr) {
-        if (expr->getDependence() && print.templates()) {
+        if (expr->getDependence() && templates()) {
             print.ctor("Eunsupported");
             print.str("potentially dependent concept specialization");
             done(expr);
@@ -4313,8 +4293,60 @@ fmt::Formatter &ClangPrinter::printExpr(CoqPrinter &print,
     return print.output();
 }
 
+// Only these expressions preserve the distinctions used in a signature.
+static bool isFaithful(const Expr *expr, const FunctionDecl *owner = nullptr) {
+    expr = expr->IgnoreParenImpCasts();
+    if (auto ref = dyn_cast<DeclRefExpr>(expr)) {
+        // A direct reference in decltype(x) or decltype((x)) has an index
+        // in this signature. A nested prototype has its own indices.
+        if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl()))
+            return owner && llvm::is_contained(owner->parameters(), p);
+        return !ref->refersToEnclosingVariableOrCapture();
+    }
+    // A variable template has one declaration and explicit arguments.
+    if (auto ref = dyn_cast<UnresolvedLookupExpr>(expr))
+        return !ref->getQualifier() && ref->getNumTemplateArgs() &&
+               ref->getNumDecls() == 1 && isa<VarTemplateDecl>(*ref->decls_begin());
+    if (auto ref = dyn_cast<DependentScopeDeclRefExpr>(expr)) {
+        auto nn = ref->getQualifier();
+#if CLANG_VERSION_MAJOR >= 22
+        return !nn.isFullyQualified();
+#else
+        for (; nn; nn = nn->getPrefix())
+            if (nn->getKind() == NestedNameSpecifier::Global)
+                return false;
+        return true;
+#endif
+    }
+    if (auto trait = dyn_cast<UnaryExprOrTypeTraitExpr>(expr))
+        return trait->isArgumentType() &&
+               (trait->getKind() == UETT_SizeOf || trait->getKind() == UETT_AlignOf);
+    if (auto call = dyn_cast<CXXOperatorCallExpr>(expr)) {
+        auto op = call->getOperator();
+        if (call->getCalleeDecl() ||
+            !(call->isInfixBinaryOp() || op == OO_PlusPlus || op == OO_MinusMinus ||
+              op == OO_Plus || op == OO_Minus || op == OO_Star || op == OO_Amp ||
+              op == OO_Tilde || op == OO_Exclaim))
+            return false;
+        return llvm::all_of(call->arguments(),
+                            [](const Expr *e) { return isFaithful(e); });
+    }
+    if (isa<UnaryOperator, BinaryOperator, ConditionalOperator, ConstantExpr,
+            ExprWithCleanups, SubstNonTypeTemplateParmExpr>(expr))
+        return llvm::all_of(expr->children(), [](const Stmt *child) {
+            return isFaithful(cast<Expr>(child));
+        });
+    return isa<IntegerLiteral, FloatingLiteral, StringLiteral, CharacterLiteral,
+               CXXBoolLiteralExpr, CXXNullPtrLiteralExpr>(expr);
+}
+
 fmt::Formatter &ClangPrinter::printExpr(CoqPrinter &print,
                                         const clang::Expr *expr) {
+    if (inName && expr && expr->isInstantiationDependent() &&
+        !isFaithful(expr, getFunction())) {
+        print.lossy = true;
+        return print.output() << "(Eunsupported \"expression\" Tauto)";
+    }
     OpaqueNames names;
     return printExpr(print, expr, names);
 }

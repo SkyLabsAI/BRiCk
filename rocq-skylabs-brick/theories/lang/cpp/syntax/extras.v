@@ -17,8 +17,5 @@ Proof. by intros [] []. Qed.
 #[global] Instance function_qualifiers_leibniz_cmp : LeibnizComparison function_qualifiers.compare.
 Proof. exact: by_prim_tag_leibniz. Qed.
 
-#[global] Instance function_quailfiers_eq_dec : EqDecision function_qualifiers.t :=
-  LeibnizComparison.from_comparison.
-
 #[global] Instance atomic_name_eq_dec : EqDecision atomic_name :=
   LeibnizComparison.from_comparison.

@@ -5,11 +5,70 @@ Compiling the C++ code, use "make Q=" for debugging.
 
 Compiling the generated Coq files.
   $ dune build
-       = [("function_rref()::@0::__invoke(int(&&)(int))"%cpp_name,
+       = [("variadic()::@0::__invoke(int, ...)"%cpp_name,
+           Some (Impl (Sunsupported "static invoker of a lambda: variadic")));
+          ("unused()::@0::__invoke(int)"%cpp_name, None);
+          ("unnamed()::@0::__invoke(int*)"%cpp_name,
            Some
              (Impl
-                (Sunsupported
-                   "static invoker of a lambda: parameter type is not supported")));
+                (Sseq
+                   [Sreturn
+                      (Some
+                         (Eandclean
+                            (Eoperator_call OOCall
+                               (operator_impl.MFunc
+                                  "unnamed()::@0::operator()(int*) const"%cpp_name
+                                  Direct "int(int*)"%cpp_type)
+                               [Ecast (Cnoop "const unnamed()::@0&")
+                                  (Ematerialize_temp
+                                     (Elambda "unnamed()::@0" []) Lvalue);
+                                Ecast Cl2r (Evar "#0" "int*")])))])));
+          ("two()::@0::__invoke(int, const S&)"%cpp_name,
+           Some
+             (Impl
+                (Sseq
+                   [Sreturn
+                      (Some
+                         (Eandclean
+                            (Eoperator_call OOCall
+                               (operator_impl.MFunc
+                                  "two()::@0::operator()(int, const S&) const"%cpp_name
+                                  Direct "int(int, const S&)"%cpp_type)
+                               [Ecast (Cnoop "const two()::@0&")
+                                  (Ematerialize_temp 
+                                     (Elambda "two()::@0" []) Lvalue);
+                                Ecast Cl2r (Evar "a" "int");
+                                Evar "b" "const S&"])))])));
+          ("state()::@0::__invoke(int)"%cpp_name,
+           Some
+             (Impl
+                (Sseq
+                   [Sreturn
+                      (Some
+                         (Eandclean
+                            (Eoperator_call OOCall
+                               (operator_impl.MFunc
+                                  "state()::@0::operator()(int) const"%cpp_name
+                                  Direct "int(int)"%cpp_type)
+                               [Ecast (Cnoop "const state()::@0&")
+                                  (Ematerialize_temp 
+                                     (Elambda "state()::@0" []) Lvalue);
+                                Ecast Cl2r (Evar "n" "int")])))])));
+          ("scalar()::@0::__invoke(int)"%cpp_name,
+           Some
+             (Impl
+                (Sseq
+                   [Sreturn
+                      (Some
+                         (Eandclean
+                            (Eoperator_call OOCall
+                               (operator_impl.MFunc
+                                  "scalar()::@0::operator()(int) const"%cpp_name
+                                  Direct "int(int)"%cpp_type)
+                               [Ecast (Cnoop "const scalar()::@0&")
+                                  (Ematerialize_temp
+                                     (Elambda "scalar()::@0" []) Lvalue);
+                                Ecast Cl2r (Evar "n" "int")])))])));
           ("rref()::@0::__invoke(int&&)"%cpp_name,
            Some
              (Impl
@@ -55,75 +114,6 @@ Compiling the generated Coq files.
                                (Ematerialize_temp (Elambda "ref()::@0" [])
                                   Lvalue);
                              Evar "n" "int&"]))])));
-          ("unnamed()::@0::__invoke(int*)"%cpp_name,
-           Some
-             (Impl
-                (Sseq
-                   [Sreturn
-                      (Some
-                         (Eandclean
-                            (Eoperator_call OOCall
-                               (operator_impl.MFunc
-                                  "unnamed()::@0::operator()(int*) const"%cpp_name
-                                  Direct "int(int*)"%cpp_type)
-                               [Ecast (Cnoop "const unnamed()::@0&")
-                                  (Ematerialize_temp
-                                     (Elambda "unnamed()::@0" []) Lvalue);
-                                Ecast Cl2r (Evar "#0" "int*")])))])));
-          ("class_param()::@0::__invoke(S)"%cpp_name,
-           Some
-             (Impl
-                (Sunsupported
-                   "static invoker of a lambda: parameter type is not supported")));
-          ("two()::@0::__invoke(int, const S&)"%cpp_name,
-           Some
-             (Impl
-                (Sseq
-                   [Sreturn
-                      (Some
-                         (Eandclean
-                            (Eoperator_call OOCall
-                               (operator_impl.MFunc
-                                  "two()::@0::operator()(int, const S&) const"%cpp_name
-                                  Direct "int(int, const S&)"%cpp_type)
-                               [Ecast (Cnoop "const two()::@0&")
-                                  (Ematerialize_temp 
-                                     (Elambda "two()::@0" []) Lvalue);
-                                Ecast Cl2r (Evar "a" "int");
-                                Evar "b" "const S&"])))])));
-          ("variadic()::@0::__invoke(int)"%cpp_name,
-           Some (Impl (Sunsupported "static invoker of a lambda: variadic")));
-          ("unused()::@0::__invoke(int)"%cpp_name, None);
-          ("state()::@0::__invoke(int)"%cpp_name,
-           Some
-             (Impl
-                (Sseq
-                   [Sreturn
-                      (Some
-                         (Eandclean
-                            (Eoperator_call OOCall
-                               (operator_impl.MFunc
-                                  "state()::@0::operator()(int) const"%cpp_name
-                                  Direct "int(int)"%cpp_type)
-                               [Ecast (Cnoop "const state()::@0&")
-                                  (Ematerialize_temp 
-                                     (Elambda "state()::@0" []) Lvalue);
-                                Ecast Cl2r (Evar "n" "int")])))])));
-          ("scalar()::@0::__invoke(int)"%cpp_name,
-           Some
-             (Impl
-                (Sseq
-                   [Sreturn
-                      (Some
-                         (Eandclean
-                            (Eoperator_call OOCall
-                               (operator_impl.MFunc
-                                  "scalar()::@0::operator()(int) const"%cpp_name
-                                  Direct "int(int)"%cpp_type)
-                               [Ecast (Cnoop "const scalar()::@0&")
-                                  (Ematerialize_temp
-                                     (Elambda "scalar()::@0" []) Lvalue);
-                                Ecast Cl2r (Evar "n" "int")])))])));
           ("is_noexcept()::@0::__invoke(int)"%cpp_name,
            Some
              (Impl
@@ -153,12 +143,28 @@ Compiling the generated Coq files.
                                [Ematerialize_temp
                                   (Elambda "is_mutable()::@0" []) Lvalue;
                                 Ecast Cl2r (Evar "n" "int")])))])));
+          ("function_rref()::@0::__invoke(int(&&)(int))"%cpp_name,
+           Some
+             (Impl
+                (Sunsupported
+                   "static invoker of a lambda: parameter type is not supported")));
           ("class_result()::@0::__invoke(int)"%cpp_name,
            Some
              (Impl
                 (Sunsupported
                    "static invoker of a lambda: return type is not supported")));
-          ("generic()::@0::__invoke<long>(long)"%cpp_name,
+          ("class_param()::@0::__invoke(S)"%cpp_name,
+           Some
+             (Impl
+                (Sunsupported
+                   "static invoker of a lambda: parameter type is not supported")));
+          ((Nfunction "generic()::@0::__invoke"
+              {|
+                sig_params := ["$0"%cpp_type];
+                sig_arity := Ar_Definite;
+                sig_quals := function_qualifiers.N;
+                sig_origin := SigTemplate (Some "int"%cpp_type) [Ktype]
+              |} .<< Atype "long" >>)%cpp_name,
            Some
              (Impl
                 (Sseq
@@ -167,13 +173,28 @@ Compiling the generated Coq files.
                          (Eandclean
                             (Eoperator_call OOCall
                                (operator_impl.MFunc
-                                  "generic()::@0::operator()<long>(long) const"%cpp_name
+                                  (Nfunction
+                                     ("generic()::@0" .:: Nop OOCall)%cpp_field
+                                     {|
+                                       sig_params := ["$0"%cpp_type];
+                                       sig_arity := Ar_Definite;
+                                       sig_quals := function_qualifiers.Nc;
+                                       sig_origin :=
+                                         SigTemplate 
+                                           (Some "int"%cpp_type) [Ktype]
+                                     |} .<< Atype "long" >>)%cpp_name
                                   Direct "int(long)"%cpp_type)
                                [Ecast (Cnoop "const generic()::@0&")
                                   (Ematerialize_temp
                                      (Elambda "generic()::@0" []) Lvalue);
                                 Ecast Cl2r (Evar "n" "long")])))])));
-          ("generic()::@0::__invoke<int>(int)"%cpp_name,
+          ((Nfunction "generic()::@0::__invoke"
+              {|
+                sig_params := ["$0"%cpp_type];
+                sig_arity := Ar_Definite;
+                sig_quals := function_qualifiers.N;
+                sig_origin := SigTemplate (Some "int"%cpp_type) [Ktype]
+              |} .<< Atype "int" >>)%cpp_name,
            Some
              (Impl
                 (Sseq
@@ -182,13 +203,34 @@ Compiling the generated Coq files.
                          (Eandclean
                             (Eoperator_call OOCall
                                (operator_impl.MFunc
-                                  "generic()::@0::operator()<int>(int) const"%cpp_name
+                                  (Nfunction
+                                     ("generic()::@0" .:: Nop OOCall)%cpp_field
+                                     {|
+                                       sig_params := ["$0"%cpp_type];
+                                       sig_arity := Ar_Definite;
+                                       sig_quals := function_qualifiers.Nc;
+                                       sig_origin :=
+                                         SigTemplate 
+                                           (Some "int"%cpp_type) [Ktype]
+                                     |} .<< Atype "int" >>)%cpp_name
                                   Direct "int(int)"%cpp_type)
                                [Ecast (Cnoop "const generic()::@0&")
                                   (Ematerialize_temp
                                      (Elambda "generic()::@0" []) Lvalue);
                                 Ecast Cl2r (Evar "n" "int")])))])))]
        : list (obj_name * option FunctionBody)
-       = ["generic()::@0::operator()<long>(long) const"%cpp_name;
-          "generic()::@0::operator()<int>(int) const"%cpp_name]
+       = [(Nfunction ("generic()::@0" .:: Nop OOCall)%cpp_field
+             {|
+               sig_params := ["$0"%cpp_type];
+               sig_arity := Ar_Definite;
+               sig_quals := function_qualifiers.Nc;
+               sig_origin := SigTemplate (Some "int"%cpp_type) [Ktype]
+             |} .<< Atype "long" >>)%cpp_name;
+          (Nfunction ("generic()::@0" .:: Nop OOCall)%cpp_field
+             {|
+               sig_params := ["$0"%cpp_type];
+               sig_arity := Ar_Definite;
+               sig_quals := function_qualifiers.Nc;
+               sig_origin := SigTemplate (Some "int"%cpp_type) [Ktype]
+             |} .<< Atype "int" >>)%cpp_name]
        : list obj_name

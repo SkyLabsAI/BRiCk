@@ -5,6 +5,8 @@
  *)
 
 Require Import skylabs.lang.cpp.syntax.prelude.
+Require Import Stdlib.Strings.PrimString.
+Require skylabs.prelude.pstring.
 Require Export skylabs.lang.cpp.syntax.preliminary.
 Require Export skylabs.lang.cpp.syntax.overloadable.
 Require Import skylabs.lang.cpp.syntax.notations.
@@ -136,6 +138,8 @@ Module function_qualifiers.
       | a , _ => a
       end.
 
+  #[global] Instance t_eq_dec : EqDecision t.
+  Proof. solve_decision. Defined.
   #[global] Instance t_inhabited : Inhabited t.
   Proof. solve_inhabited. Qed.
 
@@ -213,21 +217,58 @@ Module attr.
 End attr.
 
 (** ** Structured names *)
-(** Atomic names are effectively path components. *)
+(** The kinds of the parameters of a function template. *)
+Inductive param_kind_ {type : Set} : Set :=
+| Ktype
+| Kvalue (_ : type)
+| Ktemplate (_ : list param_kind_)
+| Kpack (_ : param_kind_).
+#[global] Arguments param_kind_ : clear implicits.
+
+(** A conversion function records its target type. A function template
+    records its parameter kinds and, except for constructors, its return type. *)
+Variant signature_origin_ {type : Set} : Set :=
+| SigPlain
+| SigC (* A function with C linkage as the scope of its local entities. *)
+| SigConversion (t : type)
+| SigTemplate (ret : option type) (ks : list (param_kind_ type)). (* [None] for constructors *)
+#[global] Arguments signature_origin_ : clear implicits.
+
+(** Parameter types omit their outer cv-qualifiers. An instance uses the
+    signature of its function template, with parameters numbered from zero. *)
+Record signature_ {type : Set} : Set := Signature {
+  sig_params : list type;
+  sig_arity : function_arity;
+  sig_quals : function_qualifiers.t;
+  sig_origin : signature_origin_ type;
+}.
+#[global] Arguments signature_ : clear implicits.
+#[global] Arguments Signature {_} _ _ _ _.
+
+#[global] Instance param_kind__inhabited {A : Set} : Inhabited (param_kind_ A).
+Proof. exact (populate Ktype). Qed.
+#[global] Instance param_kind__eq_dec {A : Set} {_ : EqDecision A} : EqDecision (param_kind_ A).
+Proof.
+  unfold EqDecision, RelDecision. fix rec 1. intros. unfold Decision.
+  decide equality; solve_decision.
+Defined.
+#[global] Instance signature_origin__inhabited {A : Set} : Inhabited (signature_origin_ A).
+Proof. exact (populate SigPlain). Qed.
+#[global] Instance signature_origin__eq_dec {A : Set} {_ : EqDecision A} : EqDecision (signature_origin_ A).
+Proof. solve_decision. Defined.
+#[global] Instance signature__inhabited {A : Set} : Inhabited (signature_ A).
+Proof. solve_inhabited. Qed.
+#[global] Instance signature__eq_dec {A : Set} {_ : EqDecision A} : EqDecision (signature_ A).
+Proof. solve_decision. Defined.
+
+(** An atomic name is one component of a path. *)
 Inductive atomic_name : Set :=
-(** Named things *)
-| Nid (_ : ident)	(** namespace, struct, union, typedef, variable, member,
-                      and <<extern "C">> symbols... *)
-(**
-TODO (Discuss): Do we need to distinguish templated functions by their
-return types?
-*)
-| Nfunction (_ : function_qualifiers.t) (_ : ident) (_ : list type)
-| Nctor (_ : list type)
+| Nid (_ : ident)
+| Nctor
 | Ndtor
-| Nop (_ : function_qualifiers.t) (_ : OverloadableOperator) (_ : list type)
-| Nop_conv (_ : function_qualifiers.t) (_ : type)
-| Nop_lit (_ : ident) (_ : list type)
+| Nop (_ : OverloadableOperator)
+| Nop_conv
+| Nop_lit (_ : ident)
 
 (** Unnamed things *)
 | Nanon (_ : N)
@@ -245,13 +286,17 @@ return types?
 | Nfirst_child (_ : ident)
 
 (** Errors *)
-| Nunsupported_atomic (_ : PrimString.string)
+| Nunsupported_atomic (_ : PrimString.string).
 
-with name : Set :=
+Inductive name : Set :=
 | Ninst (c : name) (_ : list temp_arg)
 | Nglobal (c : atomic_name)	(* <<::c>> *)
 | Ndependent (t : type) (* <<typename t>> *)
 | Nscoped (n : name) (c : atomic_name)	(* <<n::c>> *)
+| Nfunction (n : name) (s : signature_ type)
+(** When [n] loses information, [key] distinguishes the entity. It is the
+    mangled name or, for a template pattern, the declaration printed by Clang. *)
+| Nkeyed (n : name) (key : PrimString.string)
 | Nunsupported (_ : PrimString.string)
 
 (** Template arguments
@@ -289,6 +334,7 @@ substitutions small.
 
 with type : Set :=
 | Tparam (_ : ident)
+| Tpack_expansion (_ : type)
 | Tresult_param (_ : ident)
 | Tresult_global (on : name)
 | Tresult_unop (_ : RUnOp) (_ : type)
@@ -790,71 +836,72 @@ Inductive temp_param : Set :=
 
 #[global] Bind Scope cpp_name_scope with name.
 
-Module atomic_name.
-  Definition existsb (f : type -> bool) (c : atomic_name) : bool :=
-    match c with
-    | Nid _ => false
-    | Nfunction _ _ ts => List.existsb f ts
-    | Nctor ts => List.existsb f ts
-    | Ndtor => false
-    | Nop _ _ ts => List.existsb f ts
-    | Nop_conv _ t => f t
-    | Nop_lit _ ts => List.existsb f ts
-    | Nanon _
-    | Nanonymous
-    | Nfirst_decl _
-    | Nfirst_child _
-    | Nunsupported_atomic _ => false
-    end.
+Notation param_kind := (param_kind_ type).
+Notation signature := (signature_ type).
 
+(** Function template parameters use decimal indices in signatures. *)
+Definition is_param_number (id : ident) : bool :=
+  pstring.in_range_incl "0" "9" (PrimString.get id 0%uint63).
+
+Module param_kind.
   Import UPoly.
 
-  Definition fmap (f : type -> type) (c : atomic_name) : atomic_name :=
-    match c with
-    | Nid id => Nid id
-    | Nfunction qs n ts => Nfunction qs n (f <$> ts)
-    | Nctor ts => Nctor (f <$> ts)
-    | Ndtor => Ndtor
-    | Nop q oo ts => Nop q oo (f <$> ts)
-    | Nop_conv n t => Nop_conv n $ f t
-    | Nop_lit n ts => Nop_lit n $ f <$> ts
-    | Nanon n => Nanon n
-    | Nanonymous => Nanonymous
-    | Nfirst_decl n => Nfirst_decl n
-    | Nfirst_child n => Nfirst_child n
-    | Nunsupported_atomic msg => Nunsupported_atomic msg
+  Fixpoint existsb {A : Set} (f : A -> bool) (k : param_kind_ A) : bool :=
+    match k with
+    | Ktype => false
+    | Kvalue t => f t
+    | Ktemplate ks => List.existsb (existsb f) ks
+    | Kpack k => existsb f k
     end.
-  #[global] Arguments fmap _ & _ : assert.
 
-  Section traverse.
-    #[local] Set Universe Polymorphism.
-    #[local] Unset Auto Template Polymorphism.
-    #[local] Unset Universe Minimization ToSet.
-    Universe u.
-    Context {F : Set -> Type@{u}} `{!FMap F, !MRet F, AP : !Ap F}.
-    Context (f : type -> F type).
+  #[universes(polymorphic)]
+  Fixpoint traverse@{u | } {F : Set -> Type@{u}} `{!FMap F, !MRet F, AP : !Ap F}
+      {A B : Set} (f : A -> F B) (k : param_kind_ A) : F (param_kind_ B) :=
+    match k with
+    | Ktype => mret Ktype
+    | Kvalue t => Kvalue <$> f t
+    | Ktemplate ks => Ktemplate <$> UPoly.traverse (T:=eta list) (traverse f) ks
+    | Kpack k => Kpack <$> traverse f k
+    end.
+  #[global] Hint Opaque traverse : typeclass_instances.
+End param_kind.
 
-    #[local] Notation list_traverse := (UPoly.traverse (T:=eta list)).
-    Definition traverse (c : atomic_name) : F atomic_name :=
-      match c with
-      | Nid id => mret $ Nid id
-      | Nfunction qs n ts => Nfunction qs n <$> list_traverse f ts
-      | Nctor ts => Nctor <$> list_traverse f ts
-      | Ndtor => mret Ndtor
-      | Nop q oo ts => Nop q oo <$> list_traverse f ts
-      | Nop_conv n t => Nop_conv n <$> f t
-      | Nop_lit n ts => Nop_lit n <$> list_traverse f ts
-      | Nanon n => mret $ Nanon n
-      | Nanonymous => mret Nanonymous
-      | Nfirst_decl n => mret $ Nfirst_decl n
-      | Nfirst_child n => mret $ Nfirst_child n
+Module signature.
+  Import UPoly.
 
-      | Nunsupported_atomic msg => mret $ Nunsupported_atomic msg
-      end.
-    #[global] Hint Opaque traverse : typeclass_instances.
-  End traverse.
+  (** Parsing abbreviations let Rocq print the full name as a string. *)
+  Abbreviation qual q ts := (Signature ts Ar_Definite q SigPlain) (only parsing).
+  Abbreviation plain ts := (qual function_qualifiers.N ts) (only parsing).
+  Abbreviation c := (@Signature type [] Ar_Definite function_qualifiers.N SigC) (only parsing).
+  Abbreviation conv q t := (Signature [] Ar_Definite q (SigConversion t)) (only parsing).
 
-End atomic_name.
+  Definition is_template {A : Set} (s : signature_ A) : bool :=
+    if s.(sig_origin) is SigTemplate _ _ then true else false.
+
+  Definition existsb {A : Set} (f : A -> bool) (s : signature_ A) : bool :=
+    List.existsb f s.(sig_params) ||
+    match s.(sig_origin) with
+    | SigPlain | SigC => false
+    | SigConversion t => f t
+    | SigTemplate ret ks => option.existsb f ret || List.existsb (param_kind.existsb f) ks
+    end.
+
+  (** Only parameter types lose their outer cv-qualifiers. *)
+  #[universes(polymorphic)]
+  Definition traverse@{u | } {F : Set -> Type@{u}} `{!FMap F, !MRet F, AP : !Ap F}
+      {A B : Set} (normalize : B -> B) (f : A -> F B) (s : signature_ A) : F (signature_ B) :=
+    (fun ts => Signature ts s.(sig_arity) s.(sig_quals))
+      <$> traverse (T:=eta list) (fun t => normalize <$> f t) s.(sig_params)
+      <*> match s.(sig_origin) with
+          | SigPlain => mret SigPlain
+          | SigC => mret SigC
+          | SigConversion t => SigConversion <$> f t
+          | SigTemplate ret ks =>
+              SigTemplate <$> traverse (T:=eta option) f ret
+                          <*> traverse (T:=eta list) (param_kind.traverse f) ks
+          end.
+  #[global] Hint Opaque traverse : typeclass_instances.
+End signature.
 
 Module temp_param.
   Import UPoly.
@@ -1048,6 +1095,13 @@ Proof. rewrite /field_name.t. refine _. Defined.
 #[global] Hint Opaque field_name.t : typeclass_instances.
 *)
 
+(** Keep the scope and the last path component. *)
+Fixpoint name_base (n : name) : name :=
+  match n with
+  | Ninst n _ | Nfunction n _ | Nkeyed n _ => name_base n
+  | _ => n
+  end.
+
 Notation field := name (only parsing).
 Notation Field := Nscoped (only parsing).
 Definition f_type (t : field) : globname :=
@@ -1160,9 +1214,14 @@ Notation Tbyte := (Tnum int_rank.Ichar Unsigned) (only parsing).
 Fixpoint is_dependentN (n : name) : bool :=
   match n with
   | Ninst n xs => is_dependentN n || existsb is_dependentTA xs
-  | Nglobal c => atomic_name.existsb is_dependentT c
+  | Nglobal _ => false
   | Ndependent t => is_dependentT t
-  | Nscoped n c => is_dependentN n || atomic_name.existsb is_dependentT c
+  | Nscoped n _ | Nkeyed n _ => is_dependentN n
+  | Nfunction n s =>
+      (* A template signature binds its numbered parameters. Any enclosing
+         template parameters also occur in the scope. *)
+      is_dependentN n ||
+      (if signature.is_template s then false else signature.existsb is_dependentT s)
   | Nunsupported _ => false
   end
 
@@ -1172,13 +1231,14 @@ with is_dependentTA (t : temp_arg) : bool :=
   | Avalue e => is_dependentE e
   | Apack tas => List.existsb is_dependentTA tas
   | Atemplate nm => is_dependentN nm
-  | Atemplate_param _ => false
+  | Atemplate_param _ => true
   | Aunsupported _ => false
   end
 
 with is_dependentT (t : type) : bool :=
   match t with
   | Tparam _
+  | Tpack_expansion _
   | Tresult_param _
   | Tresult_global _
   | Tresult_unop _ _
@@ -1251,7 +1311,7 @@ with is_dependentE (e : Expr) : bool :=
   | Ecall e es => is_dependentE e || existsb is_dependentE es
   | Eexplicit_cast _ t e => is_dependentE e || is_dependentT t
   | Ecast c e => Cast.existsb is_dependentT c || is_dependentE e
-  | Emember _ e f _ t => is_dependentE e || atomic_name.existsb is_dependentT f || is_dependentT t
+  | Emember _ e _ _ t => is_dependentE e || is_dependentT t
   | Ebitfield _ e _ t => is_dependentE e || is_dependentT t
   | Ebf_glvalue e => is_dependentE e
   | Ebf_andclean e => is_dependentE e
@@ -1350,22 +1410,24 @@ with is_dependentS (s : Stmt) : bool :=
   | Sunsupported _ => false
   end.
 
-(** ** Names that identify no entity
+(** ** Unsupported names
 
-    cpp2v prints a name it cannot express with an unsupported atom, such as
-    [Nunsupported_atomic "record"] for an unnamed struct at global scope,
-    or [Aunsupported] for a floating-point template argument. Distinct
-    entities can then share one name, so [has_unsupportedN n] says that [n]
-    may not identify a single entity. *)
-Definition atomic_name_has_unsupported (f : type -> bool) (c : atomic_name) : bool :=
-  if c is Nunsupported_atomic _ then true else atomic_name.existsb f c.
+    An unsupported part can make distinct entities share a name.
+    [Nkeyed] identifies the entity even when its name has unsupported parts. *)
+Definition atomic_name_has_unsupported (c : atomic_name) : bool :=
+  match c with
+  | Nunsupported_atomic _ => true
+  | _ => false
+  end.
 
 Fixpoint has_unsupportedN (n : name) : bool :=
   match n with
   | Ninst n xs => has_unsupportedN n || existsb has_unsupportedTA xs
-  | Nglobal c => atomic_name_has_unsupported has_unsupportedT c
+  | Nglobal c => atomic_name_has_unsupported c
   | Ndependent t => has_unsupportedT t
-  | Nscoped n c => has_unsupportedN n || atomic_name_has_unsupported has_unsupportedT c
+  | Nscoped n c => has_unsupportedN n || atomic_name_has_unsupported c
+  | Nfunction n s => has_unsupportedN n || signature.existsb has_unsupportedT s
+  | Nkeyed _ _ => false
   | Nunsupported _ => true
   end
 
@@ -1382,6 +1444,7 @@ with has_unsupportedTA (t : temp_arg) : bool :=
 with has_unsupportedT (t : type) : bool :=
   match t with
   | Tparam _
+  | Tpack_expansion _
   | Tresult_param _ => false
   | Tresult_global n => has_unsupportedN n
   | Tresult_unop _ t => has_unsupportedT t
@@ -1454,7 +1517,7 @@ with has_unsupportedE (e : Expr) : bool :=
   | Ecall e es => has_unsupportedE e || existsb has_unsupportedE es
   | Eexplicit_cast _ t e => has_unsupportedE e || has_unsupportedT t
   | Ecast c e => (if c is Cunsupported _ _ then true else Cast.existsb has_unsupportedT c) || has_unsupportedE e
-  | Emember _ e f _ t => has_unsupportedE e || atomic_name_has_unsupported has_unsupportedT f || has_unsupportedT t
+  | Emember _ e f _ t => has_unsupportedE e || atomic_name_has_unsupported f || has_unsupportedT t
   | Ebitfield _ e _ t => has_unsupportedE e || has_unsupportedT t
   | Ebf_glvalue e => has_unsupportedE e
   | Ebf_andclean e => has_unsupportedE e

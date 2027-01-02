@@ -6,7 +6,7 @@ Require Import skylabs.lang.cpp.syntax.typing.
 Require test.test_cpp.
 
 Definition return_expr (nm : ident) : option Expr :=
-  match test_cpp.source.(symbols) !! Nglobal (Nfunction function_qualifiers.N nm []) with
+  match test_cpp.source.(symbols) !! Nfunction (Nglobal (Nid nm)) (signature.plain []) with
   | Some (Ofunction f) =>
       match f.(f_body) with
       | Some (Impl (Sseq [Sreturn (Some e)])) => Some e

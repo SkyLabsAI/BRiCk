@@ -10,9 +10,9 @@
 #include "Logging.hpp"
 #include "Template.hpp"
 #include <clang/AST/ASTContext.h>
+#include <clang/AST/Attr.h>
 #include <clang/AST/DeclCXX.h>
 #include <clang/AST/ExprCXX.h>
-#include <clang/AST/Mangle.h>
 #include <clang/AST/NestedNameSpecifier.h>
 #include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/Basic/Version.inc>
@@ -38,7 +38,7 @@ const TemplateDecl *recoverTemplate(const Decl &decl) {
     return nullptr;
 }
 
-const char *templateArgumentKindName(TemplateArgument::ArgKind kind) {
+static const char *templateArgumentKindName(TemplateArgument::ArgKind kind) {
 #define CASE(k)                                                                \
     case TemplateArgument::ArgKind::k:                                         \
         return #k;
@@ -48,6 +48,9 @@ const char *templateArgumentKindName(TemplateArgument::ArgKind kind) {
         CASE(Declaration)
         CASE(NullPtr)
         CASE(Integral)
+#if CLANG_VERSION_MAJOR >= 18
+        CASE(StructuralValue)
+#endif
         CASE(Template)
         CASE(TemplateExpansion)
         CASE(Expression)
@@ -210,16 +213,9 @@ We classify declaration contexts into
 - _scope_ contexts (these show up under `Nscoped`)
 - _ignorable_ contexts (these are suppressed in `Nscoped`)
 
-We assign anonymous indices to any declaration `D` inherting from `Decl`
-but not `NamedDecl`, as well as to a few ostensibly named declarations
-which lack a name (e.g., unnamed, unscoped enumerations).
-
-To assign an anonymous index to a declaration, we count relative to its
-first non-ignorable ancestor. Such an ancestor always exists because the
-declarations we name arise in the context of a translation unit, which
-isn't ignorable. (It would be a mistake to, for example, suppress
-ignorable contexts in `Nscoped` but then to number an anonymous
-declaration relative to its ignored-by-`Nscoped` parent.)
+Anonymous indices count unnamed declarations in the nearest non-ignorable
+context. At namespace scope this count depends on the included headers.
+There a lambda needs a variable that owns it.
 
 We permit more anonymous declarations than the Itanium ABI because we
 are not free to ignore names with internal linkage (which matter for
@@ -378,45 +374,13 @@ getNamingFragments(const DeclContext &ctx) {
     return fragments;
 }
 
-static unsigned getAnonymousIndex(const DeclContext &ctx, const Decl &decl,
-                                  ClangPrinter &cprint) {
-    // Count anonymous declarations across all fragments, rather than
-    // restarting the indices in each fragment.
-    unsigned i{0};
-    bool found = false;
-    for (auto fragment : getNamingFragments(ctx))
-        if (getAnonymousIndex(*fragment, decl, i, cprint)) {
-            found = true;
-            break;
-        }
-    if (!found) {
-        fatal(cprint, loc::of(decl))
-            << "could not find anonymous declaration in context\n";
-        logging::die();
-    }
-    if (false && cprint.trace(Trace::Name)) {
-        std::string what;
-        llvm::raw_string_ostream os{what};
-        os << "getAnonymousIndex (= " << i << " )";
-        cprint.trace(what, loc::of(decl));
-    }
-    return i;
-}
-
-/*
-Names cpp2v invents for unnamed tag declarations that have neither an
-identifier nor a typedef name for linkage. [FirstDecl] is printed as
-<<Nby_first_decl>>, and [FirstChild] as <<Nrecord_by_field>> or
-<<Nenum_by_enumerator>>; BRiCk maps the latter two to the same
-<<Nfirst_child>> atomic name, so they share a kind here.
-*/
+// Unnamed tags without a typedef name use a declaration or a child.
 struct InventedTagName {
-    enum class Kind { FirstDecl, FirstChild } kind;
-    const char *ctor;
+    StringRef ctor;
     StringRef name;
 
     bool sameName(const InventedTagName &other) const {
-        return kind == other.kind && name == other.name;
+        return ctor == other.ctor && name == other.name;
     }
 };
 
@@ -435,8 +399,7 @@ static std::optional<InventedTagName> getInventedTagName(const TagDecl &decl) {
     if (auto vd = dyn_cast_or_null<ValueDecl>(decl.getNextDeclInContext())) {
         auto type = vd->getType().getTypePtr();
         if (type->getAsTagDecl() == &decl && vd->getIdentifier())
-            return InventedTagName{InventedTagName::Kind::FirstDecl,
-                                   "Nby_first_decl",
+            return InventedTagName{"Nfirst_decl",
                                    vd->getIdentifier()->getName()};
     }
 
@@ -445,33 +408,19 @@ static std::optional<InventedTagName> getInventedTagName(const TagDecl &decl) {
             return std::nullopt;
         for (auto i : rd->fields())
             if (i->getIdentifier())
-                return InventedTagName{InventedTagName::Kind::FirstChild,
-                                       "Nrecord_by_field",
+                return InventedTagName{"Nfirst_child",
                                        i->getIdentifier()->getName()};
     } else if (auto ed = dyn_cast<EnumDecl>(&decl)) {
         for (auto i : ed->enumerators())
             if (i->getIdentifier())
-                return InventedTagName{InventedTagName::Kind::FirstChild,
-                                       "Nenum_by_enumerator",
+                return InventedTagName{"Nfirst_child",
                                        i->getIdentifier()->getName()};
     }
     return std::nullopt;
 }
 
-/*
-Decide whether an unnamed tag declaration shares its invented name with an
-earlier unnamed tag declaration in the same naming context [ctx]. Clang puts
-every local declaration of a function body in the function's declaration
-context, so, for example, two unnamed structs in sibling blocks that each
-declare a variable [x] would otherwise both be named [Nby_first_decl "x"].
-The first declaration keeps its invented name, so translation units without
-such clashes print as before. All blocks of a reopened namespace form one
-naming context, as for [getAnonymousIndex].
-
-This overload scans one fragment of [ctx]. Like [getAnonymousIndex], it returns
-[true] once it reaches [decl], having set [clash] if an earlier tag declaration
-has the same invented name.
-*/
+// Stop at decl and set clash if an earlier tag has the same invented
+// name. Sibling blocks share the function's declaration context.
 static bool collidesWithEarlierTag(const DeclContext &ctx, const TagDecl &decl,
                                    const InventedTagName &name, bool &clash,
                                    ClangPrinter &cprint) {
@@ -493,7 +442,6 @@ static bool collidesWithEarlierTag(const DeclContext &ctx, const TagDecl &decl,
 static bool collidesWithEarlierTag(const DeclContext &ctx, const TagDecl &decl,
                                    const InventedTagName &name,
                                    ClangPrinter &cprint) {
-    // Like [getAnonymousIndex], scan every fragment of a reopened namespace.
     bool clash = false;
     for (auto fragment : getNamingFragments(ctx))
         if (collidesWithEarlierTag(*fragment, decl, name, clash, cprint))
@@ -513,25 +461,65 @@ static fmt::Formatter &printUnsupportedTemplateParam(CoqPrinter &print,
     return print.str(msg);
 }
 
-static std::string getTemplateParamName(const NamedDecl &decl) {
-    if (auto id = decl.getIdentifier())
-        return id->getName().str();
+} // namespace structured
 
-    auto position_name = [](auto &param, StringRef prefix) {
-        return (prefix + Twine(param.getDepth()) + "_" +
-                Twine(param.getIndex()))
-            .str();
-    };
+// Use the canonical parameter list even when a definition renames
+// the parameters of an enclosing class.
+std::string ClangPrinter::templateParamName(unsigned depth, unsigned index,
+                                            const NamedDecl *param) const {
+    if (signatureDepth == depth)
+        return std::to_string(index);
 
-    if (auto param = dyn_cast<TemplateTypeParmDecl>(&decl))
-        return position_name(*param, "__type_");
-    if (auto param = dyn_cast<NonTypeTemplateParmDecl>(&decl))
-        return position_name(*param, "__value_");
-    if (auto param = dyn_cast<TemplateTemplateParmDecl>(&decl))
-        return position_name(*param, "__template_");
-
-    return "__template_param";
+    for (auto d = decl_; d && d->getDeclContext();
+         d = Decl::castFromDeclContext(d->getDeclContext())) {
+        auto canon = d->getCanonicalDecl();
+        const TemplateParameterList *ps = nullptr;
+        auto td = recoverTemplate(*canon);
+        if (td)
+            ps = td->getTemplateParameters();
+        else if (auto cd =
+                     dyn_cast<ClassTemplatePartialSpecializationDecl>(canon))
+            ps = cd->getTemplateParameters();
+        else if (auto vd = dyn_cast<VarTemplatePartialSpecializationDecl>(canon))
+            ps = vd->getTemplateParameters();
+        if (ps && ps->size() > index && ps->getDepth() == depth) {
+            // A member template keeps the names of its pattern, including
+            // the depth used to name unnamed parameters.
+            if (auto rt = dyn_cast_or_null<RedeclarableTemplateDecl>(td))
+                if (auto orig = rt->getInstantiatedFromMemberTemplate()) {
+                    ps = orig->getCanonicalDecl()->getTemplateParameters();
+                    depth = ps->getDepth();
+                }
+            param = ps->getParam(index);
+            break;
+        }
+    }
+    if (param && param->getIdentifier())
+        return param->getNameAsString();
+    // Inner lists of template template parameters are relative to the
+    // function template, independent of the depth of its enclosing class.
+    if (signatureDepth && depth > *signatureDepth)
+        depth -= *signatureDepth;
+    auto prefix = "__type_";
+    if (isa_and_nonnull<NonTypeTemplateParmDecl>(param))
+        prefix = "__value_";
+    else if (isa_and_nonnull<TemplateTemplateParmDecl>(param))
+        prefix = "__template_";
+    return (Twine(prefix) + Twine(depth) + "_" + Twine(index)).str();
 }
+
+std::string ClangPrinter::templateParamName(const NamedDecl &decl) const {
+    auto name = [&](const auto &p) {
+        return templateParamName(p.getDepth(), p.getIndex(), &p);
+    };
+    if (auto p = dyn_cast<TemplateTypeParmDecl>(&decl))
+        return name(*p);
+    if (auto p = dyn_cast<NonTypeTemplateParmDecl>(&decl))
+        return name(*p);
+    return name(cast<TemplateTemplateParmDecl>(decl));
+}
+
+namespace structured {
 
 static fmt::Formatter &printTemplateParam(CoqPrinter &print,
                                           const NamedDecl *pdecl,
@@ -553,7 +541,7 @@ static fmt::Formatter &printTemplateParam(CoqPrinter &print,
                                              "Punsupported",
                                              "template parameter pack");
 
-    auto name = getTemplateParamName(decl);
+    auto name = cprint.templateParamName(decl);
 
     switch (decl.getKind()) {
     case Decl::Kind::TemplateTypeParm: {
@@ -572,9 +560,10 @@ static fmt::Formatter &printTemplateParam(CoqPrinter &print,
         auto &param = cast<TemplateTemplateParmDecl>(decl);
         guard::ctor _(print, "Ptemplate", false);
         print.str(name) << fmt::nbsp;
+        auto nested = cprint.withDecl(&param);
         return print.list(param.getTemplateParameters()->asArray(),
-                          [&](const clang::NamedDecl *p) {
-                              printTemplateParam(print, p, cprint, loc::of(p));
+                          [&](const NamedDecl *p) {
+                              printTemplateParam(print, p, nested, loc::of(p));
                           });
     }
     default:
@@ -661,18 +650,6 @@ static fmt::Formatter &printTemplateParamEntry(CoqPrinter &print,
     return printTemplateParamDefault(print, param, cprint, loc);
 }
 
-static fmt::Formatter &printTemplateParams(CoqPrinter &print,
-                                           ArrayRef<NamedDecl *> params,
-                                           ClangPrinter &cprint,
-                                           loc::loc gloc) {
-    if (ClangPrinter::debug && cprint.trace(Trace::Name))
-        cprint.trace("printTemplateParams", gloc);
-    return print.list(params, [&](const clang::NamedDecl *param) {
-        printTemplateParamEntry(print, param, cprint,
-                                param ? loc::of(param) : gloc);
-    });
-}
-
 static fmt::Formatter &printTemplateParamsForDecl(CoqPrinter &print,
                                                   const Decl &decl,
                                                   ClangPrinter &cprint) {
@@ -704,12 +681,7 @@ static fmt::Formatter &printTemplateArg(CoqPrinter &print,
     always_assert(pdecl->isTemplateParameter() && "template parameter");
     auto &decl = *pdecl;
 
-    if (decl.isParameterPack())
-        return printUnsupportedTemplateParam(print, pdecl, cprint, gloc,
-                                             "Aunsupported",
-                                             "template parameter pack");
-
-    auto name = getTemplateParamName(decl);
+    auto name = cprint.templateParamName(decl);
 
     switch (decl.getKind()) {
     case Decl::Kind::TemplateTypeParm: {
@@ -765,21 +737,34 @@ static fmt::Formatter &printTemplateArg(CoqPrinter &print,
         });
 
     case TemplateArgument::ArgKind::NullPtr:
-        return Avalue([&]() { return print.output() << "Enull"; });
+        return Avalue([&]() -> auto & {
+            auto t = arg.getNullPtrType();
+            if (t->isNullPtrType())
+                return print.output() << "Enull";
+            guard::ctor cast(print, "Ecast", false);
+            auto kind = t->isMemberPointerType() ? "Cnull2memberptr" : "Cnull2ptr";
+            print.ctor(kind, false);
+            cprint.printQualType(print, t, loc);
+            return print.end_ctor() << fmt::nbsp << "Enull";
+        });
 
     case TemplateArgument::ArgKind::Declaration:
-        /*
-        TODO: Examples
-        ```
-        struct B { int next; };
-        template<int(B::*next_ptr)> struct A{};
-        void test() {
-        A<&B::next> a;
-        }
-        ```
-        */
-        return Avalue([&]() {
-            return cprint.printValueDeclExpr(print, arg.getAsDecl());
+        return Avalue([&]() -> auto & {
+            auto decl = arg.getAsDecl();
+            auto t = arg.getParamTypeForDecl();
+            if (isa<TemplateParamObjectDecl>(decl) ||
+                cprint.getContext().hasSameType(t->getPointeeType(),
+                                                decl->getType())) {
+                // Only a function signature records a reference parameter.
+                if (t->isReferenceType() && !cprint.getFunction())
+                    print.lossy = true;
+                return cprint.printValueDeclExpr(print, decl);
+            }
+            guard::ctor cast(print, "Ecast", false);
+            print.ctor("Cnoop", false);
+            cprint.printQualType(print, t, loc);
+            print.end_ctor() << fmt::nbsp;
+            return cprint.printValueDeclExpr(print, decl);
         });
 
     case TemplateArgument::ArgKind::Pack: {
@@ -829,8 +814,13 @@ printTemplateArgList(CoqPrinter &print, const TemplateArgumentList &args,
 }
 
 static const TemplateArgumentList *recoverTemplateArgs(const Decl &decl) {
-    auto sd = recoverSpecialization(decl);
-    return sd ? &(sd->args) : nullptr;
+    if (auto d = dyn_cast<ClassTemplateSpecializationDecl>(&decl))
+        return &d->getTemplateInstantiationArgs();
+    if (auto d = dyn_cast<VarTemplateSpecializationDecl>(&decl))
+        return &d->getTemplateInstantiationArgs();
+    if (auto d = dyn_cast<FunctionDecl>(&decl))
+        return d->getTemplateSpecializationArgs();
+    return nullptr;
 }
 
 using ArgumentLists =
@@ -893,85 +883,54 @@ static fmt::Formatter &printFunctionQualifiers(CoqPrinter &print,
     return print.output();
 }
 
-static fmt::Formatter &printFunctionParamTypes(CoqPrinter &print,
-                                               const FunctionDecl &decl,
-                                               ClangPrinter &cprint) {
-    if (ClangPrinter::debug && cprint.trace(Trace::Name))
-        cprint.trace("printFunctionParamTypes", loc::of(decl));
-    auto loc = loc::of(decl);
-    return print.list(decl.parameters(), [&](auto *param) {
-        cprint.printQualType(print, param->getType(), loc);
-    });
+static fmt::Formatter &printDeclarationName(CoqPrinter &print,
+                                             DeclarationName name,
+                                             ClangPrinter &cprint) {
+    switch (name.getNameKind()) {
+    case DeclarationName::Identifier: {
+        guard::ctor _(print, "Nid", false);
+        return print.str(name.getAsString());
+    }
+    case DeclarationName::CXXConstructorName:
+        return print.output() << "Nctor";
+    case DeclarationName::CXXDestructorName:
+        return print.output() << "Ndtor";
+    case DeclarationName::CXXOperatorName: {
+        guard::ctor _(print, "Nop", false);
+        return cprint.printOverloadableOperator(
+            print, name.getCXXOverloadedOperator(), loc::none);
+    }
+    case DeclarationName::CXXConversionFunctionName:
+        return print.output() << "Nop_conv";
+    case DeclarationName::CXXLiteralOperatorName: {
+        guard::ctor _(print, "Nop_lit", false);
+        return print.str(name.getCXXLiteralIdentifier()->getName());
+    }
+    default:
+        print.lossy = true;
+        return print.output() << "(Nunsupported_atomic \"printDeclarationName("
+                              << name.getNameKind() << ")\")";
+    }
 }
 
-static fmt::Formatter &printFunctionName(CoqPrinter &print,
-                                         const FunctionDecl &decl,
-                                         ClangPrinter &cprint) {
-    if (ClangPrinter::debug && cprint.trace(Trace::Name))
-        cprint.trace("printFunctionName", loc::of(decl));
-    auto unsupported = [&]() -> auto & {
-        std::string what;
-        llvm::raw_string_ostream os{what};
-        os << "function name: ";
-        decl.getNameForDiagnostic(os, cprint.getContext().getPrintingPolicy(),
-                                  false);
-        ::unsupported(cprint, loc::of(decl)) << what << "\n";
-        guard::ctor _(print, "Nunsupported_atomic", false);
-        return print.str(what);
-    };
-    if (decl.isExternC()) {
-        guard::ctor _(print, "Nid", false);
-        return print.str(decl.getName());
-    }
-    auto name = decl.getDeclName();
-    switch (name.getNameKind()) {
-
-    case DeclarationName::NameKind::Identifier:
-        if (auto id = name.getAsIdentifierInfo()) {
-            guard::ctor _(print, "Nfunction", false);
-            printFunctionQualifiers(print, decl, cprint) << fmt::nbsp;
-            print.str(id->getName()) << fmt::nbsp;
-            return printFunctionParamTypes(print, decl, cprint);
+static void printKinds(CoqPrinter &print, const TemplateParameterList &ps,
+                       ClangPrinter &cprint) {
+    print.list(ps.asArray(), [&](const NamedDecl *p) {
+        if (p->isParameterPack())
+            print.ctor("Kpack", false);
+        if (auto v = dyn_cast<NonTypeTemplateParmDecl>(p)) {
+            print.lossy |= v->isExpandedParameterPack();
+            guard::ctor _(print, "Kvalue", false);
+            cprint.printQualType(print, v->getType(), loc::of(v));
+        } else if (auto t = dyn_cast<TemplateTemplateParmDecl>(p)) {
+            print.lossy |= t->isExpandedParameterPack();
+            guard::ctor _(print, "Ktemplate", false);
+            printKinds(print, *t->getTemplateParameters(), cprint);
         } else
-            return unsupported();
-
-    case DeclarationName::NameKind::CXXConstructorName: {
-        guard::ctor _(print, "Nctor", false);
-        return printFunctionParamTypes(print, decl, cprint);
-    }
-
-    case DeclarationName::NameKind::CXXDestructorName:
-        always_assert(decl.getNumParams() == 0);
-        return print.output() << "Ndtor";
-
-    case DeclarationName::NameKind::CXXOperatorName: {
-        guard::ctor _(print, "Nop", false);
-        printFunctionQualifiers(print, decl, cprint) << fmt::nbsp;
-        cprint.printOverloadableOperator(print, name.getCXXOverloadedOperator(),
-                                         loc::of(decl))
-            << fmt::nbsp;
-        return printFunctionParamTypes(print, decl, cprint);
-    }
-
-    case DeclarationName::NameKind::CXXConversionFunctionName: {
-        always_assert(decl.getNumParams() == 0);
-        guard::ctor _(print, "Nop_conv", false);
-        printFunctionQualifiers(print, decl, cprint) << fmt::nbsp;
-        return cprint.printQualType(print, name.getCXXNameType(),
-                                    loc::of(decl));
-    }
-
-    case DeclarationName::NameKind::CXXLiteralOperatorName:
-        if (auto id = name.getCXXLiteralIdentifier()) {
-            guard::ctor _(print, "Nop_lit", false);
-            print.str(id->getName()) << fmt::nbsp;
-            return printFunctionParamTypes(print, decl, cprint);
-        } else
-            return unsupported();
-
-    default:
-        return unsupported();
-    }
+            print.output() << "Ktype";
+        if (p->isParameterPack())
+            print.end_ctor();
+    });
 }
 
 static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
@@ -982,6 +941,7 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
 
     auto unsupported = [&](StringRef what) -> auto & {
         ::unsupported(cprint, loc::of(decl)) << what << "\n";
+        print.lossy = true;
         guard::ctor ctor(print, "Nunsupported_atomic", false);
         return print.str(what);
     };
@@ -993,18 +953,20 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
     auto duplicate_index = [&](const NamedDecl &nd) -> int {
         if (auto dc = decl.getParentFunctionOrMethod()) {
             auto body = dyn_cast<FunctionDecl>(dc)->getBody();
-            /* Count declarations with the same name as [nd] in [body] but
-             * _stop_ when visiting [nd]. */
+            // Count each entity at its first declaration.
             struct Finder : RecursiveASTVisitor<Finder> {
                 unsigned count{0};
                 int result{-1};
-                const NamedDecl *const target;
+                const Decl *const target;
                 const std::string target_name;
                 Finder(const NamedDecl *_target)
-                    : target(_target), target_name(_target->getNameAsString()) {
+                    : target(_target->getCanonicalDecl()),
+                      target_name(_target->getNameAsString()) {
                 }
                 bool shouldVisitLambdaBody() const { return false; }
                 bool VisitDecl(Decl *d) {
+                    if (!d->isCanonicalDecl())
+                        return true;
                     if (d == target) {
                         result = count;
                         return false; // stop traversal
@@ -1031,8 +993,7 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
     auto ident_of = [&](const NamedDecl &nd) -> auto & {
         auto n = duplicate_index(nd);
         if (n == -1) {
-            guard::ctor _{print, "Nunsupported"};
-            return print.str("failed to find identifier");
+            return unsupported("failed to find identifier");
         } else {
             guard::ctor _(print, "Nid", false);
             if (n) {
@@ -1052,13 +1013,23 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
         return unsupported("ident for un-named term");
     };
 
+    auto anonymous = [&]() -> auto & {
+        guard::ctor _(print, "Nanon", false);
+        unsigned i = 0;
+        for (auto fragment : getNamingFragments(ctx))
+            if (getAnonymousIndex(*fragment, decl, i, cprint))
+                return print.output() << i;
+        // An instantiated default argument can be absent from the context.
+        print.lossy = true;
+        return print.output() << i;
+    };
+
     auto ident_or_anon = [&](const std::optional<std::string> anon_error =
                                  std::nullopt) -> auto & {
         if (isNamed(decl)) {
             return ident();
         } else if (!anon_error) {
-            guard::ctor _(print, "Nanon", false);
-            return print.output() << getAnonymousIndex(ctx, decl, cprint);
+            return anonymous();
         } else
             return unsupported(anon_error.value());
     };
@@ -1072,32 +1043,11 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
             return ident_of(*type_def);
         }
         if (auto invented = getInventedTagName(*td)) {
-            // Invented names are not unique: fall back to the anonymous index
-            // for every tag declaration but the first to invent a given name.
-            auto anon_ctx = getNonIgnorableAncestor(*td, cprint);
-            if (collidesWithEarlierTag(anon_ctx, *td, *invented, cprint)) {
-                guard::ctor _(print, "Nanon", false);
-                return print.output()
-                       << getAnonymousIndex(anon_ctx, decl, cprint);
-            }
+            // Only the first tag with this name keeps it.
+            if (collidesWithEarlierTag(ctx, *td, *invented, cprint))
+                return anonymous();
             guard::ctor _(print, invented->ctor, false);
             return print.str(invented->name);
-        }
-        if (td->getDeclContext()->isTranslationUnit()) {
-            if (isa<RecordDecl>(td)) {
-                logging::unsupported()
-                    << "Anonymous global records without declarations are not "
-                       "supported. These can not be referenced in C++!\n "
-                    << fmt::dump(*td);
-                return unsupported("record");
-            } else if (isa<EnumDecl>(td)) {
-                logging::unsupported()
-                    << "Unsupported empty enumeration in global "
-                       "context. These can not be "
-                       "referenced in C++!\n"
-                    << fmt::dump(*td);
-                return unsupported("enum");
-            }
         }
     } else if (auto ns = dyn_cast<NamespaceDecl>(&decl)) {
         if (isNamed(*ns)) {
@@ -1133,23 +1083,14 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
         */
         return ident_or_anon();
 
-    case Decl::Kind::FunctionTemplate: {
-        // TODO: this does not work
-        auto &fd = *cast<FunctionTemplateDecl>(decl).getTemplatedDecl();
-        return printFunctionName(print, fd, cprint);
-        // guard::ctor _(print, "Nfunction", false);
-        // printFunctionQualifiers(print, fd, cprint) << fmt::nbsp;
-        // printFunctionName(print, fd, cprint) << fmt::nbsp;
-        // return printFunctionParamTypes(print, fd, cprint);
-    }
+    case Decl::Kind::FunctionTemplate:
     case Decl::Kind::Function:
     case Decl::Kind::CXXMethod:
     case Decl::Kind::CXXConstructor:
     case Decl::Kind::CXXDestructor:
-    case Decl::Kind::CXXConversion: {
-        auto &fd = cast<FunctionDecl>(decl);
-        return printFunctionName(print, fd, cprint);
-    }
+    case Decl::Kind::CXXConversion:
+        return printDeclarationName(print, recoverFunction(decl)->getDeclName(),
+                                    cprint);
 
     case Decl::Kind::TypeAliasTemplate:
     case Decl::Kind::VarTemplate:
@@ -1175,7 +1116,6 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
         }
         return unsupported("anonymous enum constant");
         // TODO: Ndecltype
-        // TODO: Nclosure
     case Decl::Kind::Binding:
         return ident_or_anon("anonymous binding");
     default:
@@ -1186,85 +1126,194 @@ static fmt::Formatter &printAtomicName(const DeclContext &ctx, const Decl &decl,
     }
 }
 
-static fmt::Formatter &printName(CoqPrinter &print, const Decl &decl,
-                                 ClangPrinter &cprint) {
-    if (ClangPrinter::debug && cprint.trace(Trace::Name))
-        cprint.trace("structured::printName", loc::of(decl));
-    if (auto nd = dyn_cast<NamedDecl>(&decl)) {
-        if (print.reference(nd))
-            return print.output();
-    } else {
-        llvm::errs() << "not a named decl\n";
-        decl.dump();
-        always_assert(false);
-    }
-
-    auto name = [&]() {
-        auto ctx = getNonIgnorableAncestor(decl, cprint);
-        if (ctx->isTranslationUnit()) {
-            guard::ctor _(print, "Nglobal", false);
-            printAtomicName(ctx, decl, print, cprint);
-        } else {
-            guard::ctor _(print, "Nscoped", false);
-            cprint.printName(print, toDecl(ctx, cprint, loc::of(decl)))
-                << fmt::nbsp;
-            printAtomicName(ctx, decl, print, cprint);
-        }
-    };
-    auto parameters = [&](auto dct) {
-        print.list(dct->getTemplateParameters()->asArray(),
-                   [&](const clang::NamedDecl *p) {
-                       printTemplateArg(print, p, cprint, loc::of(p));
-                   });
-    };
-
-    if (auto cd = dyn_cast<CXXRecordDecl>(&decl)) {
-        if (auto dct = cd->getDescribedClassTemplate()) {
-            guard::ctor _(print, "Ninst", true);
-            name();
-            print.output() << fmt::nbsp;
-            parameters(dct);
-            return print.output();
-        }
-    } else if (auto fd = dyn_cast<FunctionDecl>(&decl)) {
-        if (auto dct = fd->getDescribedFunctionTemplate()) {
-            guard::ctor _(print, "Ninst", true);
-            name();
-            print.output() << fmt::nbsp;
-            parameters(dct);
-            return print.output();
-        }
-    } else if (auto td = dyn_cast<TypeAliasDecl>(&decl)) {
-        if (auto dct = td->getDescribedAliasTemplate()) {
-            guard::ctor _(print, "Ninst", true);
-            name();
-            print.output() << fmt::nbsp;
-            parameters(dct);
-            return print.output();
-        }
-    } else if (auto vd = dyn_cast<VarDecl>(&decl)) {
-        if (auto dct = vd->getDescribedVarTemplate()) {
-            guard::ctor _(print, "Ninst", true);
-            name();
-            print.output() << fmt::nbsp;
-            parameters(dct);
-            return print.output();
+// Clang records the owner of an inline or templated initializer. For an
+// ordinary variable, find the closure in the initializer and count there.
+static std::pair<const VarDecl *, unsigned>
+lambdaVariable(const CXXRecordDecl &rd, const DeclContext &ctx) {
+    if (auto owner = rd.getLambdaContextDecl()) {
+        if (auto v = dyn_cast<VarDecl>(owner); v && v->isFileVarDecl())
+            return {v, rd.getLambdaIndexInContext()};
+    } else if (ctx.isFileContext() || ctx.isRecord()) {
+        for (auto d : rd.getDeclContext()->decls()) {
+            auto v = dyn_cast<VarDecl>(d);
+            if (!v || !v->isFileVarDecl())
+                continue;
+            unsigned index = 0;
+            auto find = [&](auto &self, const Stmt *s) -> bool {
+                if (!s)
+                    return false;
+                if (auto l = dyn_cast<LambdaExpr>(s)) {
+                    if (l->getLambdaClass() == &rd)
+                        return true;
+                    if (l->getLambdaClass()->getDeclContext() ==
+                        rd.getDeclContext())
+                        ++index;
+                }
+                for (auto child : s->children())
+                    if (self(self, child))
+                        return true;
+                return false;
+            };
+            if (find(find, v->getAnyInitializer()))
+                return {v, index};
         }
     }
+    return {};
+}
 
-    auto sd = recoverSpecialization(decl);
-    if (sd) {
-        print.ctor("Ninst", false);
+static void printScopedName(CoqPrinter &print, const Decl &decl,
+                            ClangPrinter &cprint) {
+    auto ctx = getNonIgnorableAncestor(decl, cprint);
+    if (auto rd = dyn_cast<CXXRecordDecl>(&decl); rd && rd->isLambda()) {
+        if (auto [v, i] = lambdaVariable(*rd, ctx); v) {
+            for (auto d : v->getDeclContext()->lookup(v->getDeclName()))
+                if (isa<TagDecl>(d))
+                    print.lossy = true;
+            guard::ctor scoped(print, "Nscoped", false);
+            cprint.printName(print, *v) << fmt::nbsp;
+            guard::ctor anon(print, "Nanon", false);
+            print.output() << i;
+            return;
+        }
     }
-
-    name();
-
-    if (sd) {
+    bool global = ctx->isTranslationUnit() ||
+                  (isa<FunctionDecl>(decl) && cast<FunctionDecl>(decl).isExternC()) ||
+                  (isa<VarDecl>(decl) && cast<VarDecl>(decl).isExternC());
+    guard::ctor _(print, global ? "Nglobal" : "Nscoped", false);
+    if (!global) {
+        const Decl &scope = toDecl(ctx, cprint, loc::of(decl));
+        if (auto fd = dyn_cast<FunctionDecl>(&scope); fd && fd->isExternC()) {
+            guard::ctor fn(print, "core.Nfunction", false);
+            cprint.printName(print, scope) << " signature.c";
+        } else
+            cprint.printName(print, scope);
         print.output() << fmt::nbsp;
-        printTemplateArgList(print, sd->args, cprint, loc::of(decl));
+    }
+    printAtomicName(ctx, decl, print, cprint);
+}
+
+// Non-template methods need a key only when constraints distinguish
+// overloads with the same signature. Check even unsatisfied constraints.
+static bool hasTwin(const CXXMethodDecl &decl) {
+    auto &ctx = decl.getASTContext();
+    auto canon = decl.getCanonicalDecl();
+    bool constrained = bool(decl.getTrailingRequiresClause());
+    for (auto d : decl.getParent()->decls()) {
+        auto m = dyn_cast<CXXMethodDecl>(d);
+        if (not m or m->getPrimaryTemplate() or m->getCanonicalDecl() == canon or
+            m->getDeclName() != decl.getDeclName() or
+            m->param_size() != decl.param_size() or
+            m->isVariadic() != decl.isVariadic() or
+            m->getMethodQualifiers() != decl.getMethodQualifiers() or
+            m->getRefQualifier() != decl.getRefQualifier())
+            continue;
+        if (not constrained and not m->getTrailingRequiresClause())
+            continue;
+        // Compare canonical parameter types: like BRiCk names, they drop
+        // top-level qualifiers and adjust arrays and functions to pointers.
+        bool same = true;
+        for (unsigned i = 0; i < m->param_size(); ++i)
+            same = same and
+                   ctx.getCanonicalParamType(m->getParamDecl(i)->getType()) ==
+                       ctx.getCanonicalParamType(
+                           decl.getParamDecl(i)->getType());
+        if (same)
+            return true;
+    }
+    return false;
+}
+
+static void printFunctionName(CoqPrinter &print, const FunctionDecl &decl,
+                              ClangPrinter &cprint) {
+    // The primary template of a member specialization already contains
+    // the arguments of the enclosing class.
+    auto ft = decl.getPrimaryTemplate();
+    if (!ft)
+        ft = decl.getDescribedFunctionTemplate();
+    const auto &fd = *(ft ? ft->getTemplatedDecl() : &decl)->getCanonicalDecl();
+    auto cv = dyn_cast<CXXConversionDecl>(&fd);
+    auto sig = cprint.withDecl(&fd);
+    auto ps = ft ? ft->getCanonicalDecl()->getTemplateParameters() : nullptr;
+    if (ps) {
+        sig.signatureDepth = ps->getDepth();
+        if (ps->hasAssociatedConstraints() || fd.getTrailingRequiresClause())
+            print.lossy = true;
+    } else if (auto md = dyn_cast<CXXMethodDecl>(&fd); md && hasTwin(*md))
+        // The destructor that the class selects has the usual name.
+        print.lossy = md->isDependentContext() || !isa<CXXDestructorDecl>(md) ||
+                      md->isIneligibleOrNotSelected();
+
+    if (fd.isMemberLikeConstrainedFriend() || fd.hasAttr<EnableIfAttr>() ||
+        fd.getType()->castAs<FunctionType>()->getCallConv() == CC_X86RegCall ||
+        llvm::any_of(fd.parameters(), [](const ParmVarDecl *p) {
+            return p->isExplicitObjectParameter() ||
+                   p->hasAttr<PassObjectSizeAttr>();
+        }))
+        print.lossy = true;
+
+    if (fd.isExternC() || isa<CXXDestructorDecl>(fd))
+        return printScopedName(print, decl, cprint);
+
+    guard::ctor _(print, ps ? "Ntemplate_fn" : cv ? "Nconversion" : "Nfunction",
+                  false);
+    printScopedName(print, decl, cprint);
+    print.output() << fmt::nbsp;
+    printFunctionQualifiers(print, fd, sig) << fmt::nbsp;
+    auto printReturn = [&] {
+        sig.printQualType(print, fd.getDeclaredReturnType(), loc::of(fd));
+    };
+    if (cv && !ps)
+        return printReturn();
+
+    sig.printVariadic(print, fd.isVariadic()) << fmt::nbsp;
+    print.list(fd.parameters(), [&](auto *p) {
+        sig.printQualType(print, p->getType().getUnqualifiedType(), loc::of(p));
+    });
+    if (!ps)
+        return;
+
+    print.output() << fmt::nbsp;
+    if (isa<CXXConstructorDecl>(fd))
+        print.none();
+    else {
+        guard::some some(print, false);
+        printReturn();
+    }
+    print.output() << fmt::nbsp;
+    printKinds(print, *ps, sig);
+}
+
+static void printName(CoqPrinter &print, const NamedDecl &decl,
+                      ClangPrinter &cprint) {
+    // A template used as a template argument has no arguments of its own.
+    auto td = isa<TemplateDecl>(decl) && !isa<FunctionTemplateDecl>(decl)
+                  ? nullptr
+                  : recoverTemplate(decl);
+    auto sd = recoverSpecialization(decl);
+    if (td || sd)
+        print.ctor("Ninst", false);
+    if (auto fd = recoverFunction(decl)) {
+        if (print.definitions && fd->getPrimaryTemplate()) {
+            auto [term, lossy] = print.render([&](CoqPrinter &inner) {
+                printFunctionName(inner, *fd, cprint);
+            });
+            print.lossy |= lossy;
+            print.signature(term);
+        } else
+            printFunctionName(print, *fd, cprint);
+    } else
+        printScopedName(print, decl, cprint);
+    if (td || sd) {
+        print.output() << fmt::nbsp;
+        if (td)
+            print.list(td->getTemplateParameters()->asArray(),
+                       [&](const NamedDecl *p) {
+                           printTemplateArg(print, p, cprint, loc::of(p));
+                       });
+        else
+            printTemplateArgList(print, sd->args, cprint, loc::of(decl));
         print.end_ctor();
     }
-    return print.output();
 }
 
 static fmt::Formatter &printDtorName(CoqPrinter &print,
@@ -1273,8 +1322,11 @@ static fmt::Formatter &printDtorName(CoqPrinter &print,
     if (ClangPrinter::debug && cprint.trace(Trace::Name))
         cprint.trace("printDtorName", loc::of(decl));
 
+    if (!decl.isDependentContext() && decl.hasDefinition())
+        if (auto dtor = decl.getDestructor())
+            return cprint.printName(print, *dtor);
     guard::ctor _(print, "Nscoped", false);
-    printName(print, decl, cprint) << fmt::nbsp;
+    cprint.printName(print, decl) << fmt::nbsp;
     return print.output() << "Ndtor";
 }
 
@@ -1320,30 +1372,50 @@ fmt::Formatter &ClangPrinter::printName(CoqPrinter &print, const Decl &decl,
                                         bool full) {
     if (trace(Trace::Name))
         trace("printName", loc::of(decl));
-    // Names erase the alignment of typedefs (see [eraseAlignment]).
-    if (full) {
-        auto temp = withDecl(&decl);
-        temp.eraseAlignment = true;
-        return structured::printName(print, decl, temp);
-    } else {
-        const bool erase = eraseAlignment;
-        eraseAlignment = true;
-        structured::printAtomicName(*(decl.getDeclContext()), decl, print,
-                                    *this);
-        eraseAlignment = erase;
+    auto temp = withDecl(&decl);
+    temp.inName = true;
+    if (!full)
+        return structured::printAtomicName(*decl.getDeclContext(), decl, print,
+                                           temp);
+
+    const auto &nd = cast<NamedDecl>(decl);
+    if (print.reference(&nd))
+        return print.output();
+
+    if (isa<ParmVarDecl>(decl) ||
+        !isa<FunctionDecl, FunctionTemplateDecl, VarDecl, TagDecl>(decl)) {
+        structured::printName(print, nd, temp);
         return print.output();
     }
+
+    auto [name, lossy] = print.render([&](CoqPrinter &inner) {
+        structured::printName(inner, nd, temp);
+    });
+    if (!lossy)
+        return print.output() << name;
+
+    std::string key;
+    if (decl.isTemplated() || isa<FunctionTemplateDecl>(decl)) {
+        // A pattern has no link name. Include its constraints but omit the body.
+        auto policy = getContext().getPrintingPolicy();
+        policy.TerseOutput = true;
+        llvm::raw_string_ostream out(key);
+        auto td = recoverTemplate(decl);
+        (td ? td->getCanonicalDecl() : decl.getCanonicalDecl())->print(out, policy);
+    } else {
+        bool mangled;
+        std::tie(key, mangled) = linkName(nd);
+        if (!mangled)
+            return print.output() << name;
+    }
+    guard::ctor _(print, "Nkeyed", false);
+    print.output() << name << fmt::nbsp;
+    return print.str(key);
 }
 
 fmt::Formatter &ClangPrinter::printName(CoqPrinter &print, const Decl *p,
                                         loc::loc loc, bool full) {
     return printName(print, deref(print, *this, "printName", p, loc), full);
-}
-
-fmt::Formatter &ClangPrinter::printUnsupportedName(CoqPrinter &print,
-                                                   StringRef msg) {
-    guard::ctor _(print, "Nunsupported", false);
-    return print.str(msg);
 }
 
 fmt::Formatter &ClangPrinter::printDtorName(CoqPrinter &print,
@@ -1372,22 +1444,6 @@ fmt::Formatter &ClangPrinter::printUnqualifiedName(CoqPrinter &print,
         print, deref(print, *this, "printUnqualifiedName", p, loc));
 }
 
-fmt::Formatter &ClangPrinter::printTemplateParam(CoqPrinter &print,
-                                                 const NamedDecl *param,
-                                                 loc::loc loc) {
-    if (trace(Trace::Name))
-        trace("printTemplateParam", loc);
-    return structured::printTemplateParam(print, param, *this, loc);
-}
-
-fmt::Formatter &ClangPrinter::printTemplateParams(CoqPrinter &print,
-                                                  ArrayRef<NamedDecl *> params,
-                                                  loc::loc loc) {
-    if (trace(Trace::Name))
-        trace("printTemplateParams", loc);
-    return structured::printTemplateParams(print, params, *this, loc);
-}
-
 fmt::Formatter &ClangPrinter::printTemplateParamsForDecl(CoqPrinter &print,
                                                          const Decl &decl) {
     if (trace(Trace::Name))
@@ -1401,21 +1457,6 @@ fmt::Formatter &ClangPrinter::printTemplateArg(CoqPrinter &print,
     if (trace(Trace::Name))
         trace("printTemplateArg", loc);
     return structured::printTemplateArg(print, arg, *this, loc);
-}
-
-fmt::Formatter &ClangPrinter::printTemplateArg(CoqPrinter &print,
-                                               const NamedDecl *param,
-                                               loc::loc loc) {
-    if (trace(Trace::Name))
-        trace("printTemplateArg", loc);
-    return structured::printTemplateArg(print, param, *this, loc);
-}
-
-fmt::Formatter &ClangPrinter::printTemplateArgList(
-    CoqPrinter &print, const TemplateArgumentList &args, loc::loc loc) {
-    if (trace(Trace::Name))
-        trace("printTemplateArgList", loc);
-    return structured::printTemplateArgList(print, args, *this, loc);
 }
 
 fmt::Formatter &
@@ -1447,67 +1488,6 @@ fmt::Formatter &ClangPrinter::printTemplateArgsForDecl(CoqPrinter &print,
         trace("printTemplateArgsForDecl", loc::of(decl));
     return structured::printTemplateArgsForDecl(print, decl, *this);
 }
-
-namespace {
-fmt::Formatter &printDeclarationName(CoqPrinter &print,
-                                     const DeclarationName &name,
-                                     ClangPrinter &cprint) {
-    /*
-      TODO: This seems
-
-      - A bit limited --- compare to/share code with
-      structured::printFunctionName
-
-      - A bit off --- `name.getAsString` does not account for `Ndtor` etc
-      */
-    switch (name.getNameKind()) {
-    case DeclarationName::NameKind::Identifier: {
-        guard::ctor _(print, "Nid", false);
-        print.str(name.getAsString());
-        break;
-    }
-
-    case DeclarationName::NameKind::CXXConstructorName: {
-        guard::ctor _(print, "Nctor", false);
-        print.output() << "nil";
-        break;
-    }
-
-    case DeclarationName::NameKind::CXXDestructorName:
-        print.output() << "Ndtor";
-        break;
-
-    case DeclarationName::NameKind::CXXOperatorName: {
-        guard::ctor _(print, "Nop", false);
-        print.output() << "function_qualifiers.N" << fmt::nbsp;
-        cprint.printOverloadableOperator(print, name.getCXXOverloadedOperator(),
-                                         loc::none);
-        print.output() << fmt::nbsp << "nil";
-        break;
-    }
-
-    case DeclarationName::NameKind::CXXConversionFunctionName: {
-        guard::ctor _(print, "Nop_conv", false);
-        print.output() << "function_qualifiers.N" << fmt::nbsp;
-        cprint.printQualType(print, name.getCXXNameType(), loc::none);
-        break;
-    }
-
-    case DeclarationName::NameKind::CXXLiteralOperatorName:
-        if (auto id = name.getCXXLiteralIdentifier()) {
-            guard::ctor _(print, "Nop_lit", false);
-            print.str(id->getName()) << fmt::nbsp << "nil";
-            break;
-        }
-        [[fallthrough]];
-
-    default:
-        print.output() << "(Nunsupported_atomic \"printDeclarationName("
-                       << name.getNameKind() << ")\")";
-    }
-    return print.output();
-}
-} // namespace
 
 fmt::Formatter &ClangPrinter::printNestedName(CoqPrinter &print,
                                               NestedNameSpecifierArg spec,
@@ -1593,18 +1573,18 @@ fmt::Formatter &ClangPrinter::printUnresolvedName(CoqPrinter &print,
     if (not nn) {
         // There is no prefix. Incomplete!
         guard::ctor _(print, "Nlocal", false);
-        return printDeclarationName(print, name, *this);
+        return structured::printDeclarationName(print, name, *this);
 #if CLANG_VERSION_MAJOR >= 22
     } else if (nn.getKind() == NestedNameSpecifier::Kind::Global) {
 #else
     } else if (nn->getKind() == NestedNameSpecifier::Global) {
 #endif
         guard::ctor _(print, "Nglobal", false);
-        return printDeclarationName(print, name, *this);
+        return structured::printDeclarationName(print, name, *this);
     } else {
         guard::ctor _(print, "Nscoped", false);
         printNestedName(print, nn, loc) << fmt::nbsp;
-        return printDeclarationName(print, name, *this);
+        return structured::printDeclarationName(print, name, *this);
     }
 }
 

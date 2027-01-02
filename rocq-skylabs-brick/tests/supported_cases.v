@@ -18,6 +18,10 @@ Require Import skylabs.lang.cpp.syntax.supported.
     [long_double_ptr(long double&)], stays "missing". *)
 
 cpp.prog source flags "-std=c++20 --target=x86_64-linux-gnu -Wno-vla-cxx-extension" prog cpp:{{
+// The unnamed record in the parameter type has a unit-specific index.
+struct { int a; } *anon_p;
+void anon_ptr(decltype(anon_p) p) { (void)p; }
+
 // no rule for [va_arg].
 int va(__builtin_va_list ap) { return __builtin_va_arg(ap, int); }
 
@@ -159,12 +163,8 @@ int direct_undeclared(const char *a, const char *b) { return __builtin_strcmp(a,
 // an unused defaulted member that cpp2v does not elaborate.
 struct P { P() {} P(const P &) = default; int x; };
 
-// an unsupported type behind a pointer.
+// The key distinguishes this function despite the unsupported type.
 void long_double_ptr(long double *p) { (void)p; }
-
-// a parameter of an unnamed struct type: the name mentions [?record].
-struct { int a; } *anon_p;
-void anon_ptr(decltype(anon_p) p) { (void)p; }
 
 // a default member initializer without semantics.
 struct NS { int v = 0 ? 1 : throw 0; int get() const { return 42; } };
@@ -195,6 +195,19 @@ Example receiver_direct_call :
     (Ecast (Cnoop (Tnamed "V")) (Ecast (Cderived2vbase (Tnamed "V")) Enull)) = [].
 Proof. by vm_compute. Qed.
 
+(** Without a key the parser drops this symbol. Both the printed name
+    and a pointer with a concrete pointee type resolve to it. *)
+Example dropped_pointer :
+  let t := Tptr (Tunsupported "Builtin long double") in
+  let n := core.Nfunction (Nglobal (Nid "long_double_ptr")) (signature.plain [t]) in
+  let f := Build_Func Tvoid [("p"%pstring, t)] CC_C Ar_Definite exception_spec.MayThrow [] None in
+  let tu := (skylabs.lang.cpp.parser.translation_unit.list_decls [Dfunction n f] abi.abi_default).1 in
+  List.map supported.report.status (supported.report.run tu
+    ["long_double_ptr(long double*)"; "long_double_ptr(?Builtin long double*)";
+     "long_double_ptr(long double&)"]%pstring) =
+    ["unsupported"; "unsupported"; "missing"]%pstring.
+Proof. vm_compute. reflexivity. Qed.
+
 Definition show (e : supported.report.entry) :=
   (supported.report.resolved e, supported.report.status e,
    supported.report.unsupported e, supported.report.partial e,
@@ -208,10 +221,10 @@ Eval vm_compute in List.map show (supported.report.run source
   ; "dtor_local()"; "prvalue()"; "to_nonvirtual_base(LN&)"; "to_virtual_base(LO&)"
   ; "vcall_vbase(VA*)"; "vcall_vbase_const(VA*)"; "vcall_vbase_const_obj(const VA*)"; "vcall_nv_vbase(VC*)"; "ext(int)"; "calls_setjmp()"
   ; "dot_member(S&, int S::*)"; "arrow_member(S*, int S::*)"; "call_member(S&, int (S::*)())"
-  ; "stmt_expr()"; "off()"; "off_element()"; "addressof(O&)"; "constant_evaluated()"; "label_only()"; "local_label()"; "local_label_only()"; "local_label_tmpl<int>(int)"; "labeled_decl_switch()"; "goto_nested(int)"; "goto_past_decl(int)"; "goto_header_decl(int)"; "fam(M*)"; "braceless(int)"
+  ; "stmt_expr()"; "off()"; "off_element()"; "addressof(O&)"; "constant_evaluated()"; "label_only()"; "local_label()"; "local_label_only()"; "template <class> local_label_tmpl<int>($0) -> int"; "labeled_decl_switch()"; "goto_nested(int)"; "goto_past_decl(int)"; "goto_header_decl(int)"; "fam(M*)"; "braceless(int)"
   ; "lib_memcpy(char*, const char*)"; "lib_strlen(const char*)"; "direct_memcpy(char*, const char*)"
   ; "direct_undeclared(const char*, const char*)"
-  ; "P::P(const P&)"; "long_double_ptr(long double*)"; "anon_ptr(?record*)"
+  ; "P::P(const P&)"; "long_double_ptr(long double*)"; "anon_ptr(@0*)"
   ; "long_double_ptr(?Builtin long double*)"; "long_double_ptr(long double&)"; "ns_get(NS*)"
   ; "sizeof_expr(S&)"; "vla_typedef()"; "vla_condition()" ]%pstring).
 

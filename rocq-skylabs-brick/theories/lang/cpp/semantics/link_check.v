@@ -314,7 +314,10 @@ Definition unsupported_symbols (prog : translation_unit) (tus : list translation
       if has_symbol prog n then [Lunsupported_symbol n] else [])
       tu.(symbol_links)) tus.
 
-(** A C++ name with a link name. *)
+(** The C++ name includes any signature, template arguments and key.
+    A function template instance carries the template's signature.
+    The link name is the complete symbol from Clang, including any ABI
+    details that the signature omits. *)
 Definition link : Set := obj_name * PrimString.string.
 
 (** The symbols of a unit with their link names. *)
@@ -361,11 +364,12 @@ Definition is_plain_symbol (sym : PrimString.string) : bool :=
     end in
   go (Z.to_nat (Uint63.to_Z (PrimString.length sym))) 0%uint63.
 
-(** The name of a constructor or destructor, or of an instance of one. *)
-Fixpoint is_ctor_or_dtor (n : name) : bool :=
-  match n with
-  | Nscoped _ (Nctor _) | Nscoped _ Ndtor => true
-  | Ninst n _ => is_ctor_or_dtor n
+(** A constructor has a signature and a destructor has none. [name_base]
+    removes the signature, template arguments and any key of the function.
+    It keeps the class scope. *)
+Definition is_ctor_or_dtor (n : name) : bool :=
+  match name_base n with
+  | Nscoped _ Nctor | Nscoped _ Ndtor => true
   | _ => false
   end.
 
@@ -385,9 +389,9 @@ Definition unsupported_link_names (tus : list translation_unit) : list link_erro
       if unsupported_link_name n li then [Lunsupported_link_name n li.(li_symbol)] else [])
       tu.(symbol_links)) tus.
 
-(** The units must give a C++ name a single link name. A name without an
-    entry in [symbols] can have several link names in one unit
-    ([dropped_symbols]); [unsupported_symbols] checks those names. *)
+(** Units must agree on the link name of each C++ name with external
+    linkage. [unsupported_symbols] checks names that the parser drops.
+    [link_name_clashes] still checks their link names. *)
 Definition link_name_mismatches (tus : list translation_unit) : list link_error :=
   (List.fold_left (fun acc tu =>
      List.fold_left (fun '(m, errs) '(n, li) =>

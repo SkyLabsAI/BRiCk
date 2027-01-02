@@ -187,16 +187,16 @@ Notation RESOLVE_VALUE input output :=
   (only parsing).
 
 Definition type_shadow_name : name :=
-  "type_shadow<$T>($T)"%cpp_name.
+  "template <class> type_shadow<$T>($0) -> $0"%cpp_name.
 
 Definition value_shadow_name : name :=
-  "value_shadow<`N>()"%cpp_name.
+  "template <int> value_shadow<`N>() -> int"%cpp_name.
 
 Definition nested_type_name : name :=
   "Nested<$Outer>"%cpp_name.
 
 Definition nested_method_name : name :=
-  "Nested<$Outer>::method<$Inner>($Outer, $Inner)"%cpp_name.
+  "template <class> Nested<$Outer>::method<$Inner>($Outer, $0) -> $0"%cpp_name.
 
 Definition mixed_type_name : name :=
   "Mixed<$T, `N>"%cpp_name.
@@ -228,13 +228,10 @@ Definition uses_template_template_name : name :=
     [Atemplate_param "TemplateParam"; Atype (Tparam "T")].
 
 Definition variadic_count_name : name :=
-  Ninst
-    (Nglobal (Nfunction function_qualifiers.N "variadic_count"
-      [Tunsupported "PackExpansion Ts..."]))
-    [Aunsupported "template parameter pack"].
+  "template <class...> variadic_count<$Ts>($0...) -> int"%cpp_name.
 
 Definition aggregate_value_name : name :=
-  "aggregate_value<`V>()"%cpp_name.
+  "template <Agg> aggregate_value<`V>() -> int"%cpp_name.
 
 Definition agg : type := "Agg"%cpp_type.
 

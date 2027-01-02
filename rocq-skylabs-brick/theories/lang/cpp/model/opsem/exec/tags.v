@@ -171,6 +171,7 @@ Definition type_tag (x : type) : PrimString.string.
 Proof.
   destruct x;
     [> exact "Tparam" |
+     exact "Tpack_expansion" |
      exact "Tresult_param" |
      exact "Tresult_global" |
      exact "Tresult_unop" |

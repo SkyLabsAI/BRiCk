@@ -178,9 +178,8 @@ Module decltype.
       (* TODO: this should be replaced by something that actually knows about the kind.
          Lift the definition of <<okind>> here.
        *)
-      match n with
-      | Nscoped n (Nctor _) => mret n
-      | Ninst (Nscoped n (Nctor _)) ts => mret n
+      match name_base n with
+      | Nscoped n Nctor => mret n
       | _ => throw ("not a constructor "%pstring, n)
       end.
 
@@ -1063,7 +1062,7 @@ Module decltype.
                       else require_eq from_env (normalize_type ty) in
             mret $ tref QM (normalize_type ty)
         | Eglobal_member nm ty =>
-            match nm with
+            match name_base nm with
             | Nscoped cls _ =>
               mret $ Tmember_pointer (Tnamed cls) ty
             | _ => mfail

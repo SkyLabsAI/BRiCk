@@ -13,6 +13,7 @@
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclTemplate.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/Mangle.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/Version.inc"
@@ -49,18 +50,6 @@ static void unsupported_type(CoqPrinter &print, ClangPrinter &cprint,
     unsupported(print, cprint, loc::of(type), "type", well_known);
 }
 
-static std::string getTemplateTemplateParamName(
-    const TemplateTemplateParmDecl &decl) {
-    if (auto id = decl.getIdentifier())
-        return id->getName().str();
-
-    return (Twine("__template_") + Twine(decl.getDepth()) + "_" +
-            Twine(decl.getIndex()))
-        .str();
-}
-
-static bool mentionsRealigned(const ASTContext &ctxt, QualType t);
-
 static QualType printedSugarStep(const Type *ty);
 static std::optional<std::pair<const TypedefType *, uint64_t>>
 alignedTypedefHead(const ASTContext &ctxt, QualType t);
@@ -76,11 +65,9 @@ public:
     static PrintType printer;
 
     void Visit(const Type *type, CoqPrinter &print, ClangPrinter &cprint) {
-        // The shared definition of a type that prints with [Trealigned] keeps
-        // it, while a name erases it.
-        if ((cprint.eraseAlignment &&
-             mentionsRealigned(cprint.getContext(), QualType(type, 0))) ||
-            not print.reference(type))
+        // A type reference hides qualifiers and unsupported subterms that
+        // determine whether a name needs a key.
+        if (cprint.inName || !print.reference(type))
             TypeVisitor<PrintType, void, CoqPrinter &, ClangPrinter &>::Visit(
                 type, print, cprint);
     }
@@ -104,7 +91,6 @@ public:
     // Several of these are template TODOs
 
     IGNORE(BlockPointerType)
-    IGNORE(PackExpansionType)
     IGNORE(VectorType)
 
     /// Type attributes are preserved as `Tattributed`, as are the
@@ -215,7 +201,7 @@ public:
         if (type->isDeduced() && !type->isDependentType()) {
             cprint.printQualType(print, type->getDeducedType(), loc::of(type));
         } else {
-            if (print.templates())
+            if (print.templates() || cprint.inName)
                 print.output() << "Tauto";
             else
                 unsupported_type(print, cprint, type, /*well_known*/ true);
@@ -236,10 +222,17 @@ public:
         }
     }
 
+    void VisitPackExpansionType(const PackExpansionType *type, CoqPrinter &print,
+                                ClangPrinter &cprint) {
+        guard::ctor _(print, "Tpack_expansion", false);
+        cprint.printQualType(print, type->getPattern(), loc::of(type));
+    }
+
     void VisitTemplateTypeParmType(const TemplateTypeParmType *type,
                                    CoqPrinter &print, ClangPrinter &cprint) {
-        cprint.printTemplateTypeParamRef(print, type->getDecl(),
-                                         loc::of(type));
+        guard::ctor _(print, "Tparam", false);
+        print.str(cprint.templateParamName(type->getDepth(), type->getIndex(),
+                                           type->getDecl()));
     }
 
     void VisitEnumType(const EnumType *type, CoqPrinter &print,
@@ -305,17 +298,9 @@ public:
             CASE(Float128, "Tfloat128")
 #undef CASE
         case BuiltinType::Kind::Dependent:
-            if (print.templates()) {
+            if (print.templates() || cprint.signatureDepth)
                 print.output() << "Tauto";
-            } else if (false) {
-                // We prefer to keep going with Tunsupported
-                using namespace logging;
-                fatal()
-                    << "Clang failed to resolve type, due to earlier errors or "
-                       "unresolved templates\n"
-                    << "Try fixing earlier errors, or ask for help. Aborting\n";
-                die();
-            } else
+            else
                 unsupported_type(print, cprint, type, /*well_known*/ true);
             break;
 
@@ -398,10 +383,7 @@ public:
         const auto *decl = type->getDecl();
         auto under = ctxt.getQualifiedType(
             decl->getCanonicalDecl()->getUnderlyingType(), quals);
-        auto align =
-            cprint.eraseAlignment
-                ? std::nullopt
-                : typedefAlign(cprint.getContext(), type);
+        auto align = typedefAlign(cprint.getContext(), type);
         if (cprint.hasPrintedAttrs(*decl, /*onType*/ true)) {
             guard::ctor _(print, "Tattributed", false);
             cprint.printAttrs(print, *decl, /*onType*/ true) << fmt::nbsp;
@@ -425,6 +407,10 @@ public:
 
     void VisitFunctionProtoType(const FunctionProtoType *type,
                                 CoqPrinter &print, ClangPrinter &cprint) {
+        if (type->hasExceptionSpec() || !type->getMethodQuals().empty() ||
+            type->getRefQualifier() != RQ_None || type->hasExtParameterInfos() ||
+            type->getExtInfo() != FunctionType::ExtInfo())
+            print.lossy = true;
         guard::ctor _1(print, "Tfunction");
         print.output() << (print.templates() ? "Mtype" : "type") << fmt::nbsp;
         cprint.printCallingConv(print, type->getCallConv(), loc::of(type))
@@ -511,9 +497,6 @@ public:
     void VisitTemplateSpecializationType(const TemplateSpecializationType *type,
                                          CoqPrinter &print,
                                          ClangPrinter &cprint) {
-        auto unsupported = [&]() {
-            unsupported_type(print, cprint, type, /*well_known*/ true);
-        };
         if (type->isTypeAlias()) {
             cprint.printQualType(print, type->getAliasedType(), loc::of(type));
         } else if (type->isSugared()) {
@@ -525,24 +508,31 @@ public:
             probably have to print the entire specialized scope, and not
             just this type.
             */
-            auto temp = type->getTemplateName().getAsTemplateDecl();
+            auto name = type->getTemplateName();
+            auto temp = name.getAsTemplateDecl();
             auto args = type->template_arguments();
-            if (temp) {
+            if (auto dep = name.getAsDependentTemplateName()) {
+                guard::ctor named(print, "Tnamed", false);
+                guard::ctor inst(print, "Ninst", false);
+                auto id = dep->getName().getIdentifier();
+                cprint.printUnresolvedName(print, dep->getQualifier(),
+                                           DeclarationName{id}, loc::of(type))
+                    << fmt::nbsp;
+                cprint.printTemplateArgs(print, args);
+            } else if (temp) {
                 printRiskyTypeComment(print, type, cprint) << fmt::nbsp;
                 if (auto ttp = dyn_cast<TemplateTemplateParmDecl>(temp)) {
                     guard::ctor _1(print, "Tparam_inst", false);
-                    print.str(getTemplateTemplateParamName(*ttp)) << fmt::nbsp;
+                    print.str(cprint.templateParamName(*ttp)) << fmt::nbsp;
                     cprint.printTemplateArgs(print, args);
                 } else {
                     guard::ctor _1(print, "Tnamed", false);
-                    guard::ctor _2(print,
-                                   "Ninst (* TemplateSpecializationType *)",
-                                   false);
+                    guard::ctor _2(print, "Ninst", false);
                     cprint.printName(print, *temp) << fmt::nbsp;
                     cprint.printTemplateArgs(print, args);
                 }
             } else
-                unsupported();
+                unsupported_type(print, cprint, type, /*well_known*/ true);
         }
     }
 
@@ -551,12 +541,12 @@ public:
         if (type->isSugared()) {
             // The guard ensure the type visitor terminates.
             cprint.printQualType(print, type->desugar(), loc::of(type));
-        } else if (print.templates()) {
-            auto which = isa<DeclRefExpr>(type->getUnderlyingExpr())
-                             ? "Texprtype"
-                             : "Tdecltype";
-            guard::ctor _(print, which, false);
-            cprint.printExpr(print, type->getUnderlyingExpr());
+        } else if (print.templates() || cprint.signatureDepth) {
+            auto e = type->getUnderlyingExpr();
+            bool entity = isa<DeclRefExpr, MemberExpr, CXXDependentScopeMemberExpr,
+                              DependentScopeDeclRefExpr>(e);
+            guard::ctor _(print, entity ? "Texprtype" : "Tdecltype", false);
+            cprint.printExpr(print, e);
         } else
             unsupported_type(print, cprint, type, /*well_known*/ true);
     }
@@ -566,10 +556,7 @@ public:
         if (type->isSugared()) {
             // The guard ensure the type visitor terminates.
             cprint.printQualType(print, type->desugar(), loc::of(type));
-        } else if (print.templates()) {
-            /*
-            TODO: Test whether we need printQualTypeOption here.
-            */
+        } else if (print.templates() || cprint.signatureDepth) {
             cprint.printQualType(print, type->getUnderlyingExpr()->getType(),
                                  loc::of(type));
         } else {
@@ -731,6 +718,22 @@ fmt::Formatter &ClangPrinter::printQualType(CoqPrinter &print,
     if (trace(Trace::Type))
         trace("printQualType", loc::of(qt));
     if (auto p = qt.getTypePtrOrNull()) {
+        if (inName) {
+            auto canon = qt.getCanonicalType();
+            if (p->isInstantiationDependentType() &&
+                (!canon->isDependentType() || isa<TypeOfExprType, TypeOfType>(p)))
+                print.lossy = true;
+            if (auto a = p->getContainedAutoType(); a && a->isDecltypeAuto())
+                print.lossy = true;
+            if (canon != qt)
+                return printQualType(print, canon, loc);
+        }
+        if (qt.hasAddressSpace()) {
+            guard::ctor _(print, "Tunsupported", false);
+            return print.str("address space");
+        }
+        if (qt.isLocalRestrictQualified())
+            print.lossy = true;
         // MS `__unaligned` lifts the alignment requirement of accesses, which
         // the printed type would drop.
         if (qt.getQualifiers().hasUnaligned()) {
@@ -739,7 +742,7 @@ fmt::Formatter &ClangPrinter::printQualType(CoqPrinter &print,
         }
         // Pass qualification on an aligned array alias through its sugar so
         // that printAlignedTypedef can apply it to the elements.
-        if (!eraseAlignment && qt.hasLocalQualifiers() && p->isArrayType() &&
+        if (qt.hasLocalQualifiers() && p->isArrayType() &&
             alignedTypedefHead(getContext(), qt)) {
             auto quals = qt.getLocalQualifiers();
             if (auto td = dyn_cast<TypedefType>(p)) {
@@ -844,8 +847,8 @@ static QualType printedSugarStep(const Type *ty) {
 bool ClangPrinter::printsPlainHead(QualType t) {
     bool qualified = false;
     while (!t.isNull()) {
-        // [printQualType] prints <<__unaligned>> as [Tunsupported].
-        if (t.getQualifiers().hasUnaligned())
+        // [printQualType] rejects both qualifiers.
+        if (t.hasAddressSpace() || t.getQualifiers().hasUnaligned())
             return false;
         qualified |= t.hasLocalQualifiers();
         auto p = t.getTypePtr();
@@ -948,31 +951,6 @@ static void realignSignature(const ASTContext &ctxt, QualType t, bool head,
         for (auto p : ft->getParamTypes())
             realignSignature(ctxt, p, false, sig);
     }
-}
-
-// Whether cpp2v prints [t] with a [Trealigned] type from a typedef anywhere
-// (see [realignSignature]), including in function types.
-static bool mentionsRealigned(const ASTContext &ctxt, QualType t) {
-    if (t.isNull())
-        return false;
-    if (realignedTypedefHead(ctxt, t))
-        return true;
-    if (auto rt = t->getAs<ReferenceType>())
-        return mentionsRealigned(ctxt, rt->getPointeeType());
-    if (auto pt = t->getAs<PointerType>())
-        return mentionsRealigned(ctxt, pt->getPointeeType());
-    if (auto mp = t->getAs<MemberPointerType>())
-        return mentionsRealigned(ctxt, mp->getPointeeType());
-    if (auto at = ctxt.getAsArrayType(t))
-        return mentionsRealigned(ctxt, at->getElementType());
-    if (auto ft = t->getAs<FunctionProtoType>()) {
-        if (mentionsRealigned(ctxt, ft->getReturnType()))
-            return true;
-        for (auto p : ft->getParamTypes())
-            if (mentionsRealigned(ctxt, p))
-                return true;
-    }
-    return false;
 }
 
 bool realignedDiffer(const ASTContext &ctxt, QualType a, QualType b,

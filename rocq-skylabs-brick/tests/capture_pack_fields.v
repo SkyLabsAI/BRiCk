@@ -26,11 +26,11 @@ Definition field_names (cls : name) : list field_name :=
   | _ => []
   end.
 
-Goal field_names "init_pack<...<1, 2, 3>>(int)::@0" =
+Goal field_names "(template <int...> init_pack<...<1, 2, 3>>(int) -> int)::@0" =
   [Nid "x"; Nid "vs"; Nid "vs...1"; Nid "vs...2"].
 Proof. by vm_compute. Qed.
 
-Goal field_names "copy_pack<...<int, int>>(int, int)::@0" = [Nid "vs"; Nid "vs...1"].
+Goal field_names "(template <class...> copy_pack<...<int, int>>($0...) -> int)::@0" = [Nid "vs"; Nid "vs...1"].
 Proof. by vm_compute. Qed.
 
 (** A record whose fields do not have distinct names is unsupported. *)

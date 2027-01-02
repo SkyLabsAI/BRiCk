@@ -135,23 +135,23 @@ Module WithAlignment.
     Context {F : Set -> Type@{u}}.
     Context `{!UPoly.FMap F, !UPoly.MRet F, !UPoly.MBind F, AP : !UPoly.Ap F}.
     Context (with_name : F name -> F name) (realign : N -> F type -> F type).
+    Context (copy_template : bool) (pack_expansion : F type -> F type).
     Context (hT : type_handler F).
     Context (hE : expr_handler F).
 
     #[local] Notation ET := (hE.(handle_expr_type)) (only parsing).
 
     Fixpoint traverseN (n : name) : F name :=
-      let traverse_an :=
-        (* qualifiers are dropped from the arguments to functions, e.g. the name
-           of a function with prototype <<int foo(const int)>> is simply <<foo(int)>>.
-         *)
-        atomic_name.traverse (fun t => types.drop_qualifiers <$> traverseT t)
-      in
       with_name $ match n with
       | Ninst n xs => Ninst <$> traverseN n <*> traverse (T:=eta list) traverseTA xs
-      | Nglobal c => Nglobal <$> traverse_an c
+      | Nglobal c => mret $ Nglobal c
       | Ndependent t => Ndependent' <$> traverseT t
-      | Nscoped n c => Nscoped <$> traverseN n <*> traverse_an c
+      | Nscoped n c => (fun n => Nscoped n c) <$> traverseN n
+      | Nfunction n s =>
+          Nfunction <$> traverseN n <*>
+            (if copy_template && signature.is_template s then mret s
+             else signature.traverse types.drop_qualifiers traverseT s)
+      | Nkeyed n k => (fun n => Nkeyed n k) <$> traverseN n
       | Nunsupported msg => mret $ Nunsupported msg
       end
 
@@ -167,7 +167,9 @@ Module WithAlignment.
 
     with traverseT (t : type) : F type :=
       match t with
-      | Tparam T => hT.(handle_Tparam) T
+      | Tparam T =>
+          if is_param_number T && negb copy_template then mret t else hT.(handle_Tparam) T
+      | Tpack_expansion t => pack_expansion (traverseT t)
       | Tresult_param X => hT.(handle_Tresult_param) X
       | Tresult_global on => hT.(handle_Tresult_global) on (fun _ => traverseN on)
       | Tresult_unop o t => hT.(handle_Tresult_unop) o t (fun _ => traverseT t)
@@ -218,7 +220,8 @@ Module WithAlignment.
 
     with traverseE (e : Expr) : F Expr :=
       match e with
-      | Eparam X => hE.(handle_Eparam) X
+      | Eparam X =>
+          if is_param_number X && negb copy_template then mret e else hE.(handle_Eparam) X
       | Eunresolved_global on => hE.(handle_Eunresolved_global) on (fun _ => traverseN on)
       | Eunresolved_sizeof_pack pack t => hE.(handle_Eunresolved_sizeof_pack) pack t (fun _ => traverseT t)
       | Eunresolved_unop o e => hE.(handle_Eunresolved_unop) o e (fun _ => traverseE e)
@@ -261,7 +264,7 @@ Module WithAlignment.
       | Eexplicit_cast s t e => Eexplicit_cast s <$> traverseT t <*> traverseE e
 
       | Ecast c e => Ecast <$> traverseC c <*> traverseE e
-      | Emember arrow e f mut t => Emember arrow <$> traverseE e <*> atomic_name.traverse traverseT f <*> mret mut <*> traverseT t
+      | Emember arrow e f mut t => Emember arrow <$> traverseE e <*> mret f <*> mret mut <*> traverseT t
       | Ebitfield arrow e f t => Ebitfield arrow <$> traverseE e <*> mret f <*> traverseT t
       | Ebf_glvalue e => Ebf_glvalue <$> traverseE e
       | Ebf_andclean e => Ebf_andclean <$> traverseE e
@@ -294,7 +297,7 @@ Module WithAlignment.
       | Einitlist es oe t =>
           Einitlist <$> traverse (T:=eta list) traverseE es <*> traverse (T:=eta option) traverseE oe <*> ET (traverseT t)
       | Einitlist_union fld oe t =>
-          Einitlist_union <$> atomic_name.traverse traverseT fld <*> traverse (T:=eta option) traverseE oe <*> ET (traverseT t)
+          Einitlist_union fld <$> traverse (T:=eta option) traverseE oe <*> ET (traverseT t)
       | Einitlist_std e t => Einitlist_std <$> traverseE e <*> ET (traverseT t)
 
       | Enew fn es pass_align t sz init cleanup => Enew <$> prod.traverse traverseN traverseT fn <*> traverse (T:=eta list) traverseE es <*> mret pass_align <*> traverseT t <*> traverse (T:=eta option) traverseE sz <*> traverse (T:=eta option) traverseE init <*> traverse (T:=eta option) (new_cleanup.traverse traverseN traverseT) cleanup
@@ -440,7 +443,7 @@ End WithAlignment.
     Context `{!UPoly.FMap F, !UPoly.MRet F, !UPoly.MBind F, AP : !UPoly.Ap F}.
     Context (hT : type_handler F) (hE : expr_handler F).
     #[local] Notation DEFAULT f :=
-      (f id (fun n t => Trealigned n <$> t) hT hE) (only parsing).
+      (f id (fun n t => Trealigned n <$> t) false (fmap Tpack_expansion) hT hE) (only parsing).
     Definition traverseN := DEFAULT WithAlignment.traverseN.
     Definition traverseTA := DEFAULT WithAlignment.traverseTA.
     Definition traverseT := DEFAULT WithAlignment.traverseT.
@@ -494,14 +497,13 @@ End WithAlignment.
     Definition traverseP (i : InitPath) : F InitPath :=
       match i with
       | InitBase b => InitBase <$> traverseCN b
-      | InitField f =>
-          InitField <$> atomic_name.traverse (F:=F) traverseT f
+      | InitField f => mret $ InitField f
       | InitIndirect path f =>
           let elemF '(a,b) :=
-            pair <$> atomic_name.traverse (F:=F) traverseT a <*> traverseCN b
+            pair a <$> traverseCN b
           in
           InitIndirect <$> traverse (F:=F) (T:=eta list) elemF path
-            <*> (atomic_name.traverse (F:=F) traverseT f)
+            <*> mret f
       | InitThis => mret (M:=F) $ InitThis
       end.
 
@@ -536,9 +538,8 @@ End WithAlignment.
       end.
 
     Definition traverseMember (m : Member) : F Member :=
-      mkMember
-        <$> atomic_name.traverse traverseT m.(mem_name)
-        <*> traverseT m.(mem_type)
+      mkMember m.(mem_name)
+        <$> traverseT m.(mem_type)
         <*> mret m.(mem_mutable)
         <*> traverse (T:=eta option) traverseE m.(mem_init)
         <*> mret m.(mem_layout).

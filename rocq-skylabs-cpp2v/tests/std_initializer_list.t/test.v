@@ -36,7 +36,7 @@ Require test.test_cpp.
 (** Every function of interest takes no arguments, so its identifier determines
     its name. *)
 Definition lookup (fn : PrimString.string) : option ObjValue :=
-  test_cpp.source.(symbols) !! Nglobal (Nfunction function_qualifiers.N fn []).
+  test_cpp.source.(symbols) !! Nfunction (Nglobal (Nid fn)) (signature.plain []).
 
 (** The body of [fn], or [None] if it is absent or not a definition. A [None]
     fails the [context] matches below rather than passing them, except for the

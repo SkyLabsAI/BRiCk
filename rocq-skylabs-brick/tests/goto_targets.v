@@ -50,9 +50,9 @@ Definition body_of (tu : translation_unit) (n : name) : option Stmt :=
   end.
 
 (** The targets: only the label of the function. *)
-Eval vm_compute in goto_targets <$> body_of source "sibling<0>(int)".
+Eval vm_compute in goto_targets <$> body_of source "template <int> sibling<0>(int) -> int".
 (** No jump leaves the function. *)
-Eval vm_compute in goto_exits <$> body_of source "sibling<0>(int)".
+Eval vm_compute in goto_exits <$> body_of source "template <int> sibling<0>(int) -> int".
 
 (** ** A labeled <<case>>
 

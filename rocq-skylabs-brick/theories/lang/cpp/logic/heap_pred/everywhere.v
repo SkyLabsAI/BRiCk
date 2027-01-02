@@ -151,7 +151,7 @@ Section with_cpp.
       | Tattributed _ _ => False
       | Tunsupported _ => False
       | Tresult_global _
-      | Tparam _ | Tresult_param _
+      | Tpack_expansion _ | Tparam _ | Tresult_param _
       | Tresult_unop _ _ | Tresult_binop _ _ _
       | Tresult_call _ _ | Tresult_member_call _ _ _
       | Tresult_member _ _

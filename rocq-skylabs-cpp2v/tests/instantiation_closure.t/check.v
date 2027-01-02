@@ -18,5 +18,5 @@ Proof. vm_compute. reflexivity. Qed.
 (** The functions that the initializers call are in the unit. *)
 Example initializers_are_closed :
   map (fun f => bool_decide (is_Some (test_cpp.source.(symbols) !! f)))
-    ["helper<int>()"; "in_class()"]%cpp_name = [true; true].
+    ["template <class> helper<int>() -> $0"; "in_class()"]%cpp_name = [true; true].
 Proof. vm_compute. reflexivity. Qed.

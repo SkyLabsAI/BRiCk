@@ -10,7 +10,7 @@ Definition is_Some {T} (a : option T) : Prop :=
   end.
 
 Example twice_int_exists :
-  is_Some (source.(symbols) !! "twice<int>(int)"%cpp_name).
+  is_Some (source.(symbols) !! "template <class> twice<int>($0) -> $0"%cpp_name).
 Proof. vm_compute. exact I. Qed.
 
 Example use_twice_exists :
@@ -18,5 +18,5 @@ Example use_twice_exists :
 Proof. vm_compute. exact I. Qed.
 
 Example twice_template_exists :
-  is_Some (translation_unit.msymbols source !! "twice<$T>($T)"%cpp_name).
+  is_Some (translation_unit.msymbols source !! "template <class> twice<$T>($0) -> $0"%cpp_name).
 Proof. vm_compute. exact I. Qed.

@@ -5,6 +5,7 @@
  *)
 Require Import skylabs.prelude.base.
 Require Import skylabs.prelude.pstring.
+Require skylabs.upoly.id.
 
 Require Import skylabs.lang.cpp.syntax.core.
 
@@ -67,7 +68,6 @@ Section with_lang.
   Definition angles (b : PrimString.string) : PrimString.string := "<" ++ b ++ ">".
 
   Section atomic_name.
-    Context (printType : type -> PrimString.string).
     Variable top : option PrimString.string.
 
     Definition with_space (b : PrimString.string) : PrimString.string :=
@@ -84,39 +84,58 @@ Section with_lang.
       concat $ join_sep " " $ (c ++ v ++ vc)%list.
 
     Definition printAN (an : atomic_name) : PrimString.string :=
-      let print_args args := parens $ concat $ join_sep ", " $ printType <$> args in
       match an with
       | Nid id => id
-      | Nfunction quals nm args =>
-          nm ++ print_args args ++ with_space (printFQ quals)
-      | Nctor args =>
-          match top with
-          | None => "<ctor>"
-          | Some cls => cls
-          end ++ print_args args
-      | Ndtor =>
-          match top with
-          | None => "<dtor>"
-          | Some cls => "~" ++ cls
-          end
-      | Nop q o args =>
-          "operator" ++ printOO o ++ print_args args ++ with_space (printFQ q)
-      | Nop_conv q t => "operator " ++ printType t ++ "()" ++ with_space (printFQ q)
-      | Nop_lit i args => "operator """"_" ++ i ++ print_args args
+      | Nctor => default "<ctor>" top
+      | Ndtor => if top is Some cls then "~" ++ cls ++ "()" else "<dtor>"
+      | Nop o => "operator" ++ printOO o
+      | Nop_conv => "operator"
+      | Nop_lit i => "operator """"" ++ i
       | Nanon n => "@" ++ showN n
       | Nanonymous => "(anonymous namespace)"
-      | Nfirst_decl n => "#" ++ n
+      | Nfirst_decl n => "@" ++ n
       | Nfirst_child n => "." ++ n
       | Nunsupported_atomic note => "?" ++ note
       end.
   End atomic_name.
 
-  Fixpoint topName (nm : name) : option PrimString.string :=
+  (** A constructor or destructor repeats the last identifier of its class. *)
+  Fixpoint topName (nm : name) : option ident :=
     match nm with
-    | Nglobal (Nid id) => Some id
-    | Nscoped _ (Nid id) => Some id
-    | Ninst nm _ => topName nm
+    | Nglobal (Nid id) | Nscoped _ (Nid id) => Some id
+    | Ninst nm _ | Nkeyed nm _ => topName nm
     | _ => None
+    end.
+
+  Fixpoint printKind (k : param_kind_ PrimString.string) : PrimString.string :=
+    match k with
+    | Ktype => "class"
+    | Kvalue t => t
+    | Ktemplate ks => "template " ++ angles (concat $ join_sep ", " $ printKind <$> ks) ++ " class"
+    | Kpack k => printKind k ++ "..."
+    end.
+
+  Definition variadic (ar : function_arity) (ts : list PrimString.string) : list PrimString.string :=
+    if ar is Ar_Variadic then (ts ++ ["..."])%list else ts.
+
+  Definition printFunction (base inst : PrimString.string) (s : signature_ PrimString.string)
+      : PrimString.string :=
+    let params := parens (concat $ join_sep ", " $ variadic s.(sig_arity) s.(sig_params)) in
+    let suffix := inst ++ params ++ with_space (printFQ s.(sig_quals)) in
+    match s.(sig_origin) with
+    | SigPlain => base ++ suffix
+    | SigC => "extern ""C"" " ++ base
+    | SigConversion t => base ++ " " ++ t ++ suffix
+    | SigTemplate ret ks =>
+        "template " ++ angles (concat $ join_sep ", " $ printKind <$> ks) ++ " " ++
+        base ++ suffix ++ (if ret is Some t then " -> " ++ t else "")
+    end.
+
+  Fixpoint printScope (n : name) (s : PrimString.string) : PrimString.string :=
+    match n with
+    | Ninst n _ | Nkeyed n _ => printScope n s
+    | Nfunction _ sig => if signature.is_template sig then parens s else s
+    | _ => s
     end.
 
   Definition printUO (o : overloadable.RUnOp) : PrimString.string :=
@@ -174,12 +193,20 @@ Section with_lang.
 
   Fixpoint printN (nm : name) : PrimString.string :=
     match nm with
-    | Nglobal an => printAN printT None an
+    | Nglobal an => printAN None an
     | Ndependent an => printT an
     | Nscoped base Nanonymous => printN base
-    | Nscoped base n => printN base ++ "::" ++ printAN printT (topName base) n
+    | Nscoped base n => printScope base (printN base) ++ "::" ++ printAN (topName base) n
     | Ninst base i =>
-        printN base ++ angles (concat $ join_sep ", " $ List.concat (List.map printTA i))
+        let inst := angles (concat $ join_sep ", " $ List.concat (List.map printTA i)) in
+        match base with
+        | Nfunction n s => printFunction (printN n) inst
+            (id.run $ signature.traverse id (fun t => id.mk (printT t)) s)
+        | _ => printN base ++ inst
+        end
+    | Nfunction n s => printFunction (printN n) ""
+        (id.run $ signature.traverse id (fun t => id.mk (printT t)) s)
+    | Nkeyed n k => printN n ++ "{" ++ k ++ "}"
     | Nunsupported note => "?" ++ note
     end
 
@@ -241,7 +268,8 @@ Section with_lang.
     | Tattributed _ t => "[[?]] " ++ printT t
     | Tunsupported note => "?" ++ note
     | Tauto => "auto"
-    | Tparam nm => nm
+    | Tparam nm => "$" ++ nm
+    | Tpack_expansion t => printT t ++ "..."
     | Tresult_param nm => "decltype(" ++ nm ++ ")"
     | Tresult_global nm => "decltype(" ++ printN nm ++ ")"
     | Tresult_unop op t => "decltype(" ++ printUO op ++ "(?" ++ printT t ++ "))"
@@ -255,6 +283,7 @@ Section with_lang.
   with printE (e : Expr) : PrimString.string :=
     match e with
     | Eglobal nm _ => printN nm
+    | Eparam i => "`" ++ i
     | _ => "!nyi"
     end.
 
@@ -267,9 +296,9 @@ Definition TEST (nm : name) (result : PrimString.string) : Prop :=
   (print_name nm) = result.
 
 Succeed Example _0 : TEST (Nglobal $ Nid "foo") "foo" := eq_refl.
-Succeed Example _0 : TEST (Nglobal $ Nop function_qualifiers.N OOPlusPlus []) "operator++()" := eq_refl.
-Succeed Example _0 : TEST (Nglobal $ Nop function_qualifiers.N (OONew true) []) "operator new[]()" := eq_refl.
-Succeed Example _0 : TEST (Nglobal $ Nop function_qualifiers.N (OONew false) []) "operator new()" := eq_refl.
-Succeed Example _0 : TEST (Nglobal $ Nop function_qualifiers.N (OODelete true) []) "operator delete[]()" := eq_refl.
-Succeed Example _0 : TEST (Nglobal $ Nop function_qualifiers.N (OODelete false) []) "operator delete()" := eq_refl.
-Succeed Example _0 : TEST (Nglobal $ Nop function_qualifiers.N (OOCoawait) []) "operator coawait()" := eq_refl.
+Succeed Example _0 : TEST (Nfunction (Nglobal (Nop OOPlusPlus)) (signature.plain [])) "operator++()" := eq_refl.
+Succeed Example _0 : TEST (Nfunction (Nglobal (Nop (OONew true))) (signature.plain [])) "operator new[]()" := eq_refl.
+Succeed Example _0 : TEST (Nfunction (Nglobal (Nop (OONew false))) (signature.plain [])) "operator new()" := eq_refl.
+Succeed Example _0 : TEST (Nfunction (Nglobal (Nop (OODelete true))) (signature.plain [])) "operator delete[]()" := eq_refl.
+Succeed Example _0 : TEST (Nfunction (Nglobal (Nop (OODelete false))) (signature.plain [])) "operator delete()" := eq_refl.
+Succeed Example _0 : TEST (Nfunction (Nglobal (Nop (OOCoawait))) (signature.plain [])) "operator coawait()" := eq_refl.

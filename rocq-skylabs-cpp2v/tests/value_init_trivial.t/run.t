@@ -234,5 +234,5 @@ unsupported (the type checker rejects the assignment operator of the class):
   $ grep -c 'Eimplicit_init' unaligned.out
   0
   [1]
-  $ grep -c 'Econstructor (Nscoped (Nglobal (Nid "Unaligned")) (Nctor nil)) nil' unaligned.out
+  $ grep -c 'Econstructor (Nfunction (Nscoped (Nglobal (Nid "Unaligned")) Nctor) function_qualifiers.N Ar_Definite nil) nil' unaligned.out
   1

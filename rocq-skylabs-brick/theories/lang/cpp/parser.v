@@ -406,7 +406,7 @@ Definition Oimplicit_default_ctor (n : globname) : K :=
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; c_body := None |} in
-  _symbols (Nscoped n $ Nctor []) ctor.
+  _symbols (core.Nfunction (Nscoped n Nctor) (signature.plain [])) ctor.
 
 Definition Oimplicit_copy_ctor (n : globname) (is_const trivial : bool) : K :=
   let arg := Tref $ if is_const then (Tconst (Tnamed n)) else Tnamed n in
@@ -417,7 +417,7 @@ Definition Oimplicit_copy_ctor (n : globname) (is_const trivial : bool) : K :=
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; c_body := if trivial then Some Defaulted else None |} in
-  _symbols (Nscoped n $ Nctor [arg]) ctor.
+  _symbols (core.Nfunction (Nscoped n Nctor) (signature.plain [arg])) ctor.
 
 (** The form is always <<X::X(X&&)>>, in every standard from C++17 (N4659) on
     (https://eel.is/c++draft/class.copy.ctor#9).  The [bool] is accepted only
@@ -432,7 +432,7 @@ Definition Oimplicit_move_ctor (n : globname) (_ trivial : bool) : K :=
                 ; c_arity := Ar_Definite
                 ; c_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; c_body := if trivial then Some Defaulted else None |} in
-  _symbols (Nscoped n $ Nctor [arg]) ctor.
+  _symbols (core.Nfunction (Nscoped n Nctor) (signature.plain [arg])) ctor.
 
 (** [is_const] picks the parameter, <<const X&>> or <<X&>>
     (https://eel.is/c++draft/class.copy.assign#2); the return type is <<X&>>
@@ -451,7 +451,7 @@ Definition Oimplicit_copy_assign (n : globname) (is_const trivial : bool) : K :=
                 ; m_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; m_attrs := []
                 ; m_body := if trivial then Some Defaulted else None |} in
-  _symbols (Nscoped n $ Nop function_qualifiers.N OOEqual [arg]) ctor.
+  _symbols (core.Nfunction (Nscoped n (Nop OOEqual)) (signature.plain [arg])) ctor.
 
 Definition Oimplicit_move_assign (n : globname) (trivial : bool) : K :=
   let arg := Tnamed n in
@@ -465,7 +465,7 @@ Definition Oimplicit_move_assign (n : globname) (trivial : bool) : K :=
                 ; m_exception := exception_spec.Unknown (* TODO: problematic? *)
                 ; m_attrs := []
                 ; m_body := if trivial then Some Defaulted else None |} in
-  _symbols (Nscoped n $ Nop function_qualifiers.N OOEqual [Trv_ref arg]) ctor.
+  _symbols (core.Nfunction (Nscoped n (Nop OOEqual)) (signature.plain [Trv_ref arg])) ctor.
 
 Definition Oimplicit_dtor (n : globname) (trivial : bool) : K :=
   let dtor := Odestructor

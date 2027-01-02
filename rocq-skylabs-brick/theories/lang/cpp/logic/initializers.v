@@ -141,7 +141,7 @@ Definition default_initialize_body `{Σ : cpp_logic, σ : genv}
   | Tdecltype _ => ERROR "default initialization requires a runtime type, got 'decltype(())'"
   | Texprtype _ => ERROR "default initialization requires a runtime type, got 'decltype()'"
   | Tauto => ERROR "default initialization requires a runtime type, got 'auto'"
-  | Tparam _ | Tresult_param _ | Tresult_global _
+  | Tpack_expansion _ | Tparam _ | Tresult_param _ | Tresult_global _
   | Tresult_unop _ _ | Tresult_binop _ _ _
   | Tresult_call _ _ | Tresult_member_call _ _ _
   | Tresult_member _ _ | Tresult_parenlist _ _ => ERROR "default initialization requires a runtime type, got unresolved type"
@@ -479,7 +479,7 @@ Definition wp_initialize_unqualified_body `{Σ : cpp_logic, σ : genv}
     | Tunsupported _ => UNSUPPORTED (initializing_type ty init)
     | Tdecltype _ =>  UNSUPPORTED (initializing_type ty init)
     | Texprtype _ =>  UNSUPPORTED (initializing_type ty init)
-    | Tparam _ | Tresult_param _ | Tresult_global _
+    | Tpack_expansion _ | Tparam _ | Tresult_param _ | Tresult_global _
     | Tresult_unop _ _ | Tresult_binop _ _ _
     | Tresult_call _ _ | Tresult_member_call _ _ _
     | Tresult_member _ _ | Tresult_parenlist _ _
@@ -960,7 +960,7 @@ Section wp_initialize.
                         | Tfunction _ | Tarch _ _
                         | Tincomplete_array _ | Tvariable_array _ _
                         | Tattributed _ _ | Tunsupported _ | Tdecltype _ | Texprtype _
-                        | Tparam _ | Tresult_param _ | Tresult_global _
+                        | Tpack_expansion _ | Tparam _ | Tresult_param _ | Tresult_global _
                         | Tresult_unop _ _ | Tresult_binop _ _ _
                         | Tresult_call _ _ | Tresult_member_call _ _ _
                         | Tresult_member _ _ | Tresult_parenlist _ _
@@ -1083,12 +1083,17 @@ statement), [Kreturn] (the result object, at the callee's exit) and [wp_args]
 
 Definition copy_temp : localname := "#copy_temp"%pstring.
 
+(** A key distinguishes overloads. Only a non-template signature gives the
+    parameter types of the function itself. *)
+Definition unkey (n : name) : name :=
+  if n is Nkeyed n' _ then n' else n.
+
 Definition temp_ctor_arg (cls : globname) (ctor : obj_name) : Expr :=
   let ty := Tnamed cls in
   let x := Evar copy_temp ty in
-  match ctor with
-  | Nscoped _ (Nctor [Trv_ref _]) => Ecast (Cnoop (Trv_ref ty)) x
-  | Nscoped _ (Nctor [Tref (Tqualified tq _)]) =>
+  match unkey ctor with
+  | Nfunction (Nscoped _ Nctor) (Signature [Trv_ref _] _ _ SigPlain) => Ecast (Cnoop (Trv_ref ty)) x
+  | Nfunction (Nscoped _ Nctor) (Signature [Tref (Tqualified tq _)] _ _ SigPlain) =>
       if q_const tq then Ecast (Cnoop (Trv_ref (Tconst ty))) x else x
   | _ => x
   end.

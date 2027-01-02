@@ -27,5 +27,5 @@ Example not_consteval_only :
 Proof. vm_compute. reflexivity. Qed.
 Example not_keyword : body "not_keyword()"%cpp_name = body "not_consteval_else()"%cpp_name.
 Proof. vm_compute. reflexivity. Qed.
-Example in_template : body "in_template<0>()"%cpp_name = body "not_consteval_else()"%cpp_name.
+Example in_template : body "template <int> in_template<0>() -> int"%cpp_name = body "not_consteval_else()"%cpp_name.
 Proof. vm_compute. reflexivity. Qed.

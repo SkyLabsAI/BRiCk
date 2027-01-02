@@ -67,6 +67,14 @@ Example global_new_alignment :
   new_storage_alignment source "operator new(unsigned long)" 4%N = 16%N.
 Proof. vm_compute. reflexivity. Qed.
 
+(** The template parameter [$0] stands for [std::align_val_t] in this
+    instance. The template signature cannot establish default alignment. *)
+Example template_new_alignment :
+  new_storage_alignment source
+    "template <class> operator new<enum std::align_val_t>(unsigned long, $0) -> void*"
+    4%N = 4%N.
+Proof. reflexivity. Qed.
+
 Example class_new_alignment :
   new_storage_alignment source "D::operator new(unsigned long)" 4%N = 4%N.
 Proof. vm_compute. reflexivity. Qed.

@@ -1,4 +1,19 @@
-     = [("ref_callback()::@0::__invoke(int&)"%cpp_name,
+     = [("value_callback()::@0::__invoke(int)"%cpp_name,
+         Some
+           (Impl
+              (Sseq
+                 [Sreturn
+                    (Some
+                       (Eandclean
+                          (Eoperator_call OOCall
+                             (operator_impl.MFunc
+                                "value_callback()::@0::operator()(int) const"%cpp_name
+                                Direct "int(int)"%cpp_type)
+                             [Ecast (Cnoop "const value_callback()::@0&")
+                                (Ematerialize_temp
+                                   (Elambda "value_callback()::@0" []) Lvalue);
+                              Ecast Cl2r (Evar "n" "int")])))])));
+        ("ref_callback()::@0::__invoke(int&)"%cpp_name,
          Some
            (Impl
               (Sseq
@@ -17,7 +32,13 @@
            (Impl
               (Sunsupported
                  "static invoker of a lambda: parameter type is not supported")));
-        ("value_callback()::@0::__invoke(int)"%cpp_name,
+        ((Nfunction "generic_callback()::@0::__invoke"
+            {|
+              sig_params := ["$0"%cpp_type];
+              sig_arity := Ar_Definite;
+              sig_quals := function_qualifiers.N;
+              sig_origin := SigTemplate (Some "int"%cpp_type) [Ktype]
+            |} .<< Atype "long" >>)%cpp_name,
          Some
            (Impl
               (Sseq
@@ -26,34 +47,29 @@
                        (Eandclean
                           (Eoperator_call OOCall
                              (operator_impl.MFunc
-                                "value_callback()::@0::operator()(int) const"%cpp_name
-                                Direct "int(int)"%cpp_type)
-                             [Ecast (Cnoop "const value_callback()::@0&")
-                                (Ematerialize_temp
-                                   (Elambda "value_callback()::@0" []) Lvalue);
-                              Ecast Cl2r (Evar "n" "int")])))])));
-        ("direct_and_class()::@0::__invoke<void(*)()>(void(*)(), S)"%cpp_name,
-         Some
-           (Impl
-              (Sunsupported
-                 "static invoker of a lambda: parameter type is not supported")));
-        ("generic_callback()::@0::__invoke<long>(long)"%cpp_name,
-         Some
-           (Impl
-              (Sseq
-                 [Sreturn
-                    (Some
-                       (Eandclean
-                          (Eoperator_call OOCall
-                             (operator_impl.MFunc
-                                "generic_callback()::@0::operator()<long>(long) const"%cpp_name
+                                (Nfunction
+                                   ("generic_callback()::@0" .:: Nop OOCall)%cpp_field
+                                   {|
+                                     sig_params := ["$0"%cpp_type];
+                                     sig_arity := Ar_Definite;
+                                     sig_quals := function_qualifiers.Nc;
+                                     sig_origin :=
+                                       SigTemplate 
+                                         (Some "int"%cpp_type) [Ktype]
+                                   |} .<< Atype "long" >>)%cpp_name
                                 Direct "int(long)"%cpp_type)
                              [Ecast (Cnoop "const generic_callback()::@0&")
                                 (Ematerialize_temp
                                    (Elambda "generic_callback()::@0" [])
                                    Lvalue);
                               Ecast Cl2r (Evar "n" "long")])))])));
-        ("generic_callback()::@0::__invoke<int>(int)"%cpp_name,
+        ((Nfunction "generic_callback()::@0::__invoke"
+            {|
+              sig_params := ["$0"%cpp_type];
+              sig_arity := Ar_Definite;
+              sig_quals := function_qualifiers.N;
+              sig_origin := SigTemplate (Some "int"%cpp_type) [Ktype]
+            |} .<< Atype "int" >>)%cpp_name,
          Some
            (Impl
               (Sseq
@@ -62,11 +78,31 @@
                        (Eandclean
                           (Eoperator_call OOCall
                              (operator_impl.MFunc
-                                "generic_callback()::@0::operator()<int>(int) const"%cpp_name
+                                (Nfunction
+                                   ("generic_callback()::@0" .:: Nop OOCall)%cpp_field
+                                   {|
+                                     sig_params := ["$0"%cpp_type];
+                                     sig_arity := Ar_Definite;
+                                     sig_quals := function_qualifiers.Nc;
+                                     sig_origin :=
+                                       SigTemplate 
+                                         (Some "int"%cpp_type) [Ktype]
+                                   |} .<< Atype "int" >>)%cpp_name
                                 Direct "int(int)"%cpp_type)
                              [Ecast (Cnoop "const generic_callback()::@0&")
                                 (Ematerialize_temp
                                    (Elambda "generic_callback()::@0" [])
                                    Lvalue);
-                              Ecast Cl2r (Evar "n" "int")])))])))]
+                              Ecast Cl2r (Evar "n" "int")])))])));
+        ((Nfunction "direct_and_class()::@0::__invoke"
+            {|
+              sig_params := ["$0"%cpp_type; "S"%cpp_type];
+              sig_arity := Ar_Definite;
+              sig_quals := function_qualifiers.N;
+              sig_origin := SigTemplate (Some "int"%cpp_type) [Ktype]
+            |} .<< Atype "void(*)()" >>)%cpp_name,
+         Some
+           (Impl
+              (Sunsupported
+                 "static invoker of a lambda: parameter type is not supported")))]
      : list (obj_name * option FunctionBody)

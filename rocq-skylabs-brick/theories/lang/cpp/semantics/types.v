@@ -180,7 +180,7 @@ Fixpoint size_of (resolve : genv) (t : type) : option N :=
   | Tunsupported _ => None
   | Tdecltype _
   | Texprtype _
-  | Tparam _
+  | Tpack_expansion _ | Tparam _
   | Tresult_param _
   | Tresult_global _
   | Tresult_unop _ _

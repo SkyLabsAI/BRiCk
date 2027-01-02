@@ -62,7 +62,8 @@
           "GNU local label (__label__)"%pstring;
           "GNU local label (__label__)"%pstring],
          [], [], []);
-        ("local_label_tmpl<int>(int)"%pstring, "unsupported"%pstring,
+        ("template <class> local_label_tmpl<int>($0) -> int"%pstring,
+         "unsupported"%pstring,
          ["GNU local label (__label__)"%pstring; "duplicate label: L"%pstring],
          [], [], []);
         ("labeled_decl_switch()"%pstring, "unsupported"%pstring,
@@ -86,17 +87,9 @@
          "unsupported"%pstring,
          ["builtin without semantics: __builtin_strcmp"%pstring], [], [], []);
         ("P::P(const P&)"%pstring, "supported"%pstring, [], [], [], []);
-        ("long_double_ptr(?Builtin long double*)"%pstring,
-         "unsupported"%pstring,
-         ["name may denote several entities: cpp.prog dropped it"%pstring],
-         [], [], []);
-        ("anon_ptr(?record*)"%pstring, "unsupported"%pstring,
-         ["name may denote several entities: cpp.prog dropped it"%pstring],
-         [], [], []);
-        ("long_double_ptr(?Builtin long double*)"%pstring,
-         "unsupported"%pstring,
-         ["name may denote several entities: cpp.prog dropped it"%pstring],
-         [], [], []);
+        (""%pstring, "missing"%pstring, [], [], [], []);
+        ("anon_ptr(@0*)"%pstring, "supported"%pstring, [], [], [], []);
+        (""%pstring, "missing"%pstring, [], [], [], []);
         (""%pstring, "missing"%pstring, [], [], [], []);
         ("ns_get(NS*)"%pstring, "supported"%pstring, [], [], [], []);
         ("sizeof_expr(S&)"%pstring, "supported"%pstring, [], [], [], []);
@@ -107,7 +100,8 @@
      : list
          (string * string * list string * list string * list string *
           list (string * list string))
-     = [("local_label_tmpl<int>(int)"%pstring, "unsupported"%pstring);
+     = [("template <class> local_label_tmpl<int>($0) -> int"%pstring,
+         "unsupported"%pstring);
         ("__atomic_fetch_max"%pstring, "supported"%pstring);
         ("__atomic_load_n"%pstring, "supported"%pstring);
         ("__atomic_store"%pstring, "supported"%pstring);
@@ -117,12 +111,30 @@
         ("__builtin_memcpy"%pstring, "supported"%pstring);
         ("__builtin_strcmp"%pstring, "supported"%pstring);
         ("_setjmp"%pstring, "supported"%pstring);
-        ("anon_p"%pstring, "unsupported"%pstring);
+        ("anon_p"%pstring, "supported"%pstring);
         ("jb"%pstring, "supported"%pstring);
         ("memcpy"%pstring, "supported"%pstring);
         ("strlen"%pstring, "supported"%pstring);
         ("tls"%pstring, "supported"%pstring);
+        ("B::~B()"%pstring, "partial"%pstring);
+        ("D::~D()"%pstring, "unsupported"%pstring);
+        ("LN::~LN()"%pstring, "partial"%pstring);
+        ("LO::~LO()"%pstring, "partial"%pstring);
+        ("M::~M()"%pstring, "blocked"%pstring);
+        ("NB::~NB()"%pstring, "supported"%pstring);
+        ("NS::~NS()"%pstring, "supported"%pstring);
+        ("O::~O()"%pstring, "supported"%pstring);
+        ("P::~P()"%pstring, "supported"%pstring);
+        ("S::~S()"%pstring, "supported"%pstring);
+        ("VA::~VA()"%pstring, "partial"%pstring);
+        ("VB::~VB()"%pstring, "supported"%pstring);
+        ("VC::~VC()"%pstring, "partial"%pstring);
+        ("VF::~VF()"%pstring, "supported"%pstring);
+        ("VO::~VO()"%pstring, "supported"%pstring);
+        ("VW::~VW()"%pstring, "supported"%pstring);
+        ("@0::<dtor>"%pstring, "supported"%pstring);
         ("addressof(O&)"%pstring, "supported"%pstring);
+        ("anon_ptr(@0*)"%pstring, "supported"%pstring);
         ("arrow_member(S*, int S::*)"%pstring, "unsupported"%pstring);
         ("braceless(int)"%pstring, "supported"%pstring);
         ("call_local_label_tmpl()"%pstring, "supported"%pstring);
@@ -170,101 +182,92 @@
         ("vla_condition()"%pstring, "unsupported"%pstring);
         ("vla_typedef()"%pstring, "supported"%pstring);
         ("VF::f()"%pstring, "supported"%pstring);
-        ("S::m()"%pstring, "supported"%pstring);
         ("VF::g() const"%pstring, "supported"%pstring);
         ("NS::get() const"%pstring, "supported"%pstring);
+        ("S::m()"%pstring, "supported"%pstring);
         ("VO::ok() const"%pstring, "supported"%pstring);
         ("B::B()"%pstring, "partial"%pstring);
-        ("D::D()"%pstring, "supported"%pstring);
-        ("LN::LN()"%pstring, "partial"%pstring);
-        ("LO::LO()"%pstring, "partial"%pstring);
-        ("M::M()"%pstring, "blocked"%pstring);
-        ("NB::NB()"%pstring, "supported"%pstring);
-        ("NS::NS()"%pstring, "unsupported"%pstring);
-        ("O::O()"%pstring, "partial"%pstring);
-        ("P::P()"%pstring, "supported"%pstring);
-        ("S::S()"%pstring, "partial"%pstring);
-        ("VA::VA()"%pstring, "partial"%pstring);
-        ("VB::VB()"%pstring, "supported"%pstring);
-        ("VC::VC()"%pstring, "partial"%pstring);
-        ("VF::VF()"%pstring, "supported"%pstring);
-        ("VO::VO()"%pstring, "supported"%pstring);
-        ("VW::VW()"%pstring, "supported"%pstring);
         ("B::B(const B&)"%pstring, "partial"%pstring);
-        ("D::D(const D&)"%pstring, "supported"%pstring);
-        ("LN::LN(const LN&)"%pstring, "partial"%pstring);
-        ("LO::LO(const LO&)"%pstring, "partial"%pstring);
-        ("M::M(const M&)"%pstring, "blocked"%pstring);
-        ("NB::NB(const NB&)"%pstring, "supported"%pstring);
-        ("NS::NS(const NS&)"%pstring, "supported"%pstring);
-        ("O::O(const O&)"%pstring, "supported"%pstring);
-        ("P::P(const P&)"%pstring, "supported"%pstring);
-        ("S::S(const S&)"%pstring, "supported"%pstring);
-        ("VA::VA(const VA&)"%pstring, "partial"%pstring);
-        ("VB::VB(const VB&)"%pstring, "supported"%pstring);
-        ("VC::VC(const VC&)"%pstring, "partial"%pstring);
-        ("VF::VF(const VF&)"%pstring, "supported"%pstring);
-        ("VO::VO(const VO&)"%pstring, "supported"%pstring);
-        ("VW::VW(const VW&)"%pstring, "supported"%pstring);
         ("B::B(B&&)"%pstring, "partial"%pstring);
+        ("D::D()"%pstring, "supported"%pstring);
+        ("D::D(const D&)"%pstring, "supported"%pstring);
+        ("LN::LN()"%pstring, "partial"%pstring);
+        ("LN::LN(const LN&)"%pstring, "partial"%pstring);
         ("LN::LN(LN&&)"%pstring, "partial"%pstring);
+        ("LO::LO()"%pstring, "partial"%pstring);
+        ("LO::LO(const LO&)"%pstring, "partial"%pstring);
         ("LO::LO(LO&&)"%pstring, "partial"%pstring);
+        ("M::M()"%pstring, "blocked"%pstring);
+        ("M::M(const M&)"%pstring, "blocked"%pstring);
         ("M::M(M&&)"%pstring, "blocked"%pstring);
+        ("NB::NB()"%pstring, "supported"%pstring);
+        ("NB::NB(const NB&)"%pstring, "supported"%pstring);
         ("NB::NB(NB&&)"%pstring, "supported"%pstring);
+        ("NS::NS()"%pstring, "unsupported"%pstring);
+        ("NS::NS(const NS&)"%pstring, "supported"%pstring);
         ("NS::NS(NS&&)"%pstring, "supported"%pstring);
+        ("O::O()"%pstring, "partial"%pstring);
+        ("O::O(const O&)"%pstring, "supported"%pstring);
         ("O::O(O&&)"%pstring, "supported"%pstring);
+        ("P::P()"%pstring, "supported"%pstring);
+        ("P::P(const P&)"%pstring, "supported"%pstring);
+        ("S::S()"%pstring, "partial"%pstring);
+        ("S::S(const S&)"%pstring, "supported"%pstring);
         ("S::S(S&&)"%pstring, "supported"%pstring);
+        ("VA::VA()"%pstring, "partial"%pstring);
+        ("VA::VA(const VA&)"%pstring, "partial"%pstring);
         ("VA::VA(VA&&)"%pstring, "partial"%pstring);
+        ("VB::VB()"%pstring, "supported"%pstring);
+        ("VB::VB(const VB&)"%pstring, "supported"%pstring);
         ("VB::VB(VB&&)"%pstring, "supported"%pstring);
+        ("VC::VC()"%pstring, "partial"%pstring);
+        ("VC::VC(const VC&)"%pstring, "partial"%pstring);
         ("VC::VC(VC&&)"%pstring, "partial"%pstring);
+        ("VF::VF()"%pstring, "supported"%pstring);
+        ("VF::VF(const VF&)"%pstring, "supported"%pstring);
         ("VF::VF(VF&&)"%pstring, "supported"%pstring);
+        ("VO::VO()"%pstring, "supported"%pstring);
+        ("VO::VO(const VO&)"%pstring, "supported"%pstring);
         ("VO::VO(VO&&)"%pstring, "supported"%pstring);
+        ("VW::VW()"%pstring, "supported"%pstring);
+        ("VW::VW(const VW&)"%pstring, "supported"%pstring);
         ("VW::VW(VW&&)"%pstring, "supported"%pstring);
-        ("B::~B()"%pstring, "partial"%pstring);
-        ("D::~D()"%pstring, "unsupported"%pstring);
-        ("LN::~LN()"%pstring, "partial"%pstring);
-        ("LO::~LO()"%pstring, "partial"%pstring);
-        ("M::~M()"%pstring, "blocked"%pstring);
-        ("NB::~NB()"%pstring, "supported"%pstring);
-        ("NS::~NS()"%pstring, "supported"%pstring);
-        ("O::~O()"%pstring, "supported"%pstring);
-        ("P::~P()"%pstring, "supported"%pstring);
-        ("S::~S()"%pstring, "supported"%pstring);
-        ("VA::~VA()"%pstring, "partial"%pstring);
-        ("VB::~VB()"%pstring, "supported"%pstring);
-        ("VC::~VC()"%pstring, "partial"%pstring);
-        ("VF::~VF()"%pstring, "supported"%pstring);
-        ("VO::~VO()"%pstring, "supported"%pstring);
-        ("VW::~VW()"%pstring, "supported"%pstring);
+        ("@0::<ctor>()"%pstring, "partial"%pstring);
+        ("@0::<ctor>(const @0&)"%pstring, "supported"%pstring);
+        ("@0::<ctor>(@0&&)"%pstring, "supported"%pstring);
         ("B::operator=(const B&)"%pstring, "partial"%pstring);
+        ("B::operator=(B&&)"%pstring, "partial"%pstring);
         ("D::operator=(const D&)"%pstring, "partial"%pstring);
         ("LN::operator=(const LN&)"%pstring, "partial"%pstring);
-        ("LO::operator=(const LO&)"%pstring, "partial"%pstring);
-        ("M::operator=(const M&)"%pstring, "blocked"%pstring);
-        ("NB::operator=(const NB&)"%pstring, "supported"%pstring);
-        ("NS::operator=(const NS&)"%pstring, "partial"%pstring);
-        ("O::operator=(const O&)"%pstring, "partial"%pstring);
-        ("S::operator=(const S&)"%pstring, "partial"%pstring);
-        ("VA::operator=(const VA&)"%pstring, "partial"%pstring);
-        ("VB::operator=(const VB&)"%pstring, "supported"%pstring);
-        ("VC::operator=(const VC&)"%pstring, "partial"%pstring);
-        ("VF::operator=(const VF&)"%pstring, "supported"%pstring);
-        ("VO::operator=(const VO&)"%pstring, "supported"%pstring);
-        ("VW::operator=(const VW&)"%pstring, "supported"%pstring);
-        ("B::operator=(B&&)"%pstring, "partial"%pstring);
         ("LN::operator=(LN&&)"%pstring, "partial"%pstring);
+        ("LO::operator=(const LO&)"%pstring, "partial"%pstring);
         ("LO::operator=(LO&&)"%pstring, "partial"%pstring);
+        ("M::operator=(const M&)"%pstring, "blocked"%pstring);
         ("M::operator=(M&&)"%pstring, "blocked"%pstring);
+        ("NB::operator=(const NB&)"%pstring, "supported"%pstring);
         ("NB::operator=(NB&&)"%pstring, "supported"%pstring);
+        ("NS::operator=(const NS&)"%pstring, "partial"%pstring);
         ("NS::operator=(NS&&)"%pstring, "partial"%pstring);
+        ("O::operator=(const O&)"%pstring, "partial"%pstring);
         ("O::operator=(O&&)"%pstring, "partial"%pstring);
+        ("S::operator=(const S&)"%pstring, "partial"%pstring);
         ("S::operator=(S&&)"%pstring, "partial"%pstring);
+        ("VA::operator=(const VA&)"%pstring, "partial"%pstring);
         ("VA::operator=(VA&&)"%pstring, "partial"%pstring);
+        ("VB::operator=(const VB&)"%pstring, "supported"%pstring);
         ("VB::operator=(VB&&)"%pstring, "supported"%pstring);
+        ("VC::operator=(const VC&)"%pstring, "partial"%pstring);
         ("VC::operator=(VC&&)"%pstring, "partial"%pstring);
+        ("VF::operator=(const VF&)"%pstring, "supported"%pstring);
         ("VF::operator=(VF&&)"%pstring, "supported"%pstring);
+        ("VO::operator=(const VO&)"%pstring, "supported"%pstring);
         ("VO::operator=(VO&&)"%pstring, "supported"%pstring);
+        ("VW::operator=(const VW&)"%pstring, "supported"%pstring);
         ("VW::operator=(VW&&)"%pstring, "supported"%pstring);
+        ("@0::operator=(const @0&)"%pstring, "partial"%pstring);
+        ("@0::operator=(@0&&)"%pstring, "partial"%pstring);
+        ("long_double_ptr(?Builtin long double*){_Z15long_double_ptrPe}"%pstring,
+         "unsupported"%pstring);
         ("B"%pstring, "partial"%pstring); ("D"%pstring, "supported"%pstring);
         ("LN"%pstring, "partial"%pstring); ("LO"%pstring, "partial"%pstring);
         ("M"%pstring, "unsupported"%pstring);
@@ -281,15 +284,6 @@
         ("VW"%pstring, "supported"%pstring);
         ("__builtin_va_list"%pstring, "supported"%pstring);
         ("jmp_buf_t"%pstring, "supported"%pstring);
-        ("?record"%pstring, "unsupported"%pstring);
-        ("vla_typedef()::A"%pstring, "unsupported"%pstring);
-        ("anon_ptr(?record*)"%pstring, "unsupported"%pstring);
-        ("long_double_ptr(?Builtin long double*)"%pstring,
-         "unsupported"%pstring);
-        ("?record::<ctor>()"%pstring, "unsupported"%pstring);
-        ("?record::<ctor>(?record const&)"%pstring, "unsupported"%pstring);
-        ("?record::<ctor>(?record&&)"%pstring, "unsupported"%pstring);
-        ("?record::<dtor>"%pstring, "unsupported"%pstring);
-        ("?record::operator=(?record const&)"%pstring, "unsupported"%pstring);
-        ("?record::operator=(?record&&)"%pstring, "unsupported"%pstring)]
+        ("@0"%pstring, "supported"%pstring);
+        ("vla_typedef()::A"%pstring, "unsupported"%pstring)]
      : list (string * string)

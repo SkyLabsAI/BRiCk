@@ -831,6 +831,9 @@ public:
                     }
                 }
             }
+        } else if (defn && decl->getFriendObjectKind() != Decl::FOK_None) {
+            // Clang can list the friend redeclaration as the specialization.
+            this->Visit(defn, decl_flags);
         } else if (defn == nullptr && isFirstDeclaration(decl, flags)) {
             // Skip a declaration whose return type has a placeholder that is
             // not deduced, for example a member of a class template instance

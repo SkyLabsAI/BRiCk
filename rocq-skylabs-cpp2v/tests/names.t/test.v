@@ -15,10 +15,13 @@ Definition is_Some {T} (a : option T) : Prop :=
   end.
 
 (* check that the function exists *)
+Definition run_closure : name :=
+  "(template <class, class> run<int, nullptr_t>($0, $1) -> $0)::@0"%cpp_name.
+
 Goal is_Some $ test_cpp.source.(symbols) !!
-        (Ninst (Nscoped (Nscoped (Ninst (Nglobal (Nfunction function_qualifiers.N "run" ( Tint :: Tnullptr :: nil)))
-              ((Atype Tint) :: (Atype Tnullptr) :: nil)) (Nanon 0)) (Nop function_qualifiers.Nc OOCall (Tlong :: Tint :: Tnullptr :: nil)))
-        ((Atype Tlong) :: nil)).
+  Ninst (Nfunction (Nscoped run_closure (Nop OOCall))
+           (Signature [Tparam "0"; Tint; Tnullptr] Ar_Definite function_qualifiers.Nc
+             (SigTemplate (Some Tauto) [Ktype]))) [Atype Tlong].
 Proof. exact I. Qed.
 
 Definition type_exists (tu : translation_unit) (n : name) : Prop :=

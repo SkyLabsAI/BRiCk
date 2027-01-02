@@ -2,15 +2,10 @@ Require Import skylabs.lang.cpp.parser.
 Require Import skylabs.lang.cpp.parser.plugin.cpp2v.
 Require Import stdpp.fin_maps.
 
-(** * Different entities with one structured name
+(** * Names of overloads and template instances
 
-Structured names lose some parts of the C++ name: <<noexcept>> on a
-function type and a nested <<__restrict>>. Two different entities can then get
-one name (SkyLabsAI/BRiCk#633). Clang's Itanium mangled name keeps these
-parts, and cpp2v prints it for each symbol ([Dlink]) and each record and enum
-type ([Dtype_link]). If a name has two mangled names in one unit, [cpp.prog]
-drops the symbol (to [dropped_symbols]) or makes the type [Gunsupported]. A
-collision thus gives incompleteness, not wrong facts. *)
+A function type loses <<noexcept>> and a nested pointer loses <<__restrict>>
+in BRiCk. The key of the name preserves the distinction (SkyLabsAI/BRiCk#633). *)
 
 cpp.prog tu flags "-std=c++20" prog cpp:{{
   struct C {
@@ -36,57 +31,36 @@ cpp.prog tu flags "-std=c++20" prog cpp:{{
   __attribute__((target("default"))) int mv() { return 2; }
 }}.
 
-#[local] Definition fnptr : type :=
-  Tptr (Tfunction type CC_C Ar_Definite Tvoid []).
-#[local] Definition C : name := Nglobal (Nid "C").
-#[local] Definition C_f : name :=
-  Nscoped C (Nfunction function_qualifiers.N "f" [fnptr]).
-#[local] Definition C_h : name :=
-  Nscoped C (Nfunction function_qualifiers.N "h" [Tptr (Tptr Tint)]).
-#[local] Definition Tag (t : type) : name :=
-  Ninst (Nglobal (Nid "Tag")) [Atype t].
+(** The declaration has no body. Only the overload with a key has one. *)
+#[local] Definition method_defined (n : name) : option bool :=
+  match tu.(symbols) !! n with
+  | Some (Omethod m) => Some (if m.(m_body) is Some _ then true else false)
+  | _ => None
+  end.
 
-(** ** Functions (SkyLabsAI/BRiCk#633)
-
-The declared [C::f] (with a function-pointer parameter) and the defined
-[C::f] (with a <<noexcept>> function-pointer parameter) get one name. Without the check, the name gets the body of the defined function,
-and a call to the declared function uses that body. *)
-Example overloads_dropped :
-  tu.(symbols) !! C_f = None /\ tu.(symbols) !! C_h = None.
-Proof. split; vm_compute; reflexivity. Qed.
-
-Example overloads_recorded :
-  bool_decide (C_f ∈ tu.(dropped_symbols)) &&
-  bool_decide (C_h ∈ tu.(dropped_symbols)) = true.
+Example overloads_kept :
+  map method_defined
+    ["C::f(void (*)())"; "C::f(void (*)()){_ZN1C1fEPDoFvvE}";
+     "C::h(int**)"; "C::h(int**){_ZN1C1hEPrPi}"]%cpp_name =
+  [Some false; Some true; Some false; Some true].
 Proof. vm_compute. reflexivity. Qed.
 
-(** Function template instances: [Nfunction] has no return type
-    (SkyLabsAI/BRiCk#461), so the instances [r<int>] of the two templates get
-    one name, with two mangled names. *)
-#[local] Definition r_int : name :=
-  Ninst (Nglobal (Nfunction function_qualifiers.N "r" [Tint])) [Atype Tint].
-
-Example instances_dropped :
-  tu.(symbols) !! r_int = None /\ bool_decide (r_int ∈ tu.(dropped_symbols)) = true.
-Proof. split; vm_compute; reflexivity. Qed.
-
-(** ** Types
-
-[Tag<int**>] and [Tag<int* __restrict*>] get one name, and their definitions
-are equal. Without the check, BRiCk treats them as one type, so an access to
-one through the other (undefined in C++) has a proof. *)
-#[local] Definition is_unsupported (d : option GlobDecl) : bool :=
-  if d is Some (Gunsupported _) then true else false.
-
-Example colliding_types_unsupported :
-  is_unsupported (tu.(types) !! Tag (Tptr (Tptr Tint))) &&
-  is_unsupported (tu.(types) !! Tag fnptr) = true.
+(** The signatures of the two templates differ in their return types. *)
+Example instances_kept :
+  let result n := match tu.(symbols) !! n with
+                  | Some (Ofunction f) => Some f.(f_return)
+                  | _ => None
+                  end in
+  map result ["template <class> r<int>($0) -> int";
+              "template <class> r<int>($0) -> long"]%cpp_name = [Some Tint; Some Tlong].
 Proof. vm_compute. reflexivity. Qed.
 
-(** A type with one mangled name is kept. *)
-Example other_type_kept :
-  if tu.(types) !! Tag Tint is Some (Gstruct _) then True else False.
-Proof. vm_compute. exact I. Qed.
+(** The types have identical definitions. Each has its own entry. *)
+Example types_kept :
+  forallb (fun n => if tu.(types) !! n is Some (Gstruct _) then true else false)
+    ["Tag<int**>"; "Tag<int**>{_ZTS3TagIPrPiE}";
+     "Tag<void (*)()>"; "Tag<void (*)()>{_ZTS3TagIPDoFvvEE}"; "Tag<int>"]%cpp_name = true.
+Proof. vm_compute. reflexivity. Qed.
 
 (** ** Function multiversioning
 
@@ -96,8 +70,51 @@ run time. The parser merges the declaration of the <<sse2>> version with the
 definition of the <<default>> version, so without a check [mv()] gets the body
 of the <<default>> version. cpp2v adds the version attribute to the link name,
 so the name has two link names and [mv()] is dropped. *)
-#[local] Definition mv : name := Nglobal (Nfunction function_qualifiers.N "mv" []).
+#[local] Definition mv : name := "mv()"%cpp_name.
 
 Example multiversion_dropped :
-  tu.(symbols) !! mv = None /\ bool_decide (mv ∈ tu.(dropped_symbols)) = true.
+  tu.(symbols) !! mv = None /\ tu.(dropped_symbols) = [mv].
 Proof. split; vm_compute; reflexivity. Qed.
+
+(** Local and namespace types must differ in the operand of [typeid],
+    even before the logic consults the table of types. *)
+cpp.prog rtti flags "-std=c++20 --target=x86_64-linux-gnu" prog cpp:{{
+  namespace std { class type_info { public: virtual ~type_info(); }; }
+  namespace f { enum L { a }; }
+  namespace N {
+    extern "C" const std::type_info &f() { enum L { a }; return typeid(L); }
+  }
+  const std::type_info &g() { return typeid(f::L); }
+
+  template<class T> struct X {};
+  using A = int __attribute__((address_space(1)));
+  const std::type_info &p() { return typeid(A *); }
+  const std::type_info &q() { return typeid(X<A *>); }
+}}.
+
+#[local] Definition operand (n : name) : option type :=
+  match rtti.(symbols) !! n with
+  | Some (Ofunction f) =>
+      match f.(f_body) with
+      | Some (Impl (Sseq [Sdecl []; Sreturn (Some (Etypeid (inl t) _))]))
+      | Some (Impl (Sseq [Sreturn (Some (Etypeid (inl t) _))])) => Some t
+      | _ => None
+      end
+  | _ => None
+  end.
+
+Example c_local_enum :
+  operand "f" = Some (Tenum "extern ""C"" f::L") /\
+  operand "g()" = Some (Tenum "f::L") /\
+  operand "f" <> operand "g()".
+Proof. vm_compute. repeat split. discriminate. Qed.
+
+Example address_space :
+  let a := Tptr (Tunsupported "address space") in
+  (match rtti.(symbols) !! "p()"%cpp_name with
+   | Some (Ofunction f) => f.(f_body)
+   | _ => None
+   end) = Some (Impl (Sseq [Sreturn (Some (Eunsupported "lossy typeid operand"%pstring
+            (Tref (Tconst (Tnamed "std::type_info")))))])) /\
+  operand "q()" = Some (Tnamed (Nkeyed (Ninst "X" [Atype a]) "_ZTS1XIPU3AS1iE")).
+Proof. vm_compute. repeat split. Qed.

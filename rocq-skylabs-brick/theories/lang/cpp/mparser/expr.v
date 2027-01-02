@@ -62,7 +62,7 @@ Module BinOp.
     | Texprtype _
     | Tauto
     | Tresult_param _
-    | Tparam _
+    | Tparam _ | Tpack_expansion _
     | Tresult_binop _ _ _
     | Tresult_unop _ _
     | Tresult_call _ _
